@@ -13,12 +13,57 @@
     WriteProtectMode,
   } from "../../shared/lib/types";
   import { uid } from "../../shared/lib/demoProgram";
+  import { copyToClipboard } from "../../shared/lib/copyToClipboard";
 
   let port = $state(5020);
   let identity = $state(true);
   let writeMode = $state<WriteProtectMode>("strict");
   let entries = $state<ModbusMapEntry[]>([]);
   let saveError = $state<string | null>(null);
+  let copySuccess = $state(false);
+
+  async function handleCopyMatrixConfig() {
+    const rules = entries.map((e) => ({
+      id: e.id,
+      enabled: e.enabled,
+      mapping_type: e.mapping_type ?? "direct",
+      mapping_type_label: typeLabel(e.mapping_type ?? "direct"),
+      symbol_name: e.symbol_name,
+      plc_area: e.plc_area,
+      plc_area_label: areaLabel(e.plc_area),
+      plc_start: e.plc_start,
+      plc_bit_offset: e.plc_bit_offset,
+      modbus_table: e.modbus_table,
+      modbus_table_label: tableLabel(e.modbus_table),
+      modbus_start: e.modbus_start,
+      length: e.length,
+      is_write_protected: e.is_write_protected,
+      comment: e.comment,
+      coverage_summary: coverageHint(e),
+    }));
+
+    const config = {
+      title: "Modbus TCP Translation Matrix Configuration",
+      protocol: "Modbus TCP",
+      port,
+      identity_fallback: identity,
+      write_protect_mode: writeMode,
+      exported_at: new Date().toISOString(),
+      total_rules: rules.length,
+      rules,
+    };
+
+    const ok = await copyToClipboard(JSON.stringify(config, null, 2));
+    if (ok) {
+      copySuccess = true;
+      plc.message = "Konfiguracja reguł Modbus skopiowana do schowka jako JSON!";
+      setTimeout(() => {
+        copySuccess = false;
+      }, 2500);
+    } else {
+      plc.message = "Nie udało się skopiować do schowka";
+    }
+  }
 
   $effect(() => {
     port = plc.modbus.port;
@@ -263,6 +308,14 @@
             <input type="checkbox" bind:checked={identity} />
             Identity fallback (unmapped → same index; never M/MR)
           </label>
+          <button
+            type="button"
+            class="tia-btn"
+            title="Kopiuj całą konfigurację reguł do JSON"
+            onclick={handleCopyMatrixConfig}
+          >
+            {copySuccess ? "✓ Skopiowano JSON!" : "📋 Kopiuj konfigurację (JSON)"}
+          </button>
           <button type="button" class="tia-btn" onclick={addEntry}>+ Rule</button>
           <button type="button" class="tia-btn tia-btn-primary" onclick={saveMap}>Save map</button>
         </div>

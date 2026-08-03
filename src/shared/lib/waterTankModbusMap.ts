@@ -400,3 +400,92 @@ export function createWaterTankModbusMap(): ModbusMapSnapshot {
     write_protect_mode: "strict",
   };
 }
+
+export interface RegisterMapExportItem {
+  modbus_hr: number;
+  modbus_table: string;
+  symbol: string;
+  plc_location: string;
+  access: RegisterAccess;
+  data_type: string;
+  description: string;
+  live_value?: number | null;
+  live_hex?: string | null;
+  bits?: {
+    bit: number;
+    tag: string;
+    meaning: string;
+    state?: number | null;
+  }[];
+}
+
+export interface RegisterMapExportConfig {
+  title: string;
+  device: string;
+  protocol: string;
+  port: number;
+  exported_at: string;
+  total_registers: number;
+  registers: RegisterMapExportItem[];
+}
+
+function getDataTypeForRow(row: WaterTankRegisterRow): string {
+  if (row.live.kind === "pack_i") return "WORD (16-bit packed discrete inputs)";
+  if (row.live.kind === "pack_q") return "WORD (16-bit packed coils)";
+  if (row.live.kind === "pack_m") return "WORD (16-bit packed memory bits)";
+  if (row.live.kind === "reserved") return "RESERVED";
+  return "INT (16-bit holding register)";
+}
+
+export function exportWaterTankRegisterMapJson(
+  rows: WaterTankRegisterRow[] = waterTankRegisterTable(),
+  liveValueGetter?: (row: WaterTankRegisterRow) => number | null,
+  port: number = 5020
+): string {
+  const registers: RegisterMapExportItem[] = rows.map((row) => {
+    const val = liveValueGetter ? liveValueGetter(row) : null;
+    const hex = val != null ? "0x" + (val & 0xffff).toString(16).toUpperCase().padStart(4, "0") : null;
+
+    const item: RegisterMapExportItem = {
+      modbus_hr: row.hr,
+      modbus_table: "4x Holding Registers (FC03/FC06/FC16)",
+      symbol: row.symbol,
+      plc_location: row.plc,
+      access: row.access,
+      data_type: getDataTypeForRow(row),
+      description: row.description,
+    };
+
+    if (val != null) {
+      item.live_value = val;
+      item.live_hex = hex;
+    }
+
+    if (row.bits && row.bits.length > 0) {
+      item.bits = row.bits.map((b) => {
+        const bitState = val != null ? ((val >> b.bit) & 1) : null;
+        return {
+          bit: b.bit,
+          tag: b.tag,
+          meaning: b.meaning,
+          ...(bitState != null ? { state: bitState } : {}),
+        };
+      });
+    }
+
+    return item;
+  });
+
+  const config: RegisterMapExportConfig = {
+    title: "Water Tank Modbus Register Map (HR 100–150)",
+    device: "Water_Tank_Dual_Pump",
+    protocol: "Modbus TCP",
+    port,
+    exported_at: new Date().toISOString(),
+    total_registers: registers.length,
+    registers,
+  };
+
+  return JSON.stringify(config, null, 2);
+}
+

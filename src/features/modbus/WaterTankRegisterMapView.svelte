@@ -5,12 +5,33 @@
   import { plc } from "../../shared/stores/plc.svelte";
   import {
     createWaterTankModbusMap,
+    exportWaterTankRegisterMapJson,
     waterTankRegisterTable,
     type WaterTankRegisterRow,
   } from "../../shared/lib/waterTankModbusMap";
+  import { copyToClipboard } from "../../shared/lib/copyToClipboard";
 
   const rows = waterTankRegisterTable();
   let expandedHr = $state<number | null>(100);
+  let copySuccess = $state(false);
+
+  async function handleCopyConfig() {
+    const jsonStr = exportWaterTankRegisterMapJson(
+      rows,
+      liveValue,
+      plc.modbus.port
+    );
+    const ok = await copyToClipboard(jsonStr);
+    if (ok) {
+      copySuccess = true;
+      plc.message = "Konfiguracja mapy rejestrów skopiowana do schowka jako JSON!";
+      setTimeout(() => {
+        copySuccess = false;
+      }, 2500);
+    } else {
+      plc.message = "Nie udało się skopiować do schowka";
+    }
+  }
 
   function packBits(
     getBit: (i: number) => boolean,
@@ -92,6 +113,15 @@
       </p>
     </div>
     <div class="actions">
+      <button
+        type="button"
+        class="tia-btn"
+        class:copied={copySuccess}
+        title="Kopiuj pełną konfigurację mapy rejestrów wraz z opisami i typami danych do JSON"
+        onclick={handleCopyConfig}
+      >
+        {copySuccess ? "✓ Skopiowano JSON!" : "📋 Kopiuj konfigurację (JSON)"}
+      </button>
       <button type="button" class="tia-btn tia-btn-primary" onclick={() => applyMap()}>
         Zastosuj mapę + włącz zapis
       </button>
