@@ -59,7 +59,7 @@ Backend calls fall back to mocks when not running under Tauri:
 
 ```bash
 npm run dev
-# http://localhost:1420
+# http://localhost:1500
 ```
 
 ## 3. Environment variables
@@ -105,7 +105,7 @@ npm run check   # Svelte/TS check
 |---------|--------|
 | Port 5020 in use | Free the local port or change default in `src-tauri/src/plc/modbus.rs` |
 | UI shows mock / no live scan | Use `npm run tauri:dev`, not Vite alone |
-| Blank window | Check Vite port **1420** conflicts |
+| Blank window | Check Vite port **1500** conflicts |
 | macOS Gatekeeper on downloaded app | Unsigned OSS builds — see [RELEASES.md](./RELEASES.md) |
 
 ## Version matrix

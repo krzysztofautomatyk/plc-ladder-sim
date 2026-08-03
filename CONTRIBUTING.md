@@ -168,7 +168,7 @@ npm run tauri:dev
 
 What should happen:
 
-1. Vite starts the UI (`http://localhost:1420`)
+1. Vite starts the UI (`http://localhost:1500`)
 2. Rust compiles the desktop shell + PLC engine
 3. The **PLC Ladder Simulator Pro** window opens
 
@@ -180,7 +180,7 @@ Useful for pure Svelte work; Tauri IPC falls back to mocks:
 
 ```bash
 npm run dev
-# open http://localhost:1420
+# open http://localhost:1500
 ```
 
 ### Run checks before opening a PR
@@ -224,7 +224,7 @@ CI builds installers for Windows / macOS / Linux on version tags — see [docs/R
 | `'npm' is not recognized` | Node not installed | Install Node LTS from nodejs.org, restart terminal |
 | `link.exe` / MSVC errors | Missing C++ build tools | Install VS Build Tools → “Desktop development with C++” |
 | WebView2 errors | Runtime missing | Install [WebView2 Evergreen](https://developer.microsoft.com/microsoft-edge/webview2/) |
-| Blank window / port in use | Vite **1420** conflict | Stop other dev servers; check terminal logs |
+| Blank window / port in use | Vite **1500** conflict | Stop other dev servers; check terminal logs |
 | Modbus bind failed | Port **5020** in use | Free the port or change default in `src-tauri/src/plc/modbus.rs` |
 | `glib-2.0` / webkit pkg-config (Linux) | Missing Tauri apt packages | Install Linux deps from the prerequisites section above |
 | Icon / bundle errors on `tauri build` | Incomplete `src-tauri/icons` | Keep the full icon set from `src-tauri/icons/` (see release workflow) |

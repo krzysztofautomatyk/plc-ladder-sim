@@ -434,8 +434,7 @@ fn handle_request(
                 // 0x04 — global gate off (UI: Modbus → Allow SCADA writes)
                 warn!(
                     addr,
-                    value,
-                    "WriteSingleRegister denied: SCADA writes disabled (enable in app)"
+                    value, "WriteSingleRegister denied: SCADA writes disabled (enable in app)"
                 );
                 return Err(ExceptionCode::ServerDeviceFailure);
             }
