@@ -67,7 +67,7 @@ npm run tauri:dev
 
 Prerequisites and troubleshooting: **[docs/SETUP.md](./docs/SETUP.md)**.
 
-Frontend-only UI work: `npm run dev` → http://localhost:1420 (mock backend).
+Frontend-only UI work: `npm run dev` → http://localhost:1500 (mock backend).
 
 ---
 

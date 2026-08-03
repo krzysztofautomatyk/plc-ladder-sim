@@ -22,7 +22,7 @@ real-time simulator with a built-in Modbus TCP slave.
 
 ```bash
 npm ci                 # install frontend deps (lockfile)
-npm run dev            # Vite dev server on :1420 with a mock backend (UI-only work)
+npm run dev            # Vite dev server on :1500 with a mock backend (UI-only work)
 npm run build          # frontend production build
 npm run check          # svelte-check — must be 0 errors / 0 warnings
 npm run test           # Vitest unit tests
