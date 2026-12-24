@@ -34,6 +34,9 @@ pub struct ScanTickEvent {
 
 /// Receiver of engine events. The engine does not depend on Tauri through this
 /// trait, and tests plug in a stub instead of a running application.
+///
+/// Implementations are called on the scan thread and must not call
+/// `PlcEngine::is_running`: after a fault it waits for that very thread to exit.
 pub trait ScanEvents: Send + Sync + 'static {
     fn scan_tick(&self, tick: &ScanTickEvent);
     fn memory(&self, snapshot: &MemorySnapshot);
@@ -53,6 +56,9 @@ impl<R: tauri::Runtime> ScanEvents for AppHandle<R> {
         let _ = self.emit("plc://fault", tick);
     }
 }
+
+/// How long a caller waits after a fault for the faulted scan thread to exit.
+const FAULT_EXIT_LIMIT: Duration = Duration::from_millis(500);
 
 /// Body of the scan thread, handed to whatever creates the thread.
 type ScanJob = Box<dyn FnOnce() + Send + 'static>;
@@ -131,8 +137,28 @@ impl PlcEngine {
         })
     }
 
+    /// Whether the scan thread is alive. After a fault it first waits (bounded
+    /// by `FAULT_EXIT_LIMIT`) for the thread to exit.
     pub fn is_running(&self) -> bool {
+        self.wait_for_faulted_thread();
         self.running.load(Ordering::SeqCst)
+    }
+
+    /// A faulted scan thread only delivers its events and exits, but `running`
+    /// stays set until then. Waiting closes the window in which RUN pressed
+    /// right after FAULT would be rejected. Only FAULT is waited for: after STOP
+    /// the thread may still be scanning. The limit matters because synchronous
+    /// commands run on the application's main thread, which a hung scan thread
+    /// must not freeze. `ScanEvents` implementations must not call `is_running`
+    /// from the scan thread.
+    fn wait_for_faulted_thread(&self) {
+        let deadline = Instant::now() + FAULT_EXIT_LIMIT;
+        while self.running.load(Ordering::SeqCst)
+            && self.memory.run_state() == PlcRunState::Fault
+            && Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 
     pub fn load_program(&self, program: CompiledProgram) {
@@ -169,6 +195,7 @@ impl PlcEngine {
         events: impl ScanEvents,
         spawn: impl FnOnce(ScanJob) -> std::io::Result<()>,
     ) -> Result<(), EngineError> {
+        self.wait_for_faulted_thread();
         if self.running.swap(true, Ordering::SeqCst) {
             return Err(EngineError::AlreadyRunning);
         }
