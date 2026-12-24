@@ -105,7 +105,7 @@ NO and NC are **separate** packages. New instruction = new folder + one registry
 
 ## Demo program
 
-On boot the engine loads **Demo_Start_Stop**:
+On start the app opens [**Water_Tank_Dual_Pump**](./docs/WATER_TANK_PUMP_STATION.md). The **Demo** button on the toolbar loads **Demo_Start_Stop**:
 
 1. **(I0 OR Q0) AND NOT I1 → Q0** — seal-in via OR branches  
 2. **Q0 → TON 2000 ms → Q1**  

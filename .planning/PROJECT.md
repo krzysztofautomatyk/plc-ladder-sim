@@ -51,7 +51,7 @@ Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd 
   - `src-tauri/src/commands.rs`: brak testów. `set_coil`, `set_holding_register`, `set_memory_bit`, `set_memory_word`, `upsert_symbol`, `remove_symbol` i `clear_logs` nie tworzą wpisów audytu.
 - Naprawione 2026-12-24 (zadanie 261224-b3u): interfejs nie włącza już zapisu Modbus ani nie uruchamia serwera przy starcie i przy ładowaniu Water Tank; robi to tylko świadoma akcja użytkownika.
 - Do rozstrzygnięcia przy planowaniu: zerowanie Q musi uwzględniać trwający skan w osobnym wątku oraz zapisy Q z UI i Modbus, gdy silnik nie pracuje.
-- Zależności frontendu nie były jeszcze instalowane i żadne testy nie były uruchamiane w tym środowisku.
+- Zależności frontendu są zainstalowane, a pełna weryfikacja z `AGENTS.md` jest uruchamiana lokalnie od 2026-12-24; stan wyjściowy opisuje `.planning/phases/01-punkt-odniesienia-i-awarie-silnika/01-BASELINE.md`.
 
 ## Constraints
 

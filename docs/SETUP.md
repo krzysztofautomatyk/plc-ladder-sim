@@ -111,7 +111,7 @@ return document.body.innerText;
 
 ## 4. Demo workflow
 
-1. Launch app → demo program loads
+1. Launch app → **Water_Tank_Dual_Pump** loads; click **Demo** on the toolbar to load **Demo_Start_Stop**, which the next steps use
 2. Click **▶ RUN**
 3. Toggle **I0** (start) → **Q0** seal-in
 4. Toggle **I1** (stop) → **Q0** drops

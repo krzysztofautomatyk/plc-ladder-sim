@@ -75,8 +75,8 @@ pub fn run() {
                 memory.program_hash(),
             );
 
-            // Modbus OFF by default — user enables from Device config (TIA-style)
-            // Optional auto-start can be toggled from UI.
+            // Modbus is off by default and nothing starts it automatically; the
+            // user enables it in the Modbus TCP view.
             info!(
                 port = modbus.status().port,
                 "Modbus controller ready (disabled until started)"
