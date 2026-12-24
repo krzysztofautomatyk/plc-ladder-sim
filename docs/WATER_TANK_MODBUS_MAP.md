@@ -15,7 +15,7 @@ Cały obraz stacji dla SCADA jest w **jednym bloku holding 100–150** (bity w H
 | **Exception 0x02 Illegal Data Address** | Reguła write-protected (RO) | Zapisuj tylko HR z kolumną **R/W** (np. 104–106, 108–110) |
 | Brak połączenia | Slave OFF | Start Modbus w aplikacji |
 
-Przycisk **Water tank** automatycznie: mapa HR100–150 + **writes ON** + start slave.
+Przycisk **Water tank** i start aplikacji ładują program, seed i mapę HR100–150, ale nie uruchamiają serwera ani nie włączają zapisu; jeśli były już włączone, zostają włączone. Włączasz je w **Modbus TCP** (*Enable Modbus* i *Allow SCADA writes*) albo przyciskiem *Zastosuj mapę + włącz zapis* w **Mapa rejestrów**, który robi jedno i drugie.
 
 **Uwaga adresów:** **HR109 = SP_P1_ON (PLC R106, seed 700)** — to nie jest PLC R109 (stała C0).  
 Żeby zmienić próg P1 z 700 → 650: **FC06 HR109 = 650** (przy writes ON).
@@ -127,5 +127,5 @@ c.close()
 ## Ładowanie
 
 1. Toolbar **Water tank** — program + seed + ta mapa automatycznie.  
-2. Lub **Mapa rejestrów** → *Zastosuj mapę do Modbus*.  
-3. **Modbus TCP** → Allow SCADA writes (tylko HR R/W).
+2. Lub **Mapa rejestrów** → *Zastosuj mapę + włącz zapis* (włącza też zapis i uruchamia serwer).  
+3. **Modbus TCP** → *Enable Modbus*, potem *Allow SCADA writes* (tylko HR R/W).

@@ -117,7 +117,7 @@ return document.body.innerText;
 4. Toggle **I1** (stop) → **Q0** drops
 5. With **Q0** on, wait ~2 s → **Q1** (TON)
 6. Pulse **I2** five times → **Q2** (CTU); **I3** resets
-7. Optional: connect SCADA to `:5020` — see [MODBUS.md](./MODBUS.md)
+7. Optional: in the **Modbus TCP** view click **Enable Modbus** (and tick **Allow SCADA writes** if SCADA has to write), then connect SCADA to `:5020` — see [MODBUS.md](./MODBUS.md)
 
 ## 5. Tests & checks
 

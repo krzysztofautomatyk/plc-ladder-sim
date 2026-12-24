@@ -42,8 +42,10 @@ are separate packages. `ElementType` (registry keys) excludes the `"parallel"` n
 ## Testing (Vitest)
 
 Unit-test **pure logic** modules under `features/ladder/lib/` and `shared/lib/`
-(addresses, layout, edits, shortcuts). Svelte components/stores need a browser
-environment and are covered by type-checking + the Rust engine tests instead.
+(addresses, layout, edits, shortcuts). Svelte components need a browser
+environment and are covered by type-checking + the Rust engine tests instead. The
+store can be tested in the Node environment with `shared/lib/api` mocked; see
+`src/shared/stores/plc.svelte.test.ts`.
 
 ```bash
 npm run check   # svelte-check (0/0)

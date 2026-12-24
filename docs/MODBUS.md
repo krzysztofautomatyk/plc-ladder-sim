@@ -11,6 +11,7 @@ Lab-oriented Modbus TCP **slave** for SCADA / HMI integration, with an enterpris
 | Port | **5020** (non-root alternative to 502) |
 | Unit ID | any / default |
 | Bind | `127.0.0.1:5020` by default |
+| Server | **stopped by default**; start it with **Enable Modbus** in the Modbus view |
 | Writes | **disabled by default**; enable explicitly in the Modbus view |
 | Write-protect mode | **Strict** (exception `0x02`) when a rule is write-protected |
 

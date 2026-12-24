@@ -4,7 +4,7 @@
 **Standard:** IEC 61131-3 Ladder Diagram (subset implemented by PLC Ladder Simulator Pro)  
 **Domain:** Municipal / industrial wet-well pump-out station with continuous inflow  
 **Load in app:** toolbar → **Water tank**  
-**Modbus map:** `docs/WATER_TANK_MODBUS_MAP.md` · auto-applied on load · `programs/water_tank_modbus_map.json`
+**Modbus map:** `docs/WATER_TANK_MODBUS_MAP.md` · auto-applied on load (the server and SCADA writes stay as they are, off by default, until enabled in the **Modbus TCP** view) · `programs/water_tank_modbus_map.json`
 
 ---
 
