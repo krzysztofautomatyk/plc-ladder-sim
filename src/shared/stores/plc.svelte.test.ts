@@ -1,6 +1,7 @@
 /**
  * PlcStore against a stateful api mock: a cold start and a Water Tank load must
- * leave the Modbus server and the SCADA write gate as the user set them.
+ * leave the Modbus server and the SCADA write gate as the user set them, and
+ * keep the user's Modbus map while a client may be writing through it.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createWaterTankModbusMap } from "../lib/waterTankModbusMap";
@@ -25,7 +26,27 @@ const backend = vi.hoisted(() => {
       write_enabled: false,
       last_error: "",
     };
-    state.map = { entries: [], identity_fallback: true, write_protect_mode: "strict" };
+    // A recognisable user map, so a test can tell that it was not touched.
+    state.map = {
+      entries: [
+        {
+          id: "user_rule",
+          enabled: true,
+          mapping_type: "direct",
+          symbol_name: "USER_TAG",
+          plc_area: "holding",
+          plc_start: 7,
+          plc_bit_offset: 0,
+          modbus_table: "holding",
+          modbus_start: 7,
+          length: 1,
+          is_write_protected: false,
+          comment: "user rule",
+        },
+      ],
+      identity_fallback: true,
+      write_protect_mode: "silent_drop",
+    };
     state.symbols = [];
   };
   return { state, reset };
@@ -136,6 +157,7 @@ describe("manual Water Tank load", () => {
         port: 5021,
       });
       const before = { ...backend.state.status };
+      const userMap = structuredClone(backend.state.map);
       const { plc, api } = await freshStore();
 
       await plc.loadWaterTank();
@@ -146,8 +168,31 @@ describe("manual Water Tank load", () => {
       expect(backend.state.status).toEqual(before);
       expect(plc.modbus).toEqual(before);
       expect(plc.message).toContain(label);
+
+      if (write_enabled) {
+        expect(api.setModbusMap).not.toHaveBeenCalled();
+        expect(backend.state.map).toEqual(userMap);
+        expect(plc.message).toMatch(/^Modbus map kept/);
+        expect(plc.message).toContain("Mapa rejestrów");
+      } else {
+        expect(backend.state.map).toEqual(createWaterTankModbusMap());
+        expect(plc.message).toMatch(/^Modbus map replaced/);
+      }
     }
   );
+
+  it("keeps the user map on init when writes are already on", async () => {
+    // As after a window reload: the backend keeps its state, the store is new.
+    backend.state.status.write_enabled = true;
+    const userMap = structuredClone(backend.state.map);
+    const { plc, api } = await freshStore();
+
+    await plc.init();
+
+    expect(api.setModbusMap).not.toHaveBeenCalled();
+    expect(backend.state.map).toEqual(userMap);
+    expect(plc.modbusMap).toEqual(userMap);
+  });
 
   it("says the Modbus status is unavailable when it cannot be read", async () => {
     const { plc, api } = await freshStore();
@@ -155,9 +200,80 @@ describe("manual Water Tank load", () => {
 
     await plc.loadWaterTank();
 
+    expect(api.setModbusMap).not.toHaveBeenCalled();
+    expect(plc.message).toMatch(/^Modbus map kept/);
     expect(plc.message).toContain("Modbus status unavailable");
     expect(plc.message).toContain("ipc down");
     expect(plc.message).not.toContain("writes ON");
     expect(plc.message).not.toContain("writes OFF");
+  });
+});
+
+describe("apply Water Tank map", () => {
+  it("installs the map, enables writes and starts the server", async () => {
+    const { plc } = await freshStore();
+
+    await plc.applyWaterTankMap();
+
+    expect(backend.state.map).toEqual(createWaterTankModbusMap());
+    expect(backend.state.status.write_enabled).toBe(true);
+    expect(backend.state.status.running).toBe(true);
+    expect(plc.message).toContain("MB ON :5020 · writes ON");
+  });
+
+  it("does not start a server that is already running", async () => {
+    Object.assign(backend.state.status, { enabled: true, running: true });
+    const { plc, api } = await freshStore();
+
+    await plc.applyWaterTankMap();
+
+    expect(api.startModbus).not.toHaveBeenCalled();
+    expect(plc.message).toContain("MB ON :5020 · writes ON");
+  });
+
+  it("enables and starts nothing when the map cannot be saved", async () => {
+    const before = structuredClone(backend.state);
+    const { plc, api } = await freshStore();
+    api.setModbusMap.mockResolvedValueOnce({ ok: false, error: "overlap" });
+
+    await plc.applyWaterTankMap();
+
+    expect(api.setModbusWriteEnabled).not.toHaveBeenCalled();
+    expect(api.startModbus).not.toHaveBeenCalled();
+    expect(backend.state).toEqual(before);
+    expect(plc.message).toContain("overlap");
+    expect(plc.message).not.toContain("writes ON");
+    expect(plc.message).not.toContain("MB ON");
+  });
+
+  it("still starts the server and reports it when writes cannot be enabled", async () => {
+    const { plc, api } = await freshStore();
+    api.setModbusWriteEnabled.mockResolvedValueOnce({ ok: false, error: "gate refused" });
+
+    await plc.applyWaterTankMap();
+
+    expect(api.startModbus).toHaveBeenCalledTimes(1);
+    expect(plc.message).toContain("MB ON :5020 · writes OFF");
+    expect(plc.message).toContain("gate refused");
+  });
+
+  it("reports the server as off when it cannot be started", async () => {
+    const { plc, api } = await freshStore();
+    api.startModbus.mockResolvedValueOnce({ ok: false, error: "port busy" });
+
+    await plc.applyWaterTankMap();
+
+    expect(plc.message).toContain("MB OFF :5020 · writes ON");
+    expect(plc.message).toContain("port busy");
+  });
+
+  it("claims no state when the final status read fails", async () => {
+    const { plc, api } = await freshStore();
+    api.getModbusStatus.mockResolvedValueOnce({ ok: false, error: "ipc down" });
+
+    await plc.applyWaterTankMap();
+
+    expect(plc.message).toContain("Modbus status unavailable: ipc down");
+    expect(plc.message).not.toMatch(/MB (ON|OFF)|writes (ON|OFF)/);
   });
 });

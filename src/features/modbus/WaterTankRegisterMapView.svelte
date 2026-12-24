@@ -4,7 +4,6 @@
    */
   import { plc } from "../../shared/stores/plc.svelte";
   import {
-    createWaterTankModbusMap,
     exportWaterTankRegisterMapJson,
     waterTankRegisterTable,
     type WaterTankRegisterRow,
@@ -74,15 +73,6 @@
     expandedHr = expandedHr === hr ? null : hr;
   }
 
-  async function applyMap() {
-    const err = await plc.saveModbusMap(createWaterTankModbusMap());
-    await plc.setModbusWriteEnabled(true);
-    if (!plc.modbus.running) await plc.startModbus();
-    plc.message = err
-      ? `Modbus map error: ${err}`
-      : `Mapa HR100–150 · writes ON · MB ${plc.modbus.running ? "ON" : "OFF"} :${plc.modbus.port}`;
-  }
-
   async function forceRow(row: WaterTankRegisterRow) {
     if (row.access !== "R/W" || row.live.kind !== "holding") return;
     const cur = liveValue(row) ?? 0;
@@ -107,7 +97,8 @@
     <div>
       <h1>Mapa rejestrów Modbus — Water Tank</h1>
       <p>
-        Wszystkie sygnały stacji w <strong>HR 100…150</strong> (FC03/06). Slave:
+        Po zastosowaniu tej mapy wszystkie sygnały stacji są w <strong>HR 100…121</strong> (FC03
+        czyta, FC06/16 zapisuje tylko R/W), a HR 122…150 to rezerwa i zwraca 0x02. Slave:
         <code>127.0.0.1:{plc.modbus.port}</code>.
         <strong>HR109 = SP_P1_ON</strong> (PLC R106, domyślnie 700) — nie mylić z PLC R109 (stała 0).
       </p>
@@ -122,7 +113,7 @@
       >
         {copySuccess ? "✓ Skopiowano JSON!" : "📋 Kopiuj konfigurację (JSON)"}
       </button>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => applyMap()}>
+      <button type="button" class="tia-btn tia-btn-primary" onclick={() => plc.applyWaterTankMap()}>
         Zastosuj mapę + włącz zapis
       </button>
       <button type="button" class="tia-btn" onclick={() => plc.setView("modbus")}>
@@ -176,6 +167,7 @@
   <div class="legend">
     <span><i class="sw rw"></i> R/W — FC06 OK gdy Allow writes</span>
     <span><i class="sw ro"></i> R — write-protect (0x02)</span>
+    <span><span class="badge">—</span> rezerwa: odczyt i zapis zwracają 0x02</span>
     <span>Klik live R/W → force z UI (bez Modbus)</span>
     <span>HR109 = SP_P1_ON (R106) · HR108 = SP_STOP (R105) · HR110 = SP_P2_ON (R107)</span>
   </div>

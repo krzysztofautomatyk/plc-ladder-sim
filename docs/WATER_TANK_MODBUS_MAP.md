@@ -1,21 +1,21 @@
 # Water Tank — Mapa rejestrów Modbus (HR 100…150)
 
 **Slave:** `127.0.0.1:5020`  
-**FC03** odczyt holding · **FC06/16** zapis (gdy *Allow SCADA writes*)  
+**FC03** odczyt holding · **FC06/16** zapis, tylko HR **R/W** (gdy *Allow SCADA writes*)  
 **Aplikacja:** toolbar → **Mapa rejestrów** · drzewo → *Device config → Mapa rejestrów*  
 **Kod:** `src/shared/lib/waterTankModbusMap.ts` · JSON: `programs/water_tank_modbus_map.json`
 
-Cały obraz stacji dla SCADA jest w **jednym bloku holding 100–150** (bity w HR100–103).
+Cały obraz stacji dla SCADA jest w **holding 100–121** (bity w HR100–103); reszta bloku, HR122–150, to rezerwa.
 
 ### Zapis z SCADA (ważne)
 
 | Problem | Przyczyna | Rozwiązanie |
 |---------|-----------|-------------|
 | **Exception 0x04 ServerDeviceFailure** | Globalny gate zapisu wyłączony | **Mapa rejestrów** → ☑ *Allow SCADA writes* albo *Zastosuj mapę + włącz zapis* · albo **Modbus TCP** → Allow SCADA writes |
-| **Exception 0x02 Illegal Data Address** | Reguła write-protected (RO) | Zapisuj tylko HR z kolumną **R/W** (np. 104–106, 108–110) |
+| **Exception 0x02 Illegal Data Address** | Reguła tylko do odczytu albo adres spoza mapy. FC15/16 odrzuca całe żądanie, jeśli choć jeden adres w nim nie jest zapisywalny | Zapisuj tylko HR z kolumną **R/W** (104–106, 108–110) |
 | Brak połączenia | Slave OFF | Start Modbus w aplikacji |
 
-Przycisk **Water tank** i start aplikacji ładują program, seed i mapę HR100–150, ale nie uruchamiają serwera ani nie włączają zapisu; jeśli były już włączone, zostają włączone. Włączasz je w **Modbus TCP** (*Enable Modbus* i *Allow SCADA writes*) albo przyciskiem *Zastosuj mapę + włącz zapis* w **Mapa rejestrów**, który robi jedno i drugie.
+Przycisk **Water tank** i start aplikacji ładują program i seed. Mapę HR100–150 wgrywają tylko przy wyłączonym zapisie (komunikat mówi, że mapa Modbus została zastąpiona). Przy włączonym zapisie albo gdy nie da się odczytać stanu Modbus, zostaje dotychczasowa mapa. Serwera i bramki zapisu ładowanie nie zmienia: nie uruchamia i nie włącza, a włączone zostają włączone. Włączasz je w **Modbus TCP** (*Enable Modbus* i *Allow SCADA writes*) albo przyciskiem *Zastosuj mapę + włącz zapis* w **Mapa rejestrów**, który robi jedno i drugie.
 
 **Uwaga adresów:** **HR109 = SP_P1_ON (PLC R106, seed 700)** — to nie jest PLC R109 (stała C0).  
 Żeby zmienić próg P1 z 700 → 650: **FC06 HR109 = 650** (przy writes ON).
@@ -48,9 +48,19 @@ Przycisk **Water tank** i start aplikacji ładują program, seed i mapę HR100�
 | **119** | P2_SS | R125 | R | Czas P2 s |
 | **120** | P1_STARTS | R126 | R | Starty P1 |
 | **121** | P2_STARTS | R127 | R | Starty P2 |
-| **122…150** | RES_* | — | R | Rezerwa |
+| **122…150** | RES_* | — | — | Rezerwa (niezmapowana): odczyt i zapis zwracają 0x02 |
 
 \* Przy RUN + SIM_EN (I0) program nadpisuje poziom.
+
+### Poza blokiem holding (tylko odczyt)
+
+| Modbus | Zawartość |
+|--------|-----------|
+| Coile 0–15 (FC01) | Q0–Q15 |
+| Wejścia dyskretne 0–15 (FC02) | I0–I15 |
+| IR0–IR7 (FC04) | Diagnostyka, patrz [MODBUS.md](MODBUS.md#diagnostic-input-registers) |
+
+Każdy inny adres zwraca 0x02 przy odczycie i przy zapisie.
 
 ### Bity HR100 (DI_PACK)
 
@@ -110,6 +120,8 @@ Przycisk **Water tank** i start aplikacji ładują program, seed i mapę HR100�
 FC03 start=100 quantity=22   → HR100…HR121 (cała stacja)
 ```
 
+Blok czytany od HR100 może obejmować najwyżej 22 rejestry (od HR122 jest 0x02). Zapis FC16 trzeba podzielić na 104–106 i 108–110, bo HR107 jest tylko do odczytu.
+
 ```python
 from pymodbus.client import ModbusTcpClient
 c = ModbusTcpClient("127.0.0.1", port=5020)
@@ -126,6 +138,6 @@ c.close()
 
 ## Ładowanie
 
-1. Toolbar **Water tank** — program + seed + ta mapa automatycznie.  
-2. Lub **Mapa rejestrów** → *Zastosuj mapę + włącz zapis* (włącza też zapis i uruchamia serwer).  
+1. Toolbar **Water tank** — program + seed; ta mapa wgrywa się automatycznie tylko przy wyłączonym zapisie.  
+2. Świadome wgranie mapy: **Mapa rejestrów** → *Zastosuj mapę + włącz zapis* (włącza też zapis i uruchamia serwer).  
 3. **Modbus TCP** → *Enable Modbus*, potem *Allow SCADA writes* (tylko HR R/W).

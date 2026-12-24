@@ -4,7 +4,7 @@
 **Standard:** IEC 61131-3 Ladder Diagram (subset implemented by PLC Ladder Simulator Pro)  
 **Domain:** Municipal / industrial wet-well pump-out station with continuous inflow  
 **Load in app:** toolbar → **Water tank**  
-**Modbus map:** `docs/WATER_TANK_MODBUS_MAP.md` · auto-applied on load (the server and SCADA writes stay as they are, off by default, until enabled in the **Modbus TCP** view) · `programs/water_tank_modbus_map.json`
+**Modbus map:** `docs/WATER_TANK_MODBUS_MAP.md` · auto-applied on load unless SCADA writes are enabled or the Modbus status cannot be read, in which case the current map stays (the server and SCADA writes stay as they are, off by default, until enabled in the **Modbus TCP** view) · `programs/water_tank_modbus_map.json`
 
 ---
 
@@ -160,6 +160,8 @@ Pumps **do not** drop out at 700 cm — they keep running until **200 cm**.
 | `TV1` / HR 2050 | RTO T1 ET (P2) |
 | `CV0` / HR 3072 | CTU C0 (P1 starts) |
 | `CV1` / HR 3074 | CTU C1 (P2 starts) |
+
+These are PLC addresses; the Water Tank Modbus map does not expose them. Over Modbus, run time and start counts are in HR114–121.
 
 ---
 

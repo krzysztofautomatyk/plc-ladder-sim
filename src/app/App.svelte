@@ -125,7 +125,7 @@
       onchange={onFile}
     />
     {#if plc.message}
-      <span class="msg-bar">{plc.message}</span>
+      <span class="msg-bar" title={plc.message}>{plc.message}</span>
     {/if}
   </div>
 

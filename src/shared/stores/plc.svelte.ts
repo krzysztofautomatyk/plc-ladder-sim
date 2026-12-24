@@ -343,15 +343,17 @@ class PlcStore {
     return res.error ?? "save failed";
   }
 
-  async startModbus() {
+  async startModbus(): Promise<string | null> {
     const res = await api.startModbus();
     if (res.ok && res.data) {
       this.modbus = res.data;
       this.message = `Modbus ON · port ${res.data.port}`;
-    } else {
-      this.message = res.error ?? "Modbus start failed";
-      await this.refreshModbus();
+      return null;
     }
+    const error = res.error ?? "Modbus start failed";
+    this.message = error;
+    await this.refreshModbus();
+    return error;
   }
 
   async stopModbus() {
@@ -373,15 +375,17 @@ class PlcStore {
     }
   }
 
-  async setModbusWriteEnabled(allow: boolean) {
+  async setModbusWriteEnabled(allow: boolean): Promise<string | null> {
     const res = await api.setModbusWriteEnabled(allow);
     if (res.ok && res.data) {
       this.modbus = res.data;
       this.message = allow ? "Modbus writes enabled" : "Modbus read-only";
-    } else {
-      this.message = res.error ?? "set Modbus write mode failed";
-      await this.refreshModbus();
+      return null;
     }
+    const error = res.error ?? "set Modbus write mode failed";
+    this.message = error;
+    await this.refreshModbus();
+    return error;
   }
 
   async saveModbusMap(map: ModbusMapSnapshot): Promise<string | null> {
@@ -393,6 +397,33 @@ class PlcStore {
     }
     this.message = res.error ?? "save map failed";
     return res.error ?? "save map failed";
+  }
+
+  /** Server and write gate as read from the backend, for status messages. */
+  private modbusStateText(st: ModbusStatus): string {
+    return `MB ${st.running ? "ON" : "OFF"} :${st.port} · writes ${st.write_enabled ? "ON" : "OFF"}`;
+  }
+
+  /**
+   * The user's explicit "apply map and allow writes". A map that cannot be saved
+   * must not open the write gate or start the server on the previous map.
+   */
+  async applyWaterTankMap() {
+    const mapErr = await this.saveModbusMap(createWaterTankModbusMap());
+    if (mapErr) {
+      this.message = `Błąd mapy Modbus (zapis i serwer bez zmian): ${mapErr}`;
+      return;
+    }
+    const writeErr = await this.setModbusWriteEnabled(true);
+    const startErr = this.modbus.running ? null : await this.startModbus();
+
+    const st = await api.getModbusStatus();
+    let state = `Modbus status unavailable: ${st.error ?? "get_modbus_status failed"}`;
+    if (st.ok && st.data) {
+      this.modbus = st.data;
+      state = this.modbusStateText(st.data);
+    }
+    this.message = ["Mapa HR100–150", state, writeErr, startErr].filter(Boolean).join(" · ");
   }
 
   async loadDemo() {
@@ -443,21 +474,34 @@ class PlcStore {
       else this.symbols = tags;
 
       // Dedicated SCADA map (HR100–150). The server and the write gate need the
-      // user's explicit consent, so loading a project never changes them. The
-      // status is read directly: refreshModbus() would overwrite the saved map
-      // in browser mock mode.
-      const mbMap = createWaterTankModbusMap();
-      const mapErr = await this.saveModbusMap(mbMap);
+      // user's explicit consent, so loading a project never changes them. An
+      // enabled write gate means that a client may be using the current map, so
+      // a project load must not swap it, nor may it when the state is unknown.
+      // The status is read directly: refreshModbus() would overwrite the saved
+      // map in browser mock mode.
       const st = await api.getModbusStatus();
-      let mbState = `Modbus status unavailable: ${st.error ?? "get_modbus_status failed"}`;
+      // The toolbar shows about 50 characters, so the map outcome goes first.
+      let mapOutcome: string;
+      let mbState: string | null = null;
+      let mapErr: string | null = null;
       if (st.ok && st.data) {
         this.modbus = st.data;
-        mbState = `MB ${st.data.running ? "ON" : "OFF"} :${st.data.port} · writes ${st.data.write_enabled ? "ON" : "OFF"}`;
+        mbState = this.modbusStateText(st.data);
+        if (st.data.write_enabled) {
+          mapOutcome = "Modbus map kept (writes ON) → Mapa rejestrów";
+        } else {
+          mapErr = await this.saveModbusMap(createWaterTankModbusMap());
+          mapOutcome = "Modbus map replaced: HR100–150";
+        }
+      } else {
+        mapOutcome = `Modbus map kept · Modbus status unavailable: ${st.error ?? "get_modbus_status failed"}`;
       }
       if (mapErr) {
         this.message = `Water tank loaded · Modbus map error: ${mapErr}`;
       } else {
-        this.message = `Water_Tank_Dual_Pump · ${prog.rungs.length} nets · Modbus HR100–150 · ${mbState} · 200/700/800 cm`;
+        this.message = [mapOutcome, prog.name, `${prog.rungs.length} nets`, mbState, "200/700/800 cm"]
+          .filter(Boolean)
+          .join(" · ");
       }
     } catch (e) {
       this.message = `Water tank load failed: ${e instanceof Error ? e.message : String(e)}`;
