@@ -5,6 +5,8 @@
 
 mod audit;
 mod commands;
+#[cfg(all(feature = "dev-mcp", debug_assertions))]
+mod dev_mcp;
 mod logbuf;
 mod plc;
 

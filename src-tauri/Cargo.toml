@@ -15,6 +15,11 @@ license = "MIT"
 name = "plc_ladder_sim_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Dev-only: MCP server that drives the real app window (src/dev_mcp.rs).
+# Never enabled by default; the module is also compiled out without debug_assertions.
+dev-mcp = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
