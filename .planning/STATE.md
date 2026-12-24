@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 Phase: 2 — Zerowanie Q przy FAULT i STOP
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-24 — Completed quick task 261224-kh5: gałęzie równoległe bez zasilania (CR-02)
+Last activity: 2026-12-24 — Completed quick task 261224-mfq: odrzucony import i Demo nie podmieniają programu w edytorze
 
 Progress: [████░░░░░░] 40%
 
@@ -111,6 +111,7 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 | 261224-jc8 | Stopka pokazuje hash załadowanego programu po starcie, Water Tank, Demo i imporcie JSON | 2026-12-24 | ec395d5 | [261224-jc8-po-starcie-stopka-pokazuje-hash-programu](./quick/261224-jc8-po-starcie-stopka-pokazuje-hash-programu/) |
 | 261224-jg6 | Modbus: Disable i zmiana portu rozłączają klientów, zajęty port zwraca błąd, test bramki zapisu FC15 | 2026-12-24 | 3a27c35 | [261224-jg6-modbus-server-disable-and-port-change-di](./quick/261224-jg6-modbus-server-disable-and-port-change-di/) |
 | 261224-kh5 | Bloki i styki w gałęzi równoległej nie działają bez zasilania grupy (CR-02) | 2026-12-24 | 741f343 | [261224-kh5-bloki-w-galezi-rownoleglej-nie-wykonuja-](./quick/261224-kh5-bloki-w-galezi-rownoleglej-nie-wykonuja-/) |
+| 261224-mfq | Odrzucony import JSON lub Demo nie podmienia programu w edytorze i nie ukrywa błędu | 2026-12-24 | ba9814e | [261224-mfq-importjsonfile-loaddemo-replace-the-edit](./quick/261224-mfq-importjsonfile-loaddemo-replace-the-edit/) |
 
 ### Roadmap Evolution
 
