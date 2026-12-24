@@ -225,22 +225,10 @@ impl PlcEngine {
                 warn!(error = %e, "could not set high thread priority");
             }
 
-            let rt = match tokio::runtime::Builder::new_current_thread()
+            let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
-                .build()
-            {
-                Ok(rt) => rt,
-                Err(e) => {
-                    error!(error = %e, "failed to build engine runtime");
-                    engine.memory.raise_fault(100, format!("runtime: {e}"));
-                    engine.running.store(false, Ordering::SeqCst);
-                    return;
-                }
-            };
-
-            rt.block_on(Arc::clone(&engine).scan_loop(events));
-            engine.finish_scan_thread(|| engine.running.store(false, Ordering::SeqCst));
-            info!("PLC scan engine stopped");
+                .build();
+            engine.run_scan_thread(events, runtime);
         });
         if let Err(e) = spawn(job) {
             error!(error = %e, "failed to spawn engine thread");
@@ -251,6 +239,28 @@ impl PlcEngine {
 
         info!("PLC scan engine started");
         Ok(())
+    }
+
+    /// Body of the scan thread. The runtime is passed in as built, so that a
+    /// test can hand over a failure.
+    fn run_scan_thread(
+        self: Arc<Self>,
+        events: impl ScanEvents,
+        runtime: std::io::Result<tokio::runtime::Runtime>,
+    ) {
+        let rt = match runtime {
+            Ok(rt) => rt,
+            Err(e) => {
+                error!(error = %e, "failed to build engine runtime");
+                self.memory.raise_fault(100, format!("runtime: {e}"));
+                self.running.store(false, Ordering::SeqCst);
+                return;
+            }
+        };
+
+        rt.block_on(Arc::clone(&self).scan_loop(events));
+        self.finish_scan_thread(|| self.running.store(false, Ordering::SeqCst));
+        info!("PLC scan engine stopped");
     }
 
     /// Last step of the scan thread. `release` frees `running`, here and on a
