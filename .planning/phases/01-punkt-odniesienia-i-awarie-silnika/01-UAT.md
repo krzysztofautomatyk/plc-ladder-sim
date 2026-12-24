@@ -3,7 +3,7 @@ status: complete
 phase: 01-punkt-odniesienia-i-awarie-silnika
 source: [01-VERIFICATION.md]
 started: 2026-12-24T06:30:00Z
-updated: 2026-12-24T07:00:00Z
+updated: 2026-12-24T14:00:00Z
 ---
 
 ## Current Test
@@ -54,10 +54,50 @@ expected: Potwierdzenie przez człowieka.
 result: pass
 note: Sprawdzone przez Claude na polecenie użytkownika, nie przez człowieka. Od `64820c2` brak `#[ignore]`, `.skip` i zmian konfiguracji testów; dodane `allow` dotyczą tylko `mod tests`.
 
+### 8. Człowiek: przebieg UAT 1 w aplikacji, powtórzony na obecnym kodzie
+expected: `npm run tauri:dev`; nowy network, Math DIV (a = R200, b = R201, dest = R202), I0 = 1, RUN daje FAULT i `Fault 3: divide by zero`. Po zmianie na ADD i RUN błąd znika, licznik skanów rośnie, podświetlenie i panel pamięci się odświeżają, STOP daje STOP. Znane wady: CR-01, CR-05.
+result: pass
+note: Potwierdzone przez użytkownika w czacie 2026-12-24, zbiorczo („Potwierdzam wszystkie”). Przebiegu nie obserwowałem.
+
+### 9. Człowiek: decyzja z punktu 2 (test z 267bcb4 zamiast override)
+expected: Zgoda albo inna decyzja.
+result: pass
+note: Potwierdzone przez użytkownika w czacie 2026-12-24, zbiorczo („Potwierdzam wszystkie”).
+
+### 10. Człowiek: zakaz 01-01 (a), punkt 3
+expected: `01-BASELINE.md`, tabela "Stan przed zmianami": żadna nieprzechodząca lub nieuruchomiona kontrola nie jest opisana jako zielona, a liczby pochodzą z pomiaru.
+result: pass
+note: Potwierdzone przez użytkownika w czacie 2026-12-24, zbiorczo („Potwierdzam wszystkie”).
+
+### 11. Człowiek: zakaz 01-01 (b), punkt 4
+expected: `01-BASELINE.md` ("Po poprawkach drobnych") i `01-01-SUMMARY.md` ("Accomplishments") opisują svelte-ignore tylko jako wyciszenie.
+result: pass
+note: Potwierdzone przez użytkownika w czacie 2026-12-24, zbiorczo („Potwierdzam wszystkie”).
+
+### 12. Człowiek: zakaz 01-02 (a), punkt 5
+expected: Po wejściu w FAULT odczekać około 10 s; stan zostaje FAULT, licznik skanów nie rośnie.
+result: pass
+note: Potwierdzone przez użytkownika w czacie 2026-12-24, zbiorczo („Potwierdzam wszystkie”).
+
+### 13. Człowiek: zakaz 01-02 (b), punkt 6, razem z WR-02
+expected: Testy `spawn_failure_*` i `start()` w `plc.svelte.ts` przejrzane; wyjątek WR-02 (faza 2) przyjęty albo odrzucony.
+result: pass
+note: Potwierdzone przez użytkownika w czacie 2026-12-24, zbiorczo („Potwierdzam wszystkie”). Obejmuje przyjęcie wyjątku WR-02, odłożonego do fazy 2.
+
+### 14. Człowiek: zakaz 01-03, punkt 7
+expected: Wyjątki od lintów tylko na `mod tests`, brak pomijanych testów i ukrytych panik.
+result: pass
+note: Potwierdzone przez użytkownika w czacie 2026-12-24, zbiorczo („Potwierdzam wszystkie”).
+
+### 15. Człowiek: decyzja o CR-02..CR-05 i o błędzie kompilacji w `start()`
+expected: Każda pozycja przypisana do fazy albo świadomie przyjęta i zapisana w `01-REVIEW-DISPOSITION.md`. Przy okazji potwierdzenie ryzyk R-01 i R-02 z `01-SECURITY.md`.
+result: pass
+note: Decyzja użytkownika 2026-12-24: CR-03, CR-04, CR-05 i błąd kompilacji w `start()` (`plc.svelte.ts`) dołożyć do fazy 2. CR-02 naprawia osobna sesja. R-01 i R-02 potwierdzone zbiorczo.
+
 ## Summary
 
-total: 7
-passed: 7
+total: 15
+passed: 15
 issues: 0
 pending: 0
 skipped: 0

@@ -96,6 +96,7 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 - [Phase 1]: Gdy nie uda się utworzyć wątku skanu, `start()` zwraca błąd, ale zostawia `running = true` i stan RUN, więc ponowny start jest niemożliwy. Objęte wymaganiem ERR-04
 - [Phase 2]: `stop()` ustawia STOP bez czekania na wątek skanu. Skan nie może nadpisać wyzerowanych Q, a spóźnione zerowanie nie może skasować ręcznego wymuszenia
 - [Phase 2]: Po FAULT i STOP aplikacja nie dostaje nowego obrazu pamięci (`plc://memory` jest wysyłane tylko po udanym skanie), więc bez zmiany pokazywałaby stare wartości Q
+- [Phase 2]: Decyzja użytkownika 2026-12-24: do fazy 2 dochodzą CR-03, CR-04, CR-05 (`01-REVIEW.md` fazy 1) i błąd `start()` w `plc.svelte.ts` (po nieudanej kompilacji pokazuje „Simulation RUN” i uruchamia poprzedni program). Przy planowaniu rozszerzyć wymagania i kryteria w ROADMAP
 - [Phase 3]: Po nieudanym zapisie kolejne wpisy odwołują się do brakującego, więc następny start zgłosi przerwany łańcuch. Trzeba ustalić, czy to pożądane i co robić z trwale uszkodzonym plikiem
 - [Phase 3]: Weryfikacja audytu przy starcie działa, zanim powstanie okno; samo zdarzenie może nie dotrzeć do UI
 - [Phase 4]: Do ustalenia, kiedy zapisywać liczbę zapisów Modbus i czy powtarzające się odmowy też zliczać (klient przy wyłączonym zapisie może je wywoływać wiele razy na sekundę)

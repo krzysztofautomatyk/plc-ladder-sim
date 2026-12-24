@@ -13,15 +13,15 @@ findings:
     title: "Bloki w gałęzi równoległej wykonują się, choć do grupy nie dochodzi zasilanie"
   - id: CR-03
     severity: critical
-    disposition: open
+    disposition: deferred
     title: "MOVE, MATH i CMP po cichu gubią numer bitu i operują na całym słowie"
   - id: CR-04
     severity: critical
-    disposition: open
+    disposition: deferred
     title: "Dwa bloki z tym samym numerem timera lub licznika niszczą sobie stan, a kompilator to przyjmuje"
   - id: CR-05
     severity: critical
-    disposition: open
+    disposition: deferred
     title: "Po FAULT interfejs nie dostaje obrazu procesu i pokazuje wyjścia sprzed błędu"
   - id: WR-01
     severity: warning
@@ -109,9 +109,9 @@ findings:
     title: "ET timera zatrzymuje się na 65535 ms przy dłuższych nastawach"
   - id: IN-04
     severity: info
-    disposition: open
+    disposition: fixed
     title: "Wyciszone ostrzeżenia a11y zasłaniają brak obsługi klawiaturą, część wyciszeń jest martwa"
-open: 25
+open: 21
 total: 27
 recorded: 2026-12-24T13:31:29.787Z
 ---
@@ -121,10 +121,10 @@ recorded: 2026-12-24T13:31:29.787Z
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
 | CR-01 | critical | deferred | odłożone do fazy 2 decyzją użytkownika (SAFE-06) |
-| CR-02 | critical | open | - |
-| CR-03 | critical | open | - |
-| CR-04 | critical | open | - |
-| CR-05 | critical | open | - |
+| CR-02 | critical | open | naprawa w osobnej sesji (uruchomiona 2026-12-24) |
+| CR-03 | critical | deferred | decyzja użytkownika 2026-12-24: dołożyć do fazy 2 |
+| CR-04 | critical | deferred | decyzja użytkownika 2026-12-24: dołożyć do fazy 2 |
+| CR-05 | critical | deferred | decyzja użytkownika 2026-12-24: dołożyć do fazy 2 |
 | WR-01 | warning | open | - |
 | WR-02 | warning | deferred | odłożone do fazy 2 decyzją użytkownika (SAFE-07) |
 | WR-03 | warning | open | - |
@@ -146,7 +146,7 @@ recorded: 2026-12-24T13:31:29.787Z
 | IN-08 | info | open | - |
 | IN-09 | info | open | - |
 | IN-10 | info | open | - |
-| IN-04 | info | open | - (not in the current review) |
+| IN-04 | info | fixed | `2577ac3`, `7eccfd3` (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
