@@ -134,7 +134,9 @@ describe("importJsonFile() with a file that is not JSON", () => {
     await plc.importJsonFile(new File(["not json"], "program.json"));
 
     expect(api.updateProgram).not.toHaveBeenCalled();
-    expect(plc.message).toBe("first refusal");
+    expect(plc.message).toBe(
+      "Program not imported. Choose a valid program JSON file. (first refusal)"
+    );
     expect(plc.program.name).toBe(initialName);
     expect(plc.status).toEqual(startup);
   });
