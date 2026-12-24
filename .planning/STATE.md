@@ -71,7 +71,7 @@ Recent decisions affecting current work:
 - [Roadmap]: Testy komend (TEST) są na końcu, bo sprawdzają wpisy audytu z AUDIT-04 i zachowanie Q z SAFE
 - [Phase 01]: insert-phase: wszystkie większe zastane problemy z zależnościami (cargo audit, npm audit) idą do fazy 1.1; faza 1 jest kontynuowana
 - [Phase 01]: is_running i start_with czekają po FAULT na koniec wątku skanu (najwyżej 500 ms), po STOP nie czekają
-- [Phase 01]: Otwarte, do decyzji użytkownika: RUN tuż po STOP może zwrócić 'simulation already running' (wątek skanu śpi do końca cyklu)
+- [Phase 01]: RUN tuż po STOP może zwrócić 'simulation already running' (wątek skanu śpi do końca cyklu); użytkownik zdecydował naprawić to w Phase 2 (SAFE-05)
 
 ### Pending Todos
 

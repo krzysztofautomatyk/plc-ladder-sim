@@ -26,6 +26,7 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 - [ ] **SAFE-02**: Przejście w STOP zeruje wszystkie wyjścia Q, bez nadpisania ich przez trwający skan
 - [ ] **SAFE-03**: Po zerowaniu przy stojącym silniku można ręcznie wymusić Q z aplikacji i przez Modbus (jeśli zapis jest włączony)
 - [ ] **SAFE-04**: Dokumentacja opisuje zachowanie wyjść przy FAULT i STOP
+- [ ] **SAFE-05**: RUN wciśnięty zaraz po STOP uruchamia symulację zamiast zwracać „simulation already running”, co potwierdza test
 
 ### Błędy silnika
 
@@ -71,6 +72,7 @@ Odłożone.
 | SAFE-02 | Phase 2 | Pending |
 | SAFE-03 | Phase 2 | Pending |
 | SAFE-04 | Phase 2 | Pending |
+| SAFE-05 | Phase 2 | Pending |
 | ERR-01 | Phase 1 | Complete |
 | ERR-02 | Phase 1 | Complete |
 | ERR-03 | Phase 1 | Complete |
@@ -80,10 +82,10 @@ Odłożone.
 | TEST-03 | Phase 4 | Pending |
 
 **Coverage:**
-- v1 requirements: 18 total
-- Mapped to phases: 18
+- v1 requirements: 19 total
+- Mapped to phases: 19
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-24*
-*Last updated: 2026-12-24 after roadmap creation*
+*Last updated: 2026-12-24 after adding SAFE-05*

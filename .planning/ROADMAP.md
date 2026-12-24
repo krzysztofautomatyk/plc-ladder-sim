@@ -57,12 +57,13 @@ Plans:
 ### Phase 2: Zerowanie Q przy FAULT i STOP
 **Goal**: Gdy silnik przestaje pracować, wyjścia Q są w znanym stanie: wszystkie wyzerowane, dopóki użytkownik świadomie ich nie wymusi.
 **Depends on**: Phase 1
-**Requirements**: SAFE-01, SAFE-02, SAFE-03, SAFE-04
+**Requirements**: SAFE-01, SAFE-02, SAFE-03, SAFE-04, SAFE-05
 **Success Criteria** (what must be TRUE):
   1. Gdy program z załączonymi wyjściami wpada w FAULT, wszystkie Q mają wartość 0 zarówno w aplikacji, jak i w odczycie przez Modbus.
   2. Po STOP wszystkie Q mają wartość 0 w aplikacji i przez Modbus i tak zostają, także gdy STOP trafi w środek trwającego skanu; potwierdza to test tego wyścigu.
   3. Przy silniku w STOP lub FAULT użytkownik może wymusić Q z aplikacji, a klient Modbus może to zrobić przy włączonym zapisie. Wymuszona wartość utrzymuje się do kolejnej zmiany; przy wyłączonym zapisie Modbus dostaje odmowę i Q się nie zmienia.
   4. Dokumentacja mówi, co dzieje się z Q przy FAULT i STOP, które obszary pamięci zachowują wartości i kiedy można ręcznie wymusić wyjście.
+  5. RUN wciśnięty zaraz po STOP, zanim wątek skanu skończy cykl, uruchamia symulację i nie zwraca „simulation already running”; potwierdza to test.
 **Plans**: TBD
 
 ### Phase 3: Widoczne awarie dziennika audytu
