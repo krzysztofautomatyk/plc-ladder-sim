@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Zerowanie Q przy FAULT i STOP
 status: executing
-stopped_at: Completed 02-01-PLAN.md
-last_updated: "2026-12-24T17:28:48.627Z"
+stopped_at: Completed 02-02-PLAN.md
+last_updated: "2026-12-24T17:35:54.327Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 02 execution started
-state_head: 4ec1a7a0837098c4818eba755f38febba67dbd02
+state_head: 1f078145c1fe5a9480727a605c307d751d8e05c9
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 10
-  completed_plans: 7
+  completed_plans: 8
   percent: 40
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 ## Current Position
 
 Phase: 02 (Zerowanie Q przy FAULT i STOP) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 02 execution started
 
@@ -63,6 +63,7 @@ Progress: [████░░░░░░] 40%
 | Phase 01.1 P02 | 3 min | 2 tasks | 5 files |
 | Phase 01.1 P03 | 5 min | 2 tasks | 2 files |
 | Phase 02 P01 | 7 min | 3 tasks | 6 files |
+| Phase 02 P02 | 5min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -87,6 +88,9 @@ Recent decisions affecting current work:
 - [Phase 02]: Q jest zerowane przed publikacją STOP lub FAULT w jednym przejściu pod scan_gate; pierwsze przejście z RUN wygrywa (zamyka też WR-03)
 - [Phase 02]: Nieudane utworzenie wątku skanu nie zeruje Q; nieudana budowa runtime to przejście w FAULT, więc zeruje
 - [Phase 02]: Czekanie na wychodzący wątek po STOP i FAULT ma jeden limit 500 ms (THREAD_EXIT_LIMIT)
+- [Phase 02]: Spóźnione zdarzenie run jest rozpoznawane po scan_count względem statusu w oknie; start() nie ustawia blokady
+- [Phase 02]: Błąd widziany w zdarzeniu podczas startu ma pierwszeństwo przed odpowiedzią komendy start
+- [Phase 02]: Mock przeglądarkowy odpowiada błędem na get_memory_snapshot bez logowania, bo store pyta co 500 ms
 
 ### Pending Todos
 
@@ -131,6 +135,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T17:28:48.533Z
-Stopped at: Completed 02-01-PLAN.md
+Last session: 2026-12-24T17:35:54.232Z
+Stopped at: Completed 02-02-PLAN.md
 Resume file: None

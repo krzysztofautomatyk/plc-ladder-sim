@@ -39,7 +39,7 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 - [ ] **SAFE-06**: Po STOP aplikacja pokazuje stan zatrzymany: status nie zgłasza `running`, a RUN jest dostępny bez drugiego kliknięcia STOP; po stronie silnika potwierdza to test (CR-01 z przeglądu fazy 1)
 - [x] **SAFE-07**: Gdy wątek skanu nie może zbudować runtime, aplikacja dostaje informację o FAULT i nie pokazuje symulacji jako działającej, co potwierdza test (WR-02 z przeglądu fazy 1)
 - [ ] **SAFE-08**: Aplikacja pokazuje rzeczywisty obraz wyjść i stan silnika po FAULT i przy STOP, także po zapisie z klienta Modbus (CR-05 z przeglądu fazy 1)
-- [ ] **SAFE-09**: Gdy kompilacja przed RUN się nie powiedzie, symulacja nie startuje, poprzedni program nie jest uruchamiany, a błąd kompilacji zostaje widoczny
+- [x] **SAFE-09**: Gdy kompilacja przed RUN się nie powiedzie, symulacja nie startuje, poprzedni program nie jest uruchamiany, a błąd kompilacji zostaje widoczny
 
 ### Wykonanie programu
 
@@ -100,7 +100,7 @@ Odłożone.
 | SAFE-06 | Phase 2 | Pending |
 | SAFE-07 | Phase 2 | Complete |
 | SAFE-08 | Phase 2 | Pending |
-| SAFE-09 | Phase 2 | Pending |
+| SAFE-09 | Phase 2 | Complete |
 | EXEC-01 | Phase 2 | Pending |
 | EXEC-02 | Phase 2 | Pending |
 | ERR-01 | Phase 1 | Complete |
