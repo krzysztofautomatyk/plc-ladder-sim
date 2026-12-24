@@ -37,6 +37,16 @@ describe("in a browser", () => {
 
     expect(res).toEqual({ ok: true, data: null });
   });
+
+  it("answers get_memory_snapshot with an error", async () => {
+    const res = await api.getMemory();
+
+    expect(res.ok).toBe(false);
+    expect(res.data).toBeUndefined();
+    expect(res.error).toContain("browser");
+    // The store asks twice a second, so this answer is not logged.
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
 
 describe("in Tauri", () => {

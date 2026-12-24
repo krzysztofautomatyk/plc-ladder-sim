@@ -140,7 +140,8 @@ type Store = Awaited<ReturnType<typeof freshStore>>;
 
 beforeEach(() => {
   vi.resetModules();
-  vi.clearAllMocks();
+  // Also drops the answers that a test left on a mock.
+  vi.resetAllMocks();
 });
 
 afterEach(() => {
@@ -359,5 +360,150 @@ describe("messages", () => {
     expect(plc.message).toBe(
       "FAULT 100: runtime: boom. Outputs Q cleared: press RUN again or restart the app."
     );
+  });
+});
+
+describe("memory refresh while the engine does not run", () => {
+  type Answer = CommandResult<MemorySnapshot>;
+  const answer = (data: MemorySnapshot): Answer => ({ ok: true, data });
+
+  /** A stopped store on a fake clock, switched on after the imports. */
+  async function idleStore() {
+    const store = await freshStore(() => vi.useFakeTimers());
+    store.api.getMemory.mockClear();
+    return store;
+  }
+
+  /** Lets the pending promises settle without reaching the next refresh. */
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  const nextRefresh = () => vi.advanceTimersByTimeAsync(500);
+
+  it("reads the memory image every 500 ms while the engine is stopped", async () => {
+    const { plc, api } = await idleStore();
+    api.getMemory.mockResolvedValue(answer(image("stop", 0, [5])));
+
+    await vi.advanceTimersByTimeAsync(499);
+    expect(api.getMemory).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(api.getMemory).toHaveBeenCalledExactlyOnceWith(true);
+    expect(plc.memory.coils[5]).toBe(true);
+    expect(plc.message).toBe("");
+
+    events.tick(tick("fault", 0, boom));
+    events.fault(tick("fault", 0, boom));
+    api.getMemory.mockResolvedValue(answer(image("fault", 0, [6], boom)));
+    await nextRefresh();
+
+    expect(plc.memory.coils[6]).toBe(true);
+    expect(plc.status).toMatchObject({ running: false, run_state: "fault" });
+    expect(plc.message).toBe(boomText);
+  });
+
+  it("does not read in RUN and drops a reply that arrives after RUN", async () => {
+    const { plc, api } = await idleStore();
+    events.tick(tick("run", 1));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(api.getMemory).not.toHaveBeenCalled();
+
+    events.tick(tick("stop", 1));
+    const read = deferred<Answer>();
+    api.getMemory.mockReturnValueOnce(read.promise);
+    await nextRefresh();
+    expect(api.getMemory).toHaveBeenCalledOnce();
+    events.tick(tick("run", 2));
+    read.resolve(answer(image("stop", 1, [5])));
+    await settle();
+
+    expect(plc.memory.coils[5]).toBe(false);
+    expect(plc.status).toMatchObject({ running: true, run_state: "run" });
+  });
+
+  it("keeps one memory read in flight", async () => {
+    const { api } = await idleStore();
+    const read = deferred<Answer>();
+    api.getMemory.mockReturnValue(read.promise);
+
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(api.getMemory).toHaveBeenCalledOnce();
+    read.resolve(answer(image("stop", 0)));
+    await nextRefresh();
+    expect(api.getMemory).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not undo a force made while a read was in flight", async () => {
+    const { plc, api } = await idleStore();
+    const read = deferred<Answer>();
+    api.getMemory.mockReturnValueOnce(read.promise);
+    await nextRefresh();
+    api.setCoil.mockResolvedValueOnce({ ok: true, data: true });
+
+    await plc.toggleCoil(5);
+    read.resolve(answer(image("stop", 0)));
+    await settle();
+
+    expect(api.getMemory).toHaveBeenCalledOnce();
+    expect(plc.memory.coils[5]).toBe(true);
+  });
+
+  it("drops a memory reply when the status changed while it was in flight", async () => {
+    const { plc, api } = await idleStore();
+    const read = deferred<Answer>();
+    api.getMemory.mockReturnValueOnce(read.promise);
+    await nextRefresh();
+
+    events.tick(tick("fault", 0, boom));
+    read.resolve(answer(image("run", 5, [0])));
+    await settle();
+
+    expect(api.getMemory).toHaveBeenCalledOnce();
+    expect(plc.status).toMatchObject({ running: false, run_state: "fault" });
+    expect(plc.memory.coils[0]).toBe(false);
+  });
+
+  it("notices an outside run after an outside reset", async () => {
+    const { plc, api } = await idleStore();
+    plc.status = status({ scan_count: 900 });
+    events.tick(tick("run", 1));
+    events.memory(image("run", 1, [0]));
+    expect(plc.status).toMatchObject({ run_state: "stop", scan_count: 900 });
+    expect(plc.memory.coils[0]).toBe(false);
+
+    api.getMemory.mockResolvedValue(answer(image("run", 20, [0])));
+    await nextRefresh();
+
+    expect(plc.status).toMatchObject({ running: true, run_state: "run", scan_count: 20 });
+    expect(plc.memory.coils[0]).toBe(true);
+    events.tick(tick("run", 21));
+    expect(plc.status).toMatchObject({ run_state: "run", scan_count: 21 });
+  });
+
+  it("keeps reading after a failed memory read", async () => {
+    const { plc, api } = await idleStore();
+    plc.message = "kept";
+    const before = plc.memory;
+    api.getMemory.mockResolvedValueOnce({ ok: false, error: "refused" });
+    api.getMemory.mockResolvedValueOnce(answer(image("stop", 0, [5])));
+
+    await nextRefresh();
+    expect(plc.memory).toBe(before);
+    expect(plc.message).toBe("kept");
+    await nextRefresh();
+
+    expect(plc.memory.coils[5]).toBe(true);
+    expect(plc.message).toBe("kept");
+  });
+
+  it("stops reading after destroy", async () => {
+    const { plc, api } = await idleStore();
+    api.getMemory.mockResolvedValue(answer(image("stop", 0)));
+    await nextRefresh();
+    expect(api.getMemory).toHaveBeenCalledOnce();
+
+    plc.destroy();
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(api.getMemory).toHaveBeenCalledOnce();
   });
 });
