@@ -4,12 +4,12 @@ current_phase: 01
 current_phase_name: Punkt odniesienia i awarie silnika
 status: executing
 stopped_at: Completed 01-01-PLAN.md
-last_updated: "2026-12-24T05:55:42.831Z"
+last_updated: "2026-12-24T05:56:07.886Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 01 execution started
-state_head: 8b2c03eef6a618863ecc50da08ff0682f661f46f
+state_head: 4c807a389eba05c3701317f06151ac55ea7e7281
 progress:
-  total_phases: 4
+  total_phases: 5
   completed_phases: 0
   total_plans: 3
   completed_plans: 1
@@ -86,6 +86,10 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 - [Phase 3]: Po nieudanym zapisie kolejne wpisy odwołują się do brakującego, więc następny start zgłosi przerwany łańcuch. Trzeba ustalić, czy to pożądane i co robić z trwale uszkodzonym plikiem
 - [Phase 3]: Weryfikacja audytu przy starcie działa, zanim powstanie okno; samo zdarzenie może nie dotrzeć do UI
 - [Phase 4]: Do ustalenia, kiedy zapisywać liczbę zapisów Modbus i czy powtarzające się odmowy też zliczać (klient przy wyłączonym zapisie może je wywoływać wiele razy na sekundę)
+
+### Roadmap Evolution
+
+- Phase 01.1 inserted after Phase 1: Naprawa zastanych podatności zależności (cargo audit, npm audit) z 01-BASELINE.md (URGENT)
 
 ## Deferred Items
 

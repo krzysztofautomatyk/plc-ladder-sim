@@ -15,6 +15,7 @@ Każda faza kończy się kompletem zielonych kontroli z `AGENTS.md`: `npm run bu
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [ ] **Phase 1: Punkt odniesienia i awarie silnika** - Zielone kontrole przed zmianami oraz testy każdego błędu silnika i wyjścia z FAULT
+- [ ] **Phase 01.1: Naprawa podatności zależności**
 - [ ] **Phase 2: Zerowanie Q przy FAULT i STOP** - Zatrzymany silnik zawsze zostawia wyjścia Q wyzerowane, a ręczne wymuszenie nadal działa
 - [ ] **Phase 3: Widoczne awarie dziennika audytu** - Błąd zapisu, odczytu lub łańcucha audytu zawsze daje ostrzeżenie i nie zatrzymuje symulacji
 - [ ] **Phase 4: Audyt i testy zmian stanu** - Każda zmiana stanu z aplikacji i z Modbus zostawia ślad, a komendy zmieniające stan mają testy
@@ -42,6 +43,16 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-03-PLAN.md — Brak paniki w ścieżce skanu: pełny fuzz, test adresów, zepsuty bytecode i linty (ERR-02)
+
+### Phase 01.1: Naprawa podatności zależności (INSERTED)
+
+**Goal:** Podatności zgłaszane przez `cargo audit` i `npm audit`, spisane w `01-BASELINE.md` fazy 1 ("Zastane błędy większe"), są usunięte albo świadomie przyjęte, a kontrole z `AGENTS.md` nadal przechodzą.
+**Requirements**: TBD
+**Depends on:** Phase 1
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 01.1 to break down)
 
 ### Phase 2: Zerowanie Q przy FAULT i STOP
 **Goal**: Gdy silnik przestaje pracować, wyjścia Q są w znanym stanie: wszystkie wyzerowane, dopóki użytkownik świadomie ich nie wymusi.
@@ -81,11 +92,12 @@ Plans:
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4
+Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Punkt odniesienia i awarie silnika | 1/3 | In Progress | - |
+| 1.1. Naprawa podatności zależności | 0/0 | Not started | - |
 | 2. Zerowanie Q przy FAULT i STOP | 0/TBD | Not started | - |
 | 3. Widoczne awarie dziennika audytu | 0/TBD | Not started | - |
 | 4. Audyt i testy zmian stanu | 0/TBD | Not started | - |
