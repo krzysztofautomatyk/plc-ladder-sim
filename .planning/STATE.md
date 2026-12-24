@@ -4,10 +4,10 @@ current_phase: "01.1"
 current_phase_name: Naprawa podatności zależności
 status: planning
 stopped_at: Phase 1 complete, ready to plan Phase 01.1
-last_updated: "2026-12-24T07:08:14.230Z"
+last_updated: "2026-12-24T07:59:00.291Z"
 last_activity: 2026-12-24
-last_activity_desc: "Completed quick task 261224-b3u"
-state_head: d366321946ed451576e9824b843e25096c696a2f
+last_activity_desc: "Completed quick task 261224-c6b"
+state_head: 9a9055e2a11907c817fd6332377d218559c73ab1
 progress:
   total_phases: 5
   completed_phases: 1
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 Phase: 01.1 — Naprawa podatności zależności
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-24 - Completed quick task 261224-b3u: Zimny start i ładowanie Water Tank nie włączają serwera ani zapisu Modbus
+Last activity: 2026-12-24 - Completed quick task 261224-c6b: Mapa Water Tank: zapisywalne tylko HR R/W, atomowe FC15/16, mapa zostaje przy włączonym zapisie
 
 Progress: [██░░░░░░░░] 20%
 
@@ -98,6 +98,7 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 |---|-------------|------|--------|-----------|
 | 261224-alu | Deweloperski serwer MCP (feature dev-mcp) do sterowania oknem aplikacji | 2026-12-24 | e040fcd | [261224-alu-dev-mcp-server](./quick/261224-alu-dev-mcp-server/) |
 | 261224-b3u | Zimny start i ładowanie Water Tank nie włączają serwera ani zapisu Modbus | 2026-12-24 | d366321 | [261224-b3u-zimny-start-nie-wlacza-modbus-ani-zapisu](./quick/261224-b3u-zimny-start-nie-wlacza-modbus-ani-zapisu/) |
+| 261224-c6b | Mapa Water Tank: zapisywalne tylko HR R/W, atomowe FC15/16, mapa zostaje przy włączonym zapisie | 2026-12-24 | 9a9055e | [261224-c6b-ograniczenie-zapisu-mapy-water-tank](./quick/261224-c6b-ograniczenie-zapisu-mapy-water-tank/) |
 
 ### Roadmap Evolution
 
