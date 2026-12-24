@@ -85,7 +85,7 @@ jobs:
 
       - name: Audit Rust dependencies for security advisories
         working-directory: src-tauri
-        run: cargo audit
+        run: cargo audit --deny warnings
 
   coverage:
     name: Rust coverage (llvm-cov)

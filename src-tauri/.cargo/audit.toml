@@ -1,0 +1,55 @@
+# Accepted `cargo audit` warnings. CI runs `cargo audit --deny warnings`.
+#
+# - This list holds warnings only. Vulnerabilities are fixed by updating.
+# - Remove an ID once its crate is gone from Cargo.lock: `cargo audit` does not
+#   report entries that no longer match anything.
+# - A yanked version has no advisory ID; fix it with `cargo update -p`.
+
+[advisories]
+ignore = [
+    # bincode 1.3.3, unmaintained, direct dependency.
+    # Fix: the advisory has no patched version, only other libraries.
+    # Reason: the program hash and the exported bytecode format are computed with
+    #   bincode, so replacing it would change both.
+    # Review: when the bytecode format changes, or if a vulnerability appears.
+    "RUSTSEC-2025-0141",
+
+    # chrono 0.4.45, unmaintained, direct dependency.
+    # Fix: the advisory has no patched version; suggested replacements are jiff
+    #   and time.
+    # Reason: the text from to_rfc3339 goes into the audit hash chain, so a
+    #   different format would invalidate existing audit trails.
+    # Review: when the audit trail format changes, or if a vulnerability appears.
+    "RUSTSEC-2026-0543",
+
+    # unic-* 0.9.0 (five crates), unmaintained, via tauri-utils and urlpattern.
+    # Fix: Tauri 2.12 or later.
+    # Reason: no vulnerability is reported, and the Tauri update is deferred
+    #   because it needs a newer Rust and testing on Linux and Windows.
+    # Review: on every Tauri update.
+    "RUSTSEC-2025-0075", # unic-char-range
+    "RUSTSEC-2025-0080", # unic-common
+    "RUSTSEC-2025-0081", # unic-char-property
+    "RUSTSEC-2025-0098", # unic-ucd-version
+    "RUSTSEC-2025-0100", # unic-ucd-ident
+
+    # tao 0.35.3, unsound.
+    # Fix: Tauri 2.12 or later (tao 0.37.2 and newer).
+    # Reason: affects only Linux and BSD, when the X11 server cannot be opened,
+    #   and then the application has no window anyway.
+    # Review: on every Tauri update.
+    "RUSTSEC-2026-0717",
+
+    # proc-macro-error 1.0.4, unmaintained.
+    # Fix: Tauri 2.13.
+    # Reason: Linux only, and only a compile-time macro.
+    # Review: on every Tauri update.
+    "RUSTSEC-2024-0370",
+
+    # glib 0.18.5, unsound.
+    # Fix: Tauri 2.13.
+    # Reason: Linux only. It concerns VariantStrIter, and the application code
+    #   does not use glib directly. Whether wry or gtk use it was not checked.
+    # Review: on every Tauri update.
+    "RUSTSEC-2024-0429",
+]
