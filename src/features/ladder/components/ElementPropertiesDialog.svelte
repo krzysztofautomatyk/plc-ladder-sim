@@ -297,9 +297,7 @@
 </script>
 
 {#if open}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="backdrop" onclick={onClose} onkeydown={onKey} role="presentation">
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="dlg"
       onclick={(e) => e.stopPropagation()}
