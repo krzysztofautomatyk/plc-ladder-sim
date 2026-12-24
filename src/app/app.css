@@ -302,6 +302,18 @@ textarea:focus {
   flex-direction: column;
 }
 
+/* Full text, in every view: the message bar cuts it off after a few words. */
+.fault-banner {
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--tia-fault);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
 .tia-center-tabs {
   display: flex;
   background: var(--tia-toolbar);

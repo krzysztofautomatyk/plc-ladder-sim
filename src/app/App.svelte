@@ -188,6 +188,9 @@
     </aside>
 
     <main class="tia-center">
+      {#if plc.faultBanner}
+        <p class="fault-banner" role="alert">{plc.faultBanner}</p>
+      {/if}
       <div class="tia-center-tabs">
         <button
           type="button"

@@ -1111,6 +1111,12 @@ class PlcStore {
   }
 
   /** Currently selected network index, or -1. */
+  /** The fault text to keep on screen while the engine is in FAULT, else null. */
+  get faultBanner(): string | null {
+    const s = this.status;
+    return s?.run_state === "fault" ? faultText(s.fault_code, s.fault_message) : null;
+  }
+
   get selectedRungIndex(): number {
     return this.program.rungs.findIndex((r) => r.id === this.selectedRungId);
   }

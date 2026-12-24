@@ -363,6 +363,24 @@ describe("messages", () => {
   });
 });
 
+describe("fault banner", () => {
+  it("shows the whole fault text for as long as the engine is in FAULT", async () => {
+    const { plc, api } = await freshStore();
+    expect(plc.faultBanner).toBeNull();
+
+    events.tick(tick("fault", 0, boom));
+    // Another message in the bar does not take the banner away.
+    plc.message = "Imported program";
+    expect(plc.faultBanner).toBe(boomText);
+
+    api.updateProgram.mockResolvedValueOnce({ ok: true, data: null });
+    api.start.mockResolvedValueOnce(reply(running()));
+    await plc.start();
+
+    expect(plc.faultBanner).toBeNull();
+  });
+});
+
 describe("compile error on the networks", () => {
   const refusal = "timer T14 used twice: network 2, element ton_b (first: network 0, element ton_a)";
 
