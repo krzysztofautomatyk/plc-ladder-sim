@@ -4,10 +4,10 @@ current_phase: "01.1"
 current_phase_name: Naprawa podatności zależności
 status: planning
 stopped_at: Phase 1 complete, ready to plan Phase 01.1
-last_updated: "2026-12-24T07:59:00.291Z"
+last_updated: "2026-12-24T08:03:01.035Z"
 last_activity: 2026-12-24
-last_activity_desc: "Completed quick task 261224-c6b"
-state_head: 9a9055e2a11907c817fd6332377d218559c73ab1
+last_activity_desc: Completed quick task 261224-c4d
+state_head: 2f8cc12128c9494d6d88dfd3b6ab6f900395d312
 progress:
   total_phases: 5
   completed_phases: 1
@@ -23,14 +23,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-24)
 
 **Core value:** Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd prowadzi do znanego, bezpiecznego stanu i nie przechodzi po cichu.
-**Current focus:** Phase 01 — Punkt odniesienia i awarie silnika
+**Current focus:** Phase 01.1 — Naprawa podatności zależności
 
 ## Current Position
 
 Phase: 01.1 — Naprawa podatności zależności
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-24 - Completed quick task 261224-c6b: Mapa Water Tank: zapisywalne tylko HR R/W, atomowe FC15/16, mapa zostaje przy włączonym zapisie
+Last activity: 2026-12-24 - Completed quick task 261224-c4d: utwardzenie po przeglądzie (klawiatura dla gałęzi, svelte-check 0/0, testy Modbus, mock w przeglądarce)
 
 Progress: [██░░░░░░░░] 20%
 
@@ -83,7 +83,6 @@ None yet.
 
 Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 
-- [Phase 1]: BASE-01 wymaga `npm ci`; katalogu `node_modules` nie ma i niczego jeszcze nie instalowano
 - [Phase 1]: `PlcEngine::start` wymaga `AppHandle`, a komendy `State<AppState>`; w `Cargo.toml` nie ma funkcji `test` pakietu `tauri`. Sposób uruchamiania silnika w testach zdecyduje też o testach komend w Phase 4
 - [Phase 1]: Gdy nie uda się utworzyć wątku skanu, `start()` zwraca błąd, ale zostawia `running = true` i stan RUN, więc ponowny start jest niemożliwy. Objęte wymaganiem ERR-04
 - [Phase 2]: `stop()` ustawia STOP bez czekania na wątek skanu. Skan nie może nadpisać wyzerowanych Q, a spóźnione zerowanie nie może skasować ręcznego wymuszenia
@@ -99,6 +98,7 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 | 261224-alu | Deweloperski serwer MCP (feature dev-mcp) do sterowania oknem aplikacji | 2026-12-24 | e040fcd | [261224-alu-dev-mcp-server](./quick/261224-alu-dev-mcp-server/) |
 | 261224-b3u | Zimny start i ładowanie Water Tank nie włączają serwera ani zapisu Modbus | 2026-12-24 | d366321 | [261224-b3u-zimny-start-nie-wlacza-modbus-ani-zapisu](./quick/261224-b3u-zimny-start-nie-wlacza-modbus-ani-zapisu/) |
 | 261224-c6b | Mapa Water Tank: zapisywalne tylko HR R/W, atomowe FC15/16, mapa zostaje przy włączonym zapisie | 2026-12-24 | 9a9055e | [261224-c6b-ograniczenie-zapisu-mapy-water-tank](./quick/261224-c6b-ograniczenie-zapisu-mapy-water-tank/) |
+| 261224-c4d | Utwardzenie po przeglądzie: wybór gałęzi z klawiatury, svelte-check 0/0 z --fail-on-warnings, testy Modbus, mock w przeglądarce, aktualne opisy | 2026-12-24 | 2f8cc12 | [261224-c4d-utwardzenie-po-przegladzie](./quick/261224-c4d-utwardzenie-po-przegladzie/) |
 
 ### Roadmap Evolution
 
