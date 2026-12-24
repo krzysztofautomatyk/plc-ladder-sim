@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: "01.1"
 current_phase_name: Naprawa podatności zależności
-status: executing
-stopped_at: Completed 01.1-02-PLAN.md
-last_updated: "2026-12-24T12:33:45.466Z"
+status: verifying
+stopped_at: Completed 01.1-03-PLAN.md
+last_updated: "2026-12-24T12:40:32.311Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 01.1 execution started
-state_head: 23d48fe04340f19c519b6129ac52b34117876bf5
+state_head: 2fd09ce2c47f46b564f2cd0a8673626bfc6866d8
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 6
-  completed_plans: 5
+  completed_plans: 6
   percent: 20
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 
 Phase: 01.1 (Naprawa podatności zależności) — EXECUTING
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-24 — Phase 01.1 execution started
 
 Progress: [██░░░░░░░░] 20%
@@ -60,6 +60,7 @@ Progress: [██░░░░░░░░] 20%
 | Phase 01 P02 | 6 min | 3 tasks | 1 files |
 | Phase 01.1 P01 | 5 min | 3 tasks | 13 files |
 | Phase 01.1 P02 | 3 min | 2 tasks | 5 files |
+| Phase 01.1 P03 | 5 min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -80,6 +81,7 @@ Recent decisions affecting current work:
 - [Phase 01.1]: rust-version = 1.88 potwierdzone przez cargo +1.88.0 check; linty clippy z nowego MSRV poprawione równoważnym zapisem, bez allow
 - [Phase 01.1]: npm: 9 podatności usuniętych aktualizacją 21 pakietów do wersji zatwierdzonych przez użytkownika (2026-12-24), vite zostaje w 6.x
 - [Phase 01.1]: CI: npm audit jest ostatnim krokiem zadania frontend, bez progu i bez --omit=dev
+- [Phase 01.1]: Po aktualizacji zależności: kontrole i oba audyty zielone, build release i test dymny na macOS przeszły poza stopką w kroku 1; wygląd okna czeka na ocenę użytkownika
 
 ### Pending Todos
 
@@ -96,6 +98,7 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 - [Phase 3]: Po nieudanym zapisie kolejne wpisy odwołują się do brakującego, więc następny start zgłosi przerwany łańcuch. Trzeba ustalić, czy to pożądane i co robić z trwale uszkodzonym plikiem
 - [Phase 3]: Weryfikacja audytu przy starcie działa, zanim powstanie okno; samo zdarzenie może nie dotrzeć do UI
 - [Phase 4]: Do ustalenia, kiedy zapisywać liczbę zapisów Modbus i czy powtarzające się odmowy też zliczać (klient przy wyłączonym zapisie może je wywoływać wiele razy na sekundę)
+- [Phase 01.1]: stopka pokazuje hash programu demo do pierwszego RUN (loadWaterTank nie aktualizuje status.program_hash); zastany kod w src/, nie poprawiono
 
 ### Quick Tasks Completed
 
@@ -120,6 +123,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T12:33:45.413Z
-Stopped at: Completed 01.1-02-PLAN.md
+Last session: 2026-12-24T12:40:32.262Z
+Stopped at: Completed 01.1-03-PLAN.md
 Resume file: None
