@@ -23,7 +23,7 @@ created: "2026-12-24"
 | **Config file** | `vitest.config.ts`; testy Rust w modułach `#[cfg(test)]` |
 | **Quick run command** | `cargo test --manifest-path src-tauri/Cargo.toml --lib plc::engine` / `npx vitest run <plik>` |
 | **Full suite command** | `npm run build && npm run test && npm run check && (cd src-tauri && cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-features)` |
-| **Estimated runtime** | testy: Rust ok. 1 s po kompilacji, Vitest poniżej 1 s; czas build i clippy nie był mierzony |
+| **Estimated runtime** | zmierzone 2026-12-24 na `766ac99`: pełny zestaw 6 s przy rozgrzanym cache (kompilacja przyrostowa; czasu budowania od zera nie mierzono) |
 
 ---
 
@@ -40,19 +40,19 @@ created: "2026-12-24"
 
 | Requirement | Behavior | Test Type | Automated Command | File Exists | Status |
 |-------------|----------|-----------|-------------------|-------------|--------|
-| SAFE-01 | Po FAULT wszystkie cewki 0 (także `coil_set` i poza programem), FC01 też 0; M, R, MR bez zmian | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib fault` | ❌ W0 | ⬜ pending |
-| SAFE-02 | STOP w środku skanu; spóźnione przejście nie kasuje wymuszenia | unit (wątki) | `cargo test --manifest-path src-tauri/Cargo.toml --lib stop` | ❌ W0 | ⬜ pending |
-| SAFE-03 (silnik) | `set_coil` po STOP trwa przez drugi STOP i przez RUN | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib forced` | ❌ W0 | ⬜ pending |
-| SAFE-03 (Modbus) | Mapa z zapisem Q i zapis włączony: FC05 ustawia Q; zapis wyłączony: 0x04; Water Tank: 0x02 | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib modbus` | częściowo | ⬜ pending |
-| SAFE-03 (okno) | Klik Q działa przy STOP/FAULT, w RUN brak przycisków | unit | `npx vitest run src/shared/stores src/features/memory` | ❌ W0 | ⬜ pending |
-| SAFE-04 | Dokumentacja opisuje Q przy FAULT/STOP | manual | przegląd | — | ⬜ pending |
-| SAFE-05 | `stop()` i natychmiast `start()` przy przytrzymanym wątku | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib after_stop` | ❌ W0 | ⬜ pending |
+| SAFE-01 | Po FAULT wszystkie cewki 0 (także `coil_set` i poza programem), FC01 też 0; M, R, MR bez zmian | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib fault` | ❌ W0 | ✅ green |
+| SAFE-02 | STOP w środku skanu; spóźnione przejście nie kasuje wymuszenia | unit (wątki) | `cargo test --manifest-path src-tauri/Cargo.toml --lib stop` | ❌ W0 | ✅ green |
+| SAFE-03 (silnik) | `set_coil` po STOP trwa przez drugi STOP i przez RUN | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib forced` | ❌ W0 | ✅ green |
+| SAFE-03 (Modbus) | Mapa z zapisem Q i zapis włączony: FC05 ustawia Q; zapis wyłączony: 0x04; Water Tank: 0x02 | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib modbus` | częściowo | ✅ green |
+| SAFE-03 (okno) | Klik Q działa przy STOP/FAULT, w RUN brak przycisków | unit | `npx vitest run src/shared/stores src/features/memory` | ❌ W0 | ✅ green |
+| SAFE-04 | Dokumentacja opisuje Q przy FAULT/STOP | manual | przegląd | — | ✅ green |
+| SAFE-05 | `stop()` i natychmiast `start()` przy przytrzymanym wątku | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib after_stop` | ❌ W0 | ✅ green |
 | SAFE-06 | Zaraz po `stop()` `is_running()` jest fałszem; końcowy tick STOP i `memory` | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib after_stop` | ❌ W0 | ⬜ pending |
-| SAFE-07 | Błąd budowy runtime: tick 100, `memory`, `fault`, Q = 0 | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib runtime` | ❌ W0 | ⬜ pending |
+| SAFE-07 | Błąd budowy runtime: tick 100, `memory`, `fault`, Q = 0 | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib runtime` | ❌ W0 | ✅ green |
 | SAFE-08 | `memory` po FAULT ma zerowe cewki; okno odświeża obraz tylko poza RUN | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib fault`; `npx vitest run src/shared/stores` | ❌ W0 | ⬜ pending |
-| SAFE-09 | Błąd `updateProgram`: `api.start` nie wołane, komunikat zostaje | unit | `npx vitest run src/shared/stores` | ❌ W0 | ⬜ pending |
-| EXEC-01 | Bit w operandzie słownym daje błąd z id elementu, także w gałęzi | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib word_operand` | ❌ W0 | ⬜ pending |
-| EXEC-02 | Powtórzony numer T albo C: błąd; wolny numer z palety; Demo i Water Tank się kompilują | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib instance`; `npx vitest run instanceNumbers` | ❌ W0 | ⬜ pending |
+| SAFE-09 | Błąd `updateProgram`: `api.start` nie wołane, komunikat zostaje | unit | `npx vitest run src/shared/stores` | ❌ W0 | ✅ green |
+| EXEC-01 | Bit w operandzie słownym daje błąd z id elementu, także w gałęzi | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib word_operand` | ❌ W0 | ✅ green |
+| EXEC-02 | Powtórzony numer T albo C: błąd; wolny numer z palety; Demo i Water Tank się kompilują | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib instance`; `npx vitest run instanceNumbers` | ❌ W0 | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -60,10 +60,10 @@ created: "2026-12-24"
 
 ## Wave 0 Requirements
 
-- [ ] `src-tauri/src/plc/engine.rs` (tests) — atrapa zapisująca `MemorySnapshot` w `Ev::Memory` i atrapa wstrzymująca wątek w `scan_tick`
-- [ ] `src/features/ladder/lib/instanceNumbers.test.ts` — EXEC-02
-- [ ] `src/shared/stores/plc.runState.test.ts` — STOP, RUN, odświeżanie (SAFE-08, SAFE-09)
-- [ ] `src/features/memory/MemoryView.test.ts` — render SSR (`svelte/server`), SAFE-03
+- [x] `src-tauri/src/plc/engine.rs` (tests) — atrapa zapisująca `MemorySnapshot` w `Ev::Memory` i atrapa wstrzymująca wątek w `scan_tick`
+- [x] `src/features/ladder/lib/instanceNumbers.test.ts` — EXEC-02
+- [x] `src/shared/stores/plc.runState.test.ts` — STOP, RUN, odświeżanie (SAFE-08, SAFE-09)
+- [x] `src/features/memory/MemoryView.test.ts` — render SSR (`svelte/server`), SAFE-03
 
 Instalacja frameworka nie jest potrzebna.
 
