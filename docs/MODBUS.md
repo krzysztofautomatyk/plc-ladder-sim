@@ -82,6 +82,33 @@ an accepted request.
 
 Reads always succeed for mapped (or identity-fallback) addresses.
 
+### Forcing Q after STOP or FAULT
+
+Leaving RUN clears every output Q (see
+[Outputs on STOP and FAULT](ARCHITECTURE.md#outputs-on-stop-and-fault)). A client
+can then force an output only when **both** conditions hold:
+
+1. **Allow SCADA writes** is on. Otherwise every write returns `0x04` and Q does
+   not change.
+2. The active map lets the client write that output: the address resolves to Q and
+   its rule is not write-protected. A write-protected rule, or an unmapped address
+   with identity fallback off, returns `0x02`. In **Silent drop** mode a
+   write-protected target is acknowledged instead, although Q does not change.
+
+The write does not depend on the engine state: it is accepted in STOP, FAULT and
+RUN (in RUN the program overwrites the outputs it writes). A client that writes
+cyclically therefore switches an output on again right after STOP, and an FC15
+write that coincides with STOP can leave some of its outputs on. STOP is no
+protection against a client with write access.
+
+The app starts with the Water Tank map, where Q is read-only (coils 0–15 and
+HR101), and the Modbus view has no button that restores the default map. To make
+Q writable, clear **WProt** on the coil rule `wt_coil0_q` in the Modbus view (the
+table shows no rule id: symbol `DO_BITS`, PLC area Q, start 0), **Save map**, turn
+on **Allow SCADA writes** and **Enable Modbus**. Loading Water Tank again while
+writes are off, or restarting the app, brings the protection back; loading it with
+writes on keeps your map.
+
 ### Seed defaults (selected)
 
 | Rule | Type | PLC | Modbus | WProt |

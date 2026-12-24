@@ -106,6 +106,7 @@ src-tauri/src/
 | `get_memory_snapshot` | Process image |
 | `set_cycle_ms` | 5–100 ms scan period |
 | `set_discrete_input` | Force I bits from UI |
+| `set_coil` | Force an output Q (the Memory view offers this outside RUN) |
 | `export_program_json` / `import_program_json` | Program exchange |
 | `export_audit_report` / `verify_audit_chain` | Audit |
 
@@ -136,11 +137,41 @@ refinement:
   exposed to the UI / Modbus is **coherent** across areas. Live UI uses
   `snapshot_ui()` (256 bits / 128 words / 32 IR) shared by the scan loop and IPC.
 
+## Outputs on STOP and FAULT
+
+- **Cleared on leaving RUN:** every transition from RUN to STOP or FAULT sets all
+  outputs **Q** to 0, including outputs latched by a Set coil and outputs the
+  program never writes. Q is cleared before the new state becomes visible, and a
+  scan in progress cannot write the old values back.
+- **Retained:** I, M, R, MR and the timer and counter image in holding registers
+  keep their values. The internal state of the blocks does not: the next RUN
+  counts every timer and counter from zero, RTO included.
+- **Only on leaving RUN:** STOP while the engine is already stopped or faulted
+  changes nothing. RUN does not clear Q either, so a forced output keeps its value
+  in RUN until the program writes it. One the program never writes stays until the
+  next STOP or FAULT.
+- **Forcing:** in STOP and FAULT a click on a Q bit in the **Memory** view toggles
+  it (the view lists at most the first 64 allocated outputs). In RUN those bits are
+  read-only in the view; the `set_coil` command itself does not check the engine
+  state. The conditions for a Modbus client are described in
+  [Forcing Q after STOP or FAULT](MODBUS.md#forcing-q-after-stop-or-fault).
+- **Last events of a run:** the scan thread sends `plc://scan-tick` (state `stop`
+  or `fault`, no active elements), then `plc://memory`, and after a fault also
+  `plc://fault`, all after the events of every scan. No scan events arrive outside
+  RUN, so the window then reads the process image itself every 500 ms.
+- **Failed start:** if the runtime of the scan thread cannot be built, the engine
+  goes to FAULT with code 100, which clears Q like any other fault. If the scan
+  thread cannot be created at all, the engine stays in STOP and Q is not touched.
+
 ## Quality notes
 
 - User-logic faults (e.g. divide-by-zero, arithmetic overflow, out-of-range
   address) → **FAULT / STOP** with a typed `ScanError` — **never a panic** in the
   scan path (verified by a deterministic fuzz sweep in the engine tests).
+- A timer number (TON, TOF, RTO) or counter number (CTU, CTD) used twice in
+  enabled networks, and a bit address such as `R1.3` used as a word operand of
+  MOVE, MATH or CMP, are compile errors; a saved program with a repeated number
+  has to be renumbered by hand.
 - Program integrity: SHA-256 of compiled bytecode.
 - **Audit trail spans restarts:** the SHA-256 hash chain is mirrored to an
   append-only `audit_trail.jsonl` and **restored + re-verified on startup**
