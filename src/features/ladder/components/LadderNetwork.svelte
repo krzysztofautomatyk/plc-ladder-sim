@@ -165,7 +165,7 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (the Network N button does the same from the keyboard) -->
 <div
   class="net"
   class:selected
@@ -243,7 +243,7 @@
                 <div class="par-rows">
                   {#each rung.or_branches as branch, bi (bi)}
                     {@const bActive = branch.some((e) => isElementActive(e.id))}
-                    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+                    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (.branch-sel does the same from the keyboard) -->
                     <div
                       class="par-row"
                       class:sel={selectedBranch === bi}
@@ -257,6 +257,17 @@
                       aria-label={`OR branch ${bi + 1}`}
                       title="Click to select this OR branch"
                     >
+                      <button
+                        type="button"
+                        class="branch-sel"
+                        aria-pressed={selectedBranch === bi}
+                        aria-label={`Network ${networkNo}: select OR branch ${bi + 1}`}
+                        title="Select this OR branch — insert target"
+                        onclick={(e) => {
+                          e.stopPropagation();
+                          onSelectBranch(bi);
+                        }}>{selectedBranch === bi ? "●" : "○"}</button
+                      >
                       <i class="seg jin" class:hot={online || bActive}></i>
                       {#each branch as el, ei (el.id)}
                         {#if ei > 0}
@@ -312,7 +323,7 @@
                         !!selectedParallel &&
                         selectedParallel.groupId === node.id &&
                         selectedParallel.branch === bi}
-                      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+                      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (.branch-sel does the same from the keyboard) -->
                       <div
                         class="par-row"
                         class:sel={psel}
@@ -322,6 +333,17 @@
                         }}
                         title="Click to select parallel branch"
                       >
+                        <button
+                          type="button"
+                          class="branch-sel"
+                          aria-pressed={psel}
+                          aria-label={`Network ${networkNo}: select parallel branch ${bi + 1}`}
+                          title="Select this parallel branch — insert target"
+                          onclick={(e) => {
+                            e.stopPropagation();
+                            onSelectParallelBranch(node.id, bi);
+                          }}>{psel ? "●" : "○"}</button
+                        >
                         <i class="seg jin" class:hot={pfeed}></i>
                         {#each branch as el, ci (el.id)}
                           {#if ci > 0}
@@ -707,8 +729,43 @@
     opacity: 0;
   }
   .par-row:hover .branch-rm,
-  .par-row.sel .branch-rm {
+  .par-row.sel .branch-rm,
+  .branch-rm:focus-visible {
     opacity: 1;
+  }
+  /*
+   * Keyboard way to pick a branch. The bottom-left corner is free: the move pad
+   * and a cell's × sit at the top. It must stay above .cell:hover (z-index 8).
+   */
+  .branch-sel {
+    position: absolute;
+    left: 0;
+    bottom: 2px;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 1px solid #9aa3ab;
+    background: linear-gradient(180deg, #fff, #eef1f4);
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    color: #222;
+    cursor: pointer;
+    opacity: 0;
+    z-index: 9;
+  }
+  .branch-sel:hover {
+    border-color: #0078a8;
+  }
+  .par-row:hover .branch-sel,
+  .par-row.sel .branch-sel,
+  .branch-sel:focus-visible {
+    opacity: 1;
+  }
+  .branch-sel:focus-visible {
+    outline: 2px solid #003d5c;
+    outline-offset: 2px;
   }
   .btn.tiny.rm {
     align-self: center;
