@@ -10,6 +10,7 @@ import {
 } from "../lib/waterTankProgram";
 import { createWaterTankModbusMap } from "../lib/waterTankModbusMap";
 import { createElement } from "../../features/ladder/elements";
+import { withFreeInstanceNumber } from "../../features/ladder/lib/instanceNumbers";
 import {
   addParallelBranch,
   addToParallelBranch,
@@ -773,7 +774,7 @@ class PlcStore {
       this.addOrBranch(rungId);
       return;
     }
-    const el = createElement(kind);
+    const el = withFreeInstanceNumber(createElement(kind), this.program);
     this.program = {
       ...this.program,
       rungs: this.program.rungs.map((r) => {
@@ -827,7 +828,7 @@ class PlcStore {
   addToOrBranch(rungId: string, branchIdx: number, kind: PaletteKind) {
     // Coils and OR-branch tokens never belong inside a parallel contact branch.
     if (kind === "or_branch" || isCoilKind(kind)) return;
-    const el = createElement(kind);
+    const el = withFreeInstanceNumber(createElement(kind), this.program);
     this.program = {
       ...this.program,
       rungs: this.program.rungs.map((r) => {
@@ -1150,7 +1151,7 @@ class PlcStore {
 
     if (this.selectedParallel) {
       const { groupId, branch } = this.selectedParallel;
-      const el = createElement(kind);
+      const el = withFreeInstanceNumber(createElement(kind), this.program);
       this.program = {
         ...this.program,
         rungs: this.program.rungs.map((r) =>
