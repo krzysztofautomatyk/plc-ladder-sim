@@ -9,7 +9,13 @@ import {
   createWaterTankSymbols,
   WATER_TANK_MEMORY_SEED,
 } from "../lib/waterTankProgram";
-import type { ModbusMapSnapshot, ModbusStatus, PlcSymbol } from "../lib/types";
+import type {
+  LadderElement,
+  ModbusMapSnapshot,
+  ModbusStatus,
+  PlcSymbol,
+  RungNode,
+} from "../lib/types";
 
 const backend = vi.hoisted(() => {
   const state = {
@@ -300,4 +306,66 @@ describe("busy Modbus port", () => {
       expect(plc.modbus.running).toBe(false);
     }
   );
+});
+
+describe("timer numbers of inserted blocks", () => {
+  type Plc = Awaited<ReturnType<typeof freshStore>>["plc"];
+
+  /** A store whose only network is empty apart from `elements`, and selected. */
+  async function oneRungStore(elements: RungNode[] = []) {
+    const { plc } = await freshStore();
+    plc.program = {
+      ...plc.program,
+      rungs: [{ id: "r1", comment: "", enabled: true, elements, or_branches: [] }],
+    };
+    plc.selectedRungId = "r1";
+    return plc;
+  }
+
+  const timerNumbers = (plc: Plc): number[] =>
+    plc.program.rungs
+      .flatMap((r): LadderElement[] => [
+        ...r.elements.flatMap((n) => (n.type === "parallel" ? n.branches.flat() : [n])),
+        ...r.or_branches.flat(),
+      ])
+      .flatMap((el) => ("timer_index" in el ? [el.timer_index] : []));
+
+  const series = async () => {
+    const plc = await oneRungStore();
+    plc.insertInstruction("ton");
+    plc.insertInstruction("ton");
+    return plc;
+  };
+  const palette = async () => {
+    const plc = await oneRungStore();
+    plc.addElement("r1", "ton");
+    plc.addElement("r1", "ton");
+    return plc;
+  };
+  const orBranch = async () => {
+    const plc = await oneRungStore();
+    plc.addOrBranch("r1");
+    plc.addToOrBranch("r1", 0, "ton");
+    plc.addToOrBranch("r1", 0, "ton");
+    return plc;
+  };
+  const parallelBranch = async () => {
+    const plc = await oneRungStore([{ type: "parallel", id: "par", branches: [[], []] }]);
+    plc.selectedParallel = { groupId: "par", branch: 0 };
+    plc.insertInstruction("ton");
+    plc.selectedParallel = { groupId: "par", branch: 1 };
+    plc.insertInstruction("ton");
+    return plc;
+  };
+
+  it.each<[string, () => Promise<Plc>]>([
+    ["series", series],
+    ["network palette", palette],
+    ["OR branch", orBranch],
+    ["parallel branch", parallelBranch],
+  ])("gives inserted timers different numbers: %s", async (_path, insertTwo) => {
+    const plc = await insertTwo();
+
+    expect(timerNumbers(plc).join()).toBe("0,1");
+  });
 });
