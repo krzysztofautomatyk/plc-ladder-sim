@@ -4,6 +4,8 @@
 //! Parallel OR branches: or_branches merge then series `elements` continue.
 //! =============================================================================
 
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -793,6 +795,7 @@ pub fn demo_program() -> LadderProgram {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
 
     #[test]

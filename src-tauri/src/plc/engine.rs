@@ -4,6 +4,8 @@
 //! Emits live debug events for active element highlighting.
 //! =============================================================================
 
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
 use super::compiler::{CmpOp, CompiledProgram, Instruction, MathOp, MemArea};
 use super::memory::{MemorySnapshot, PlcMemory, PlcRunState};
 #[cfg(test)]
@@ -965,6 +967,7 @@ impl ScanError {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use crate::plc::compiler::{
