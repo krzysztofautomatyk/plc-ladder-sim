@@ -344,8 +344,9 @@ impl PlcEngine {
 
         let mut power = true; // each rung starts with left power rail TRUE
         let mut or_accum = false;
-        // Stack of (incoming_power, outer_or_accum) so a parallel group placed
-        // mid-rung is AND-ed with the series power that reached it (and nesting works).
+        // Stack of (incoming_power, outer_or_accum) for parallel groups. Every branch
+        // starts from the power that reached the group, never from the left rail, so
+        // a block in a branch is idle when the group is; nesting restores the pair.
         let mut or_stack: Vec<(bool, bool)> = Vec::new();
         let mut active_elements: HashSet<String> = HashSet::new();
         let mut active_rungs: HashSet<String> = HashSet::new();
@@ -368,17 +369,18 @@ impl PlcEngine {
                 Instruction::OrBegin => {
                     or_stack.push((power, or_accum));
                     or_accum = false;
-                    power = true;
                 }
                 Instruction::OrAlt => {
                     or_accum |= power;
-                    power = true;
+                    // Without an OrBegin (corrupt bytecode) stay de-energised.
+                    power = or_stack.last().is_some_and(|&(incoming, _)| incoming);
                 }
                 Instruction::OrEnd => {
-                    or_accum |= power;
-                    let (incoming, outer_accum) = or_stack.pop().unwrap_or((true, false));
-                    power = incoming && or_accum;
-                    or_accum = outer_accum;
+                    // Not AND-ed with the incoming power: the branches already carry
+                    // it, and a TOF, RTO or counter Q must reach past the group just
+                    // as it does in series.
+                    power |= or_accum;
+                    or_accum = or_stack.pop().is_some_and(|(_, outer)| outer);
                 }
                 Instruction::LoadNo { area, index, bit } => {
                     let v = self.read_bit(*area, *index, *bit, &input_image)?;
