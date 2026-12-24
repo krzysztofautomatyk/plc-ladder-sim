@@ -1,0 +1,93 @@
+/**
+ * api.ts picks the backend by environment: the mock outside Tauri, IPC inside
+ * it. A failed IPC call must stay visible and never turn into mock data.
+ *
+ * The real `@tauri-apps/api/core` is used; only the globals it reads are stubbed.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "./api";
+import { createDemoProgram } from "./demoProgram";
+
+const warn = vi.fn<(...args: unknown[]) => void>();
+
+beforeEach(() => {
+  warn.mockReset();
+  vi.spyOn(console, "warn").mockImplementation(warn);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("in a browser", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", {});
+  });
+
+  it("answers get_status from the mock", async () => {
+    const res = await api.getStatus();
+
+    expect(res.ok).toBe(true);
+    expect(res.data?.program_hash).toBe("mock");
+  });
+
+  it("answers a command without its own mock with null data", async () => {
+    const res = await api.updateProgram(createDemoProgram());
+
+    expect(res).toEqual({ ok: true, data: null });
+  });
+});
+
+describe("in Tauri", () => {
+  const ipc = vi.fn<(cmd: string, args?: unknown) => Promise<unknown>>();
+
+  beforeEach(() => {
+    ipc.mockReset();
+    vi.stubGlobal("isTauri", true);
+    vi.stubGlobal("window", { __TAURI_INTERNALS__: { invoke: ipc } });
+  });
+
+  it("passes the command to IPC and returns the backend answer unchanged", async () => {
+    const answer = { ok: true, data: 40 };
+    ipc.mockResolvedValueOnce(answer);
+
+    const res = await api.setCycleMs(40);
+
+    expect(res).toBe(answer);
+    expect(ipc.mock.calls[0].slice(0, 2)).toEqual(["set_cycle_ms", { cycle_ms: 40 }]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { label: "an Error", rejection: new Error("state poisoned"), error: "state poisoned" },
+    { label: "a string", rejection: "invalid args", error: "invalid args" },
+    {
+      label: "an error that names __TAURI__",
+      rejection: new Error("__TAURI__ bridge lost"),
+      error: "__TAURI__ bridge lost",
+    },
+    {
+      label: "an error that says not available",
+      rejection: "command not available",
+      error: "command not available",
+    },
+  ])("reports $label as a failure", async ({ rejection, error }) => {
+    ipc.mockRejectedValueOnce(rejection);
+
+    const res = await api.getStatus();
+
+    expect(res).toEqual({ ok: false, error });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("fails without data when the IPC bridge is missing", async () => {
+    vi.stubGlobal("window", {});
+
+    const res = await api.getStatus();
+
+    expect(res.ok).toBe(false);
+    expect(res.data).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
