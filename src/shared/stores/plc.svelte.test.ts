@@ -90,6 +90,10 @@ vi.mock("../lib/api", () => {
         state.status.running = false;
         return status();
       }),
+      setModbusPort: vi.fn(async (port: number) => {
+        state.status.port = port;
+        return status();
+      }),
     },
     listenScanTick: vi.fn(async () => () => {}),
     listenMemory: vi.fn(async () => () => {}),
@@ -276,4 +280,24 @@ describe("apply Water Tank map", () => {
     expect(plc.message).toContain("Modbus status unavailable: ipc down");
     expect(plc.message).not.toMatch(/MB (ON|OFF)|writes (ON|OFF)/);
   });
+});
+
+describe("busy Modbus port", () => {
+  const error = "bind 5020: Address already in use (os error 48)";
+
+  it.each(["startModbus", "setModbusPort"] as const)(
+    "shows the bind error and a stopped server after %s",
+    async (action) => {
+      backend.state.status.last_error = error;
+      const { plc, api } = await freshStore();
+      plc.modbus = { ...backend.state.status, enabled: true, running: true, last_error: "" };
+      api[action].mockResolvedValueOnce({ ok: false, error });
+
+      await (action === "startModbus" ? plc.startModbus() : plc.setModbusPort(5020));
+
+      expect(plc.message).toBe(error);
+      expect(plc.modbus).toEqual(backend.state.status);
+      expect(plc.modbus.running).toBe(false);
+    }
+  );
 });
