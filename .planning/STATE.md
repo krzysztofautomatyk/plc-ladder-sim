@@ -4,10 +4,10 @@ current_phase: 2
 current_phase_name: Zerowanie Q przy FAULT i STOP
 status: planning
 stopped_at: Phase 01.1 complete, ready to plan Phase 2
-last_updated: "2026-12-24T12:59:41.561Z"
+last_updated: "2026-12-24T13:15:43.105Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 01.1 complete, transitioned to Phase 2
-state_head: ec395d52b40c7e25ab39bc6a9d1106ec5956b17a
+state_head: 3a27c35fa3ac613390afe3f3e027d2b56bff1837
 progress:
   total_phases: 5
   completed_phases: 2
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 Phase: 2 — Zerowanie Q przy FAULT i STOP
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-24 — Completed quick task 261224-jc8: hash załadowanego programu w stopce
+Last activity: 2026-12-24 — Completed quick task 261224-jg6: cykl życia serwera Modbus
 
 Progress: [████░░░░░░] 40%
 
@@ -108,6 +108,7 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 | 261224-c6b | Mapa Water Tank: zapisywalne tylko HR R/W, atomowe FC15/16, mapa zostaje przy włączonym zapisie | 2026-12-24 | 9a9055e | [261224-c6b-ograniczenie-zapisu-mapy-water-tank](./quick/261224-c6b-ograniczenie-zapisu-mapy-water-tank/) |
 | 261224-c4d | Utwardzenie po przeglądzie: wybór gałęzi z klawiatury, svelte-check 0/0 z --fail-on-warnings, testy Modbus, mock w przeglądarce, aktualne opisy | 2026-12-24 | 2f8cc12 | [261224-c4d-utwardzenie-po-przegladzie](./quick/261224-c4d-utwardzenie-po-przegladzie/) |
 | 261224-jc8 | Stopka pokazuje hash załadowanego programu po starcie, Water Tank, Demo i imporcie JSON | 2026-12-24 | ec395d5 | [261224-jc8-po-starcie-stopka-pokazuje-hash-programu](./quick/261224-jc8-po-starcie-stopka-pokazuje-hash-programu/) |
+| 261224-jg6 | Modbus: Disable i zmiana portu rozłączają klientów, zajęty port zwraca błąd, test bramki zapisu FC15 | 2026-12-24 | 3a27c35 | [261224-jg6-modbus-server-disable-and-port-change-di](./quick/261224-jg6-modbus-server-disable-and-port-change-di/) |
 
 ### Roadmap Evolution
 
