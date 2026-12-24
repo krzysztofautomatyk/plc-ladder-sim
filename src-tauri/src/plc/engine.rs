@@ -970,6 +970,10 @@ mod tests {
     use crate::plc::compiler::{
         compile, demo_program, Address, LadderElement, LadderProgram, Rung,
     };
+    use crate::plc::memory::{
+        COIL_COUNT, COUNTER_INSTANCE_COUNT, DISCRETE_INPUT_COUNT, HOLDING_REGISTER_COUNT,
+        INPUT_REGISTER_COUNT, MEMORY_BIT_COUNT, MEMORY_WORD_COUNT, TIMER_INSTANCE_COUNT,
+    };
     use std::collections::BTreeMap;
     use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 
@@ -2104,149 +2108,399 @@ mod tests {
         );
     }
 
-    // Deterministic fuzz: the scan path must NEVER panic — for any well-typed
-    // program and any input state it returns Ok(tick) or a typed ScanError
-    // (out-of-range address, overflow, divide-by-zero → FAULT/STOP).
-    #[test]
-    fn fuzz_scan_never_panics() {
-        use crate::plc::compiler::{CmpOp, MathOp, MemArea};
+    /// Deterministic generator for the fuzz tests (no external RNG).
+    fn lcg(state: &mut u64) -> u64 {
+        *state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        *state
+    }
 
-        fn lcg(state: &mut u64) -> u64 {
-            *state = state
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            *state
+    /// Value in `0..n`, taken from the high bits: the low bits of this LCG have
+    /// short periods (the lowest one just alternates).
+    fn pick(state: &mut u64, n: u64) -> u64 {
+        (lcg(state) >> 33) % n
+    }
+
+    /// Every memory area with its size and its name in error messages.
+    const AREAS: [(MemArea, u16, &str); 6] = [
+        (MemArea::Coil, COIL_COUNT as u16, "coil"),
+        (
+            MemArea::Discrete,
+            DISCRETE_INPUT_COUNT as u16,
+            "discrete_input",
+        ),
+        (
+            MemArea::Holding,
+            HOLDING_REGISTER_COUNT as u16,
+            "holding_register",
+        ),
+        (
+            MemArea::InputReg,
+            INPUT_REGISTER_COUNT as u16,
+            "input_register",
+        ),
+        (MemArea::MemoryBit, MEMORY_BIT_COUNT as u16, "memory_bit"),
+        (MemArea::MemoryWord, MEMORY_WORD_COUNT as u16, "memory_word"),
+    ];
+
+    const KIND_COUNT: usize = 18;
+
+    const KIND_NAMES: [&str; KIND_COUNT] = [
+        "ContactNo",
+        "ContactNc",
+        "ContactRising",
+        "ContactFalling",
+        "Coil",
+        "CoilNegated",
+        "CoilSet",
+        "CoilReset",
+        "Ton",
+        "Tof",
+        "Rto",
+        "Ctu",
+        "Ctd",
+        "Math",
+        "Move",
+        "Compare",
+        "Wire",
+        "ParallelGroup",
+    ];
+
+    /// Dense index of the element kind. No `_` arm on purpose: a new variant
+    /// must not compile until the fuzz test knows about it.
+    fn kind_index(element: &LadderElement) -> usize {
+        match element {
+            LadderElement::ContactNo { .. } => 0,
+            LadderElement::ContactNc { .. } => 1,
+            LadderElement::ContactRising { .. } => 2,
+            LadderElement::ContactFalling { .. } => 3,
+            LadderElement::Coil { .. } => 4,
+            LadderElement::CoilNegated { .. } => 5,
+            LadderElement::CoilSet { .. } => 6,
+            LadderElement::CoilReset { .. } => 7,
+            LadderElement::Ton { .. } => 8,
+            LadderElement::Tof { .. } => 9,
+            LadderElement::Rto { .. } => 10,
+            LadderElement::Ctu { .. } => 11,
+            LadderElement::Ctd { .. } => 12,
+            LadderElement::Math { .. } => 13,
+            LadderElement::Move { .. } => 14,
+            LadderElement::Compare { .. } => 15,
+            LadderElement::Wire { .. } => 16,
+            LadderElement::ParallelGroup { .. } => 17,
         }
-        fn addr(r: &mut u64) -> Address {
-            let area = match lcg(r) % 6 {
-                0 => MemArea::Coil,
-                1 => MemArea::Discrete,
-                2 => MemArea::Holding,
-                3 => MemArea::InputReg,
-                4 => MemArea::MemoryBit,
-                _ => MemArea::MemoryWord,
-            };
-            // Range spans well beyond process-image bounds to exercise the
-            // out-of-range → ScanError::Memory path without panicking.
-            let index = (lcg(r) % 6000) as u16;
-            let bit = if lcg(r) % 2 == 0 {
-                Some((lcg(r) % 16) as u8)
+    }
+
+    /// Random program generator. The fields below `state` describe the program
+    /// generated last.
+    #[derive(Default)]
+    struct Fuzz {
+        state: u64,
+        /// The program may use addresses and indices at and past the bounds.
+        edge: bool,
+        /// Kind of every element, by element ID.
+        kinds: HashMap<String, usize>,
+        /// A parallel group sits inside another one.
+        nested_group: bool,
+    }
+
+    impl Fuzz {
+        fn pick(&mut self, n: u64) -> u64 {
+            pick(&mut self.state, n)
+        }
+
+        /// Indices stay in 0..8 so that elements affect each other. Only edge
+        /// programs reach a bound, and rarely: the first range error ends the
+        /// scan, so the elements after it would not run.
+        fn index(&mut self, count: u16) -> u16 {
+            if self.edge && self.pick(8) == 0 {
+                match self.pick(3) {
+                    0 => count - 1,
+                    1 => count,
+                    _ => u16::MAX,
+                }
+            } else {
+                self.pick(8) as u16
+            }
+        }
+
+        fn address(&mut self) -> Address {
+            let (area, count, _) = AREAS[self.pick(AREAS.len() as u64) as usize];
+            let index = self.index(count);
+            // Absent, or 0..=20: the engine clamps anything above 15.
+            let bit = if self.pick(2) == 0 {
+                Some(self.pick(21) as u8)
             } else {
                 None
             };
             Address { area, index, bit }
         }
-        fn maybe(r: &mut u64) -> Option<Address> {
-            if lcg(r) % 2 == 0 {
-                Some(addr(r))
+
+        fn optional_address(&mut self) -> Option<Address> {
+            if self.pick(2) == 0 {
+                Some(self.address())
             } else {
                 None
             }
         }
-        fn element(r: &mut u64) -> LadderElement {
-            let id = format!("e{}", lcg(r) % 100_000);
-            match lcg(r) % 12 {
+
+        fn word(&mut self) -> u16 {
+            match self.pick(4) {
+                0 => 0,
+                1 => 1,
+                2 => u16::MAX,
+                _ => self.pick(65_536) as u16,
+            }
+        }
+
+        /// Mostly short, including 0, so that timers finish within a few scans.
+        fn preset_ms(&mut self) -> u32 {
+            match self.pick(4) {
+                0 => 0,
+                1 => 20,
+                2 => 60,
+                _ => self.pick(5000) as u32,
+            }
+        }
+
+        fn preset(&mut self) -> u16 {
+            match self.pick(4) {
+                0 => 0,
+                1 => 1,
+                2 => 2,
+                _ => self.pick(50) as u16,
+            }
+        }
+
+        fn element(&mut self, depth: u32) -> LadderElement {
+            // Unique: `debug_map` and the edge memory are keyed by element ID.
+            let id = format!("e{}", self.kinds.len());
+            self.kinds.insert(id.clone(), 0);
+            // Groups nest at most two deep. `ParallelGroup` is the last kind,
+            // so at the bottom it is left out of the draw.
+            let choices = if depth < 2 {
+                KIND_COUNT
+            } else {
+                KIND_COUNT - 1
+            };
+            let element = match self.pick(choices as u64) {
                 0 => LadderElement::ContactNo {
-                    id,
-                    address: addr(r),
+                    id: id.clone(),
+                    address: self.address(),
                 },
                 1 => LadderElement::ContactNc {
-                    id,
-                    address: addr(r),
+                    id: id.clone(),
+                    address: self.address(),
                 },
                 2 => LadderElement::ContactRising {
-                    id,
-                    address: addr(r),
+                    id: id.clone(),
+                    address: self.address(),
                 },
-                3 => LadderElement::Coil {
-                    id,
-                    address: addr(r),
+                3 => LadderElement::ContactFalling {
+                    id: id.clone(),
+                    address: self.address(),
                 },
-                4 => LadderElement::CoilSet {
-                    id,
-                    address: addr(r),
+                4 => LadderElement::Coil {
+                    id: id.clone(),
+                    address: self.address(),
                 },
-                5 => LadderElement::CoilReset {
-                    id,
-                    address: addr(r),
+                5 => LadderElement::CoilNegated {
+                    id: id.clone(),
+                    address: self.address(),
                 },
-                6 => LadderElement::Ton {
-                    id,
-                    preset_ms: (lcg(r) % 5000) as u32,
-                    timer_index: (lcg(r) % 40) as u16,
-                    done_address: maybe(r),
+                6 => LadderElement::CoilSet {
+                    id: id.clone(),
+                    address: self.address(),
                 },
-                7 => LadderElement::Ctu {
-                    id,
-                    preset: (lcg(r) % 50) as u16,
-                    counter_index: (lcg(r) % 40) as u16,
-                    done_address: maybe(r),
-                    reset_address: maybe(r),
+                7 => LadderElement::CoilReset {
+                    id: id.clone(),
+                    address: self.address(),
                 },
-                8 => LadderElement::Math {
-                    id,
-                    op: match lcg(r) % 4 {
+                8 => LadderElement::Ton {
+                    id: id.clone(),
+                    preset_ms: self.preset_ms(),
+                    timer_index: self.index(TIMER_INSTANCE_COUNT as u16),
+                    done_address: self.optional_address(),
+                },
+                9 => LadderElement::Tof {
+                    id: id.clone(),
+                    preset_ms: self.preset_ms(),
+                    timer_index: self.index(TIMER_INSTANCE_COUNT as u16),
+                    done_address: self.optional_address(),
+                },
+                10 => LadderElement::Rto {
+                    id: id.clone(),
+                    preset_ms: self.preset_ms(),
+                    timer_index: self.index(TIMER_INSTANCE_COUNT as u16),
+                    done_address: self.optional_address(),
+                    reset_address: self.optional_address(),
+                },
+                11 => LadderElement::Ctu {
+                    id: id.clone(),
+                    preset: self.preset(),
+                    counter_index: self.index(COUNTER_INSTANCE_COUNT as u16),
+                    done_address: self.optional_address(),
+                    reset_address: self.optional_address(),
+                },
+                12 => LadderElement::Ctd {
+                    id: id.clone(),
+                    preset: self.preset(),
+                    counter_index: self.index(COUNTER_INSTANCE_COUNT as u16),
+                    done_address: self.optional_address(),
+                    load_address: self.optional_address(),
+                },
+                13 => LadderElement::Math {
+                    id: id.clone(),
+                    op: match self.pick(4) {
                         0 => MathOp::Add,
                         1 => MathOp::Sub,
                         2 => MathOp::Mul,
                         _ => MathOp::Div,
                     },
-                    a: addr(r),
-                    b: addr(r),
-                    dest: addr(r),
+                    a: self.address(),
+                    b: self.address(),
+                    dest: self.address(),
                 },
-                9 => LadderElement::Move {
-                    id,
-                    source: addr(r),
-                    dest: addr(r),
+                14 => LadderElement::Move {
+                    id: id.clone(),
+                    source: self.address(),
+                    dest: self.address(),
                 },
-                10 => LadderElement::Compare {
-                    id,
-                    op: CmpOp::Lt,
-                    a: addr(r),
-                    b: addr(r),
+                15 => LadderElement::Compare {
+                    id: id.clone(),
+                    op: match self.pick(6) {
+                        0 => CmpOp::Eq,
+                        1 => CmpOp::Ne,
+                        2 => CmpOp::Gt,
+                        3 => CmpOp::Ge,
+                        4 => CmpOp::Lt,
+                        _ => CmpOp::Le,
+                    },
+                    a: self.address(),
+                    b: self.address(),
                 },
-                _ => LadderElement::Wire { id },
-            }
+                16 => LadderElement::Wire { id: id.clone() },
+                _ => {
+                    self.nested_group |= depth > 0;
+                    let count = 1 + self.pick(3);
+                    LadderElement::ParallelGroup {
+                        id: id.clone(),
+                        branches: (0..count).map(|_| self.series(3, depth + 1)).collect(),
+                    }
+                }
+            };
+            self.kinds.insert(id, kind_index(&element));
+            element
         }
 
-        let mut r: u64 = 0xD1B54A32D192ED03;
-        for _ in 0..300 {
-            let n = 1 + (lcg(&mut r) % 6) as usize;
-            let elements: Vec<LadderElement> = (0..n).map(|_| element(&mut r)).collect();
-            let prog = LadderProgram {
-                name: "fuzz".into(),
-                version: "1".into(),
-                description: String::new(),
-                metadata: BTreeMap::new(),
-                rungs: vec![Rung {
-                    id: "r0".into(),
-                    comment: String::new(),
-                    enabled: true,
-                    or_branches: vec![],
-                    elements,
-                }],
-            };
-            let Ok(compiled) = compile(prog) else {
-                continue;
-            };
+        /// 1..=max elements in series.
+        fn series(&mut self, max: u64, depth: u32) -> Vec<LadderElement> {
+            let count = 1 + self.pick(max);
+            (0..count).map(|_| self.element(depth)).collect()
+        }
+
+        /// One rung with 0..=3 OR branches and 1..=6 series elements. About
+        /// every fourth program is an edge program.
+        fn program(&mut self) -> LadderProgram {
+            self.edge = self.pick(4) == 0;
+            self.kinds.clear();
+            self.nested_group = false;
+            let or_count = self.pick(4);
+            let or_branches = (0..or_count).map(|_| self.series(3, 0)).collect();
+            let mut program = single_rung_program("fuzz", self.series(6, 0));
+            program.rungs[0].or_branches = or_branches;
+            program
+        }
+    }
+
+    // Deterministic fuzz: the scan path must NEVER panic — for any well-typed
+    // program and any input state it returns Ok(tick) or a typed ScanError
+    // (out-of-range address, overflow, divide-by-zero → FAULT/STOP). The test
+    // also checks that it really executed everything it claims to cover.
+    #[test]
+    fn fuzz_scan_never_panics() {
+        let mut fuzz = Fuzz {
+            state: 0xD1B54A32D192ED03,
+            ..Fuzz::default()
+        };
+        // Seen in a program whose scans all succeeded.
+        let mut ran = [false; KIND_COUNT];
+        let mut ran_nested_group = false;
+        let mut ran_or_branches = false;
+        // Highlighted by a successful scan.
+        let mut powered = [false; KIND_COUNT];
+        let mut error_codes = HashSet::new();
+
+        for n in 0..1500 {
+            let program = fuzz.program();
+            let has_or_branches = !program.rungs[0].or_branches.is_empty();
+            // The generator builds only non-empty rungs and branches, so a
+            // rejected program is a bug and must not be skipped.
+            let compiled = compile(program).unwrap_or_else(|e| panic!("program {n} rejected: {e}"));
             let mem = PlcMemory::new().into_arc();
             let eng = PlcEngine::new(Arc::clone(&mem));
             eng.load_program(compiled);
 
-            // Randomise inputs, then scan repeatedly. Any error is acceptable;
-            // a panic (index-out-of-bounds, arithmetic panic, …) is not.
-            for i in 0..(lcg(&mut r) % 4) as u16 {
-                let _ = mem.set_discrete(i, lcg(&mut r) % 2 == 0);
-                let _ = mem.set_holding(i, (lcg(&mut r) % 65536) as u16);
+            for i in 0..8 {
+                mem.set_holding(i, fuzz.word()).unwrap();
+                mem.set_memory_word(i, fuzz.word()).unwrap();
             }
             let mut timers = HashMap::new();
             let mut counters = HashMap::new();
             let mut edges = HashMap::new();
-            for _ in 0..3 {
-                // Result intentionally ignored: Ok or Err, but must not panic.
-                let _ = eng.execute_scan(20, &mut timers, &mut counters, &mut edges);
+            let mut all_ok = true;
+            for _ in 0..6 {
+                // New inputs before every scan drive edges, counters and timers.
+                for i in 0..8 {
+                    mem.set_discrete(i, fuzz.pick(2) == 0).unwrap();
+                    mem.set_input_reg(i, fuzz.word()).unwrap();
+                }
+                match eng.execute_scan(20, &mut timers, &mut counters, &mut edges) {
+                    Ok(tick) => {
+                        for id in &tick.active_elements {
+                            powered[fuzz.kinds[id]] = true;
+                        }
+                    }
+                    Err(e) => {
+                        all_ok = false;
+                        error_codes.insert(e.code());
+                    }
+                }
             }
+            if all_ok {
+                for &kind in fuzz.kinds.values() {
+                    ran[kind] = true;
+                }
+                ran_nested_group |= fuzz.nested_group;
+                ran_or_branches |= has_or_branches;
+            }
+        }
+
+        for (kind, name) in KIND_NAMES.iter().enumerate() {
+            assert!(
+                ran[kind],
+                "{name} never ran in a program whose scans all succeeded"
+            );
+            // These three touch memory only when powered.
+            if ["Math", "Move", "CoilReset"].contains(name) {
+                assert!(powered[kind], "{name} never executed with power");
+            }
+        }
+        assert!(
+            ran_nested_group,
+            "no nested parallel group ran successfully"
+        );
+        assert!(ran_or_branches, "no or_branches ran successfully");
+        for (code, name) in [
+            (1, "Memory"),
+            (2, "ArithmeticOverflow"),
+            (3, "DivideByZero"),
+        ] {
+            assert!(
+                error_codes.contains(&code),
+                "ScanError::{name} never occurred"
+            );
         }
     }
 }
