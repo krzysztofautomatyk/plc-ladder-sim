@@ -68,10 +68,46 @@ npm run dev
 |----------|---------|
 | `RUST_LOG` | e.g. `info,plc_ladder_sim_lib=debug` |
 | `TAURI_DEV_HOST` | Vite HMR host (optional) |
+| `PLC_MCP_TOKEN` | Bearer token of the dev MCP server, 32+ characters (`dev-mcp` builds only) |
+| `PLC_MCP_PORT` | Port of the dev MCP server (default `5030`) |
 
 ```bash
 RUST_LOG=debug npm run tauri:dev
 ```
+
+### Dev MCP server (agents)
+
+A development-only [MCP](https://modelcontextprotocol.io) server inside the app
+process lets an agent read and click the real app window. It needs the `dev-mcp`
+Cargo feature **and** `PLC_MCP_TOKEN`:
+
+```bash
+export PLC_MCP_TOKEN="$(openssl rand -hex 32)"
+npm run tauri:dev -- --features dev-mcp
+```
+
+Connect with MCP over HTTP at `http://127.0.0.1:5030/mcp`, sending
+`Authorization: Bearer <token>`. For example, from a shell that has the token:
+
+```bash
+claude mcp add --transport http plc-sim http://127.0.0.1:5030/mcp \
+  --header "Authorization: Bearer $PLC_MCP_TOKEN"
+```
+
+The single tool is `ui_eval`. Its `js` argument is the body of a synchronous
+function run in the main window; `return` gives the result, which must be
+JSON-serializable. Promises are not awaited. For example:
+
+```js
+return document.body.innerText;
+```
+
+> **Caveat:** whoever holds the token can do anything the UI can, including
+> enabling Modbus writes. Use a fresh token per session and do not commit it
+> (`claude mcp add` stores the header in your Claude Code config; remove the entry
+> with `claude mcp remove plc-sim` afterwards). The server is off by default,
+> listens on `127.0.0.1` only, refuses requests carrying an `Origin` header, and
+> is never part of a release build.
 
 ## 4. Demo workflow
 
