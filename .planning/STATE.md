@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Zerowanie Q przy FAULT i STOP
 status: executing
-stopped_at: Phase 2 UI-SPEC approved
-last_updated: "2026-12-24T17:20:16.886Z"
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-12-24T17:28:48.627Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 02 execution started
-state_head: a9dc2fec01746a775bf475a440238eb348387ad2
+state_head: 4ec1a7a0837098c4818eba755f38febba67dbd02
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 10
-  completed_plans: 6
+  completed_plans: 7
   percent: 40
 ---
 
@@ -28,8 +28,8 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 ## Current Position
 
 Phase: 02 (Zerowanie Q przy FAULT i STOP) — EXECUTING
-Plan: 1 of 4
-Status: Executing Phase 02
+Plan: 2 of 4
+Status: Ready to execute
 Last activity: 2026-12-24 — Phase 02 execution started
 
 Progress: [████░░░░░░] 40%
@@ -62,6 +62,7 @@ Progress: [████░░░░░░] 40%
 | Phase 01.1 P01 | 5 min | 3 tasks | 13 files |
 | Phase 01.1 P02 | 3 min | 2 tasks | 5 files |
 | Phase 01.1 P03 | 5 min | 2 tasks | 2 files |
+| Phase 02 P01 | 7 min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -83,6 +84,9 @@ Recent decisions affecting current work:
 - [Phase 01.1]: npm: 9 podatności usuniętych aktualizacją 21 pakietów do wersji zatwierdzonych przez użytkownika (2026-12-24), vite zostaje w 6.x
 - [Phase 01.1]: CI: npm audit jest ostatnim krokiem zadania frontend, bez progu i bez --omit=dev
 - [Phase 01.1]: Po aktualizacji zależności: kontrole i oba audyty zielone, build release i test dymny na macOS przeszły poza stopką w kroku 1; wygląd okna zaakceptowany przez użytkownika (2026-12-24)
+- [Phase 02]: Q jest zerowane przed publikacją STOP lub FAULT w jednym przejściu pod scan_gate; pierwsze przejście z RUN wygrywa (zamyka też WR-03)
+- [Phase 02]: Nieudane utworzenie wątku skanu nie zeruje Q; nieudana budowa runtime to przejście w FAULT, więc zeruje
+- [Phase 02]: Czekanie na wychodzący wątek po STOP i FAULT ma jeden limit 500 ms (THREAD_EXIT_LIMIT)
 
 ### Pending Todos
 
@@ -127,6 +131,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T14:27:34.664Z
-Stopped at: Phase 2 UI-SPEC approved
-Resume file: .planning/phases/02-zerowanie-q-przy-fault-i-stop/02-UI-SPEC.md
+Last session: 2026-12-24T17:28:48.533Z
+Stopped at: Completed 02-01-PLAN.md
+Resume file: None

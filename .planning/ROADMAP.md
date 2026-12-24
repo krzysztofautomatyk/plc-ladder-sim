@@ -77,11 +77,11 @@ Plans:
   9. Gdy kompilacja przed RUN się nie powiedzie, symulacja nie startuje i użytkownik widzi błąd kompilacji, nie „Simulation RUN”; potwierdza to test.
   10. Program z adresem bitowym jako operandem słownym MOVE, MATH lub CMP nie kompiluje się i komunikat wskazuje element; potwierdza to test (CR-03).
   11. Program z dwoma timerami albo dwoma licznikami o tym samym numerze nie kompiluje się, a blok wstawiony z palety dostaje wolny numer; potwierdzają to testy. Programy Demo i Water Tank kompilują się nadal (CR-04).
-**Plans**: 4 plans
+**Plans**: 1/4 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 02-01-PLAN.md — Zerowanie Q przy każdym wyjściu z RUN, odporne na trwający skan; końcowe zdarzenia z wątku skanu i klikalny bit Q w widoku Memory (SAFE-01, SAFE-02, SAFE-03, SAFE-05, SAFE-06, SAFE-07, SAFE-08)
+- [x] 02-01-PLAN.md — Zerowanie Q przy każdym wyjściu z RUN, odporne na trwający skan; końcowe zdarzenia z wątku skanu i klikalny bit Q w widoku Memory (SAFE-01, SAFE-02, SAFE-03, SAFE-05, SAFE-06, SAFE-07, SAFE-08)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 02-02-PLAN.md — Okno: stan i komunikaty niezależne od kolejności zdarzeń, odświeżanie Q przy zatrzymanym silniku, RUN zatrzymany przez błąd kompilacji, wolny numer timera i licznika (SAFE-06, SAFE-08, SAFE-09, EXEC-02)
@@ -124,6 +124,6 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4
 |-------|----------------|--------|-----------|
 | 1. Punkt odniesienia i awarie silnika | 3/3 | Complete    | 2026-12-24 |
 | 1.1. Naprawa podatności zależności | 3/3 | Complete    | 2026-12-24 |
-| 2. Zerowanie Q przy FAULT i STOP | 0/4 | Not started | - |
+| 2. Zerowanie Q przy FAULT i STOP | 1/4 | In Progress | - |
 | 3. Widoczne awarie dziennika audytu | 0/TBD | Not started | - |
 | 4. Audyt i testy zmian stanu | 0/TBD | Not started | - |
