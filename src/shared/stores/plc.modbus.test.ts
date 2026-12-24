@@ -180,7 +180,7 @@ describe.each([
     },
     act: (plc: Store["plc"]) => plc.loadDemo(),
     program: "Demo_Start_Stop",
-    message: /^Program loaded · 3 instr/,
+    message: /^Demo program loaded$/,
   },
   {
     path: "import, backend ok",
