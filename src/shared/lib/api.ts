@@ -20,14 +20,13 @@ import type {
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<CommandResult<T>> {
   try {
-    const { invoke: tauriInvoke } = await import("@tauri-apps/api/core");
+    const { invoke: tauriInvoke, isTauri } = await import("@tauri-apps/api/core");
+    // The environment decides, never the error text: a failed IPC call in Tauri
+    // must stay visible and must not turn into mock data.
+    if (!isTauri()) return mockInvoke<T>(cmd, args);
     return await tauriInvoke<CommandResult<T>>(cmd, args);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (msg.includes("not available") || msg.includes("__TAURI__")) {
-      return mockInvoke<T>(cmd, args);
-    }
-    return { ok: false, error: msg };
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
 
