@@ -260,7 +260,7 @@ impl PlcEngine {
     fn finish_scan_thread(&self, release: impl FnOnce()) {
         {
             let _gate = self.scan_gate.lock();
-            self.leave_run();
+            self.leave_run(None);
         }
         release();
     }
@@ -272,19 +272,24 @@ impl PlcEngine {
         // gate again at once and would starve STOP if it could not see this.
         self.stop_flag.store(true, Ordering::SeqCst);
         let _gate = self.scan_gate.lock();
-        self.leave_run();
+        self.leave_run(None);
     }
 
-    /// Leave RUN, at most once per run. The caller holds `scan_gate`.
+    /// Leave RUN, at most once per run: to FAULT with the `fault` code and
+    /// message, else to STOP. The caller holds `scan_gate`.
     ///
-    /// Q is cleared before STOP is published: a Modbus client that reads
-    /// IR0 = STOP and then forces an output must not lose it to a late clear.
-    fn leave_run(&self) {
+    /// Q is cleared before the new state is published: a Modbus client that
+    /// reads IR0 = STOP and then forces an output must not lose it to a late
+    /// clear.
+    fn leave_run(&self, fault: Option<(u16, String)>) {
         if self.memory.run_state() != PlcRunState::Run {
             return;
         }
         self.memory.clear_coils();
-        self.memory.set_run_state(PlcRunState::Stop);
+        match fault {
+            Some((code, message)) => self.memory.raise_fault(code, message),
+            None => self.memory.set_run_state(PlcRunState::Stop),
+        }
     }
 
     /// One scan, or the end of the loop. The stop request and the run state are
@@ -299,19 +304,20 @@ impl PlcEngine {
         let _gate = self.scan_gate.lock();
         if self.stop_flag.load(Ordering::SeqCst) || self.memory.run_state() != PlcRunState::Run {
             // `stop` may still be waiting for the gate.
-            self.leave_run();
+            self.leave_run(None);
             return ScanStep::Stopped;
         }
         match self.execute_scan(cycle_ms, timers, counters, edges) {
             Ok(tick) => ScanStep::Scanned(tick),
             Err(e) => {
-                self.memory.raise_fault(e.code(), e.to_string());
+                self.leave_run(Some((e.code(), e.to_string())));
                 ScanStep::Faulted(e)
             }
         }
     }
 
-    /// Tell the listener how the run ended: the state and the process image.
+    /// Tell the listener how the run ended: the state, the process image and,
+    /// after a fault, the fault.
     /// Sent by the scan thread, so they arrive after the events of every scan;
     /// events sent by the thread that called `stop` could overtake those.
     fn send_final_events(&self, events: &impl ScanEvents) {
@@ -328,6 +334,9 @@ impl PlcEngine {
         };
         events.scan_tick(&tick);
         events.memory(&snapshot);
+        if snapshot.run_state == PlcRunState::Fault {
+            events.fault(&tick);
+        }
     }
 
     async fn scan_loop(self: Arc<Self>, events: impl ScanEvents) {
@@ -350,19 +359,7 @@ impl PlcEngine {
                 }
                 ScanStep::Faulted(e) => {
                     error!(error = %e, "scan fault — entering STOP");
-                    let tick = ScanTickEvent {
-                        scan_count: self.memory.scan_count(),
-                        last_scan_us: self.memory.last_scan_us(),
-                        cycle_ms,
-                        run_state: PlcRunState::Fault,
-                        active_elements: Vec::new(),
-                        active_rungs: Vec::new(),
-                        fault_code: e.code(),
-                        fault_message: e.to_string(),
-                    };
-                    events.scan_tick(&tick);
-                    events.fault(&tick);
-                    return;
+                    break;
                 }
                 ScanStep::Stopped => break,
             }
@@ -1562,7 +1559,7 @@ mod tests {
 
         // What `stop` does, with the gate already held by the test.
         eng.stop_flag.store(true, Ordering::SeqCst);
-        eng.leave_run();
+        eng.leave_run(None);
         drop(gate);
         wait_idle(&eng);
 
