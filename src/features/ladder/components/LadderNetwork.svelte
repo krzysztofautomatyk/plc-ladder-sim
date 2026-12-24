@@ -32,6 +32,8 @@
     isEnergized?: (addr: Address) => boolean;
     labelFor?: (id: string, el?: LadderElement) => string;
     online?: boolean;
+    /** Why the engine refused the program, when the refusal names this network. */
+    error?: string;
     onSelect: () => void;
     onSelectBranch: (branchIdx: number) => void;
     onSelectParallelBranch: (groupId: string, branchIdx: number) => void;
@@ -65,6 +67,7 @@
     isEnergized = () => false,
     labelFor = () => "",
     online = false,
+    error = "",
     onSelect,
     onSelectBranch,
     onSelectParallelBranch,
@@ -170,6 +173,7 @@
   class="net"
   class:selected
   class:online={active || anyActive}
+  class:invalid={!!error}
   ondrop={onDrop}
   ondragover={onDragOver}
   onclick={onSelect}
@@ -216,6 +220,10 @@
       }}>✕</button
     >
   </header>
+
+  {#if error}
+    <p class="net-error" role="alert">{error}</p>
+  {/if}
 
   <div class="body">
     <!-- Left power rail: energized when PLC online -->
@@ -477,6 +485,20 @@
       0 0 0 2px rgba(230, 126, 34, 0.35),
       0 2px 8px rgba(230, 126, 34, 0.2);
     background: #fffdf8;
+  }
+
+  .net.invalid {
+    border-color: var(--tia-fault);
+    box-shadow: 0 0 0 1px var(--tia-fault);
+  }
+  .net-error {
+    margin: 0;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--tia-fault);
+    background: #fdecec;
+    color: var(--tia-fault);
+    font-size: 12px;
+    font-weight: 600;
   }
 
   .hdr {

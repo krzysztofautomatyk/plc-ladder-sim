@@ -363,6 +363,36 @@ describe("messages", () => {
   });
 });
 
+describe("compile error on the networks", () => {
+  const refusal = "timer T14 used twice: network 2, element ton_b (first: network 0, element ton_a)";
+
+  it("marks the networks that the refusal names, until a load succeeds", async () => {
+    const { plc, api } = await freshStore();
+    const named = [plc.program.rungs[0].id, plc.program.rungs[2].id];
+    api.updateProgram.mockResolvedValueOnce({ ok: false, error: refusal });
+
+    await plc.pushProgram();
+
+    expect(plc.compileError?.rungIds).toEqual([named[1], named[0]]);
+    expect(plc.compileError?.text).toBe(`${refusal}. Not loaded: fix the program and press RUN.`);
+
+    await plc.pushProgram();
+
+    expect(plc.compileError).toBeNull();
+  });
+
+  it("marks nothing when the refused program is not the one in the editor", async () => {
+    const { plc, api } = await freshStore();
+    api.importJson = vi.fn(async () => ({ ok: false, error: refusal }));
+    api.updateProgram.mockResolvedValueOnce({ ok: false, error: refusal });
+
+    await plc.importJsonFile(new File([JSON.stringify(plc.program)], "p.json"));
+
+    expect(plc.message).toBe(`Import failed: ${refusal}`);
+    expect(plc.compileError).toBeNull();
+  });
+});
+
 describe("memory refresh while the engine does not run", () => {
   type Answer = CommandResult<MemorySnapshot>;
   const answer = (data: MemorySnapshot): Answer => ({ ok: true, data });

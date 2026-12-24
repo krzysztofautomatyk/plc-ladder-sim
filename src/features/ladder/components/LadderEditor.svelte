@@ -81,6 +81,7 @@
           isEnergized={isEnergized}
           labelFor={(id, el) => (el ? plc.labelForElement(el) : plc.labelFor(id))}
           online={plc.status?.run_state === "run" || plc.status?.running === true}
+          error={plc.compileError?.rungIds.includes(rung.id) ? plc.compileError.text : ""}
           onSelect={() => plc.selectRung(rung.id)}
           onSelectBranch={(bi) => plc.selectBranch(rung.id, bi)}
           onSelectParallelBranch={(gid, bi) => plc.selectParallelBranch(rung.id, gid, bi)}

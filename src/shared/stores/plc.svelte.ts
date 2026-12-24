@@ -119,6 +119,8 @@ class PlcStore {
   /** Insert target inside an inline parallel group (group id + branch index). */
   selectedParallel = $state<{ groupId: string; branch: number } | null>(null);
   message = $state<string>("");
+  /** Why the engine refused the editor program, shown on the networks it names. */
+  compileError = $state<{ text: string; rungIds: string[] } | null>(null);
   busy = $state(false);
   cycleMs = $state(20);
   view = $state<AppView>("ladder");
@@ -295,19 +297,30 @@ class PlcStore {
 
   /** Every load goes through here, or the footer keeps the previous program's hash. */
   private applyProgramInfo(info: ProgramInfo | null | undefined) {
+    this.compileError = null;
     if (!info || !this.status) return;
     this.status = { ...this.status, program_hash: info.hash, program_version: info.version };
   }
 
+  /** The compiler names networks by their position in the program it was given. */
+  private markCompileError(sent: LadderProgram, error: string, text: string) {
+    const rungIds = [...error.matchAll(/\bnetwork (\d+)\b/g)]
+      .map((m) => sent.rungs[Number(m[1])]?.id)
+      .filter((id): id is string => !!id);
+    this.compileError = { text, rungIds };
+  }
+
   async pushProgram() {
     this.busy = true;
-    const res = await api.updateProgram(normalizeProgram(this.program));
+    const sent = this.program;
+    const res = await api.updateProgram(normalizeProgram(sent));
     this.busy = false;
     if (res.ok && res.data) {
       this.message = `Program loaded · ${res.data.instruction_count} instr · ${res.data.hash.slice(0, 12)}…`;
       this.applyProgramInfo(res.data);
     } else if (!res.ok) {
       this.message = this.loadErrorText(res.error);
+      this.markCompileError(sent, res.error ?? "", this.message);
     }
     return res;
   }
