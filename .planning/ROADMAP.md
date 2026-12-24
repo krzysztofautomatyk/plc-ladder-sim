@@ -47,7 +47,7 @@ Plans:
 ### Phase 01.1: Naprawa podatności zależności (INSERTED)
 
 **Goal:** Podatności zgłaszane przez `cargo audit` i `npm audit`, spisane w `01-BASELINE.md` fazy 1 ("Zastane błędy większe"), są usunięte albo świadomie przyjęte, a kontrole z `AGENTS.md` nadal przechodzą.
-**Requirements**: TBD
+**Requirements**: DEP-01, DEP-02, DEP-03, DEP-04, DEP-05, DEP-06
 **Depends on:** Phase 1
 **Plans:** 0 plans
 

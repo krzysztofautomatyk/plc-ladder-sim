@@ -11,6 +11,15 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 
 - [x] **BASE-01**: Przed zmianami build, vitest, svelte-check, `cargo fmt`, clippy i `cargo test` przechodzą w tym środowisku, a zastane błędy są spisane
 
+### Zależności
+
+- [ ] **DEP-01**: `npm audit` zgłasza 0 podatności
+- [ ] **DEP-02**: `cargo audit` zgłasza 0 podatności
+- [ ] **DEP-03**: Każde pozostałe ostrzeżenie `cargo audit` ma w repozytorium zapisane przyjęcie z powodem i warunkiem przeglądu
+- [ ] **DEP-04**: CI nie przechodzi po nowym, nieprzyjętym ostrzeżeniu `cargo audit` ani po podatności npm
+- [ ] **DEP-05**: Po aktualizacji kontrole z `AGENTS.md` przechodzą (svelte-check 0/0), a zadeklarowana `rust-version` odpowiada wersji, na której projekt się buduje
+- [ ] **DEP-06**: Aplikacja po aktualizacji buduje się i działa jak przedtem
+
 ### Audyt
 
 - [ ] **AUDIT-01**: Nieudany zapis wpisu do pliku daje widoczne ostrzeżenie w UI i w logach, a operacja i symulacja działają dalej
@@ -64,6 +73,12 @@ Odłożone.
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | BASE-01 | Phase 1 | Complete |
+| DEP-01 | Phase 01.1 | Pending |
+| DEP-02 | Phase 01.1 | Pending |
+| DEP-03 | Phase 01.1 | Pending |
+| DEP-04 | Phase 01.1 | Pending |
+| DEP-05 | Phase 01.1 | Pending |
+| DEP-06 | Phase 01.1 | Pending |
 | AUDIT-01 | Phase 3 | Pending |
 | AUDIT-02 | Phase 3 | Pending |
 | AUDIT-03 | Phase 3 | Pending |
@@ -86,10 +101,10 @@ Odłożone.
 | TEST-03 | Phase 4 | Pending |
 
 **Coverage:**
-- v1 requirements: 21 total
-- Mapped to phases: 21
+- v1 requirements: 27 total
+- Mapped to phases: 27
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-24*
-*Last updated: 2026-12-24 after adding SAFE-07*
+*Last updated: 2026-12-24 after adding DEP-01..DEP-06 (phase 01.1)*
