@@ -31,7 +31,12 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Błędny program lub adres spoza zakresu nie zamyka aplikacji: testy obejmują wszystkie rodzaje elementów LAD, w tym pominięte w obecnym teście fuzz (TOF, RTO, CTD, zbocze opadające, cewka zanegowana, gałąź równoległa).
   4. Po FAULT użytkownik może usunąć przyczynę i ponownie uruchomić symulację: stan wraca do RUN, kod błędu znika, a licznik skanów rośnie; potwierdza to test.
   5. Gdy nie da się utworzyć wątku skanu, użytkownik dostaje błąd, silnik pozostaje w STOP (nie w RUN) i kolejna próba startu jest możliwa; potwierdza to test.
-**Plans**: TBD
+**Plans**: 3 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Punkt odniesienia: wyniki kontroli przed zmianami, drobne poprawki, decyzja użytkownika o większych błędach (BASE-01)
+- [ ] 01-02-PLAN.md — Interfejs zdarzeń silnika, wejście w FAULT, restart i nieudane utworzenie wątku (ERR-01, ERR-03, ERR-04)
+- [ ] 01-03-PLAN.md — Brak paniki w ścieżce skanu: pełny fuzz, test adresów, zepsuty bytecode i linty (ERR-02)
 
 ### Phase 2: Zerowanie Q przy FAULT i STOP
 **Goal**: Gdy silnik przestaje pracować, wyjścia Q są w znanym stanie: wszystkie wyzerowane, dopóki użytkownik świadomie ich nie wymusi.
@@ -75,7 +80,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Punkt odniesienia i awarie silnika | 0/TBD | Not started | - |
+| 1. Punkt odniesienia i awarie silnika | 0/3 | Not started | - |
 | 2. Zerowanie Q przy FAULT i STOP | 0/TBD | Not started | - |
 | 3. Widoczne awarie dziennika audytu | 0/TBD | Not started | - |
 | 4. Audyt i testy zmian stanu | 0/TBD | Not started | - |

@@ -22,7 +22,7 @@ created: "2026-12-24"
 | **Framework** | wbudowany `cargo test` (testy w modułach); Vitest 4.1.10 dla frontendu |
 | **Config file** | `src-tauri/Cargo.toml`, `vitest.config.ts` |
 | **Quick run command** | `cd src-tauri && cargo test --all-features plc::engine` |
-| **Full suite command** | `npm run build && npm run test && npm run check && cd src-tauri && cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-features` |
+| **Full suite command** | `npm run build && npm run test && npm run check -- --fail-on-warnings && cd src-tauri && cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-features` |
 | **Estimated runtime** | niezmierzone; zapisać przy BASE-01 |
 
 ---
@@ -38,27 +38,31 @@ created: "2026-12-24"
 
 ## Per-Task Verification Map
 
-Wiersze są na poziomie wymagań; identyfikatory zadań pochodzą z plików PLAN.md.
+Task ID ma postać faza-plan-zadanie. Pełne komendy razem z warunkiem niepowodzenia są w blokach `<verify>` plików PLAN.md; tu jest skrót. Komendy `cargo` działają w `src-tauri/`. Filtr, który nie dopasuje żadnego testu, kończy się kodem 0, więc wynik trzeba sprawdzać po linii `... ok` z nazwą testu.
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| — | — | — | BASE-01 | — | N/A | smoke | full suite, `cargo audit` osobno | ❌ zapis wyników | ⬜ pending |
-| — | — | — | ERR-01 | — | błąd logiki przełącza silnik w FAULT z kodem 1, 2 lub 3 | integracja w module (wątek) | `cargo test --all-features faults_engine` (w `src-tauri/`) | ❌ W0 | ⬜ pending |
-| — | — | — | ERR-02 | — | zły program lub adres nie powoduje paniki | fuzz i test tabelaryczny | `cargo test --all-features -- fuzz_scan out_of_range` | ⚠️ fuzz niepełny | ⬜ pending |
-| — | — | — | ERR-03 | — | restart z FAULT wraca do RUN; przy pozostawionej przyczynie wraca do FAULT | integracja w module | `cargo test --all-features restart` | ❌ W0 | ⬜ pending |
-| — | — | — | ERR-04 | — | błąd utworzenia wątku daje `Err` i STOP | jednostkowy | `cargo test --all-features spawn` | ❌ W0 | ⬜ pending |
+| 01-01-01 | 01 | 1 | BASE-01 | T-01-01, T-01-SC | zapis wyników powstaje przed zmianą kodu, a instalacja używa tylko lockfile | smoke | sprawdzenie, że commit `01-BASELINE.md` nie różni się od `64820c2` w kodzie, oraz obecności sekcji i komend | ❌ `01-BASELINE.md` tworzy to zadanie | ⬜ pending |
+| 01-01-02 | 01 | 1 | BASE-01 | T-01-01 | N/A | smoke | `npm run check -- --output machine --fail-on-warnings`, `npm run build && npm run test` | ✅ | ⬜ pending |
+| 01-01-03 | 01 | 1 | BASE-01 | T-01-02 | znane podatności mają jawną decyzję użytkownika | decyzja użytkownika i sprawdzenie zapisu | linia `- Wybór:` w `01-BASELINE.md` | ❌ sekcję dopisuje to zadanie | ⬜ pending |
+| 01-02-01 | 02 | 2 | ERR-01 | T-01-06, T-01-SC | dzielenie przez zero w działającym silniku daje FAULT z kodem 3 i zdarzenie dla UI | integracja w module (wątek) | `cargo test --lib --all-features divide_by_zero_faults_engine` | ❌ test tworzy to zadanie | ⬜ pending |
+| 01-02-02 | 02 | 2 | ERR-04 | T-01-03, T-01-04, T-01-05 | błąd utworzenia wątku daje `Err` i STOP, a kolejny start działa | integracja w module, ręcznie w aplikacji | `cargo test --lib --all-features plc::engine` (testy `spawn_failure_*`, `start_while_running_*`) | ❌ testy tworzy to zadanie | ⬜ pending |
+| 01-02-03 | 02 | 2 | ERR-01, ERR-03 | T-01-04 | kody 1 i 2 z komunikatem; restart z FAULT wraca do RUN, a przy pozostawionej przyczynie do FAULT | integracja w module (wątek), 20 powtórzeń | `cargo test --all-features` (testy `*_faults_engine`, `restart_*`) | ❌ testy tworzy to zadanie | ⬜ pending |
+| 01-03-01 | 03 | 3 | ERR-02 | T-01-07 | żaden z 18 rodzajów elementów LAD nie powoduje paniki | fuzz z asercjami pokrycia | `cargo test --lib --all-features fuzz_scan_never_panics` | ⚠️ fuzz istnieje, niepełny | ⬜ pending |
+| 01-03-02 | 03 | 3 | ERR-02 | T-01-07, T-01-08 | adres spoza zakresu daje `ScanError::Memory`, a zepsuty bytecode nie powoduje paniki | test tabelaryczny i mutacje | `cargo test --lib --all-features plc::engine` (testy `out_of_range_address_is_memory_error`, `malformed_bytecode_scan_never_panics`) | ❌ testy tworzy to zadanie | ⬜ pending |
+| 01-03-03 | 03 | 3 | ERR-02 | T-01-09, T-01-SC | clippy odrzuca `unwrap`, `expect` i indeksowanie w modułach ścieżki skanu | lint i pełny zestaw | `cargo clippy --all-targets --all-features -- -D warnings`, potem full suite | ❌ atrybuty dodaje to zadanie | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
-
-Filtry nazw testów są propozycją; ostateczne nazwy ustalają plany.
 
 ---
 
 ## Wave 0 Requirements
 
-- [ ] Trait `ScanEvents` i `start_with` w `src-tauri/src/plc/engine.rs` (po BASE-01): bez nich testów ERR-01, ERR-03, ERR-04 nie da się napisać
-- [ ] Pomocniki testowe zdarzeń w `mod tests` w `engine.rs`
-- [ ] Instalacja frameworka niepotrzebna (tylko `npm ci`)
+Osobnej fali 0 nie ma, bo przed BASE-01 nie wolno zmienić kodu. Te elementy powstają w zadaniach, które ich potrzebują:
+
+- [ ] Trait `ScanEvents` w `src-tauri/src/plc/engine.rs` (01-02-01) i `start_with` (01-02-02): bez nich testów ERR-01, ERR-03, ERR-04 nie da się napisać
+- [ ] Pomocniki testowe zdarzeń w `mod tests` w `engine.rs` (01-02-01)
+- [ ] Instalacja frameworka niepotrzebna (tylko `npm ci`, 01-01-01)
 
 ---
 
@@ -66,7 +70,8 @@ Filtry nazw testów są propozycją; ostateczne nazwy ustalają plany.
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Rozstrzygnięcie większych zastanych błędów | BASE-01 | decyzja użytkownika (D-02) | przejrzeć zapis wyników i wskazać, co naprawić w tej fazie |
+| Rozstrzygnięcie większych zastanych błędów (01-01-03) | BASE-01 | decyzja użytkownika (D-02) | przejrzeć zapis wyników i wybrać `defer`, `insert-phase` albo `fix-first` |
+| Zdarzenia `plc://*` docierają do okna aplikacji (01-02-02) | ERR-01, ERR-03 | testy używają atrapy, a testowy runtime Tauri jest wykluczony (D-04) | `npm run tauri:dev`: Math DIV z R1 = 0 i RUN pokazuje `Fault 3: divide by zero`; po zmianie na ADD i RUN błąd znika, a licznik skanów rośnie |
 
 ---
 
