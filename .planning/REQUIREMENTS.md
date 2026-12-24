@@ -14,8 +14,8 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 ### Zależności
 
 - [ ] **DEP-01**: `npm audit` zgłasza 0 podatności
-- [ ] **DEP-02**: `cargo audit` zgłasza 0 podatności
-- [ ] **DEP-03**: Każde pozostałe ostrzeżenie `cargo audit` ma w repozytorium zapisane przyjęcie z powodem i warunkiem przeglądu
+- [x] **DEP-02**: `cargo audit` zgłasza 0 podatności
+- [x] **DEP-03**: Każde pozostałe ostrzeżenie `cargo audit` ma w repozytorium zapisane przyjęcie z powodem i warunkiem przeglądu
 - [ ] **DEP-04**: CI nie przechodzi po nowym, nieprzyjętym ostrzeżeniu `cargo audit` ani po podatności npm
 - [ ] **DEP-05**: Po aktualizacji kontrole z `AGENTS.md` przechodzą (svelte-check 0/0), a zadeklarowana `rust-version` odpowiada wersji, na której projekt się buduje
 - [ ] **DEP-06**: Aplikacja po aktualizacji buduje się i działa jak przedtem
@@ -74,8 +74,8 @@ Odłożone.
 |-------------|-------|--------|
 | BASE-01 | Phase 1 | Complete |
 | DEP-01 | Phase 01.1 | Pending |
-| DEP-02 | Phase 01.1 | Pending |
-| DEP-03 | Phase 01.1 | Pending |
+| DEP-02 | Phase 01.1 | Complete |
+| DEP-03 | Phase 01.1 | Complete |
 | DEP-04 | Phase 01.1 | Pending |
 | DEP-05 | Phase 01.1 | Pending |
 | DEP-06 | Phase 01.1 | Pending |
