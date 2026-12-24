@@ -77,6 +77,9 @@ type EngineState = Pick<
 /** The scan runtime could not be built. Other fault codes come from a scan. */
 const RUNTIME_FAULT_CODE = 100;
 
+/** How often the process image is read while the engine does not run. */
+const IDLE_REFRESH_MS = 500;
+
 /** One text for a fault, whether a command reply or an event reported it. */
 function faultText(code: number, message: string): string {
   const next =
@@ -165,6 +168,7 @@ class PlcStore {
   private unsubs: Array<() => void> = [];
   /** Fault that a scan event reported since `start()` sent its command. */
   private faultSeen: EngineState | null = null;
+  private refreshInFlight = false;
 
   async init() {
     const st = await api.getStatus();
@@ -203,6 +207,10 @@ class PlcStore {
         this.message = faultText(t.fault_code, t.fault_message);
       })
     );
+
+    // No scan events arrive outside RUN, but a Modbus client can still write.
+    const refresh = setInterval(() => void this.refreshIdleMemory(), IDLE_REFRESH_MS);
+    this.unsubs.push(() => clearInterval(refresh));
   }
 
   destroy() {
@@ -250,6 +258,26 @@ class PlcStore {
     syncSet(this.activeElements, t.active_elements ?? []);
     syncSet(this.activeRungs, t.active_rungs ?? []);
     this.applyEngineState(t);
+  }
+
+  /**
+   * Silent: it never writes `message`. A reply is used only if nothing replaced
+   * the image or the status since the request, because that data is newer.
+   */
+  private async refreshIdleMemory() {
+    if (this.inRun() || this.refreshInFlight) return;
+    const { memory, status } = this;
+    this.refreshInFlight = true;
+    try {
+      const res = await api.getMemory(true);
+      if (!res.ok || !res.data || this.inRun()) return;
+      if (this.memory !== memory || this.status !== status) return;
+      this.memory = res.data;
+      // A `run` image here is a new run: the request left after STOP or FAULT.
+      this.applyEngineState(res.data);
+    } finally {
+      this.refreshInFlight = false;
+    }
   }
 
   /** A refused load leaves the engine on its program, which in RUN keeps scanning. */

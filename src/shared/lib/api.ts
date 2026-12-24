@@ -31,6 +31,11 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<C
 }
 
 function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandResult<T> {
+  // No process image in the browser, and an error keeps hand-toggled values.
+  // Not logged: the store asks twice a second.
+  if (cmd === "get_memory_snapshot") {
+    return { ok: false, error: "no process image in the browser" };
+  }
   console.warn(`[mock] ${cmd}`, _args);
   if (cmd === "get_status") {
     return {
@@ -92,31 +97,6 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
     const lim = { inputs: 4096, outputs: 4096, markers: 4096, data16: 4096, data32: 2048, internal16: 4096, timers: 256, counters: 256 };
     const config = (cmd === "set_memory_config" && _args?.config) || def;
     return { ok: true, data: { config, limits: lim, register_pool: 4096 } as T };
-  }
-  if (cmd === "get_memory_snapshot") {
-    return {
-      ok: true,
-      data: {
-        coils: Array(256).fill(false),
-        discrete_inputs: Array(256).fill(false),
-        holding_registers: Array(256).fill(0),
-        input_registers: Array(32).fill(0),
-        memory_bits: Array(256).fill(false),
-        memory_words: Array(256).fill(0),
-        timer_et: Array(256).fill(0),
-        timer_q: Array(256).fill(false),
-        counter_cv: Array(256).fill(0),
-        counter_q: Array(256).fill(false),
-        run_state: "stop",
-        scan_count: 0,
-        last_scan_us: 0,
-        cycle_ms: 20,
-        program_hash: "mock",
-        program_version: "0.0.0",
-        fault_code: 0,
-        fault_message: "",
-      } as T,
-    };
   }
   return { ok: true, data: null as T };
 }
