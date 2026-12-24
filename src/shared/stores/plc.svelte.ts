@@ -442,18 +442,22 @@ class PlcStore {
       if (symRes.ok && symRes.data) this.symbols = symRes.data.symbols;
       else this.symbols = tags;
 
-      // Dedicated SCADA map (HR100–150). Enable writes so SCADA can force setpoints
-      // (without this, FC06 returns ServerDeviceFailure 0x04).
+      // Dedicated SCADA map (HR100–150). The server and the write gate need the
+      // user's explicit consent, so loading a project never changes them. The
+      // status is read directly: refreshModbus() would overwrite the saved map
+      // in browser mock mode.
       const mbMap = createWaterTankModbusMap();
       const mapErr = await this.saveModbusMap(mbMap);
-      await this.setModbusWriteEnabled(true);
-      if (!this.modbus.running) {
-        await this.startModbus();
+      const st = await api.getModbusStatus();
+      let mbState = `Modbus status unavailable: ${st.error ?? "get_modbus_status failed"}`;
+      if (st.ok && st.data) {
+        this.modbus = st.data;
+        mbState = `MB ${st.data.running ? "ON" : "OFF"} :${st.data.port} · writes ${st.data.write_enabled ? "ON" : "OFF"}`;
       }
       if (mapErr) {
         this.message = `Water tank loaded · Modbus map error: ${mapErr}`;
       } else {
-        this.message = `Water_Tank_Dual_Pump · ${prog.rungs.length} nets · Modbus HR100–150 · writes ON · :${this.modbus.port} · 200/700/800 cm`;
+        this.message = `Water_Tank_Dual_Pump · ${prog.rungs.length} nets · Modbus HR100–150 · ${mbState} · 200/700/800 cm`;
       }
     } catch (e) {
       this.message = `Water tank load failed: ${e instanceof Error ? e.message : String(e)}`;
