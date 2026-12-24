@@ -47,9 +47,9 @@ created: "2026-12-24"
 | SAFE-03 (okno) | Klik Q działa przy STOP/FAULT, w RUN brak przycisków | unit | `npx vitest run src/shared/stores src/features/memory` | ❌ W0 | ✅ green |
 | SAFE-04 | Dokumentacja opisuje Q przy FAULT/STOP | manual | przegląd | — | ✅ green |
 | SAFE-05 | `stop()` i natychmiast `start()` przy przytrzymanym wątku | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib after_stop` | ❌ W0 | ✅ green |
-| SAFE-06 | Zaraz po `stop()` `is_running()` jest fałszem; końcowy tick STOP i `memory` | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib after_stop` | ❌ W0 | ⬜ pending |
+| SAFE-06 | Zaraz po `stop()` `is_running()` jest fałszem; końcowy tick STOP i `memory` | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib after_stop` | ❌ W0 | ✅ green |
 | SAFE-07 | Błąd budowy runtime: tick 100, `memory`, `fault`, Q = 0 | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib runtime` | ❌ W0 | ✅ green |
-| SAFE-08 | `memory` po FAULT ma zerowe cewki; okno odświeża obraz tylko poza RUN | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib fault`; `npx vitest run src/shared/stores` | ❌ W0 | ⬜ pending |
+| SAFE-08 | `memory` po FAULT ma zerowe cewki; okno odświeża obraz tylko poza RUN | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib fault`; `npx vitest run src/shared/stores` | ❌ W0 | ✅ green |
 | SAFE-09 | Błąd `updateProgram`: `api.start` nie wołane, komunikat zostaje | unit | `npx vitest run src/shared/stores` | ❌ W0 | ✅ green |
 | EXEC-01 | Bit w operandzie słownym daje błąd z id elementu, także w gałęzi | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib word_operand` | ❌ W0 | ✅ green |
 | EXEC-02 | Powtórzony numer T albo C: błąd; wolny numer z palety; Demo i Water Tank się kompilują | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib instance`; `npx vitest run instanceNumbers` | ❌ W0 | ✅ green |
