@@ -5,7 +5,7 @@
 //! =============================================================================
 
 use super::compiler::{CmpOp, CompiledProgram, Instruction, MathOp, MemArea};
-use super::memory::{PlcMemory, PlcRunState};
+use super::memory::{MemorySnapshot, PlcMemory, PlcRunState};
 #[cfg(test)]
 use super::memory::{COUNTER_HR_BASE, TIMER_HR_BASE};
 use parking_lot::RwLock;
@@ -30,6 +30,28 @@ pub struct ScanTickEvent {
     pub active_rungs: Vec<String>,
     pub fault_code: u16,
     pub fault_message: String,
+}
+
+/// Receiver of engine events. The engine does not depend on Tauri through this
+/// trait, and tests plug in a stub instead of a running application.
+pub trait ScanEvents: Send + Sync + 'static {
+    fn scan_tick(&self, tick: &ScanTickEvent);
+    fn memory(&self, snapshot: &MemorySnapshot);
+    fn fault(&self, tick: &ScanTickEvent);
+}
+
+impl<R: tauri::Runtime> ScanEvents for AppHandle<R> {
+    fn scan_tick(&self, tick: &ScanTickEvent) {
+        let _ = self.emit("plc://scan-tick", tick);
+    }
+
+    fn memory(&self, snapshot: &MemorySnapshot) {
+        let _ = self.emit("plc://memory", snapshot);
+    }
+
+    fn fault(&self, tick: &ScanTickEvent) {
+        let _ = self.emit("plc://fault", tick);
+    }
 }
 
 /// Internal timer instance state (ET in ms, previous IN, Q).
@@ -129,7 +151,7 @@ impl PlcEngine {
     }
 
     /// Start scan loop on a high-priority OS thread with its own Tokio runtime.
-    pub fn start(self: &Arc<Self>, app: AppHandle) -> Result<(), EngineError> {
+    pub fn start(self: &Arc<Self>, events: impl ScanEvents) -> Result<(), EngineError> {
         if self.running.swap(true, Ordering::SeqCst) {
             return Err(EngineError::AlreadyRunning);
         }
@@ -159,7 +181,7 @@ impl PlcEngine {
                     }
                 };
 
-                rt.block_on(Arc::clone(&engine).scan_loop(app));
+                rt.block_on(Arc::clone(&engine).scan_loop(events));
                 engine.running.store(false, Ordering::SeqCst);
                 if engine.memory.run_state() == PlcRunState::Run {
                     engine.memory.set_run_state(PlcRunState::Stop);
@@ -179,7 +201,7 @@ impl PlcEngine {
         }
     }
 
-    async fn scan_loop(self: Arc<Self>, app: AppHandle) {
+    async fn scan_loop(self: Arc<Self>, events: impl ScanEvents) {
         let mut timers: HashMap<u16, TimerState> = HashMap::new();
         let mut counters: HashMap<u16, CounterState> = HashMap::new();
         // Previous bit level per edge-contact element id (rising/falling)
@@ -201,10 +223,10 @@ impl PlcEngine {
 
             match result {
                 Ok(tick) => {
-                    let _ = app.emit("plc://scan-tick", &tick);
+                    events.scan_tick(&tick);
                     // Canonical UI compact image (covers R40–R42 demo, I/Q 0–127, M/MR head)
                     let snap = self.memory.snapshot_ui();
-                    let _ = app.emit("plc://memory", &snap);
+                    events.memory(&snap);
                 }
                 Err(e) => {
                     error!(error = %e, "scan fault — entering STOP");
@@ -219,8 +241,8 @@ impl PlcEngine {
                         fault_code: e.code(),
                         fault_message: e.to_string(),
                     };
-                    let _ = app.emit("plc://scan-tick", &tick);
-                    let _ = app.emit("plc://fault", &tick);
+                    events.scan_tick(&tick);
+                    events.fault(&tick);
                     break;
                 }
             }
@@ -900,6 +922,111 @@ mod tests {
         compile, demo_program, Address, LadderElement, LadderProgram, Rung,
     };
     use std::collections::BTreeMap;
+    use std::sync::mpsc::{channel, Receiver, Sender};
+
+    /// Upper bound for anything the tests wait for on the real scan thread.
+    const WAIT: Duration = Duration::from_secs(5);
+
+    enum Ev {
+        Tick(ScanTickEvent),
+        Memory,
+        Fault(ScanTickEvent),
+    }
+
+    struct Sink(Sender<Ev>);
+
+    impl ScanEvents for Sink {
+        fn scan_tick(&self, tick: &ScanTickEvent) {
+            let _ = self.0.send(Ev::Tick(tick.clone()));
+        }
+
+        fn memory(&self, _snapshot: &MemorySnapshot) {
+            let _ = self.0.send(Ev::Memory);
+        }
+
+        fn fault(&self, tick: &ScanTickEvent) {
+            let _ = self.0.send(Ev::Fault(tick.clone()));
+        }
+    }
+
+    fn next_tick(rx: &Receiver<Ev>) -> ScanTickEvent {
+        loop {
+            if let Ev::Tick(tick) = rx.recv_timeout(WAIT).expect("tick event") {
+                return tick;
+            }
+        }
+    }
+
+    fn wait_idle(engine: &PlcEngine) {
+        let end = Instant::now() + WAIT;
+        while engine.is_running() {
+            assert!(Instant::now() < end, "scan thread did not exit");
+            std::thread::yield_now();
+        }
+    }
+
+    /// One rung: NO contact on I0, then `element`. The element gets power only
+    /// after the test sets I0, so the engine is observed in RUN first.
+    fn gated_engine(element: LadderElement) -> (Arc<PlcMemory>, Arc<PlcEngine>) {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let gate = LadderElement::ContactNo {
+            id: "gate".into(),
+            address: Address::discrete(0),
+        };
+        let prog = single_rung_program("gated", vec![gate, element]);
+        mem.set_cycle_ms(5);
+        eng.load_program(compile(prog).unwrap());
+        (mem, eng)
+    }
+
+    /// R2 := R0 / R1, with R0 = 10 and R1 = 0.
+    fn divide_by_zero_engine() -> (Arc<PlcMemory>, Arc<PlcEngine>) {
+        let (mem, eng) = gated_engine(LadderElement::Math {
+            id: "div".into(),
+            op: crate::plc::compiler::MathOp::Div,
+            a: Address::holding(0),
+            b: Address::holding(1),
+            dest: Address::holding(2),
+        });
+        mem.set_holding(0, 10).unwrap();
+        (mem, eng)
+    }
+
+    #[test]
+    fn divide_by_zero_faults_engine() {
+        let (mem, eng) = divide_by_zero_engine();
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+
+        assert_eq!(next_tick(&rx).run_state, PlcRunState::Run);
+        assert!(matches!(rx.recv_timeout(WAIT), Ok(Ev::Memory)));
+
+        mem.set_discrete(0, true).unwrap();
+        let mut before_fault = None;
+        let fault = loop {
+            match rx.recv_timeout(WAIT).expect("fault event") {
+                Ev::Fault(tick) => break tick,
+                other => before_fault = Some(other),
+            }
+        };
+        let Some(Ev::Tick(tick)) = before_fault else {
+            panic!("fault event must follow a scan tick");
+        };
+        assert_eq!(tick.run_state, PlcRunState::Fault);
+        assert_eq!(tick.fault_code, fault.fault_code);
+        assert_eq!(fault.fault_code, 3);
+        assert_eq!(fault.fault_message, "divide by zero");
+
+        assert_eq!(mem.run_state(), PlcRunState::Fault);
+        assert_eq!(mem.fault_code(), 3);
+        assert_eq!(mem.snapshot().fault_message, "divide by zero");
+        assert_eq!(mem.get_input_reg(0).unwrap(), 2);
+        assert_eq!(mem.get_input_reg(5).unwrap(), 3);
+
+        wait_idle(&eng);
+        assert_eq!(mem.run_state(), PlcRunState::Fault);
+    }
 
     fn run_n(engine: &PlcEngine, n: u32, cycle_ms: u32) {
         let mut timers = HashMap::new();
