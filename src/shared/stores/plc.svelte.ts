@@ -38,6 +38,7 @@ import type {
   ModbusStatus,
   PaletteKind,
   PlcSymbol,
+  ProgramInfo,
   Rung,
   ScanTickEvent,
   SimStatus,
@@ -197,19 +198,19 @@ class PlcStore {
     this.unsubs = [];
   }
 
+  /** Every load goes through here, or the footer keeps the previous program's hash. */
+  private applyProgramInfo(info: ProgramInfo | null | undefined) {
+    if (!info || !this.status) return;
+    this.status = { ...this.status, program_hash: info.hash, program_version: info.version };
+  }
+
   async pushProgram() {
     this.busy = true;
     const res = await api.updateProgram(normalizeProgram(this.program));
     this.busy = false;
     if (res.ok && res.data) {
       this.message = `Program loaded · ${res.data.instruction_count} instr · ${res.data.hash.slice(0, 12)}…`;
-      if (this.status) {
-        this.status = {
-          ...this.status,
-          program_hash: res.data.hash,
-          program_version: res.data.version,
-        };
-      }
+      this.applyProgramInfo(res.data);
     } else {
       this.message = res.error ?? "update_program failed";
     }
@@ -429,6 +430,7 @@ class PlcStore {
   async loadDemo() {
     const res = await api.loadDemo();
     if (res.ok) {
+      this.applyProgramInfo(res.data);
       this.program = createDemoProgram();
       this.message = "Demo program loaded";
       await this.refreshProgramFromBackend();
@@ -466,6 +468,7 @@ class PlcStore {
         this.busy = false;
         return;
       }
+      this.applyProgramInfo(res.data);
 
       await this.seedWaterTankMemory();
       const tags = createWaterTankSymbols();
@@ -547,6 +550,7 @@ class PlcStore {
     const text = await file.text();
     const res = await api.importJson(text);
     if (res.ok) {
+      this.applyProgramInfo(res.data);
       this.program = normalizeProgram(JSON.parse(text) as LadderProgram);
       this.message = "Imported program";
     } else {
