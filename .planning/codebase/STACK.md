@@ -9,7 +9,7 @@ last_mapped_at: 2026-12-24
 ## Languages
 
 **Primary:**
-- Rust (edition 2021, `rust-version = "1.77"`) - backend core: scan engine, bytecode compiler, process image, Modbus TCP slave, audit chain. Sources in `src-tauri/src/` and `src-tauri/src/plc/`. Crate `plc-ladder-sim` (lib `plc_ladder_sim_lib`) defined in `src-tauri/Cargo.toml`.
+- Rust (edition 2021, `rust-version = "1.88"`) - backend core: scan engine, bytecode compiler, process image, Modbus TCP slave, audit chain. Sources in `src-tauri/src/` and `src-tauri/src/plc/`. Crate `plc-ladder-sim` (lib `plc_ladder_sim_lib`) defined in `src-tauri/Cargo.toml`.
 - TypeScript (`typescript` 5.9.3 in lockfile) - frontend logic. Sources in `src/`, config `tsconfig.json` (`strict: true`, `checkJs: true`, `types: ["vite/client", "node"]`).
 - Svelte 5 (runes, `compilerOptions.runes: true`) - UI components in `src/` (entry `src/main.ts`, root `src/app/App.svelte`).
 
@@ -24,7 +24,7 @@ last_mapped_at: 2026-12-24
 - Desktop application via Tauri v2 (WebView host + Rust process). Frontend runs in the system WebView (WebKit on macOS/Linux, WebView2 on Windows).
 - Frontend-only dev mode in a browser at `http://localhost:1500` with mock backend (`npm run dev`).
 - Node.js: local toolchain observed v26.15.1; CI uses Node `20` in `.github/workflows/ci.yml` (`actions/setup-node@v4`) and `lts/*` in `.github/workflows/copilot-setup-steps.yml`. Docs require Node 20+ LTS (`docs/SETUP.md`).
-- Rust: local toolchain observed cargo/rustc 1.97.1. CI uses `dtolnay/rust-toolchain@stable`. Minimum declared `rust-version` is 1.77. No `rust-toolchain` pin file present.
+- Rust: local toolchain observed cargo/rustc 1.97.1. CI uses `dtolnay/rust-toolchain@stable`. Minimum declared `rust-version` is 1.88. No `rust-toolchain` pin file present.
 
 **Package Managers:**
 - npm - `package-lock.json` present (lockfileVersion 3). Install with `npm ci`.
@@ -107,7 +107,7 @@ last_mapped_at: 2026-12-24
 ## Platform Requirements
 
 **Development:**
-- Rust toolchain (rustup, >= 1.77 per `docs/SETUP.md`).
+- Rust toolchain (rustup, >= 1.88 per `docs/SETUP.md`).
 - Node.js 20+ LTS with npm.
 - Tauri system dependencies:
   - macOS: Xcode Command Line Tools.

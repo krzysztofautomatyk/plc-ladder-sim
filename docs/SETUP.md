@@ -6,7 +6,7 @@ Development and SCADA lab setup guide.
 
 | Tool | Version | Notes |
 |------|---------|--------|
-| **Rust** | 1.77+ | [rustup.rs](https://rustup.rs) |
+| **Rust** | 1.88+ | [rustup.rs](https://rustup.rs) |
 | **Node.js** | 20+ LTS | npm included |
 | **Platform deps** | OS-specific | [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) |
 

@@ -31,6 +31,12 @@ This application is a **desktop ladder-logic simulator** with an optional **Modb
 - Import/export uses browser file APIs; the default Tauri capability profile does **not** grant broad native filesystem read/write permissions.
 - Prebuilt installers from GitHub Releases are **unsigned** in v1.0 (no Apple notarization / Windows Authenticode unless maintainers add certificates later). Operating systems may show trust warnings.
 
+## Dependency advisories
+
+Dependency vulnerabilities are fixed by updating the dependency. Accepted Rust warnings are listed in `src-tauri/.cargo/audit.toml`, each with `Fix`, `Reason` and `Review` notes. The list is reviewed on every Tauri update and before a release, and an entry is removed once its crate is gone from `Cargo.lock`.
+
+CI runs `cargo audit --deny warnings`, so a new advisory or a yanked crate version can fail an unrelated pull request. This is intentional.
+
 ## Safety disclaimer
 
 **This software is not a certified PLC, safety controller, or medical device.**  

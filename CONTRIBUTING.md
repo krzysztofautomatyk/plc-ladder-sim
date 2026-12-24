@@ -78,7 +78,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 rustc -V && cargo -V
 ```
 
-Rust **1.77+** is required (`rust-version` in `src-tauri/Cargo.toml`).
+Rust **1.88+** is required (`rust-version` in `src-tauri/Cargo.toml`).
 
 ### 4. Tauri system dependencies
 
