@@ -119,3 +119,13 @@ Poprawka uruchamia zamierzone już wyciszenie ostrzeżeń i nie poprawia dostęp
 | `npm run check` | 0 | OK, 0 błędów i 0 ostrzeżeń (407 plików), także z `--fail-on-warnings` |
 
 Pełny zestaw sześciu kontroli (komenda "Full suite command" z `01-VALIDATION.md`) zakończył się kodem 0 w 5,92 s po wcześniejszej kompilacji Rust. W nim `cargo test --all-features` przeszło z 72 testami.
+
+## Rozstrzygnięcie użytkownika
+
+Data: 2026-12-24
+
+- Wybór: insert-phase
+
+Odpowiedź użytkownika po przedstawieniu trzech opcji: "Dodaj fazę 1.1". Uzasadnienia nie podał.
+
+Rozstrzygnięcie obejmuje wszystkie pozycje z sekcji "Zastane błędy większe" (5 podatności Rust, 15 ostrzeżeń `cargo audit`, 9 podatności npm): idą do osobnej fazy 1.1. Faza 1 jest kontynuowana. W planie 01-01 nie zmieniono żadnej zależności ani pliku lock.
