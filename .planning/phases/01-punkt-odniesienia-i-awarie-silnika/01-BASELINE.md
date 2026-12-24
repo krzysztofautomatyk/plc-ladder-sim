@@ -105,3 +105,17 @@ Liczby wypisał `npm ci`; nazwy pakietów i poziomy pochodzą z `npm audit`, wer
 | moderate | `@vitest/coverage-v8` 4.1.10 |
 | moderate | `postcss` 8.5.20 |
 | moderate | `semver` 7.8.5 |
+
+## Po poprawkach drobnych
+
+Commit poprawki: `698917a`. Zmieniono tylko cztery linie z komentarzami `svelte-ignore` w `LadderElementHost.svelte` i `LadderNetwork.svelte`: kody rozdzielono przecinkami i uzupełniono listę.
+
+Poprawka uruchamia zamierzone już wyciszenie ostrzeżeń i nie poprawia dostępności. Znaczniki, atrybuty i obsługa zdarzeń są bez zmian.
+
+| Komenda | Kod wyjścia | Wynik |
+|---------|-------------|-------|
+| `npm run build` | 0 | OK, bez ostrzeżeń a11y |
+| `npm run test` | 0 | OK, 12 plików i 104 testy przeszły |
+| `npm run check` | 0 | OK, 0 błędów i 0 ostrzeżeń (407 plików), także z `--fail-on-warnings` |
+
+Pełny zestaw sześciu kontroli (komenda "Full suite command" z `01-VALIDATION.md`) zakończył się kodem 0 w 5,92 s po wcześniejszej kompilacji Rust. W nim `cargo test --all-features` przeszło z 72 testami.

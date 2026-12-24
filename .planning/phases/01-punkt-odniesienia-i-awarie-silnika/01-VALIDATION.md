@@ -23,7 +23,7 @@ created: "2026-12-24"
 | **Config file** | `src-tauri/Cargo.toml`, `vitest.config.ts` |
 | **Quick run command** | `cd src-tauri && cargo test --all-features plc::engine` |
 | **Full suite command** | `npm run build && npm run test && npm run check -- --fail-on-warnings && cd src-tauri && cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-features` |
-| **Estimated runtime** | niezmierzone; zapisać przy BASE-01 |
+| **Estimated runtime** | ok. 6 s (pełny zestaw, zmierzone 5,92 s po pierwszej kompilacji Rust) |
 
 ---
 
@@ -32,7 +32,7 @@ created: "2026-12-24"
 - **After every task commit:** quick run command oraz clippy
 - **After every plan wave:** full suite command
 - **Before `/gsd-verify-work`:** full suite zielony, `svelte-check` z `0 ERRORS 0 WARNINGS` w treści (sam kod wyjścia nie wystarcza)
-- **Max feedback latency:** do ustalenia po BASE-01
+- **Max feedback latency:** ok. 3 s (quick run command i clippy: 2,52 s z rekompilacją crate, 0,41 s bez zmian w kodzie)
 
 ---
 
