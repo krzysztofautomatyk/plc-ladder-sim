@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::btree_map::{BTreeMap, Entry};
 
 /// Memory area addressing (IEC-like).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -269,6 +269,49 @@ fn word_ref(
     }
 }
 
+/// What `compile_elements` needs beyond the elements it is given. One value
+/// covers the whole program, including OR branches and parallel groups.
+#[derive(Default)]
+struct CompileContext {
+    /// Network being compiled, numbered from 0 as in the diagram header.
+    network: usize,
+    /// Instance numbers taken so far. The engine keys the state by number:
+    /// TON, TOF and RTO share one pool, CTU and CTD the other.
+    timers: InstancePool,
+    counters: InstancePool,
+}
+
+/// Instance number to the network and ID of the element that took it.
+type InstancePool = BTreeMap<u16, (usize, String)>;
+
+/// Take `number` for `element`, unless an earlier element already has it.
+/// `pool` starts the error message: "timer T" or "counter C".
+fn claim_instance(
+    used: &mut InstancePool,
+    pool: &'static str,
+    number: u16,
+    network: usize,
+    element: &str,
+) -> Result<(), CompileError> {
+    match used.entry(number) {
+        Entry::Vacant(slot) => {
+            slot.insert((network, element.to_string()));
+            Ok(())
+        }
+        Entry::Occupied(first) => {
+            let (first_network, first_element) = first.get();
+            Err(CompileError::DuplicateInstance {
+                pool,
+                number,
+                network,
+                element: element.to_string(),
+                first_network: *first_network,
+                first_element: first_element.clone(),
+            })
+        }
+    }
+}
+
 /// Bytecode instruction executed by the scan engine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Instruction {
@@ -409,6 +452,18 @@ pub enum CompileError {
         element: String,
         operand: &'static str,
     },
+    #[error(
+        "{pool}{number} used twice: network {network}, element {element} \
+         (first: network {first_network}, element {first_element})"
+    )]
+    DuplicateInstance {
+        pool: &'static str,
+        number: u16,
+        network: usize,
+        element: String,
+        first_network: usize,
+        first_element: String,
+    },
     #[error("serialization failed: {0}")]
     Serialize(String),
 }
@@ -429,12 +484,14 @@ pub fn compile(program: LadderProgram) -> Result<CompiledProgram, CompileError> 
 
     let mut instructions = Vec::new();
     let mut debug_map = BTreeMap::new();
+    let mut context = CompileContext::default();
 
     // Counted before the disabled networks are skipped, as the diagram does.
     for (network, rung) in program.rungs.iter().enumerate() {
         if !rung.enabled {
             continue;
         }
+        context.network = network;
         let has_or = !rung.or_branches.is_empty();
         if !has_or && rung.elements.is_empty() {
             return Err(CompileError::EmptyRung(rung.id.clone()));
@@ -452,12 +509,17 @@ pub fn compile(program: LadderProgram) -> Result<CompiledProgram, CompileError> 
                         format!("empty OR branch {bi}"),
                     ));
                 }
-                compile_elements(branch, network, &mut instructions, &mut debug_map)?;
+                compile_elements(branch, &mut context, &mut instructions, &mut debug_map)?;
             }
             instructions.push(Instruction::OrEnd);
         }
 
-        compile_elements(&rung.elements, network, &mut instructions, &mut debug_map)?;
+        compile_elements(
+            &rung.elements,
+            &mut context,
+            &mut instructions,
+            &mut debug_map,
+        )?;
 
         instructions.push(Instruction::EndRung {
             rung_id: rung.id.clone(),
@@ -478,7 +540,7 @@ pub fn compile(program: LadderProgram) -> Result<CompiledProgram, CompileError> 
 
 fn compile_elements(
     elements: &[LadderElement],
-    network: usize,
+    context: &mut CompileContext,
     instructions: &mut Vec<Instruction>,
     debug_map: &mut BTreeMap<String, usize>,
 ) -> Result<(), CompileError> {
@@ -558,6 +620,13 @@ fn compile_elements(
                 done_address,
             } => {
                 debug_map.insert(id.clone(), idx);
+                claim_instance(
+                    &mut context.timers,
+                    "timer T",
+                    *timer_index,
+                    context.network,
+                    id,
+                )?;
                 instructions.push(Instruction::Ton {
                     preset_ms: *preset_ms,
                     timer_index: *timer_index,
@@ -572,6 +641,13 @@ fn compile_elements(
                 done_address,
             } => {
                 debug_map.insert(id.clone(), idx);
+                claim_instance(
+                    &mut context.timers,
+                    "timer T",
+                    *timer_index,
+                    context.network,
+                    id,
+                )?;
                 instructions.push(Instruction::Tof {
                     preset_ms: *preset_ms,
                     timer_index: *timer_index,
@@ -587,6 +663,13 @@ fn compile_elements(
                 reset_address,
             } => {
                 debug_map.insert(id.clone(), idx);
+                claim_instance(
+                    &mut context.timers,
+                    "timer T",
+                    *timer_index,
+                    context.network,
+                    id,
+                )?;
                 instructions.push(Instruction::Rto {
                     preset_ms: *preset_ms,
                     timer_index: *timer_index,
@@ -603,6 +686,13 @@ fn compile_elements(
                 reset_address,
             } => {
                 debug_map.insert(id.clone(), idx);
+                claim_instance(
+                    &mut context.counters,
+                    "counter C",
+                    *counter_index,
+                    context.network,
+                    id,
+                )?;
                 instructions.push(Instruction::Ctu {
                     preset: *preset,
                     counter_index: *counter_index,
@@ -619,6 +709,13 @@ fn compile_elements(
                 load_address,
             } => {
                 debug_map.insert(id.clone(), idx);
+                claim_instance(
+                    &mut context.counters,
+                    "counter C",
+                    *counter_index,
+                    context.network,
+                    id,
+                )?;
                 instructions.push(Instruction::Ctd {
                     preset: *preset,
                     counter_index: *counter_index,
@@ -631,17 +728,17 @@ fn compile_elements(
                 debug_map.insert(id.clone(), idx);
                 instructions.push(Instruction::Math {
                     op: *op,
-                    a: word_ref(network, id, "MATH a", a)?,
-                    b: word_ref(network, id, "MATH b", b)?,
-                    dest: word_ref(network, id, "MATH dest", dest)?,
+                    a: word_ref(context.network, id, "MATH a", a)?,
+                    b: word_ref(context.network, id, "MATH b", b)?,
+                    dest: word_ref(context.network, id, "MATH dest", dest)?,
                     element_id: id.clone(),
                 });
             }
             LadderElement::Move { id, source, dest } => {
                 debug_map.insert(id.clone(), idx);
                 instructions.push(Instruction::Move {
-                    source: word_ref(network, id, "MOVE source", source)?,
-                    dest: word_ref(network, id, "MOVE dest", dest)?,
+                    source: word_ref(context.network, id, "MOVE source", source)?,
+                    dest: word_ref(context.network, id, "MOVE dest", dest)?,
                     element_id: id.clone(),
                 });
             }
@@ -649,8 +746,8 @@ fn compile_elements(
                 debug_map.insert(id.clone(), idx);
                 instructions.push(Instruction::Compare {
                     op: *op,
-                    a: word_ref(network, id, "CMP a", a)?,
-                    b: word_ref(network, id, "CMP b", b)?,
+                    a: word_ref(context.network, id, "CMP a", a)?,
+                    b: word_ref(context.network, id, "CMP b", b)?,
                     element_id: id.clone(),
                 });
             }
@@ -671,7 +768,7 @@ fn compile_elements(
                             format!("empty parallel branch {bi}"),
                         ));
                     }
-                    compile_elements(branch, network, instructions, debug_map)?;
+                    compile_elements(branch, context, instructions, debug_map)?;
                 }
                 instructions.push(Instruction::OrEnd);
             }
@@ -857,6 +954,7 @@ mod tests {
     }
 
     use super::*;
+    use std::collections::BTreeSet;
 
     #[test]
     fn compile_demo() {
@@ -1412,7 +1510,20 @@ mod tests {
         }
     }
 
-    fn rand_element(r: &mut u64) -> LadderElement {
+    /// `number`, or the next one that no element of the program has taken.
+    fn free_number(used: &mut BTreeSet<u16>, mut number: u16) -> u16 {
+        while !used.insert(number) {
+            number = number.wrapping_add(1);
+        }
+        number
+    }
+
+    /// `timers` and `counters` hold the instance numbers of the program.
+    fn rand_element(
+        r: &mut u64,
+        timers: &mut BTreeSet<u16>,
+        counters: &mut BTreeSet<u16>,
+    ) -> LadderElement {
         let id = format!("e{}", lcg(r) % 100_000);
         match lcg(r) % 13 {
             0 => LadderElement::ContactNo {
@@ -1442,13 +1553,13 @@ mod tests {
             6 => LadderElement::Ton {
                 id,
                 preset_ms: (lcg(r) % 5000) as u32,
-                timer_index: (lcg(r) % 60) as u16,
+                timer_index: free_number(timers, (lcg(r) % 60) as u16),
                 done_address: maybe_addr(r),
             },
             7 => LadderElement::Ctu {
                 id,
                 preset: (lcg(r) % 100) as u16,
-                counter_index: (lcg(r) % 60) as u16,
+                counter_index: free_number(counters, (lcg(r) % 60) as u16),
                 done_address: maybe_addr(r),
                 reset_address: maybe_addr(r),
             },
@@ -1488,7 +1599,10 @@ mod tests {
         let mut r: u64 = 0x9E3779B97F4A7C15;
         for i in 0..500 {
             let n = 1 + (lcg(&mut r) % 6) as usize;
-            let elements: Vec<LadderElement> = (0..n).map(|_| rand_element(&mut r)).collect();
+            let (mut timers, mut counters) = (BTreeSet::new(), BTreeSet::new());
+            let elements: Vec<LadderElement> = (0..n)
+                .map(|_| rand_element(&mut r, &mut timers, &mut counters))
+                .collect();
             // The generator builds only valid programs, so a rejected one is
             // a bug and must not be skipped. Rejections have their own tests.
             let c = compile(single_rung(elements))

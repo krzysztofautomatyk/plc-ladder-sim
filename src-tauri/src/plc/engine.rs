@@ -3034,6 +3034,18 @@ mod tests {
         kinds: HashMap<String, usize>,
         /// A parallel group sits inside another one.
         nested_group: bool,
+        /// Instance numbers taken by timers and by counters.
+        timers: HashSet<u16>,
+        counters: HashSet<u16>,
+    }
+
+    /// `number`, or the next one that no element of the program has taken.
+    /// Wraps, because edge programs draw `u16::MAX`.
+    fn free_number(used: &mut HashSet<u16>, mut number: u16) -> u16 {
+        while !used.insert(number) {
+            number = number.wrapping_add(1);
+        }
+        number
     }
 
     impl Fuzz {
@@ -3054,6 +3066,16 @@ mod tests {
             } else {
                 self.pick(8) as u16
             }
+        }
+
+        fn timer_index(&mut self) -> u16 {
+            let number = self.index(TIMER_INSTANCE_COUNT as u16);
+            free_number(&mut self.timers, number)
+        }
+
+        fn counter_index(&mut self) -> u16 {
+            let number = self.index(COUNTER_INSTANCE_COUNT as u16);
+            free_number(&mut self.counters, number)
         }
 
         fn address(&mut self) -> Address {
@@ -3159,33 +3181,33 @@ mod tests {
                 8 => LadderElement::Ton {
                     id: id.clone(),
                     preset_ms: self.preset_ms(),
-                    timer_index: self.index(TIMER_INSTANCE_COUNT as u16),
+                    timer_index: self.timer_index(),
                     done_address: self.optional_address(),
                 },
                 9 => LadderElement::Tof {
                     id: id.clone(),
                     preset_ms: self.preset_ms(),
-                    timer_index: self.index(TIMER_INSTANCE_COUNT as u16),
+                    timer_index: self.timer_index(),
                     done_address: self.optional_address(),
                 },
                 10 => LadderElement::Rto {
                     id: id.clone(),
                     preset_ms: self.preset_ms(),
-                    timer_index: self.index(TIMER_INSTANCE_COUNT as u16),
+                    timer_index: self.timer_index(),
                     done_address: self.optional_address(),
                     reset_address: self.optional_address(),
                 },
                 11 => LadderElement::Ctu {
                     id: id.clone(),
                     preset: self.preset(),
-                    counter_index: self.index(COUNTER_INSTANCE_COUNT as u16),
+                    counter_index: self.counter_index(),
                     done_address: self.optional_address(),
                     reset_address: self.optional_address(),
                 },
                 12 => LadderElement::Ctd {
                     id: id.clone(),
                     preset: self.preset(),
-                    counter_index: self.index(COUNTER_INSTANCE_COUNT as u16),
+                    counter_index: self.counter_index(),
                     done_address: self.optional_address(),
                     load_address: self.optional_address(),
                 },
@@ -3245,6 +3267,8 @@ mod tests {
             self.edge = self.pick(4) == 0;
             self.kinds.clear();
             self.nested_group = false;
+            self.timers.clear();
+            self.counters.clear();
             let or_count = self.pick(4);
             let or_branches = (0..or_count).map(|_| self.series(3, 0)).collect();
             let mut program = single_rung_program("fuzz", self.series(6, 0));
