@@ -10,7 +10,7 @@ use super::compiler::{CmpOp, CompiledProgram, Instruction, MathOp, MemArea};
 use super::memory::{MemorySnapshot, PlcMemory, PlcRunState};
 #[cfg(test)]
 use super::memory::{COUNTER_HR_BASE, TIMER_HR_BASE};
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -118,12 +118,24 @@ impl ScanInputImage {
     }
 }
 
+/// Outcome of one turn of the scan loop.
+enum ScanStep {
+    Scanned(ScanTickEvent),
+    Faulted(ScanError),
+    /// RUN is over; the loop ends.
+    Stopped,
+}
+
 /// Shared engine handle used by Tauri commands.
 pub struct PlcEngine {
     memory: Arc<PlcMemory>,
     program: RwLock<Option<CompiledProgram>>,
     running: AtomicBool,
     stop_flag: AtomicBool,
+    /// Held for the whole of a scan and for every exit from RUN, so that no
+    /// scan writes coils after they were cleared. Lock order: `scan_gate`, then
+    /// `program`, then the memory areas. No event is sent while it is held.
+    scan_gate: Mutex<()>,
     /// Live active element set (last scan)
     last_active: RwLock<HashSet<String>>,
 }
@@ -135,6 +147,7 @@ impl PlcEngine {
             program: RwLock::new(None),
             running: AtomicBool::new(false),
             stop_flag: AtomicBool::new(false),
+            scan_gate: Mutex::new(()),
             last_active: RwLock::new(HashSet::new()),
         })
     }
@@ -245,17 +258,76 @@ impl PlcEngine {
     /// must not be overwritten. It is passed in so that a test can start the
     /// engine again at exactly that moment.
     fn finish_scan_thread(&self, release: impl FnOnce()) {
-        if self.memory.run_state() == PlcRunState::Run {
-            self.memory.set_run_state(PlcRunState::Stop);
+        {
+            let _gate = self.scan_gate.lock();
+            self.leave_run();
         }
         release();
     }
 
+    /// Stop scanning. On return all outputs Q are cleared, unless the engine
+    /// was not in RUN, in which case nothing changes.
     pub fn stop(&self) {
+        // Set before taking the gate: a loop that overruns its cycle takes the
+        // gate again at once and would starve STOP if it could not see this.
         self.stop_flag.store(true, Ordering::SeqCst);
-        if self.memory.run_state() == PlcRunState::Run {
-            self.memory.set_run_state(PlcRunState::Stop);
+        let _gate = self.scan_gate.lock();
+        self.leave_run();
+    }
+
+    /// Leave RUN, at most once per run. The caller holds `scan_gate`.
+    ///
+    /// Q is cleared before STOP is published: a Modbus client that reads
+    /// IR0 = STOP and then forces an output must not lose it to a late clear.
+    fn leave_run(&self) {
+        if self.memory.run_state() != PlcRunState::Run {
+            return;
         }
+        self.memory.clear_coils();
+        self.memory.set_run_state(PlcRunState::Stop);
+    }
+
+    /// One scan, or the end of the loop. The stop request and the run state are
+    /// checked in the same critical section as the scan itself.
+    fn scan_step(
+        &self,
+        cycle_ms: u32,
+        timers: &mut HashMap<u16, TimerState>,
+        counters: &mut HashMap<u16, CounterState>,
+        edges: &mut HashMap<String, bool>,
+    ) -> ScanStep {
+        let _gate = self.scan_gate.lock();
+        if self.stop_flag.load(Ordering::SeqCst) || self.memory.run_state() != PlcRunState::Run {
+            // `stop` may still be waiting for the gate.
+            self.leave_run();
+            return ScanStep::Stopped;
+        }
+        match self.execute_scan(cycle_ms, timers, counters, edges) {
+            Ok(tick) => ScanStep::Scanned(tick),
+            Err(e) => {
+                self.memory.raise_fault(e.code(), e.to_string());
+                ScanStep::Faulted(e)
+            }
+        }
+    }
+
+    /// Tell the listener how the run ended: the state and the process image.
+    /// Sent by the scan thread, so they arrive after the events of every scan;
+    /// events sent by the thread that called `stop` could overtake those.
+    fn send_final_events(&self, events: &impl ScanEvents) {
+        let snapshot = self.memory.snapshot_ui();
+        let tick = ScanTickEvent {
+            scan_count: snapshot.scan_count,
+            last_scan_us: snapshot.last_scan_us,
+            cycle_ms: snapshot.cycle_ms,
+            run_state: snapshot.run_state,
+            active_elements: Vec::new(),
+            active_rungs: Vec::new(),
+            fault_code: snapshot.fault_code,
+            fault_message: snapshot.fault_message.clone(),
+        };
+        events.scan_tick(&tick);
+        events.memory(&snapshot);
     }
 
     async fn scan_loop(self: Arc<Self>, events: impl ScanEvents) {
@@ -265,29 +337,19 @@ impl PlcEngine {
         let mut edges: HashMap<String, bool> = HashMap::new();
 
         loop {
-            if self.stop_flag.load(Ordering::SeqCst) {
-                break;
-            }
-            if self.memory.run_state() == PlcRunState::Fault {
-                break;
-            }
-
             let cycle_ms = self.memory.cycle_ms().clamp(5, 100);
             let period = Duration::from_millis(cycle_ms as u64);
             let tick_start = Instant::now();
 
-            let result = self.execute_scan(cycle_ms, &mut timers, &mut counters, &mut edges);
-
-            match result {
-                Ok(tick) => {
+            match self.scan_step(cycle_ms, &mut timers, &mut counters, &mut edges) {
+                ScanStep::Scanned(tick) => {
                     events.scan_tick(&tick);
                     // Canonical UI compact image (covers R40–R42 demo, I/Q 0–127, M/MR head)
                     let snap = self.memory.snapshot_ui();
                     events.memory(&snap);
                 }
-                Err(e) => {
+                ScanStep::Faulted(e) => {
                     error!(error = %e, "scan fault — entering STOP");
-                    self.memory.raise_fault(e.code(), e.to_string());
                     let tick = ScanTickEvent {
                         scan_count: self.memory.scan_count(),
                         last_scan_us: self.memory.last_scan_us(),
@@ -300,8 +362,9 @@ impl PlcEngine {
                     };
                     events.scan_tick(&tick);
                     events.fault(&tick);
-                    break;
+                    return;
                 }
+                ScanStep::Stopped => break,
             }
 
             let elapsed = tick_start.elapsed();
@@ -315,6 +378,8 @@ impl PlcEngine {
                 );
             }
         }
+
+        self.send_final_events(&events);
     }
 
     fn execute_scan(
@@ -994,7 +1059,7 @@ mod tests {
 
     enum Ev {
         Tick(ScanTickEvent),
-        Memory,
+        Memory(Box<MemorySnapshot>),
         Fault(ScanTickEvent),
     }
 
@@ -1005,8 +1070,8 @@ mod tests {
             let _ = self.0.send(Ev::Tick(tick.clone()));
         }
 
-        fn memory(&self, _snapshot: &MemorySnapshot) {
-            let _ = self.0.send(Ev::Memory);
+        fn memory(&self, snapshot: &MemorySnapshot) {
+            let _ = self.0.send(Ev::Memory(Box::new(snapshot.clone())));
         }
 
         fn fault(&self, tick: &ScanTickEvent) {
@@ -1073,7 +1138,7 @@ mod tests {
         eng.start(Sink(tx)).unwrap();
 
         assert_eq!(next_tick(&rx).run_state, PlcRunState::Run);
-        assert!(matches!(rx.recv_timeout(WAIT), Ok(Ev::Memory)));
+        assert!(matches!(rx.recv_timeout(WAIT), Ok(Ev::Memory(_))));
 
         mem.set_discrete(0, true).unwrap();
         let mut before_fault = None;
@@ -1194,8 +1259,8 @@ mod tests {
             let _ = self.events.send(Ev::Tick(tick.clone()));
         }
 
-        fn memory(&self, _snapshot: &MemorySnapshot) {
-            let _ = self.events.send(Ev::Memory);
+        fn memory(&self, snapshot: &MemorySnapshot) {
+            let _ = self.events.send(Ev::Memory(Box::new(snapshot.clone())));
         }
 
         fn fault(&self, tick: &ScanTickEvent) {
@@ -1438,6 +1503,156 @@ mod tests {
         assert_eq!(mem.fault_code(), 3);
         assert!(!eng.is_running());
         assert_eq!(mem.scan_count(), scans_at_fault);
+    }
+
+    /// Poll `ready` until it holds, at most `WAIT`.
+    fn wait_until(ready: impl Fn() -> bool) {
+        let end = Instant::now() + WAIT;
+        while !ready() {
+            assert!(Instant::now() < end, "condition not reached");
+            std::thread::yield_now();
+        }
+    }
+
+    /// One rung: an always powered coil Q0.
+    fn coil_q0_engine() -> (Arc<PlcMemory>, Arc<PlcEngine>) {
+        let (mem, eng) = loaded(vec![LadderElement::Coil {
+            id: "q0".into(),
+            address: Address::coil(0),
+        }]);
+        mem.set_cycle_ms(5);
+        (mem, eng)
+    }
+
+    #[test]
+    fn stop_during_scan_clears_outputs() {
+        let (mem, eng) = coil_q0_engine();
+        let (tx, _rx) = channel();
+        // The scan blocks on the program lock: inside the scan, before Q0.
+        let program = eng.program.write();
+        eng.start(Sink(tx)).unwrap();
+        wait_until(|| eng.scan_gate.is_locked());
+
+        let stopper = {
+            let eng = Arc::clone(&eng);
+            std::thread::spawn(move || eng.stop())
+        };
+        wait_until(|| eng.stop_flag.load(Ordering::SeqCst));
+        // Only holds the window open; no result is awaited with it.
+        std::thread::sleep(Duration::from_millis(50));
+        drop(program);
+        stopper.join().unwrap();
+        // Before looking at Q0: a scan running past `stop` must have finished.
+        wait_idle(&eng);
+
+        assert_eq!(mem.scan_count(), 1, "the held scan ran to its end");
+        assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.run_state(), PlcRunState::Stop);
+    }
+
+    #[test]
+    fn stop_before_scan_takes_the_gate_writes_no_output() {
+        let (mem, eng) = coil_q0_engine();
+        let (tx, _rx) = channel();
+        let gate = eng.scan_gate.lock();
+        eng.start(Sink(tx)).unwrap();
+        // Lets the scan thread reach the gate; no result is awaited with it.
+        std::thread::sleep(Duration::from_millis(50));
+
+        // What `stop` does, with the gate already held by the test.
+        eng.stop_flag.store(true, Ordering::SeqCst);
+        eng.leave_run();
+        drop(gate);
+        wait_idle(&eng);
+
+        assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.scan_count(), 0);
+    }
+
+    /// Like `Sink`, but keeps the scan thread inside the first `scan_tick`
+    /// until released.
+    struct HoldOnTick {
+        events: Sender<Ev>,
+        release: parking_lot::Mutex<Option<Receiver<()>>>,
+    }
+
+    impl HoldOnTick {
+        fn new() -> (Self, Receiver<Ev>, Sender<()>) {
+            let (events, rx) = channel();
+            let (release_tx, release) = channel();
+            let stub = Self {
+                events,
+                release: parking_lot::Mutex::new(Some(release)),
+            };
+            (stub, rx, release_tx)
+        }
+    }
+
+    impl ScanEvents for HoldOnTick {
+        fn scan_tick(&self, tick: &ScanTickEvent) {
+            let _ = self.events.send(Ev::Tick(tick.clone()));
+            let held = self.release.lock().take();
+            if let Some(release) = held {
+                let _ = release.recv_timeout(WAIT);
+            }
+        }
+
+        fn memory(&self, snapshot: &MemorySnapshot) {
+            let _ = self.events.send(Ev::Memory(Box::new(snapshot.clone())));
+        }
+
+        fn fault(&self, tick: &ScanTickEvent) {
+            let _ = self.events.send(Ev::Fault(tick.clone()));
+        }
+    }
+
+    #[test]
+    fn late_scan_thread_keeps_output_forced_after_stop() {
+        let (mem, eng) = coil_q0_engine();
+        let (stub, rx, release) = HoldOnTick::new();
+        eng.start(stub).unwrap();
+        next_tick(&rx);
+
+        eng.stop();
+        mem.set_coil(5, true).unwrap();
+        release.send(()).unwrap();
+        wait_idle(&eng);
+
+        assert!(mem.get_coil(5).unwrap());
+    }
+
+    /// Every event still to come, until the scan thread drops its stub.
+    fn drain(rx: &Receiver<Ev>) -> Vec<Ev> {
+        let mut events = Vec::new();
+        loop {
+            match rx.recv_timeout(WAIT) {
+                Ok(event) => events.push(event),
+                Err(RecvTimeoutError::Disconnected) => return events,
+                Err(RecvTimeoutError::Timeout) => panic!("event channel did not close"),
+            }
+        }
+    }
+
+    #[test]
+    fn stop_sends_final_tick_and_memory() {
+        let (mem, eng) = coil_q0_engine();
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        next_tick(&rx);
+        wait_until(|| mem.get_coil(0).unwrap());
+
+        eng.stop();
+        let events = drain(&rx);
+
+        let [.., Ev::Tick(tick), Ev::Memory(snapshot)] = events.as_slice() else {
+            panic!("the last events must be a scan tick and the memory image");
+        };
+        assert_eq!(tick.run_state, PlcRunState::Stop);
+        assert!(tick.active_elements.is_empty());
+        assert!(tick.active_rungs.is_empty());
+        assert_eq!(tick.fault_code, 0);
+        assert_eq!(snapshot.run_state, PlcRunState::Stop);
+        assert!(snapshot.coils.iter().all(|c| !c));
     }
 
     fn run_n(engine: &PlcEngine, n: u32, cycle_ms: u32) {

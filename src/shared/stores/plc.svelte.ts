@@ -290,6 +290,22 @@ class PlcStore {
     }
   }
 
+  /** Force an output by hand. Not in RUN, where the program owns Q. */
+  async toggleCoil(addr: number) {
+    if (this.status?.run_state === "run") return;
+    const cur = this.memory.coils[addr] ?? false;
+    const res = await api.setCoil(addr, !cur);
+    if (res.ok) {
+      const next = [...this.memory.coils];
+      while (next.length <= addr) next.push(false);
+      next[addr] = !cur;
+      this.memory = { ...this.memory, coils: next };
+    } else {
+      const detail = res.error ? ` (${res.error})` : "";
+      this.message = `Q${addr} not changed. Click the bit again or restart the app.${detail}`;
+    }
+  }
+
   async setMemoryWord(addr: number, value: number) {
     const res = await api.setMemoryWord(addr, value);
     if (res.ok) {
