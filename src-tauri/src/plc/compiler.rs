@@ -921,6 +921,232 @@ mod tests {
         assert_eq!(c.instructions, c2.instructions);
     }
 
+    // --- Programs that would run differently from what the diagram shows ---
+
+    /// An enabled network with no OR branches.
+    fn network(id: &str, elements: Vec<LadderElement>) -> Rung {
+        Rung {
+            id: id.into(),
+            comment: String::new(),
+            enabled: true,
+            or_branches: vec![],
+            elements,
+        }
+    }
+
+    fn networks(rungs: Vec<Rung>) -> LadderProgram {
+        LadderProgram {
+            rungs,
+            ..LadderProgram::default()
+        }
+    }
+
+    /// Full text of the compile error, as the message bar receives it.
+    fn compile_error(program: LadderProgram) -> String {
+        match compile(program) {
+            Ok(c) => panic!("program compiled: {:?}", c.instructions),
+            Err(e) => e.to_string(),
+        }
+    }
+
+    fn word(area: MemArea, index: u16) -> Address {
+        Address {
+            area,
+            index,
+            bit: None,
+        }
+    }
+
+    fn bit_of(area: MemArea, index: u16, bit: u8) -> Address {
+        Address {
+            area,
+            index,
+            bit: Some(bit),
+        }
+    }
+
+    fn move_to(id: &str, dest: Address) -> LadderElement {
+        LadderElement::Move {
+            id: id.into(),
+            source: word(MemArea::Holding, 0),
+            dest,
+        }
+    }
+
+    #[test]
+    fn word_operand_with_bit_is_rejected() {
+        let plain = || word(MemArea::Holding, 0);
+        let math = |a, b, dest| LadderElement::Math {
+            id: "math".into(),
+            op: MathOp::Add,
+            a,
+            b,
+            dest,
+        };
+        let mv = |source, dest| LadderElement::Move {
+            id: "mv".into(),
+            source,
+            dest,
+        };
+        let cmp = |a, b| LadderElement::Compare {
+            id: "cmp".into(),
+            op: CmpOp::Eq,
+            a,
+            b,
+        };
+        // Where a case has more than one bit address, the first operand is named.
+        let cases = [
+            (
+                math(
+                    bit_of(MemArea::MemoryWord, 1, 3),
+                    bit_of(MemArea::Holding, 5, 0),
+                    bit_of(MemArea::Holding, 6, 0),
+                ),
+                "bit address MR1.3 used as word: network 0, element math (MATH a)",
+            ),
+            (
+                math(
+                    plain(),
+                    bit_of(MemArea::InputReg, 4, 2),
+                    bit_of(MemArea::Holding, 6, 0),
+                ),
+                "bit address IW4.2 used as word: network 0, element math (MATH b)",
+            ),
+            (
+                math(plain(), plain(), bit_of(MemArea::Coil, 0, 1)),
+                "bit address Q0.1 used as word: network 0, element math (MATH dest)",
+            ),
+            (
+                mv(
+                    bit_of(MemArea::Discrete, 2, 0),
+                    bit_of(MemArea::Holding, 1, 3),
+                ),
+                "bit address I2.0 used as word: network 0, element mv (MOVE source)",
+            ),
+            (
+                mv(plain(), bit_of(MemArea::Holding, 1, 3)),
+                "bit address R1.3 used as word: network 0, element mv (MOVE dest)",
+            ),
+            (
+                cmp(
+                    bit_of(MemArea::MemoryBit, 3, 15),
+                    bit_of(MemArea::Holding, 1, 3),
+                ),
+                "bit address M3.15 used as word: network 0, element cmp (CMP a)",
+            ),
+            // A register of the timer bank keeps the R form when it has a bit.
+            (
+                cmp(plain(), bit_of(MemArea::Holding, 2048, 0)),
+                "bit address R2048.0 used as word: network 0, element cmp (CMP b)",
+            ),
+        ];
+
+        for (element, expected) in cases {
+            assert_eq!(compile_error(single_rung(vec![element])), expected);
+        }
+    }
+
+    #[test]
+    fn word_operand_with_bit_in_branches_is_rejected() {
+        let bad = || move_to("mv", bit_of(MemArea::Holding, 1, 3));
+        let contact = |id: &str| LadderElement::ContactNo {
+            id: id.into(),
+            address: Address::discrete(0),
+        };
+        let group = |id: &str, branches| LadderElement::ParallelGroup {
+            id: id.into(),
+            branches,
+        };
+        let expected = "bit address R1.3 used as word: network 1, element mv (MOVE dest)";
+
+        let mut in_or_branch = network("r1", vec![contact("c")]);
+        in_or_branch.or_branches = vec![vec![contact("a")], vec![bad()]];
+        let in_nested_group = network(
+            "r1",
+            vec![group(
+                "outer",
+                vec![
+                    vec![contact("a")],
+                    vec![group("inner", vec![vec![contact("b")], vec![bad()]])],
+                ],
+            )],
+        );
+
+        for second in [in_or_branch, in_nested_group] {
+            let program = networks(vec![network("r0", vec![contact("first")]), second]);
+            assert_eq!(compile_error(program), expected);
+        }
+    }
+
+    #[test]
+    fn word_operand_error_counts_disabled_networks() {
+        let mut off = network("r0", vec![move_to("off", bit_of(MemArea::Holding, 1, 3))]);
+        off.enabled = false;
+        let program = networks(vec![
+            off,
+            network("r1", vec![move_to("mv", bit_of(MemArea::Holding, 1, 3))]),
+        ]);
+
+        assert_eq!(
+            compile_error(program),
+            "bit address R1.3 used as word: network 1, element mv (MOVE dest)"
+        );
+    }
+
+    #[test]
+    fn bit_addresses_outside_word_operands_still_compile() {
+        let r1_3 = || bit_of(MemArea::Holding, 1, 3);
+        let c = compile(single_rung(vec![
+            LadderElement::ContactNo {
+                id: "c".into(),
+                address: r1_3(),
+            },
+            LadderElement::Rto {
+                id: "rto".into(),
+                preset_ms: 100,
+                timer_index: 1,
+                done_address: Some(r1_3()),
+                reset_address: Some(r1_3()),
+            },
+            LadderElement::Ctu {
+                id: "ctu".into(),
+                preset: 1,
+                counter_index: 1,
+                done_address: Some(r1_3()),
+                reset_address: Some(r1_3()),
+            },
+            LadderElement::Ctd {
+                id: "ctd".into(),
+                preset: 1,
+                counter_index: 2,
+                done_address: Some(r1_3()),
+                load_address: Some(r1_3()),
+            },
+            LadderElement::Coil {
+                id: "q".into(),
+                address: r1_3(),
+            },
+        ]))
+        .unwrap();
+
+        assert!(c.instructions.iter().any(|i| matches!(
+            i,
+            Instruction::Rto {
+                done: Some((MemArea::Holding, 1, Some(3))),
+                reset: Some((MemArea::Holding, 1, Some(3))),
+                ..
+            }
+        )));
+        assert!(c.instructions.iter().any(|i| matches!(
+            i,
+            Instruction::StoreCoil {
+                area: MemArea::Holding,
+                index: 1,
+                bit: Some(3)
+            }
+        )));
+    }
+
     // --- Deterministic property/fuzz sweep ---------------------------------
     // The compiler must NEVER panic on any well-typed AST and every successful
     // compile must produce a 64-hex hash and survive a bytecode round-trip.
