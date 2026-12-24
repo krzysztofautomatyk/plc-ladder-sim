@@ -1862,6 +1862,153 @@ mod tests {
         }
     }
 
+    #[test]
+    fn is_running_is_false_right_after_stop() {
+        let (mem, eng) = coil_q0_engine();
+        mem.set_cycle_ms(100);
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        next_tick(&rx);
+
+        eng.stop();
+
+        assert!(!eng.is_running());
+    }
+
+    #[test]
+    fn start_right_after_stop_returns_to_run() {
+        let (mem, eng) = coil_q0_engine();
+        let (stub, rx, release) = HoldOnTick::new();
+        eng.start(stub).unwrap();
+        next_tick(&rx);
+        eng.stop();
+
+        let (tx, rx) = channel();
+        let (entered_tx, entered) = channel();
+        let restart = {
+            let eng = Arc::clone(&eng);
+            // The same sequence as the `start_simulation` command.
+            std::thread::spawn(move || {
+                entered_tx.send(()).unwrap();
+                if eng.is_running() {
+                    Err(EngineError::AlreadyRunning)
+                } else {
+                    eng.start(Sink(tx))
+                }
+            })
+        };
+        // As after a fault: the delay only holds the window open.
+        entered.recv_timeout(WAIT).expect("restart thread");
+        std::thread::sleep(Duration::from_millis(50));
+        release.send(()).unwrap();
+
+        let result = restart.join().unwrap();
+        assert!(result.is_ok(), "restart rejected: {result:?}");
+        assert_eq!(next_tick(&rx).run_state, PlcRunState::Run);
+        assert_eq!(mem.run_state(), PlcRunState::Run);
+
+        eng.stop();
+        wait_idle(&eng);
+    }
+
+    #[test]
+    fn start_after_stop_is_rejected_when_thread_hangs() {
+        let (mem, eng) = coil_q0_engine();
+        let (stub, rx, release) = HoldOnTick::new();
+        eng.start(stub).unwrap();
+        next_tick(&rx);
+        eng.stop();
+
+        let (tx, rx) = channel();
+        let asked = Instant::now();
+        let result = eng.start(Sink(tx));
+
+        assert!(matches!(result, Err(EngineError::AlreadyRunning)));
+        assert!(
+            asked.elapsed() >= Duration::from_millis(500),
+            "the start must wait for the exiting thread first"
+        );
+        assert_eq!(mem.run_state(), PlcRunState::Stop);
+        assert!(rx.try_recv().is_err(), "no event for a rejected start");
+
+        release.send(()).unwrap();
+        wait_idle(&eng);
+    }
+
+    /// Engine that is in RUN with Q0 set, on behalf of a scan thread that the
+    /// test has to play itself.
+    fn run_without_thread() -> (Arc<PlcMemory>, Arc<PlcEngine>) {
+        let (mem, eng) = coil_q0_engine();
+        let (tx, _rx) = channel();
+        eng.start_with(Sink(tx), |_job| Ok(())).unwrap();
+        mem.set_coil(0, true).unwrap();
+        (mem, eng)
+    }
+
+    fn no_runtime() -> std::io::Result<tokio::runtime::Runtime> {
+        Err(std::io::Error::other("boom"))
+    }
+
+    #[test]
+    fn runtime_build_failure_faults_and_clears_outputs() {
+        let (mem, eng) = run_without_thread();
+        let (tx, rx) = channel();
+
+        Arc::clone(&eng).run_scan_thread(Sink(tx), no_runtime());
+
+        let events = drain(&rx);
+        let [Ev::Tick(tick), Ev::Memory(snapshot), Ev::Fault(fault)] = events.as_slice() else {
+            panic!("expected a scan tick, the memory image and the fault");
+        };
+        for event in [tick, fault] {
+            assert_eq!(event.run_state, PlcRunState::Fault);
+            assert_eq!(event.fault_code, 100);
+            assert_eq!(event.fault_message, "runtime: boom");
+        }
+        assert_eq!(snapshot.run_state, PlcRunState::Fault);
+        assert!(snapshot.coils.iter().all(|c| !c));
+        assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.get_input_reg(5).unwrap(), 100);
+
+        assert!(!eng.is_running());
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        assert_eq!(next_tick(&rx).run_state, PlcRunState::Run);
+        eng.stop();
+        wait_idle(&eng);
+    }
+
+    #[test]
+    fn stop_before_runtime_build_failure_keeps_stop() {
+        let (mem, eng) = run_without_thread();
+        eng.stop();
+        let (tx, rx) = channel();
+
+        Arc::clone(&eng).run_scan_thread(Sink(tx), no_runtime());
+
+        let events = drain(&rx);
+        let [Ev::Tick(tick), Ev::Memory(snapshot)] = events.as_slice() else {
+            panic!("expected a scan tick and the memory image, without a fault");
+        };
+        assert_eq!(tick.run_state, PlcRunState::Stop);
+        assert_eq!(snapshot.run_state, PlcRunState::Stop);
+        assert_eq!(mem.run_state(), PlcRunState::Stop);
+        assert_eq!(mem.fault_code(), 0);
+        assert!(!eng.is_running());
+    }
+
+    #[test]
+    fn spawn_failure_keeps_forced_output() {
+        let (mem, eng) = coil_q0_engine();
+        mem.set_coil(5, true).unwrap();
+        let (tx, _rx) = channel();
+
+        let result = eng.start_with(Sink(tx), refuse_spawn);
+
+        assert!(matches!(result, Err(EngineError::Spawn(_))));
+        assert!(mem.get_coil(5).unwrap());
+    }
+
     fn run_n(engine: &PlcEngine, n: u32, cycle_ms: u32) {
         let mut timers = HashMap::new();
         let mut counters = HashMap::new();
