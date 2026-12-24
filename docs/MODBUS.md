@@ -15,7 +15,21 @@ Lab-oriented Modbus TCP **slave** for SCADA / HMI integration, with an enterpris
 | Writes | **disabled by default**; enable explicitly in the Modbus view |
 | Write-protect mode | **Strict** (exception `0x02`) when a rule is write-protected |
 
+## Start, stop and port change
+
 Enable/port may be configured from the app UI (Modbus view).
+
+- **Enable Modbus** reports success only when the server listens. If the port is
+  taken, the app shows the error, the server stays stopped, and nothing starts
+  later by itself.
+- **Disable Modbus** closes the port and disconnects every connected client. A
+  client may lose the reply to a request that was already executed.
+- **Apply port** on a running server disconnects every client and starts on the
+  new port. If that port is taken, the server stays stopped. On a stopped server
+  it only changes the number.
+- After a stop, a start on the same port may wait up to about 4 s for the system
+  to release it (seen on Windows).
+- None of these changes **Allow SCADA writes**; it stays as the user set it.
 
 ## Function codes
 
@@ -129,7 +143,7 @@ plus **32** input registers (same image from scan events and `get_memory_snapsho
 lsof -i :5020   # macOS / Linux
 ```
 
-Change default in `src-tauri/src/plc/modbus.rs` if needed, then rebuild.
+Free the port, or choose another one in the Modbus view.
 
 ## Security
 
