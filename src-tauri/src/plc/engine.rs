@@ -197,13 +197,20 @@ impl PlcEngine {
             };
 
             rt.block_on(Arc::clone(&engine).scan_loop(events));
-            engine.running.store(false, Ordering::SeqCst);
+            // `running` is released last, here and on a failed spawn: from then
+            // on another start may set RUN, which must not be overwritten.
             if engine.memory.run_state() == PlcRunState::Run {
                 engine.memory.set_run_state(PlcRunState::Stop);
             }
+            engine.running.store(false, Ordering::SeqCst);
             info!("PLC scan engine stopped");
         });
-        spawn(job).map_err(|e| EngineError::Spawn(e.to_string()))?;
+        if let Err(e) = spawn(job) {
+            error!(error = %e, "failed to spawn engine thread");
+            self.memory.set_run_state(PlcRunState::Stop);
+            self.running.store(false, Ordering::SeqCst);
+            return Err(EngineError::Spawn(e.to_string()));
+        }
 
         info!("PLC scan engine started");
         Ok(())
