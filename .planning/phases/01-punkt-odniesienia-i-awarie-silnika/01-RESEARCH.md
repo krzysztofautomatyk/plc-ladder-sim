@@ -405,22 +405,26 @@ Nie dotyczy: faza korzysta wyłącznie ze stabilnych elementów std i istniejąc
 | A4 | Wynik lokalny na Node 26.15.1 jest taki sam jak w CI na Node 20 | Environment | Średnie; CI może pokazać różnicę |
 | A5 | Tauri IPC parsuje argumenty do `serde_json::Value` wyłącznie z danych własnego frontendu | Security Domain | Niskie; dotyczy poza zakresem |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Czy aktualizować zależności zgłoszone przez `cargo audit` (i npm)?**
    - What we know: 5 podatności z dostępnymi poprawkami; D-03 każe tylko spisać.
    - What's unclear: czy użytkownik uzna to za większy błąd do naprawy w tej fazie (D-02).
    - Recommendation: plan 1 zapisuje listę i pyta użytkownika; domyślnie bez aktualizacji.
+   - **RESOLVED:** w tej fazie bez aktualizacji zależności (D-03: wynik `cargo audit` jest informacyjny). Zapis BASE-01 wymienia podatności i podaje je użytkownikowi do rozstrzygnięcia (D-02).
 
 2. **Czy po nieudanym starcie ze stanu FAULT przywracać poprzedni błąd?**
    - What we know: kryterium 5 mówi "STOP (nie w RUN)".
    - Recommendation: nie przywracać; zostawić STOP.
+   - **RESOLVED:** przyjęta rekomendacja: STOP, bez przywracania poprzedniego błędu (kryterium 5).
 
 3. **Błąd budowy runtime tokio w wątku (`engine.rs:149-160`, kod 100).**
    - What we know: to osobna ścieżka po udanym `spawn`, nie wysyła zdarzeń do UI, nie jest wariantem `ScanError`.
    - Recommendation: poza ERR-01..04; nie testować, ewentualnie odnotować.
+   - **RESOLVED:** poza zakresem fazy 1.
 
 4. **`stop()` i natychmiastowy `start()`** może dać `simulation already running`, bo wątek śpi do końca cyklu (maks. 100 ms). Poza zakresem fazy 1; istotne przy fazie 2 (SAFE-02).
+   - **RESOLVED:** odłożone do fazy 2.
 
 ## Environment Availability
 
