@@ -24,6 +24,8 @@ Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd 
 - ✓ Tablica symboli, konfiguracja alokacji pamięci, widoki watch i logów — existing
 - ✓ Eksport i import programu (JSON, bytecode) — existing
 - ✓ Łańcuch audytu SHA-256, przywracany i weryfikowany przy starcie — existing
+- ✓ Ścieżki błędów silnika i powrót z FAULT do RUN pokryte testami w Rust — Phase 1
+- ✓ Nieudane utworzenie wątku skanu zostawia silnik w STOP i pozwala spróbować ponownie — Phase 1
 
 ### Active
 
@@ -31,8 +33,6 @@ Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd 
 - [ ] Uszkodzony lub nieczytelny dziennik audytu jest zgłaszany przy starcie
 - [ ] Wyjścia Q są zerowane przy przejściu w FAULT i w STOP
 - [ ] Komendy Tauri zmieniające stan mają testy: sukces, błędne dane, wpis w audycie
-- [ ] Ścieżki błędów silnika są pokryte testami w Rust
-- [ ] Nieudane utworzenie wątku skanu zostawia silnik w STOP i pozwala spróbować ponownie
 
 ### Out of Scope
 
@@ -49,6 +49,7 @@ Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd 
   - `src-tauri/src/lib.rs`: ostrzeżenie o łańcuchu powstaje tylko, gdy `restored > 0`, więc plik z samymi nieparsowalnymi liniami nie daje ostrzeżenia.
   - `src-tauri/src/plc/memory.rs` (`raise_fault`, `set_run_state`): wyjścia Q nie są zerowane przy FAULT ani STOP.
   - `src-tauri/src/commands.rs`: brak testów. `set_coil`, `set_holding_register`, `set_memory_bit`, `set_memory_word`, `upsert_symbol`, `remove_symbol` i `clear_logs` nie tworzą wpisów audytu.
+- Zastane, potwierdzone 2026-12-24: interfejs przy starcie ładuje projekt Water Tank, włącza zapis Modbus i uruchamia serwer na `127.0.0.1` (`src/shared/stores/plc.svelte.ts`, `loadWaterTank`), więc domyślne „zapis wyłączony” dotyczy tylko backendu.
 - Do rozstrzygnięcia przy planowaniu: zerowanie Q musi uwzględniać trwający skan w osobnym wątku oraz zapisy Q z UI i Modbus, gdy silnik nie pracuje.
 - Zależności frontendu nie były jeszcze instalowane i żadne testy nie były uruchamiane w tym środowisku.
 

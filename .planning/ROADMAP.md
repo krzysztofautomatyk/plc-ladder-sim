@@ -14,7 +14,7 @@ Każda faza kończy się kompletem zielonych kontroli z `AGENTS.md`: `npm run bu
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Punkt odniesienia i awarie silnika** - Zielone kontrole przed zmianami oraz testy każdego błędu silnika i wyjścia z FAULT
+- [x] **Phase 1: Punkt odniesienia i awarie silnika** - Zielone kontrole przed zmianami oraz testy każdego błędu silnika i wyjścia z FAULT (completed 2026-12-24)
 - [ ] **Phase 01.1: Naprawa podatności zależności**
 - [ ] **Phase 2: Zerowanie Q przy FAULT i STOP** - Zatrzymany silnik zawsze zostawia wyjścia Q wyzerowane, a ręczne wymuszenie nadal działa
 - [ ] **Phase 3: Widoczne awarie dziennika audytu** - Błąd zapisu, odczytu lub łańcucha audytu zawsze daje ostrzeżenie i nie zatrzymuje symulacji
@@ -32,7 +32,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Błędny program lub adres spoza zakresu nie zamyka aplikacji: testy obejmują wszystkie rodzaje elementów LAD, w tym pominięte w obecnym teście fuzz (TOF, RTO, CTD, zbocze opadające, cewka zanegowana, gałąź równoległa).
   4. Po FAULT użytkownik może usunąć przyczynę i ponownie uruchomić symulację: stan wraca do RUN, kod błędu znika, a licznik skanów rośnie; potwierdza to test.
   5. Gdy nie da się utworzyć wątku skanu, użytkownik dostaje błąd, silnik pozostaje w STOP (nie w RUN) i kolejna próba startu jest możliwa; potwierdza to test.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 
 Plans:
 **Wave 1**
@@ -98,7 +98,7 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Punkt odniesienia i awarie silnika | 3/3 | In Progress | - |
+| 1. Punkt odniesienia i awarie silnika | 3/3 | Complete    | 2026-12-24 |
 | 1.1. Naprawa podatności zależności | 0/0 | Not started | - |
 | 2. Zerowanie Q przy FAULT i STOP | 0/TBD | Not started | - |
 | 3. Widoczne awarie dziennika audytu | 0/TBD | Not started | - |

@@ -1,8 +1,8 @@
 ---
 phase: 01-punkt-odniesienia-i-awarie-silnika
-verified: 2026-12-24T06:27:33Z
-status: human_needed
-score: 13/15 must-haves verified
+verified: 2026-12-24T06:54:20Z
+status: passed
+score: 15/15 must-haves verified
 covered_files:
   - ".planning/phases/01-punkt-odniesienia-i-awarie-silnika/01-01-PLAN.md"
   - ".planning/phases/01-punkt-odniesienia-i-awarie-silnika/01-01-SUMMARY.md"
@@ -11,138 +11,139 @@ covered_files:
   - ".planning/phases/01-punkt-odniesienia-i-awarie-silnika/01-03-PLAN.md"
   - ".planning/phases/01-punkt-odniesienia-i-awarie-silnika/01-03-SUMMARY.md"
   - ".planning/phases/01-punkt-odniesienia-i-awarie-silnika/01-BASELINE.md"
+  - ".planning/phases/01-punkt-odniesienia-i-awarie-silnika/01-UAT.md"
   - "src-tauri/src/plc/compiler.rs"
   - "src-tauri/src/plc/engine.rs"
   - "src-tauri/src/plc/memory.rs"
   - "src/features/ladder/components/LadderElementHost.svelte"
   - "src/features/ladder/components/LadderNetwork.svelte"
-covered_digest: "v4:sha256:212bb4a6b81239c65a6f22cedac199dab93cb7aed708bdcdf005e6a37031cf5c"
-behavior_unverified: 2
+covered_digest: "v4:sha256:3ddfbe8d07de8e70e7124c839b5b5d62dfbc7a7f05ec111a9f8bd38635916d7c"
+behavior_unverified: 0
 overrides_applied: 0
-behavior_unverified_items:
-  - truth: "D-04: aplikacja nadal dostaje plc://scan-tick, plc://memory i plc://fault z tym samym ładunkiem i w tej samej kolejności"
-    test: "Uruchomić aplikację (npm run tauri:dev) i przejść scenariusz RUN, FAULT, RUN, STOP"
-    expected: "UI aktualizuje licznik skanów, podświetlenie, pamięć i komunikat FAULT"
-    why_human: "Testy używają atrapy ScanEvents; implementacji dla AppHandle nie wykonuje żaden test"
-  - truth: "Kończący się wątek skanu nie nadpisuje stanu RUN ustawionego przez następny start"
-    test: "Przyjąć na podstawie przeglądu kodu i sondy weryfikatora (override) albo zlecić test z dodatkowym szwem"
-    expected: "running jest zwalniane dopiero po ustawieniu stanu, a przyszła zmiana tej kolejności jest wykrywana przez test"
-    why_human: "Niezmiennik kolejności bez testu w repozytorium: odwrócenie kolejności przechodzi przez wszystkie testy silnika"
-human_verification:
-  - test: "Uruchom `npm run tauri:dev`. W edytorze wstaw element Math z operacją DIV (a = R0, b = R1, dest = R2) i kliknij RUN przy R1 = 0. Potem zmień operację na ADD i kliknij RUN ponownie. Na końcu kliknij STOP."
-    expected: "Po pierwszym RUN stan zmienia się na FAULT, a stopka pokazuje `Fault 3: divide by zero`. Po zmianie na ADD stan wraca do RUN, tekst błędu znika, licznik skanów w stopce rośnie, a podświetlenie aktywnych elementów działa. STOP daje stan STOP."
-    why_human: "Testy w Rust używają atrapy, a testowy runtime Tauri jest w tej fazie wykluczony (D-04), więc dostarczenie zdarzeń plc:// do okna aplikacji może potwierdzić tylko uruchomiona aplikacja."
-  - test: "Niezmiennik: kończący się wątek skanu nie nadpisuje RUN następnego startu. Zdecyduj: override w tym pliku albo dodatkowy test z szwem."
-    expected: "Zapisana decyzja; przy override wpis w frontmatter `overrides`"
-    why_human: "Brak testu w repozytorium, który wykryłby odwrócenie kolejności"
-  - test: "unverified-prohibition (01-01): zapis punktu odniesienia nie przedstawia nieprzechodzącej lub nieuruchomionej kontroli jako zielonej i nie powtarza liczb z RESEARCH zamiast zmierzonych. Ocena LLM (niewiążąca): dotrzymany."
-    expected: "Potwierdzenie przez człowieka"
-    why_human: "Zakaz o poziomie judgment"
-  - test: "unverified-prohibition (01-01): zmiana komentarzy svelte-ignore nie jest opisana jako poprawa dostępności. Ocena LLM (niewiążąca): dotrzymany."
-    expected: "Potwierdzenie przez człowieka"
-    why_human: "Zakaz o poziomie judgment"
-  - test: "unverified-prohibition (01-02): silnik nie wznawia sam skanu ze stanu FAULT. Ocena LLM (niewiążąca): dotrzymany."
-    expected: "Potwierdzenie przez człowieka"
-    why_human: "Zakaz o poziomie judgment"
-  - test: "unverified-prohibition (01-02): nieudany start nie pokazuje symulacji jako działającej. Ocena LLM (niewiążąca): dotrzymany dla nieudanego utworzenia wątku; zastrzeżenie dla błędu budowy runtime w wątku (WR-02)."
-    expected: "Potwierdzenie przez człowieka, razem z decyzją o WR-02"
-    why_human: "Zakaz o poziomie judgment"
-  - test: "unverified-prohibition (01-03): testów i lintów nie osłabiono po to, żeby przeszły. Ocena LLM (niewiążąca): dotrzymany."
-    expected: "Potwierdzenie przez człowieka"
-    why_human: "Zakaz o poziomie judgment"
+re_verification:
+  previous_status: passed
+  previous_score: 13/15
+  gaps_closed:
+    - "D-04: aplikacja nadal dostaje plc://scan-tick, plc://memory i plc://fault (przebieg w aplikacji z 01-UAT.md i tymczasowa sonda weryfikatora)"
+    - "Kończący się wątek skanu nie nadpisuje stanu RUN następnego startu (test z commita 267bcb4)"
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Faza 1: Punkt odniesienia i awarie silnika, raport weryfikacji
 
 **Cel fazy:** Wiadomo, że obecny kod jest sprawny, a zachowanie silnika przy każdym błędzie jest potwierdzone testami. Pierwszy plan obejmuje wyłącznie BASE-01.
-**Zweryfikowano:** 2026-12-24T06:27:33Z
-**Status:** human_needed
-**Ponowna weryfikacja:** nie, to pierwsza weryfikacja
+**Zweryfikowano:** 2026-12-24T06:54:20Z
+**Status:** passed
+**Ponowna weryfikacja:** tak, po zmianach od commita `2d94ed9`
 
 ## Wniosek
 
-Nie znalazłem luk blokujących. Pięć kryteriów sukcesu z ROADMAP ma pokrycie w kodzie i w testach, które uruchomiłem. Do zamknięcia fazy brakuje: sprawdzenia w uruchomionej aplikacji (nikt go nie wykonał), decyzji o jednym niezmienniku bez testu i potwierdzenia pięciu zakazów o poziomie judgment.
+Cel fazy jest osiągnięty i nie znalazłem regresji. Oba punkty, które poprzednio były niepotwierdzone zachowaniem, mają teraz dowód.
+
+Jedno zastrzeżenie: **pięciu zakazów o poziomie judgment nie potwierdził człowiek.** Według `01-UAT.md` sprawdził je Claude na polecenie użytkownika. Status `passed` przyjmuje to przekazanie; gdyby wymagane było potwierdzenie osobiste, właściwym statusem byłoby `human_needed`.
+
+Sposób sprawdzenia: pełna analiza tylko dla zmian od `2d94ed9`; reszta to kontrole zbiorcze i wyrywkowe, a dowody dla prawd 1, 3-6 i 8-15 (poza nową próbą dla prawdy 10) pochodzą z poprzedniej weryfikacji oraz z ponownego przebiegu testów.
 
 ## Obserwowalne prawdy
 
 | # | Prawda | Status | Dowód |
 |---|--------|--------|-------|
-| 1 | SC1: zapis wyników kontroli i zastanych błędów istnieje przed pierwszą zmianą kodu; drobne naprawione, większe rozstrzygnięte | VERIFIED | `9f4fb14` dodaje tylko `01-BASELINE.md` i poprzedza `698917a` oraz `08b6123`; między `64820c2` a `9f4fb14` poza `.planning/` jest tylko `.claude/CLAUDE.md`. Na kopii `64820c2` odtworzyłem: 104 testy Vitest, 72 testy Rust, 0 błędów i 7 ostrzeżeń svelte-check, fmt i clippy kod 0. Wybór `insert-phase` zapisany, faza 01.1 jest w ROADMAP |
-| 2 | D-03: baseline podaje komendę, kod wyjścia, wynik i czas; `cargo audit` informacyjnie | VERIFIED | Tabela ma 8 wierszy. `cargo audit --no-fetch` daje 5 podatności i 15 ostrzeżeń, jak w zapisie. Czasów i liczb npm audit nie odtwarzałem |
-| 3 | SC2: adres spoza zakresu, przepełnienie i dzielenie przez zero przełączają działający silnik w FAULT z kodem 1, 2, 3; osobny test na wariant | VERIFIED | `out_of_range_address_faults_engine`, `arithmetic_overflow_faults_engine`, `divide_by_zero_faults_engine` przechodzą na prawdziwym wątku skanu i sprawdzają kod, komunikat, IR0, IR5. Zmiana `code()` przepełnienia na 1 jest wykrywana |
-| 4 | SC3: błędny program lub adres spoza zakresu nie zamyka aplikacji; testy obejmują wszystkie rodzaje elementów LAD | VERIFIED | `fuzz_scan_never_panics` obejmuje 18 wariantów. Wstrzyknięta panika w gałęzi resetu RTO i ładowania CTD jest wykrywana |
-| 5 | SC4: po FAULT usunięcie przyczyny i RUN przywracają RUN, błąd znika, licznik rośnie, pamięć zostaje | VERIFIED | `restart_after_fault_returns_to_run`, `restart_after_program_fix_returns_to_run`. Usunięcie `clear_fault` jest wykrywane przez 4 testy. W UI tick ze stanem fault ustawia `running: false`, więc RUN jest aktywny |
-| 6 | SC5: nieudane utworzenie wątku daje błąd, STOP i możliwość ponowienia | VERIFIED | `spawn_failure_*`; brak STOP lub brak zwolnienia `running` w cofnięciu jest wykrywany. `commands.rs` zwraca `CommandResult::err` |
-| 7 | D-04: trait `ScanEvents`, atrapa bez runtime Tauri, aplikacja nadal dostaje trzy zdarzenia w tej samej kolejności | PRESENT_BEHAVIOR_UNVERIFIED | Trait i implementacja dla `AppHandle<R>` są podłączone (`commands.rs` woła `start(app)`), nazwy i kolejność jak w `64820c2`. Dostarczenia do okna nic nie wykonuje |
-| 8 | D-05: RUN przy pozostawionej przyczynie kończy się ponownym FAULT | VERIFIED | `restart_with_cause_present_faults_again` |
-| 9 | ERR-03: RUN przed końcem wątku po FAULT czeka na niego, najwyżej 500 ms | VERIFIED | `start_right_after_fault_event_returns_to_run` (sekwencja jak w `start_simulation`) i `start_after_fault_is_rejected_when_thread_hangs`. Usunięcie czekania z `is_running` jest wykrywane |
-| 10 | Kończący się wątek skanu nie nadpisuje RUN następnego startu | PRESENT_BEHAVIOR_UNVERIFIED | Kolejność w `engine.rs:231-234` jest poprawna. Żaden test jej nie chroni: odwrócenie przechodzi przez testy silnika. Moja tymczasowa sonda z opóźnieniem (na kopii) przeszła z obecną kolejnością i nie przeszła z odwróconą |
-| 11 | D-06: fuzz sam sprawdza, że każdy rodzaj się wykonał | VERIFIED | Asercje `ran`, `powered`, grupy zagnieżdżone, `or_branches`, trzy kody błędów. Wyłączenie RTO z generatora daje FAILED |
-| 12 | Nowy wariant `LadderElement` bez uzupełnienia fuzza nie skompiluje się | VERIFIED | `kind_index` to `match` bez ramienia `_` |
-| 13 | Adres spoza zakresu w każdym polu i obszarze daje `ScanError::Memory`; ostatni poprawny działa | VERIFIED | `out_of_range_address_is_memory_error`: 23 pola razy 6 obszarów i 5 indeksów; lista pól zgadza się z enumem |
-| 14 | Zepsuty bytecode nie powoduje paniki | VERIFIED | `malformed_bytecode_scan_never_panics`: przypadki jawne i 500 mutacji |
-| 15 | D-07: clippy kończy się błędem przy `unwrap`, `expect`, indeksowaniu w trzech modułach; wyjątek tylko dla testów | VERIFIED | Trzy atrybuty `deny`, trzy `allow` wyłącznie na `mod tests`. Na kopii clippy zatrzymał `unwrap_used`, `expect_used` i `indexing_slicing` |
+| 1 | SC1: zapis wyników kontroli i zastanych błędów istnieje przed pierwszą zmianą kodu | VERIFIED | Bez zmian od poprzedniej weryfikacji (`9f4fb14` przed `698917a` i `08b6123`) |
+| 2 | D-03: baseline podaje komendę, kod wyjścia, wynik i czas; `cargo audit` informacyjnie | VERIFIED | `01-BASELINE.md`, wyrywkowo |
+| 3 | SC2: trzy warianty `ScanError` dają FAULT z kodem 1, 2, 3 i osobny test | VERIFIED | Testy przechodzą |
+| 4 | SC3: błędny program lub adres nie zamyka aplikacji, testy obejmują wszystkie elementy LAD | VERIFIED | Testy przechodzą; `compiler.rs` i `memory.rs` objęte clippy z `deny` |
+| 5 | SC4: po FAULT i usunięciu przyczyny RUN przywraca RUN | VERIFIED | Testy przechodzą; przebieg w aplikacji (UAT 1) |
+| 6 | SC5: nieudane utworzenie wątku daje błąd, STOP i możliwość ponowienia | VERIFIED | `spawn_failure_*` przechodzą |
+| 7 | D-04: aplikacja dostaje trzy zdarzenia `plc://`, z tym samym ładunkiem i w tej samej kolejności | VERIFIED | UAT 1: licznik skanów rósł 92 -> 186 i elementy były podświetlone, a UI nie odpytuje stanu, więc `scan-tick` dociera do okna. Sonda na kopii (testowy runtime Tauri): `scan-tick`, `memory` po udanym skanie, `scan-tick`, `fault` przy błędzie, z właściwym ładunkiem |
+| 8 | D-05: RUN przy pozostawionej przyczynie kończy się ponownym FAULT | VERIFIED | Test przechodzi |
+| 9 | ERR-03: RUN przed końcem wątku po FAULT czeka najwyżej 500 ms | VERIFIED | Testy przechodzą |
+| 10 | Kończący się wątek skanu nie nadpisuje RUN następnego startu | VERIFIED | `exiting_thread_does_not_overwrite_run_of_the_next_start`; na kopii odwrócenie kolejności w `finish_scan_thread` daje FAILED (granice testu niżej) |
+| 11 | D-06: fuzz sprawdza, że każdy rodzaj się wykonał | VERIFIED | Test przechodzi |
+| 12 | Nowy wariant `LadderElement` bez uzupełnienia fuzza nie skompiluje się | VERIFIED | Bez zmian |
+| 13 | Adres spoza zakresu daje `ScanError::Memory` | VERIFIED | Test przechodzi |
+| 14 | Zepsuty bytecode nie powoduje paniki | VERIFIED | Test przechodzi |
+| 15 | D-07: clippy odrzuca `unwrap`, `expect`, indeksowanie w trzech modułach | VERIFIED | clippy kod 0; atrybuty bez zmian |
 
-**Wynik:** 13/15 (2 obecne i podłączone, zachowanie niepotwierdzone testem).
+**Wynik:** 15/15.
 
-## Artefakty i powiązania
+## Zmiany od `2d94ed9`
 
-`verify.artifacts` i `verify.key-links` dla trzech planów: wszystkie przeszły (7 pozycji artefaktów, 5 powiązań). Fazy nie dotyczą nowe źródła danych renderowanych w UI, więc śledzenie przepływu danych (poziom 4) nie ma zastosowania.
+### `267bcb4`: test kolejności zwalniania `running`
 
-`commands.rs`, `Cargo.toml`, `Cargo.lock`, `.github/`, `package.json`, `package-lock.json` są identyczne jak w `64820c2`. W `memory.rs` i `compiler.rs` doszły tylko atrybuty lintów, w Svelte zmieniły się tylko linie `svelte-ignore`. Z istniejących testów zniknęła tylko stara wersja fuzza, zastąpiona pod tą samą nazwą.
+Ostatni krok wątku skanu trafił do `finish_scan_thread(release)`; zachowanie jest takie samo. Test uruchamia następny start dokładnie w chwili zwolnienia `running`. Próby na kopii (34 testy `plc::engine`):
 
-## Kontrole i próby behawioralne
+| Zmiana | Wykryta |
+|--------|---------|
+| `release()` przed sprawdzeniem stanu w `finish_scan_thread` | tak |
+| zwolnienie `running` w miejscu wywołania, przed `finish_scan_thread` | nie |
+| odwrócona kolejność na ścieżce nieudanego utworzenia wątku | nie |
+| usunięte zerowanie stanu RUN w `finish_scan_thread` | nie |
+
+Test chroni kolejność wewnątrz funkcji, czyli to, czego dotyczy prawda 10. Trzy pozostałe przypadki to luki w testach (ostrzeżenie, nie blokuje).
+
+### `ae697de`, `04b907f`, `e040fcd`: deweloperski serwer MCP (poza celem fazy)
 
 | Sprawdzenie | Wynik |
 |-------------|-------|
-| `npm run build` | kod 0 |
-| `npm run test` | 104/104 |
-| `npm run check -- --fail-on-warnings` | 0 błędów, 0 ostrzeżeń |
+| Te commity zmieniają `src-tauri/src/plc`, `src`, `Cargo.lock`, `tauri.conf.json`, capabilities, `.github`, `package.json` | nie |
+| Moduł i wywołanie bez feature | wycięte przez `cfg(all(feature = "dev-mcp", debug_assertions))` |
+| `cargo check --release --all-features`: `dev_mcp.rs` w dep-info | brak |
+| `dev-mcp` w workflowach, `package.json`, `tauri.conf.json` | brak |
+
+Serwer nie wpływa na fazę. Jego jakości i bezpieczeństwa nie oceniałem. Kroki CI z `--all-features` kompilują go w trybie debug.
+
+## Kontrole
+
+| Sprawdzenie | Wynik |
+|-------------|-------|
 | `cargo fmt --all -- --check` | kod 0 |
 | `cargo clippy --locked --all-targets --all-features -- -D warnings` | kod 0 |
-| `cargo test --locked --all-features` | 86/86 |
-| testy `plc::engine` 20 razy z rzędu | 20/20 |
+| `cargo test --locked --all-features` | 99/99 |
+| `cargo test --locked` (bez feature) | 87/87 |
+| `npm run test` | 104/104 |
+| `npm run check -- --fail-on-warnings` | 0 błędów, 0 ostrzeżeń |
+| `npm run build` | powodzenie |
+| `verify.artifacts`, `verify.key-links` (3 plany) | 7/7 i 5/5 |
 
-Faza nie deklaruje skryptów `probe-*.sh`. Mutacje i sondy wykonałem na kopiach w katalogu tymczasowym; źródeł w repozytorium nie zmieniałem. CI (Node 20, Ubuntu) nie było sprawdzane.
+Kompilacje, mutacje i sonda poszły na kopii w katalogu tymczasowym; źródeł w repozytorium nie zmieniałem. CI (Node 20, Ubuntu) nie było sprawdzane. Aplikacji nie uruchamiałem; przebieg na żywo pochodzi z `01-UAT.md`.
+
+## Wyniki UAT i zakazy
+
+| Punkt UAT | Ocena |
+|-----------|-------|
+| 1. Zdarzenia w oknie aplikacji | Przyjęty: wykonany w prawdziwej aplikacji przez serwer MCP. Zapis nie wspomina o panelu pamięci; dostarczenie `plc://memory` pokrywa moja sonda po stronie Rust |
+| 2. Kolejność zwalniania `running` | Przyjęty, sprawdzony samodzielnie (wyżej) |
+
+Zakazy (`unverified-prohibition`, sprawdzone tylko przez modele, nie przez człowieka):
+
+| Zakaz | Moja kontrola wyrywkowa |
+|-------|-------------------------|
+| 01-01: baseline nie przedstawia nieprzechodzącej kontroli jako zielonej | dotrzymany: `cargo audit` z kodem 1, svelte-check "wymóg 0/0 niespełniony" |
+| 01-01: wyciszenie svelte-ignore nie jest opisane jako poprawa dostępności | dotrzymany: `01-BASELINE.md` mówi, że nie poprawia |
+| 01-02: silnik nie wznawia sam skanu z FAULT | dotrzymany: jedyne wywołanie `engine.start` to `start_simulation` |
+| 01-02: nieudany start nie pokazuje symulacji jako działającej | dotrzymany dla nieudanego utworzenia wątku; WR-02 poza zakresem testów |
+| 01-03: testów i lintów nie osłabiono | dotrzymany: od `64820c2` brak nowych `ignore`, `skip`, `only` |
 
 ## Pokrycie wymagań
 
-| Wymaganie | Plan | Status | Dowód |
-|-----------|------|--------|-------|
-| BASE-01 | 01-01 | SATISFIED | Prawdy 1-2 |
-| ERR-01 | 01-02 | SATISFIED | Prawda 3 |
-| ERR-02 | 01-03 | SATISFIED | Prawdy 4, 11-15 |
-| ERR-03 | 01-02 | SATISFIED | Prawdy 5, 8, 9 |
-| ERR-04 | 01-02 | SATISFIED | Prawda 6 |
-
-`REQUIREMENTS.md` przypisuje do fazy 1 dokładnie te pięć identyfikatorów; osieroconych nie ma.
+BASE-01 (prawdy 1-2), ERR-01 (3), ERR-02 (4, 11-15), ERR-03 (5, 8, 9), ERR-04 (6): wszystkie SATISFIED. Osieroconych identyfikatorów nie ma.
 
 ## Ostrzeżenia (nie blokują celu fazy)
 
-W plikach fazy nie ma znaczników TBD, FIXME, XXX ani TODO.
+W plikach zmienionych od `2d94ed9` nie ma znaczników TBD, FIXME, XXX, TODO ani HACK.
 
-| Źródło | Problem | Skutek |
-|--------|---------|--------|
-| CR-01 (przegląd, odtworzone sondą) | Zaraz po `stop()`: `running=true`, `state=Stop`, ponowny start `AlreadyRunning`, brak dalszych ticków. Błąd zastany | UI po STOP zostawia RUN nieaktywny do drugiego kliknięcia STOP. SAFE-05 (faza 2) obejmuje odrzucone RUN, nie nieaktualny stan UI. Wymaga decyzji; w rejestrze przeglądu ma status `open` |
-| WR-01 (potwierdzone) | Usunięcie czekania w `start_with` oraz odwrócenie kolejności zwalniania `running` przechodzą przez testy | Regresja nie zostanie wykryta |
-| Nowe | Zamiana kolejności `memory` i `scan_tick` po udanym skanie przechodzi przez testy silnika, mimo asercji w `divide_by_zero_faults_engine` (`engine.rs:1067-1068`) | Część D-04 o kolejności chroni tylko przegląd kodu |
-| WR-02 | Błąd budowy runtime w wątku (kod 100) daje FAULT bez zdarzenia i bez testu | Cel mówi o "każdym błędzie", a kryteria i plan 01-02 zawężają do wariantów `ScanError` i utworzenia wątku. UI może pokazywać RUN |
-| WR-03 | `stop()` może w wąskim wyścigu nadpisać FAULT stanem STOP (z analizy kodu, nieodtworzone) | Błąd może zniknąć po cichu |
+| Źródło | Problem | Stan |
+|--------|---------|------|
+| CR-01 / SAFE-05, SAFE-06 | Po STOP RUN pozostaje nieaktywny do drugiego kliknięcia STOP (potwierdzone w UAT 1) | Przeniesione do fazy 2 (kryteria 5 i 6) |
+| WR-02 | Błąd budowy runtime w wątku (kod 100) daje FAULT bez zdarzenia i bez testu; zastany w `64820c2` | `open`. UAT 6 miał zawierać decyzję; nie zapadła. Cel mówi o "każdym błędzie", kryteria zawężają do `ScanError` i utworzenia wątku |
+| WR-03 | `stop()` może w wąskim wyścigu nadpisać FAULT stanem STOP (z analizy kodu) | `open` |
+| WR-01 | Część gwarancji bez testu: czekanie w `start_with`, trzy przypadki z tabeli przy `267bcb4`, kolejność `scan_tick` przed `memory` | `open`, częściowo zamknięte przez `267bcb4` |
+| D-04 | Dostarczania zdarzeń przez `AppHandle` nie chroni żaden test w repozytorium (decyzja D-04 wyklucza testowy runtime Tauri) | Przyjęte w planie |
 
-## Wymagana weryfikacja człowieka
+## Nowe ustalenia bez dowodu blokującego (advisory)
 
-1. **Aplikacja:** DIV przez zero, FAULT, zmiana na ADD, RUN, STOP (dokładne kroki we frontmatter). Uwaga spoza oczekiwanego wyniku: z powodu CR-01 po STOP sprawdź także, czy przycisk RUN znów jest aktywny. Z analizy kodu wynika, że nie będzie.
-2. **Niezmiennik kolejności (prawda 10):** override albo test z dodatkowym szwem. Przykładowy override:
-
-```yaml
-overrides:
-  - must_have: "Kończący się wątek skanu nie nadpisuje stanu RUN ustawionego przez następny start"
-    reason: "Kolejność wynika z kodu i została potwierdzona tymczasową sondą; deterministyczny test wymaga dodatkowego szwu"
-    accepted_by: "{imię}"
-    accepted_at: "{ISO timestamp}"
-```
-
-3. **Pięć zakazów o poziomie judgment:** lista we frontmatter, każdy oznaczony `unverified-prohibition` (human review recommended).
+Brak.
 
 ---
 
