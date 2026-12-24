@@ -34,8 +34,13 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Plans**: 3 plans
 
 Plans:
+**Wave 1**
 - [ ] 01-01-PLAN.md — Punkt odniesienia: wyniki kontroli przed zmianami, drobne poprawki, decyzja użytkownika o większych błędach (BASE-01)
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 01-02-PLAN.md — Interfejs zdarzeń silnika, wejście w FAULT, restart i nieudane utworzenie wątku (ERR-01, ERR-03, ERR-04)
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-03-PLAN.md — Brak paniki w ścieżce skanu: pełny fuzz, test adresów, zepsuty bytecode i linty (ERR-02)
 
 ### Phase 2: Zerowanie Q przy FAULT i STOP
