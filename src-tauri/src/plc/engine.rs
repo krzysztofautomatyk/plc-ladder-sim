@@ -1141,16 +1141,17 @@ mod tests {
         assert!(matches!(rx.recv_timeout(WAIT), Ok(Ev::Memory(_))));
 
         mem.set_discrete(0, true).unwrap();
-        let mut before_fault = None;
+        let mut before_fault = Vec::new();
         let fault = loop {
             match rx.recv_timeout(WAIT).expect("fault event") {
                 Ev::Fault(tick) => break tick,
-                other => before_fault = Some(other),
+                other => before_fault.push(other),
             }
         };
-        let Some(Ev::Tick(tick)) = before_fault else {
-            panic!("fault event must follow a scan tick");
+        let [.., Ev::Tick(tick), Ev::Memory(snapshot)] = before_fault.as_slice() else {
+            panic!("fault event must follow a scan tick and the memory image");
         };
+        assert_eq!(snapshot.run_state, PlcRunState::Fault);
         assert_eq!(tick.run_state, PlcRunState::Fault);
         assert_eq!(tick.fault_code, fault.fault_code);
         assert_eq!(fault.fault_code, 3);
@@ -1653,6 +1654,205 @@ mod tests {
         assert_eq!(tick.fault_code, 0);
         assert_eq!(snapshot.run_state, PlcRunState::Stop);
         assert!(snapshot.coils.iter().all(|c| !c));
+    }
+
+    /// Rungs that are all powered from the left rail unless they hold a gate.
+    fn program_of(rungs: Vec<Vec<LadderElement>>) -> LadderProgram {
+        let mut program = single_rung_program("rungs", Vec::new());
+        program.rungs = rungs
+            .into_iter()
+            .enumerate()
+            .map(|(i, elements)| Rung {
+                id: format!("r{i}"),
+                comment: String::new(),
+                enabled: true,
+                or_branches: vec![],
+                elements,
+            })
+            .collect();
+        program
+    }
+
+    /// I0 AND (R2 := R0 / R1) with R1 = 0: faults once the test sets I0.
+    fn gated_division() -> Vec<LadderElement> {
+        vec![
+            LadderElement::ContactNo {
+                id: "gate".into(),
+                address: Address::discrete(0),
+            },
+            LadderElement::Math {
+                id: "div".into(),
+                op: crate::plc::compiler::MathOp::Div,
+                a: Address::holding(0),
+                b: Address::holding(1),
+                dest: Address::holding(2),
+            },
+        ]
+    }
+
+    #[test]
+    fn fault_clears_every_output_and_keeps_other_areas() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        // The division comes first, so the faulting scan reaches nothing else.
+        let program = program_of(vec![
+            gated_division(),
+            vec![LadderElement::CoilSet {
+                id: "set".into(),
+                address: Address::coil(1),
+            }],
+            vec![LadderElement::Ton {
+                id: "ton".into(),
+                preset_ms: 10,
+                timer_index: 0,
+                done_address: None,
+            }],
+            vec![LadderElement::Ctu {
+                id: "ctu".into(),
+                preset: 1,
+                counter_index: 0,
+                done_address: None,
+                reset_address: None,
+            }],
+        ]);
+        eng.load_program(compile(program).unwrap());
+        mem.set_discrete(3, true).unwrap();
+        mem.set_memory_bit(4, true).unwrap();
+        mem.set_holding(20, 2020).unwrap();
+        mem.set_memory_word(5, 505).unwrap();
+        mem.set_run_state(PlcRunState::Run);
+
+        let mut state = ScanState::default();
+        let mut step =
+            || eng.scan_step(5, &mut state.timers, &mut state.counters, &mut state.edges);
+        for _ in 0..3 {
+            assert!(matches!(step(), ScanStep::Scanned(_)));
+        }
+        let last = (COIL_COUNT - 1) as u16;
+        mem.set_coil(200, true).unwrap();
+        mem.set_coil(last, true).unwrap();
+        assert!(mem.get_coil(1).unwrap());
+        mem.set_discrete(0, true).unwrap();
+        let before = mem.snapshot();
+        assert_eq!((before.timer_et[0], before.timer_q[0]), (10, true));
+        assert_eq!((before.counter_cv[0], before.counter_q[0]), (1, true));
+
+        assert!(matches!(step(), ScanStep::Faulted(ScanError::DivideByZero)));
+
+        let after = mem.snapshot();
+        assert!(after.coils.iter().all(|c| !c));
+        assert_eq!(after.discrete_inputs, before.discrete_inputs);
+        assert_eq!(after.memory_bits, before.memory_bits);
+        assert_eq!(after.holding_registers, before.holding_registers);
+        assert_eq!(after.memory_words, before.memory_words);
+        assert_eq!(after.timer_et, before.timer_et);
+        assert_eq!(after.timer_q, before.timer_q);
+        assert_eq!(after.counter_cv, before.counter_cv);
+        assert_eq!(after.counter_q, before.counter_q);
+        let timer_hr = TIMER_HR_BASE as usize;
+        let counter_hr = COUNTER_HR_BASE as usize;
+        assert_eq!(after.holding_registers[timer_hr..timer_hr + 2], [10, 1]);
+        assert_eq!(after.holding_registers[counter_hr..counter_hr + 2], [1, 1]);
+    }
+
+    #[test]
+    fn fault_events_carry_cleared_outputs() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let coil = LadderElement::Coil {
+            id: "q0".into(),
+            address: Address::coil(0),
+        };
+        let program = program_of(vec![vec![coil], gated_division()]);
+        mem.set_cycle_ms(5);
+        eng.load_program(compile(program).unwrap());
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        wait_until(|| mem.get_coil(0).unwrap());
+
+        mem.set_discrete(0, true).unwrap();
+        let events = drain(&rx);
+
+        let [.., Ev::Tick(tick), Ev::Memory(snapshot), Ev::Fault(fault)] = events.as_slice() else {
+            panic!("the last events must be a scan tick, the memory image and the fault");
+        };
+        for event in [tick, fault] {
+            assert_eq!(event.run_state, PlcRunState::Fault);
+            assert!(event.active_elements.is_empty());
+            assert!(event.active_rungs.is_empty());
+            assert_eq!(event.fault_code, 3);
+            assert_eq!(event.fault_message, "divide by zero");
+        }
+        assert_eq!(snapshot.run_state, PlcRunState::Fault);
+        assert_eq!(snapshot.fault_code, 3);
+        assert!(snapshot.coils.iter().all(|c| !c));
+    }
+
+    #[test]
+    fn output_forced_after_stop_survives_second_stop_and_run() {
+        let (mem, eng) = coil_q0_engine();
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        next_tick(&rx);
+        eng.stop();
+        wait_idle(&eng);
+
+        mem.set_coil(5, true).unwrap();
+        eng.stop();
+        assert!(mem.get_coil(5).unwrap(), "STOP while stopped");
+
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        let first = next_tick(&rx).scan_count;
+        while next_tick(&rx).scan_count < first + 3 {}
+        let Ok(Ev::Memory(snapshot)) = rx.recv_timeout(WAIT) else {
+            panic!("a scan tick is followed by the memory image");
+        };
+        assert!(snapshot.coils[5], "forced output in the image sent in RUN");
+        assert!(mem.get_coil(5).unwrap(), "forced output in RUN");
+
+        eng.stop();
+        assert!(
+            !mem.get_coil(5).unwrap(),
+            "the next exit from RUN clears it"
+        );
+        wait_idle(&eng);
+    }
+
+    #[test]
+    fn stop_after_fault_keeps_fault_and_forced_output() {
+        let (mem, eng) = divide_by_zero_engine();
+        fault_and_wait(&mem, &eng, 3);
+        mem.set_coil(5, true).unwrap();
+
+        eng.stop();
+
+        assert_eq!(mem.run_state(), PlcRunState::Fault);
+        assert_eq!(mem.fault_code(), 3);
+        assert_eq!(mem.snapshot().fault_message, "divide by zero");
+        assert!(mem.get_coil(5).unwrap());
+    }
+
+    #[test]
+    fn stop_without_program_clears_outputs() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let empty = compile(program_of(Vec::new())).unwrap();
+        for program in [None, Some(empty)] {
+            if let Some(program) = program {
+                eng.load_program(program);
+            }
+            let (tx, rx) = channel();
+            eng.start(Sink(tx)).unwrap();
+            next_tick(&rx);
+            mem.set_coil(7, true).unwrap();
+
+            eng.stop();
+
+            assert!(!mem.get_coil(7).unwrap());
+            assert_eq!(mem.run_state(), PlcRunState::Stop);
+            wait_idle(&eng);
+        }
     }
 
     fn run_n(engine: &PlcEngine, n: u32, cycle_ms: u32) {
