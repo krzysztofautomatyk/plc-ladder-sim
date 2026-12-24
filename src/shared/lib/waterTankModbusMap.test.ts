@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import shippedMap from "../../../programs/water_tank_modbus_map.json";
 import {
   createWaterTankModbusMap,
   waterTankRegisterTable,
@@ -43,6 +44,61 @@ describe("createWaterTankModbusMap (HR100–150)", () => {
       expect(seen.has(e.modbus_start), `dup HR${e.modbus_start}`).toBe(false);
       seen.add(e.modbus_start);
     }
+  });
+});
+
+describe("Water Tank map write surface", () => {
+  const RW_HOLDING = [104, 105, 106, 108, 109, 110];
+
+  it("turns identity fallback off and stays in strict mode", () => {
+    const m = createWaterTankModbusMap();
+    expect(m.identity_fallback).toBe(false);
+    expect(m.write_protect_mode).toBe("strict");
+  });
+
+  it("leaves only the six R/W holding registers unprotected", () => {
+    const writable = createWaterTankModbusMap()
+      .entries.filter((e) => !e.is_write_protected)
+      .map((e) => [e.modbus_table, e.modbus_start, e.length]);
+    expect(writable).toEqual(RW_HOLDING.map((hr) => ["holding", hr, 1]));
+  });
+
+  it.each([
+    { table: "coil", area: "coil", length: 16 },
+    { table: "discrete", area: "discrete", length: 16 },
+    { table: "input_reg", area: "input_reg", length: 8 },
+  ])("exposes $table 0…$length read-only from the same PLC index", ({ table, area, length }) => {
+    const rules = createWaterTankModbusMap().entries.filter((e) => e.modbus_table === table);
+    expect(rules).toHaveLength(1);
+    expect(rules[0]).toMatchObject({
+      enabled: true,
+      mapping_type: "direct",
+      plc_area: area,
+      plc_start: 0,
+      modbus_start: 0,
+      length,
+      is_write_protected: true,
+    });
+  });
+
+  it("ships the same map as programs/water_tank_modbus_map.json", () => {
+    expect(shippedMap).toEqual(createWaterTankModbusMap());
+  });
+
+  it("marks HR122–150 as not accessible and names the exception", () => {
+    const reserved = waterTankRegisterTable().filter((r) => r.hr >= 122);
+    expect(reserved).toHaveLength(29);
+    for (const row of reserved) {
+      expect(row.access, `HR${row.hr}`).toBe("—");
+      expect(row.description, `HR${row.hr}`).toContain("0x02");
+    }
+  });
+
+  it("offers R/W on exactly the six writable registers", () => {
+    const rw = waterTankRegisterTable()
+      .filter((r) => r.access === "R/W")
+      .map((r) => r.hr);
+    expect(rw).toEqual(RW_HOLDING);
   });
 });
 

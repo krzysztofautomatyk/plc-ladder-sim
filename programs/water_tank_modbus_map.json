@@ -57,6 +57,48 @@
       "comment": "M16–M31 → HR103 (RO). bit4=M20 ONE bit5=M21 BOTH bit6=M22 ANY bit9=M25 DRAIN"
     },
     {
+      "id": "wt_coil0_q",
+      "enabled": true,
+      "mapping_type": "direct",
+      "symbol_name": "DO_BITS",
+      "plc_area": "coil",
+      "plc_start": 0,
+      "plc_bit_offset": 0,
+      "modbus_table": "coil",
+      "modbus_start": 0,
+      "length": 16,
+      "is_write_protected": true,
+      "comment": "Q0–Q15 → coils 0–15 (RO)"
+    },
+    {
+      "id": "wt_di0_i",
+      "enabled": true,
+      "mapping_type": "direct",
+      "symbol_name": "DI_BITS",
+      "plc_area": "discrete",
+      "plc_start": 0,
+      "plc_bit_offset": 0,
+      "modbus_table": "discrete",
+      "modbus_start": 0,
+      "length": 16,
+      "is_write_protected": true,
+      "comment": "I0–I15 → discrete inputs 0–15 (RO)"
+    },
+    {
+      "id": "wt_ir0_iw",
+      "enabled": true,
+      "mapping_type": "direct",
+      "symbol_name": "DIAG",
+      "plc_area": "input_reg",
+      "plc_start": 0,
+      "plc_bit_offset": 0,
+      "modbus_table": "input_reg",
+      "modbus_start": 0,
+      "length": 8,
+      "is_write_protected": true,
+      "comment": "IW0–IW7 → IR0–IR7 diagnostics (RO)"
+    },
+    {
       "id": "wt_hr104_r100",
       "enabled": true,
       "mapping_type": "direct",
@@ -309,6 +351,6 @@
       "comment": "R127 P2_STARTS → HR121 (RO) · P2 starts"
     }
   ],
-  "identity_fallback": true,
+  "identity_fallback": false,
   "write_protect_mode": "strict"
 }

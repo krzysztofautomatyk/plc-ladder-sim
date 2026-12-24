@@ -8,13 +8,17 @@
  * | 102 | M0–M15 packed (DEMAND, JOIN_P2, P1_OK, …)            |
  * | 103 | M16–M31 packed (ONE_P, BOTH, ANY, DRAIN, …)          |
  * | 104…121 | Process / setpoints / stats (→ PLC R100…)         |
- * | 122…150 | Reserved for expansion                             |
+ * | 122…150 | Reserved, not mapped (read and write → 0x02)       |
+ *
+ * Outside the holding table, read-only: coils 0–15 = Q0–Q15,
+ * discrete inputs 0–15 = I0–I15, input registers 0–7 = IW0–IW7.
+ * Every other address answers 0x02.
  *
  * Docs: docs/WATER_TANK_MODBUS_MAP.md
  */
 import type { ModbusMapEntry, ModbusMapSnapshot } from "./types";
 
-export type RegisterAccess = "R" | "R/W";
+export type RegisterAccess = "R" | "R/W" | "—";
 
 /** One row of the operator-facing register map table (UI + docs). */
 export interface WaterTankRegisterRow {
@@ -77,6 +81,30 @@ function bitToReg(opts: {
     modbus_table: "holding",
     modbus_start: opts.modbus_start,
     length: 1,
+    is_write_protected: true,
+    comment: opts.comment,
+  };
+}
+
+/** Read-only direct range starting at address 0 on both the PLC and Modbus side. */
+function readOnlyRange(opts: {
+  id: string;
+  symbol: string;
+  area: "coil" | "discrete" | "input_reg";
+  length: number;
+  comment: string;
+}): ModbusMapEntry {
+  return {
+    id: opts.id,
+    enabled: true,
+    mapping_type: "direct",
+    symbol_name: opts.symbol,
+    plc_area: opts.area,
+    plc_start: 0,
+    plc_bit_offset: 0,
+    modbus_table: opts.area,
+    modbus_start: 0,
+    length: opts.length,
     is_write_protected: true,
     comment: opts.comment,
   };
@@ -312,8 +340,8 @@ export function waterTankRegisterTable(): WaterTankRegisterRow[] {
       hr,
       symbol: `RES_${hr}`,
       plc: "—",
-      access: "R",
-      description: "Rezerwa (niezmapowana — identity_fallback / przyszła rozbudowa)",
+      access: "—",
+      description: "Rezerwa (niezmapowana) — odczyt i zapis zwracają 0x02",
       live: { kind: "reserved" },
     });
   }
@@ -356,6 +384,27 @@ export function createWaterTankModbusMap(): ModbusMapSnapshot {
       modbus_start: 103,
       comment: "M16–M31 → HR103 (RO). bit4=M20 ONE bit5=M21 BOTH bit6=M22 ANY bit9=M25 DRAIN",
     }),
+    readOnlyRange({
+      id: "wt_coil0_q",
+      symbol: "DO_BITS",
+      area: "coil",
+      length: 16,
+      comment: "Q0–Q15 → coils 0–15 (RO)",
+    }),
+    readOnlyRange({
+      id: "wt_di0_i",
+      symbol: "DI_BITS",
+      area: "discrete",
+      length: 16,
+      comment: "I0–I15 → discrete inputs 0–15 (RO)",
+    }),
+    readOnlyRange({
+      id: "wt_ir0_iw",
+      symbol: "DIAG",
+      area: "input_reg",
+      length: 8,
+      comment: "IW0–IW7 → IR0–IR7 diagnostics (RO)",
+    }),
   ];
 
   // Process words: HR104…121 ← R100, R101, R102, R103, R105…R107, R112…R114, R120…R127
@@ -395,8 +444,9 @@ export function createWaterTankModbusMap(): ModbusMapSnapshot {
 
   return {
     entries,
-    // Keep identity for TV/CV banks and spare; packed I/Q live only via HR100/101 rules.
-    identity_fallback: true,
+    // With fallback on, every unmapped coil and holding register would be writable,
+    // so everything the client may reach is listed explicitly above.
+    identity_fallback: false,
     write_protect_mode: "strict",
   };
 }

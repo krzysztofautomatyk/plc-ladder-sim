@@ -210,6 +210,10 @@
     if (t === "register_to_bit") {
       return `${areaLabel(e.plc_area)}${e.plc_start} → ${tableLabel(e.modbus_table)} ${e.modbus_start}…${e.modbus_start + 15}`;
     }
+    const length = e.length ?? 1;
+    if (length > 1) {
+      return `${areaLabel(e.plc_area)}${e.plc_start}…${e.plc_start + length - 1} ↔ ${tableLabel(e.modbus_table)} ${e.modbus_start}…${e.modbus_start + length - 1}`;
+    }
     return `${areaLabel(e.plc_area)}${e.plc_start} ↔ ${tableLabel(e.modbus_table)} ${e.modbus_start}`;
   }
 </script>
