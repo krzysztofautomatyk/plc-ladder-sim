@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createDemoProgram } from "../../../shared/lib/demoProgram";
 import { createWaterTankProgram } from "../../../shared/lib/waterTankProgram";
 import type { LadderElement, LadderProgram, Rung, RungNode } from "../../../shared/lib/types";
-import { withFreeInstanceNumber } from "./instanceNumbers";
+import { instanceNumberError, withFreeInstanceNumber } from "./instanceNumbers";
 
 type TimerKind = "ton" | "tof" | "rto";
 type CounterKind = "ctu" | "ctd";
@@ -133,5 +133,47 @@ describe("withFreeInstanceNumber", () => {
       expect(used.length).toBeGreaterThan(0);
       expect(new Set(used).size).toBe(used.length);
     }
+  });
+});
+
+describe("instanceNumberError", () => {
+  const other = (type: TimerKind, n: number): LadderElement => ({
+    ...timer(type, n),
+    id: "other",
+  });
+
+  it("names the network, the element and a free number for a taken timer number", () => {
+    const edited = other("ton", 0);
+    const p = program(rung([edited]), rung([timer("tof", 14)]));
+    expect(instanceNumberError(edited, 14, p)).toBe(
+      "Timer T14 is already used in network 1 by element tof_14. First free: T1."
+    );
+  });
+
+  it("finds a taken number in OR branches, parallel groups and disabled networks", () => {
+    const edited = other("ton", 9);
+    const inOr = rung([], [[timer("rto", 3)]]);
+    const inParallel = rung([{ type: "parallel", id: "g", branches: [[timer("tof", 4)]] }]);
+    const disabled = rung([timer("ton", 5)], [], false);
+    const p = program(rung([edited]), inOr, inParallel, disabled);
+    for (const n of [3, 4, 5]) {
+      expect(instanceNumberError(edited, n, p)).toContain(`Timer T${n} is already used`);
+    }
+  });
+
+  it("lets an element keep its own number and take an unused one", () => {
+    const edited = timer("ton", 2);
+    const p = program(rung([edited]));
+    expect(instanceNumberError(edited, 2, p)).toBeNull();
+    expect(instanceNumberError(edited, 7, p)).toBeNull();
+  });
+
+  it("keeps the timer and counter pools apart", () => {
+    const edited = counter("ctu", 1);
+    const p = program(rung([edited, timer("ton", 6), counter("ctd", 8)]));
+    expect(instanceNumberError(edited, 6, p)).toBeNull();
+    expect(instanceNumberError(edited, 8, p)).toBe(
+      "Counter C8 is already used in network 0 by element ctd_8. First free: C0."
+    );
   });
 });

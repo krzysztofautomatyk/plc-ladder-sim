@@ -12,6 +12,7 @@
     parseVarString,
     type VarPrefix,
   } from "../lib/addressFormat";
+  import { instanceNumberError } from "../lib/instanceNumbers";
   import {
     isBitElement,
     isCounterType,
@@ -219,6 +220,11 @@
         parseError = `Timer T${timerIndex} exceeds allocation (0–${Math.max(0, plc.memoryConfig.timers - 1)}). Raise Timers in Memory allocation.`;
         return;
       }
+      const taken = instanceNumberError(element, Math.max(0, timerIndex), plc.program);
+      if (taken) {
+        parseError = taken;
+        return;
+      }
       const done = mustParse(addrDone, "done");
       if (!done) return;
       next = {
@@ -237,6 +243,11 @@
         parseError = `Counter C${counterIndex} exceeds allocation (0–${Math.max(0, plc.memoryConfig.counters - 1)}). Raise Counters in Memory allocation.`;
         return;
       }
+      const taken = instanceNumberError(element, Math.max(0, counterIndex), plc.program);
+      if (taken) {
+        parseError = taken;
+        return;
+      }
       const done = mustParse(addrDone, "done");
       const rst = mustParse(addrReset, "reset");
       if (!done || !rst) return;
@@ -250,6 +261,11 @@
     } else if (next.type === "ctd") {
       if (counterIndex >= plc.memoryConfig.counters) {
         parseError = `Counter C${counterIndex} exceeds allocation (0–${Math.max(0, plc.memoryConfig.counters - 1)}). Raise Counters in Memory allocation.`;
+        return;
+      }
+      const taken = instanceNumberError(element, Math.max(0, counterIndex), plc.program);
+      if (taken) {
+        parseError = taken;
         return;
       }
       const done = mustParse(addrDone, "done");
@@ -520,7 +536,7 @@
           {/if}
 
           {#if parseError}
-            <p class="err">{parseError}</p>
+            <p class="err" role="alert">{parseError}</p>
           {/if}
         </div>
 
