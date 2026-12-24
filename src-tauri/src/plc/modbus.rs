@@ -1632,4 +1632,183 @@ mod tests {
             );
         }
     }
+
+    // ─── Server lifecycle, over real loopback sockets ───
+
+    /// A port the OS picked, free again once the probe listener is dropped.
+    fn free_port() -> u16 {
+        std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port()
+    }
+
+    /// A controller listening on a free port, with SCADA writes enabled.
+    fn running_server() -> (Arc<ModbusController>, Arc<PlcMemory>, u16) {
+        let memory = PlcMemory::new().into_arc();
+        memory.set_allow_modbus_write(true);
+        let controller = ModbusController::new(Arc::clone(&memory), ModbusMap::new());
+        let port = free_port();
+        controller.set_port(port).unwrap();
+        controller.start().unwrap();
+        (controller, memory, port)
+    }
+
+    fn connect(port: u16) -> std::io::Result<std::net::TcpStream> {
+        let stream = std::net::TcpStream::connect((DEFAULT_MODBUS_BIND, port))?;
+        stream.set_read_timeout(Some(std::time::Duration::from_secs(2)))?;
+        Ok(stream)
+    }
+
+    /// FC06 write to R0; succeeds only if the server echoes the request.
+    fn write_r0(stream: &mut std::net::TcpStream, value: u16) -> std::io::Result<()> {
+        use std::io::{Read, Write};
+
+        let [hi, lo] = value.to_be_bytes();
+        // MBAP: txn=1 proto=0 len=6 unit=1 | PDU: FC=0x06 addr=0
+        let req = [0, 1, 0, 0, 0, 6, 1, 0x06, 0, 0, hi, lo];
+        stream.write_all(&req)?;
+        let mut reply = [0u8; 12];
+        stream.read_exact(&mut reply)?;
+        assert_eq!(reply, req, "FC06 echoes the request");
+        Ok(())
+    }
+
+    /// A read must end with end of stream or an error other than a timeout.
+    fn assert_disconnected(stream: &mut std::net::TcpStream) {
+        use std::io::{ErrorKind, Read};
+
+        match stream.read(&mut [0u8; 1]) {
+            Ok(0) => {}
+            Ok(_) => panic!("unexpected data from the server"),
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                panic!("client is still connected: {e}")
+            }
+            Err(_) => {}
+        }
+    }
+
+    #[test]
+    fn stop_disconnects_every_client() {
+        let (controller, memory, port) = running_server();
+        let mut clients = [connect(port).unwrap(), connect(port).unwrap()];
+        for (client, value) in clients.iter_mut().zip([1, 2]) {
+            write_r0(client, value).unwrap();
+        }
+
+        let status = controller.stop();
+
+        assert!(!status.running);
+        assert!(!status.enabled);
+        for client in &mut clients {
+            assert_disconnected(client);
+            assert!(write_r0(client, 9).is_err());
+        }
+        assert_eq!(memory.get_holding(0).unwrap(), 2);
+        assert!(connect(port).is_err(), "port still open");
+    }
+
+    #[test]
+    fn port_change_disconnects_clients_and_serves_the_new_port() {
+        let (controller, memory, port) = running_server();
+        let mut old = connect(port).unwrap();
+        write_r0(&mut old, 1).unwrap();
+
+        let new_port = free_port();
+        controller.set_port(new_port).unwrap();
+
+        assert_disconnected(&mut old);
+        assert!(write_r0(&mut old, 9).is_err());
+        assert_eq!(memory.get_holding(0).unwrap(), 1);
+        assert!(connect(port).is_err(), "old port still open");
+        let mut new = connect(new_port).unwrap();
+        write_r0(&mut new, 3).unwrap();
+        assert_eq!(memory.get_holding(0).unwrap(), 3);
+        controller.stop();
+    }
+
+    #[test]
+    fn start_on_a_busy_port_returns_the_error() {
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = holder.local_addr().unwrap().port();
+        let controller = ModbusController::new(PlcMemory::new().into_arc(), ModbusMap::new());
+        controller.set_port(port).unwrap();
+
+        let begun = std::time::Instant::now();
+        let err = controller.start().unwrap_err();
+
+        assert!(begun.elapsed() < std::time::Duration::from_secs(1));
+        assert!(err.contains(&port.to_string()), "{err}");
+        let status = controller.status();
+        assert!(!status.running);
+        assert!(!status.enabled);
+        assert_eq!(status.last_error, err);
+
+        drop(holder);
+        controller.set_port(port).unwrap();
+        let status = controller.status();
+        assert!(!status.running, "set_port must not start the server");
+        assert_eq!(status.last_error, "");
+        controller.start().unwrap();
+        assert!(controller.status().running);
+        controller.stop();
+    }
+
+    #[test]
+    fn port_change_to_a_busy_port_returns_the_error_and_stays_stopped() {
+        let (controller, _memory, port) = running_server();
+        let mut client = connect(port).unwrap();
+        write_r0(&mut client, 1).unwrap();
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let busy = holder.local_addr().unwrap().port();
+
+        let err = controller.set_port(busy).unwrap_err();
+
+        assert!(err.contains(&busy.to_string()), "{err}");
+        let status = controller.status();
+        assert!(!status.running);
+        assert!(!status.enabled);
+        assert_eq!(status.port, busy);
+        assert_eq!(status.last_error, err);
+        assert_disconnected(&mut client);
+        assert!(connect(port).is_err(), "old port still open");
+    }
+
+    #[test]
+    fn restart_waits_until_its_own_port_is_released() {
+        let (controller, _memory, port) = running_server();
+        controller.stop();
+        // Stands in for Windows, which can keep a closed listener's port busy.
+        let holder = std::net::TcpListener::bind((DEFAULT_MODBUS_BIND, port)).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            drop(holder);
+        });
+
+        controller.start().unwrap();
+
+        assert!(controller.status().running);
+        release.join().unwrap();
+        controller.stop();
+    }
+
+    // Inside a runtime, because the Tauri commands call the controller from one.
+    #[tokio::test]
+    async fn restart_on_the_same_port_serves_again() {
+        let (controller, memory, port) = running_server();
+        for round in 1..=5 {
+            let mut client = connect(port).unwrap();
+            write_r0(&mut client, round).unwrap();
+            controller.stop();
+            controller.start().unwrap();
+        }
+
+        controller.set_port(port).unwrap();
+
+        let mut client = connect(port).unwrap();
+        write_r0(&mut client, 6).unwrap();
+        assert_eq!(memory.get_holding(0).unwrap(), 6);
+        controller.stop();
+    }
 }
