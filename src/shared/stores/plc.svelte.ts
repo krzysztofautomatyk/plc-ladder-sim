@@ -68,6 +68,28 @@ function emptyMemory(): MemorySnapshot {
   };
 }
 
+/** The engine fields that command replies, scan events and memory images share. */
+type EngineState = Pick<
+  SimStatus,
+  "run_state" | "scan_count" | "last_scan_us" | "cycle_ms" | "fault_code" | "fault_message"
+>;
+
+/** The scan runtime could not be built. Other fault codes come from a scan. */
+const RUNTIME_FAULT_CODE = 100;
+
+/** One text for a fault, whether a command reply or an event reported it. */
+function faultText(code: number, message: string): string {
+  const next =
+    code === RUNTIME_FAULT_CODE
+      ? "press RUN again or restart the app."
+      : "fix the cause and press RUN.";
+  return `FAULT ${code}: ${message}. Outputs Q cleared: ${next}`;
+}
+
+function errorDetail(error: string | null | undefined): string {
+  return error ? ` (${error})` : "";
+}
+
 function ensureOr(r: Rung): Rung {
   return { ...r, or_branches: r.or_branches ?? [] };
 }
@@ -141,6 +163,8 @@ class PlcStore {
   dialogOpen = $state(false);
 
   private unsubs: Array<() => void> = [];
+  /** Fault that a scan event reported since `start()` sent its command. */
+  private faultSeen: EngineState | null = null;
 
   async init() {
     const st = await api.getStatus();
@@ -163,32 +187,20 @@ class PlcStore {
 
     this.unsubs.push(
       await listenScanTick((payload) => {
-        const t = payload as ScanTickEvent;
-        syncSet(this.activeElements, t.active_elements ?? []);
-        syncSet(this.activeRungs, t.active_rungs ?? []);
-        if (this.status) {
-          this.status = {
-            ...this.status,
-            running: t.run_state === "run",
-            run_state: t.run_state,
-            scan_count: t.scan_count,
-            last_scan_us: t.last_scan_us,
-            cycle_ms: t.cycle_ms,
-            fault_code: t.fault_code,
-            fault_message: t.fault_message,
-          };
-        }
+        this.applyScanEvent(payload as ScanTickEvent);
       })
     );
     this.unsubs.push(
       await listenMemory((payload) => {
-        this.memory = payload as MemorySnapshot;
+        const image = payload as MemorySnapshot;
+        if (!this.isLateRunEvent(image)) this.memory = image;
       })
     );
     this.unsubs.push(
       await listenFault((payload) => {
         const t = payload as ScanTickEvent;
-        this.message = `FAULT ${t.fault_code}: ${t.fault_message}`;
+        this.applyScanEvent(t);
+        this.message = faultText(t.fault_code, t.fault_message);
       })
     );
   }
@@ -196,6 +208,60 @@ class PlcStore {
   destroy() {
     for (const u of this.unsubs) u();
     this.unsubs = [];
+  }
+
+  private inRun(): boolean {
+    return this.status?.run_state === "run";
+  }
+
+  /** `running` follows `run_state`: a stopped or faulted engine never reads as running. */
+  private applyEngineState(s: EngineState) {
+    if (!this.status) return;
+    this.status = {
+      ...this.status,
+      running: s.run_state === "run",
+      run_state: s.run_state,
+      scan_count: s.scan_count,
+      last_scan_us: s.last_scan_us,
+      cycle_ms: s.cycle_ms,
+      fault_code: s.fault_code,
+      fault_message: s.fault_message,
+    };
+  }
+
+  /**
+   * A `run` event can arrive after the STOP or FAULT that ended its run. The
+   * engine raises `scan_count` after every good scan and RUN does not clear it,
+   * so only a larger count belongs to a new run, whoever started it.
+   */
+  private isLateRunEvent(s: EngineState): boolean {
+    const shown = this.status;
+    return (
+      !!shown &&
+      shown.run_state !== "run" &&
+      s.run_state === "run" &&
+      s.scan_count <= shown.scan_count
+    );
+  }
+
+  private applyScanEvent(t: ScanTickEvent) {
+    if (t.run_state === "fault") this.faultSeen = t;
+    if (this.isLateRunEvent(t)) return;
+    syncSet(this.activeElements, t.active_elements ?? []);
+    syncSet(this.activeRungs, t.active_rungs ?? []);
+    this.applyEngineState(t);
+  }
+
+  /** A refused load leaves the engine on its program, which in RUN keeps scanning. */
+  private loadErrorText(error: string | null | undefined): string {
+    if (this.inRun()) {
+      return error
+        ? `${error}. Not loaded, previous program still running: fix it and apply again.`
+        : "Program not loaded, previous program still running. Apply again or restart the app.";
+    }
+    return error
+      ? `${error}. Not loaded: fix the program and press RUN.`
+      : "Program not loaded. Press RUN again or restart the app.";
   }
 
   /** Every load goes through here, or the footer keeps the previous program's hash. */
@@ -211,8 +277,8 @@ class PlcStore {
     if (res.ok && res.data) {
       this.message = `Program loaded · ${res.data.instruction_count} instr · ${res.data.hash.slice(0, 12)}…`;
       this.applyProgramInfo(res.data);
-    } else {
-      this.message = res.error ?? "update_program failed";
+    } else if (!res.ok) {
+      this.message = this.loadErrorText(res.error);
     }
     return res;
   }
@@ -231,13 +297,25 @@ class PlcStore {
   }
 
   async start() {
-    await this.pushProgram();
+    const pushed = await this.pushProgram();
+    // The engine still holds the previous program, which the editor no longer shows.
+    if (!pushed.ok) return;
+
+    this.faultSeen = null;
     const res = await api.start();
-    if (res.ok && res.data) {
-      this.status = res.data;
-      this.message = "Simulation RUN";
+    if (!res.ok || !res.data) {
+      this.message = `Simulation not started. Press RUN again or restart the app.${errorDetail(res.error)}`;
+      return;
+    }
+    this.status = res.data;
+    // The first scan can fault before the reply arrives, and the reply may still say `run`.
+    const fault: EngineState | null =
+      this.faultSeen ?? (res.data.run_state === "fault" ? res.data : null);
+    if (fault) {
+      this.applyEngineState(fault);
+      this.message = faultText(fault.fault_code, fault.fault_message);
     } else {
-      this.message = res.error ?? "start failed";
+      this.message = "Simulation RUN";
     }
   }
 
@@ -245,11 +323,15 @@ class PlcStore {
     const res = await api.stop();
     if (res.ok && res.data) {
       this.status = res.data;
+      this.applyEngineState(res.data);
       this.activeElements.clear();
       this.activeRungs.clear();
-      this.message = "Simulation STOP";
+      this.message =
+        res.data.run_state === "fault"
+          ? faultText(res.data.fault_code, res.data.fault_message)
+          : "Simulation STOP";
     } else {
-      this.message = res.error ?? "stop failed";
+      this.message = `Simulation not stopped. Press STOP again or close the app.${errorDetail(res.error)}`;
     }
   }
 
@@ -301,8 +383,7 @@ class PlcStore {
       next[addr] = !cur;
       this.memory = { ...this.memory, coils: next };
     } else {
-      const detail = res.error ? ` (${res.error})` : "";
-      this.message = `Q${addr} not changed. Click the bit again or restart the app.${detail}`;
+      this.message = `Q${addr} not changed. Click the bit again or restart the app.${errorDetail(res.error)}`;
     }
   }
 
@@ -589,7 +670,7 @@ class PlcStore {
       try {
         parsed = normalizeProgram(JSON.parse(text) as LadderProgram);
       } catch {
-        this.message = res.error ?? "import failed";
+        this.message = `Program not imported. Choose a valid program JSON file.${errorDetail(res.error)}`;
         return;
       }
       const retry = await this.replaceProgram(parsed);
@@ -613,6 +694,8 @@ class PlcStore {
     const res = await api.resetMemory();
     if (res.ok && res.data) {
       this.memory = res.data;
+      // Reset also clears the fault and the scan counter that `isLateRunEvent` reads.
+      this.applyEngineState(res.data);
       this.message = "Process image reset";
     } else {
       this.message = res.error ?? "reset failed";
