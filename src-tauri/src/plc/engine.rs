@@ -226,12 +226,7 @@ impl PlcEngine {
             };
 
             rt.block_on(Arc::clone(&engine).scan_loop(events));
-            // `running` is released last, here and on a failed spawn: from then
-            // on another start may set RUN, which must not be overwritten.
-            if engine.memory.run_state() == PlcRunState::Run {
-                engine.memory.set_run_state(PlcRunState::Stop);
-            }
-            engine.running.store(false, Ordering::SeqCst);
+            engine.finish_scan_thread(|| engine.running.store(false, Ordering::SeqCst));
             info!("PLC scan engine stopped");
         });
         if let Err(e) = spawn(job) {
@@ -243,6 +238,17 @@ impl PlcEngine {
 
         info!("PLC scan engine started");
         Ok(())
+    }
+
+    /// Last step of the scan thread. `release` frees `running`, here and on a
+    /// failed spawn always last: from then on another start may set RUN, which
+    /// must not be overwritten. It is passed in so that a test can start the
+    /// engine again at exactly that moment.
+    fn finish_scan_thread(&self, release: impl FnOnce()) {
+        if self.memory.run_state() == PlcRunState::Run {
+            self.memory.set_run_state(PlcRunState::Stop);
+        }
+        release();
     }
 
     pub fn stop(&self) {
@@ -1137,6 +1143,22 @@ mod tests {
         assert_eq!(mem.get_input_reg(0).unwrap(), 0);
         assert_eq!(mem.get_input_reg(5).unwrap(), 0);
         wait_idle(&eng);
+    }
+
+    #[test]
+    fn exiting_thread_does_not_overwrite_run_of_the_next_start() {
+        let (mem, eng) = divide_by_zero_engine();
+        // An exiting scan thread after STOP: the state is set, `running` still held.
+        eng.running.store(true, Ordering::SeqCst);
+
+        eng.finish_scan_thread(|| {
+            eng.running.store(false, Ordering::SeqCst);
+            // The next start arrives as soon as `running` is free.
+            let (tx, _rx) = channel();
+            eng.start_with(Sink(tx), |_job| Ok(())).unwrap();
+        });
+
+        assert_eq!(mem.run_state(), PlcRunState::Run);
     }
 
     #[test]
