@@ -1123,6 +1123,95 @@ mod tests {
         wait_idle(&eng);
     }
 
+    /// Like `Sink`, but keeps the scan thread inside `fault` until released, so
+    /// the thread is still running while the test reacts to the fault event.
+    struct HoldOnFault {
+        events: Sender<Ev>,
+        release: parking_lot::Mutex<Receiver<()>>,
+    }
+
+    impl ScanEvents for HoldOnFault {
+        fn scan_tick(&self, tick: &ScanTickEvent) {
+            let _ = self.events.send(Ev::Tick(tick.clone()));
+        }
+
+        fn memory(&self, _snapshot: &MemorySnapshot) {
+            let _ = self.events.send(Ev::Memory);
+        }
+
+        fn fault(&self, tick: &ScanTickEvent) {
+            let _ = self.events.send(Ev::Fault(tick.clone()));
+            let _ = self.release.lock().recv_timeout(WAIT);
+        }
+    }
+
+    /// Divide-by-zero engine that has faulted and whose scan thread is held.
+    fn held_in_fault() -> (Arc<PlcMemory>, Arc<PlcEngine>, Sender<()>) {
+        let (mem, eng) = divide_by_zero_engine();
+        let (events, rx) = channel();
+        let (release_tx, release) = channel();
+        mem.set_discrete(0, true).unwrap();
+        eng.start(HoldOnFault {
+            events,
+            release: parking_lot::Mutex::new(release),
+        })
+        .unwrap();
+        assert_eq!(next_fault(&rx).fault_code, 3);
+        (mem, eng, release_tx)
+    }
+
+    #[test]
+    fn start_right_after_fault_event_returns_to_run() {
+        let (mem, eng, release) = held_in_fault();
+        mem.set_holding(1, 2).unwrap();
+
+        let (tx, rx) = channel();
+        let (entered_tx, entered) = channel();
+        let restart = {
+            let eng = Arc::clone(&eng);
+            // The same sequence as the `start_simulation` command.
+            std::thread::spawn(move || {
+                entered_tx.send(()).unwrap();
+                if eng.is_running() {
+                    Err(EngineError::AlreadyRunning)
+                } else {
+                    eng.start(Sink(tx))
+                }
+            })
+        };
+        // Waiting for the restart thread first keeps a slow thread start from
+        // letting the scan thread exit before the restart is attempted. The
+        // delay only holds that window open; no result is awaited with it.
+        entered.recv_timeout(WAIT).expect("restart thread");
+        std::thread::sleep(Duration::from_millis(50));
+        release.send(()).unwrap();
+
+        let result = restart.join().unwrap();
+        assert!(result.is_ok(), "restart rejected: {result:?}");
+        assert_eq!(next_tick(&rx).run_state, PlcRunState::Run);
+        assert_eq!(mem.fault_code(), 0);
+
+        eng.stop();
+        wait_idle(&eng);
+    }
+
+    #[test]
+    fn start_after_fault_is_rejected_when_thread_hangs() {
+        let (mem, eng, release) = held_in_fault();
+        mem.set_holding(1, 2).unwrap();
+
+        let (tx, rx) = channel();
+        let result = eng.start(Sink(tx));
+
+        assert!(matches!(result, Err(EngineError::AlreadyRunning)));
+        assert_eq!(mem.run_state(), PlcRunState::Fault);
+        assert_eq!(mem.fault_code(), 3);
+        assert!(rx.try_recv().is_err(), "no event for a rejected start");
+
+        release.send(()).unwrap();
+        wait_idle(&eng);
+    }
+
     fn run_n(engine: &PlcEngine, n: u32, cycle_ms: u32) {
         let mut timers = HashMap::new();
         let mut counters = HashMap::new();
