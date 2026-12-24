@@ -62,18 +62,23 @@ Plans:
 - [x] 01.1-03-PLAN.md — Komplet kontroli, build release i test dymny aplikacji po aktualizacji (DEP-05, DEP-06)
 
 ### Phase 2: Zerowanie Q przy FAULT i STOP
-**Goal**: Gdy silnik przestaje pracować, wyjścia Q są w znanym stanie: wszystkie wyzerowane, dopóki użytkownik świadomie ich nie wymusi.
+**Goal**: Gdy silnik przestaje pracować, wyjścia Q są w znanym stanie: wszystkie wyzerowane, dopóki użytkownik świadomie ich nie wymusi. Aplikacja pokazuje ten stan zgodnie z prawdą i nie wykonuje po cichu czegoś innego niż załadowany program.
 **Depends on**: Phase 1
-**Requirements**: SAFE-01, SAFE-02, SAFE-03, SAFE-04, SAFE-05, SAFE-06, SAFE-07
+**Requirements**: SAFE-01, SAFE-02, SAFE-03, SAFE-04, SAFE-05, SAFE-06, SAFE-07, SAFE-08, SAFE-09, EXEC-01, EXEC-02
 **Success Criteria** (what must be TRUE):
   1. Gdy program z załączonymi wyjściami wpada w FAULT, wszystkie Q mają wartość 0 zarówno w aplikacji, jak i w odczycie przez Modbus.
   2. Po STOP wszystkie Q mają wartość 0 w aplikacji i przez Modbus i tak zostają, także gdy STOP trafi w środek trwającego skanu; potwierdza to test tego wyścigu.
-  3. Przy silniku w STOP lub FAULT użytkownik może wymusić Q z aplikacji, a klient Modbus może to zrobić przy włączonym zapisie. Wymuszona wartość utrzymuje się do kolejnej zmiany; przy wyłączonym zapisie Modbus dostaje odmowę i Q się nie zmienia.
+  3. Przy silniku w STOP lub FAULT użytkownik może wymusić Q kliknięciem w widoku Memory, a klient Modbus może to zrobić przy włączonym zapisie i mapie pozwalającej pisać Q. Wymuszona wartość utrzymuje się do kolejnej zmiany, także po RUN, jeśli program nie steruje tym wyjściem, a ponowne STOP przy stojącym silniku jej nie kasuje. Przy wyłączonym zapisie albo mapie z Q tylko do odczytu (Water Tank) Modbus dostaje odmowę i Q się nie zmienia.
   4. Dokumentacja mówi, co dzieje się z Q przy FAULT i STOP, które obszary pamięci zachowują wartości i kiedy można ręcznie wymusić wyjście.
   5. RUN wciśnięty zaraz po STOP, zanim wątek skanu skończy cykl, uruchamia symulację i nie zwraca „simulation already running”; potwierdza to test.
   6. Po STOP status nie zgłasza `running`, przycisk RUN jest aktywny, a STOP nie wymaga drugiego kliknięcia; po stronie silnika potwierdza to test (CR-01, `01-REVIEW.md` fazy 1).
   7. Gdy budowa runtime w wątku skanu się nie uda, aplikacja dostaje informację o FAULT i nie pokazuje symulacji jako działającej; potwierdza to test (WR-02, `01-REVIEW.md` fazy 1).
+  8. Po FAULT i przy STOP aplikacja pokazuje rzeczywisty stan Q i stan silnika, także gdy zmienił go klient Modbus; po FAULT obraz pamięci jest wysyłany już po wyzerowaniu (CR-05).
+  9. Gdy kompilacja przed RUN się nie powiedzie, symulacja nie startuje i użytkownik widzi błąd kompilacji, nie „Simulation RUN”; potwierdza to test.
+  10. Program z adresem bitowym jako operandem słownym MOVE, MATH lub CMP nie kompiluje się i komunikat wskazuje element; potwierdza to test (CR-03).
+  11. Program z dwoma timerami albo dwoma licznikami o tym samym numerze nie kompiluje się, a blok wstawiony z palety dostaje wolny numer; potwierdzają to testy. Programy Demo i Water Tank kompilują się nadal (CR-04).
 **Plans**: TBD
+**UI hint**: yes
 
 ### Phase 3: Widoczne awarie dziennika audytu
 **Goal**: Użytkownik zawsze wie, że dziennik audytu nie działa lub jest uszkodzony, a symulacja działa mimo to.

@@ -33,11 +33,18 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 
 - [ ] **SAFE-01**: Przejście w FAULT zeruje wszystkie wyjścia Q
 - [ ] **SAFE-02**: Przejście w STOP zeruje wszystkie wyjścia Q, bez nadpisania ich przez trwający skan
-- [ ] **SAFE-03**: Po zerowaniu przy stojącym silniku można ręcznie wymusić Q z aplikacji i przez Modbus (jeśli zapis jest włączony)
+- [ ] **SAFE-03**: Po zerowaniu przy stojącym silniku można ręcznie wymusić Q z aplikacji (kliknięciem w widoku Memory) i przez Modbus, jeśli zapis jest włączony i aktywna mapa pozwala pisać Q; mapa Water Tank udostępnia Q tylko do odczytu
 - [ ] **SAFE-04**: Dokumentacja opisuje zachowanie wyjść przy FAULT i STOP
 - [ ] **SAFE-05**: RUN wciśnięty zaraz po STOP uruchamia symulację zamiast zwracać „simulation already running”, co potwierdza test
 - [ ] **SAFE-06**: Po STOP aplikacja pokazuje stan zatrzymany: status nie zgłasza `running`, a RUN jest dostępny bez drugiego kliknięcia STOP; po stronie silnika potwierdza to test (CR-01 z przeglądu fazy 1)
 - [ ] **SAFE-07**: Gdy wątek skanu nie może zbudować runtime, aplikacja dostaje informację o FAULT i nie pokazuje symulacji jako działającej, co potwierdza test (WR-02 z przeglądu fazy 1)
+- [ ] **SAFE-08**: Aplikacja pokazuje rzeczywisty obraz wyjść i stan silnika po FAULT i przy STOP, także po zapisie z klienta Modbus (CR-05 z przeglądu fazy 1)
+- [ ] **SAFE-09**: Gdy kompilacja przed RUN się nie powiedzie, symulacja nie startuje, poprzedni program nie jest uruchamiany, a błąd kompilacji zostaje widoczny
+
+### Wykonanie programu
+
+- [ ] **EXEC-01**: Adres z bitem jako operand słowny MOVE, MATH lub CMP jest błędem kompilacji i nie nadpisuje całego słowa (CR-03 z przeglądu fazy 1)
+- [ ] **EXEC-02**: Dwa timery albo dwa liczniki nie mogą dzielić numeru: kompilator odrzuca powtórkę, a paleta nadaje nowemu blokowi wolny numer (CR-04 z przeglądu fazy 1)
 
 ### Błędy silnika
 
@@ -92,6 +99,10 @@ Odłożone.
 | SAFE-05 | Phase 2 | Pending |
 | SAFE-06 | Phase 2 | Pending |
 | SAFE-07 | Phase 2 | Pending |
+| SAFE-08 | Phase 2 | Pending |
+| SAFE-09 | Phase 2 | Pending |
+| EXEC-01 | Phase 2 | Pending |
+| EXEC-02 | Phase 2 | Pending |
 | ERR-01 | Phase 1 | Complete |
 | ERR-02 | Phase 1 | Complete |
 | ERR-03 | Phase 1 | Complete |
@@ -101,10 +112,10 @@ Odłożone.
 | TEST-03 | Phase 4 | Pending |
 
 **Coverage:**
-- v1 requirements: 27 total
-- Mapped to phases: 27
+- v1 requirements: 31 total
+- Mapped to phases: 31
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-24*
-*Last updated: 2026-12-24 after adding DEP-01..DEP-06 (phase 01.1)*
+*Last updated: 2026-12-24 after adding SAFE-08, SAFE-09, EXEC-01, EXEC-02 (phase 2 discussion)*
