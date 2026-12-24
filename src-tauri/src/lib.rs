@@ -91,6 +91,9 @@ pub fn run() {
                 mem_config,
             });
 
+            #[cfg(all(feature = "dev-mcp", debug_assertions))]
+            dev_mcp::start_from_env(app.handle().clone());
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
