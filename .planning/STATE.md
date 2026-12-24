@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: "01.1"
-current_phase_name: Naprawa podatności zależności
-status: verifying
-stopped_at: Completed 01.1-03-PLAN.md
-last_updated: "2026-12-24T12:40:32.311Z"
+current_phase: 2
+current_phase_name: Zerowanie Q przy FAULT i STOP
+status: planning
+stopped_at: Phase 01.1 complete, ready to plan Phase 2
+last_updated: "2026-12-24T12:55:05.235Z"
 last_activity: 2026-12-24
-last_activity_desc: Phase 01.1 execution started
-state_head: 2fd09ce2c47f46b564f2cd0a8673626bfc6866d8
+last_activity_desc: Phase 01.1 complete, transitioned to Phase 2
+state_head: 989240b0d778200de6e5aa139e0eac1b96c85d68
 progress:
   total_phases: 5
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 6
   completed_plans: 6
-  percent: 20
+  percent: 40
 ---
 
 # Project State
@@ -23,21 +23,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-24)
 
 **Core value:** Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd prowadzi do znanego, bezpiecznego stanu i nie przechodzi po cichu.
-**Current focus:** Phase 01.1 — Naprawa podatności zależności
+**Current focus:** Phase 2 — Zerowanie Q przy FAULT i STOP
 
 ## Current Position
 
-Phase: 01.1 (Naprawa podatności zależności) — EXECUTING
-Plan: 3 of 3
-Status: Phase complete — ready for verification
-Last activity: 2026-12-24 — Phase 01.1 execution started
+Phase: 2 — Zerowanie Q przy FAULT i STOP
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-24 — Phase 01.1 complete, transitioned to Phase 2
 
-Progress: [██░░░░░░░░] 20%
+Progress: [████░░░░░░] 40%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 3
+- Total plans completed: 6
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -46,6 +46,7 @@ Progress: [██░░░░░░░░] 20%
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
 | 1 | 3 | - | - |
+| 01.1 | 3 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -81,11 +82,11 @@ Recent decisions affecting current work:
 - [Phase 01.1]: rust-version = 1.88 potwierdzone przez cargo +1.88.0 check; linty clippy z nowego MSRV poprawione równoważnym zapisem, bez allow
 - [Phase 01.1]: npm: 9 podatności usuniętych aktualizacją 21 pakietów do wersji zatwierdzonych przez użytkownika (2026-12-24), vite zostaje w 6.x
 - [Phase 01.1]: CI: npm audit jest ostatnim krokiem zadania frontend, bez progu i bez --omit=dev
-- [Phase 01.1]: Po aktualizacji zależności: kontrole i oba audyty zielone, build release i test dymny na macOS przeszły poza stopką w kroku 1; wygląd okna czeka na ocenę użytkownika
+- [Phase 01.1]: Po aktualizacji zależności: kontrole i oba audyty zielone, build release i test dymny na macOS przeszły poza stopką w kroku 1; wygląd okna zaakceptowany przez użytkownika (2026-12-24)
 
 ### Pending Todos
 
-None yet.
+- Po push sprawdzić przebieg CI na Ubuntu dla fazy 01.1 (odłożone w 01.1-UAT.md, test 2)
 
 ### Blockers/Concerns
 
@@ -124,5 +125,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-24T12:40:32.262Z
-Stopped at: Completed 01.1-03-PLAN.md
+Stopped at: Phase 01.1 complete, ready to plan Phase 2
 Resume file: None

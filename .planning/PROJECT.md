@@ -26,6 +26,7 @@ Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd 
 - ✓ Łańcuch audytu SHA-256, przywracany i weryfikowany przy starcie — existing
 - ✓ Ścieżki błędów silnika i powrót z FAULT do RUN pokryte testami w Rust — Phase 1
 - ✓ Nieudane utworzenie wątku skanu zostawia silnik w STOP i pozwala spróbować ponownie — Phase 1
+- ✓ `cargo audit` i `npm audit` bez podatności; pozostałe ostrzeżenia przyjęte z powodem, CI blokuje nowe — Phase 01.1
 
 ### Active
 
@@ -73,6 +74,7 @@ Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd 
 | Zapisy Modbus w audycie jako wpisy zbiorcze | Pełny ślad każdego zapisu rozdąłby dziennik czytany w całości przy starcie | — Pending |
 | Wymuszenia z aplikacji i zmiany symboli trafiają do audytu | Każda zmiana stanu ma być odnotowana | — Pending |
 | Po zerowaniu Q wolno je wymusić przy stojącym silniku | Testowanie wyjść na postoju ma nadal działać | — Pending |
+| 10 ostrzeżeń `cargo audit` przyjętych w `src-tauri/.cargo/audit.toml` zamiast aktualizacji do Tauri 2.13 | Wąska zmiana usuwa wszystkie podatności; aktualizacja Tauri wymaga sprawdzenia na Linuksie i Windows | ✓ Phase 01.1 |
 
 ## Evolution
 
@@ -92,4 +94,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-24 after initialization*
+*Last updated: 2026-12-24 after Phase 01.1*
