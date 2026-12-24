@@ -237,16 +237,17 @@ fn unpack_bits(
 
 // ─── Mapped Modbus table access ──────────────────────────────────────────────
 
-fn read_bit_mapped(
-    memory: &PlcMemory,
+fn resolve_bit(
     map: &ModbusMap,
     table: ModbusTable,
     addr: u16,
-) -> Result<bool, ExceptionCode> {
-    let resolved = map
-        .resolve_bit(table, addr)
-        .ok_or(ExceptionCode::IllegalDataAddress)?;
-    match resolved {
+) -> Result<ResolvedBit, ExceptionCode> {
+    map.resolve_bit(table, addr)
+        .ok_or(ExceptionCode::IllegalDataAddress)
+}
+
+fn read_bit(memory: &PlcMemory, target: ResolvedBit) -> Result<bool, ExceptionCode> {
+    match target {
         ResolvedBit::Direct { area, index, .. } => get_plc_bit(memory, area, index),
         ResolvedBit::FromWord {
             area,
@@ -257,32 +258,48 @@ fn read_bit_mapped(
     }
 }
 
-/// Attempt a mapped bit write. Returns `Ok(true)` if applied, `Ok(false)` if
-/// silently dropped (write-protected + SilentDrop), `Err` for Strict deny /
-/// illegal address.
-fn write_bit_mapped(
-    memory: &PlcMemory,
-    map: &ModbusMap,
-    table: ModbusTable,
-    addr: u16,
-    value: bool,
-) -> Result<bool, ExceptionCode> {
-    let resolved = map
-        .resolve_bit(table, addr)
-        .ok_or(ExceptionCode::IllegalDataAddress)?;
-    if resolved.write_protected() {
-        return deny_write(map, "bit", addr);
-    }
-    match resolved {
-        ResolvedBit::Direct { area, index, .. } => set_plc_bit(memory, area, index, value)?,
+fn write_bit(memory: &PlcMemory, target: ResolvedBit, value: bool) -> Result<(), ExceptionCode> {
+    match target {
+        ResolvedBit::Direct { area, index, .. } => set_plc_bit(memory, area, index, value),
         ResolvedBit::FromWord {
             area,
             word_index,
             bit,
             ..
-        } => set_word_bit(memory, area, word_index, bit, value)?,
+        } => set_word_bit(memory, area, word_index, bit, value),
     }
-    Ok(true)
+}
+
+fn read_bit_mapped(
+    memory: &PlcMemory,
+    map: &ModbusMap,
+    table: ModbusTable,
+    addr: u16,
+) -> Result<bool, ExceptionCode> {
+    read_bit(memory, resolve_bit(map, table, addr)?)
+}
+
+fn resolve_reg(
+    map: &ModbusMap,
+    table: ModbusTable,
+    addr: u16,
+) -> Result<ResolvedReg, ExceptionCode> {
+    map.resolve_reg(table, addr)
+        .ok_or(ExceptionCode::IllegalDataAddress)
+}
+
+fn read_reg(memory: &PlcMemory, target: ResolvedReg) -> Result<u16, ExceptionCode> {
+    match target {
+        ResolvedReg::Direct { area, index, .. } => get_plc_word(memory, area, index),
+        ResolvedReg::FromBits { area, start, .. } => pack_bits(memory, area, start),
+    }
+}
+
+fn write_reg(memory: &PlcMemory, target: ResolvedReg, value: u16) -> Result<(), ExceptionCode> {
+    match target {
+        ResolvedReg::Direct { area, index, .. } => set_plc_word(memory, area, index, value),
+        ResolvedReg::FromBits { area, start, .. } => unpack_bits(memory, area, start, value),
+    }
 }
 
 fn read_reg_mapped(
@@ -291,37 +308,76 @@ fn read_reg_mapped(
     table: ModbusTable,
     addr: u16,
 ) -> Result<u16, ExceptionCode> {
-    let resolved = map
-        .resolve_reg(table, addr)
-        .ok_or(ExceptionCode::IllegalDataAddress)?;
-    match resolved {
-        ResolvedReg::Direct { area, index, .. } => get_plc_word(memory, area, index),
-        ResolvedReg::FromBits { area, start, .. } => pack_bits(memory, area, start),
-    }
+    read_reg(memory, resolve_reg(map, table, addr)?)
 }
 
-fn write_reg_mapped(
+/// Modbus address of the value at `offset` in a write request.
+fn write_address(start: u16, offset: usize) -> Result<u16, ExceptionCode> {
+    u16::try_from(offset)
+        .ok()
+        .and_then(|offset| start.checked_add(offset))
+        .ok_or(ExceptionCode::IllegalDataAddress)
+}
+
+/// Write `values` to consecutive coils from `start` (FC05/15).
+///
+/// A rejected request changes nothing: every address is resolved and checked
+/// before the first write. This is not a snapshot against the scan, which can
+/// run between two writes of an accepted request. In Silent drop mode,
+/// write-protected targets are skipped.
+fn write_coils(
     memory: &PlcMemory,
     map: &ModbusMap,
-    table: ModbusTable,
-    addr: u16,
-    value: u16,
-) -> Result<bool, ExceptionCode> {
-    let resolved = map
-        .resolve_reg(table, addr)
-        .ok_or(ExceptionCode::IllegalDataAddress)?;
-    if resolved.write_protected() {
-        return deny_write(map, "reg", addr);
+    start: u16,
+    values: &[bool],
+) -> Result<(), ExceptionCode> {
+    let mut plan = Vec::with_capacity(values.len());
+    for (offset, &value) in values.iter().enumerate() {
+        let addr = write_address(start, offset)?;
+        let target = resolve_bit(map, ModbusTable::Coil, addr)?;
+        if target.write_protected() {
+            deny_write(map, "bit", addr)?;
+            continue;
+        }
+        // Readable means writable: PLC areas have a fixed size.
+        read_bit(memory, target)?;
+        plan.push((target, value));
     }
-    match resolved {
-        ResolvedReg::Direct { area, index, .. } => set_plc_word(memory, area, index, value)?,
-        ResolvedReg::FromBits { area, start, .. } => unpack_bits(memory, area, start, value)?,
+    for (target, value) in plan {
+        write_bit(memory, target, value)?;
     }
-    Ok(true)
+    Ok(())
+}
+
+/// Write `values` to consecutive holding registers from `start` (FC06/16).
+/// Same guarantee as [`write_coils`].
+fn write_holdings(
+    memory: &PlcMemory,
+    map: &ModbusMap,
+    start: u16,
+    values: &[u16],
+) -> Result<(), ExceptionCode> {
+    let mut plan = Vec::with_capacity(values.len());
+    for (offset, &value) in values.iter().enumerate() {
+        let addr = write_address(start, offset)?;
+        let target = resolve_reg(map, ModbusTable::Holding, addr)?;
+        if target.write_protected() {
+            deny_write(map, "reg", addr)?;
+            continue;
+        }
+        // Covers all 16 bits of a packed register.
+        read_reg(memory, target)?;
+        plan.push((target, value));
+    }
+    for (target, value) in plan {
+        write_reg(memory, target, value)?;
+    }
+    Ok(())
 }
 
 /// Per-rule write protect handling. Global write-off is handled separately.
-fn deny_write(map: &ModbusMap, kind: &str, addr: u16) -> Result<bool, ExceptionCode> {
+/// `Ok` means: skip this target (Silent drop).
+fn deny_write(map: &ModbusMap, kind: &str, addr: u16) -> Result<(), ExceptionCode> {
     match map.write_protect_mode() {
         WriteProtectMode::Strict => {
             warn!(target: "modbus", kind, addr, "write blocked (rule write-protected, strict)");
@@ -329,7 +385,7 @@ fn deny_write(map: &ModbusMap, kind: &str, addr: u16) -> Result<bool, ExceptionC
         }
         WriteProtectMode::SilentDrop => {
             warn!(target: "modbus", kind, addr, "write silently dropped (rule write-protected)");
-            Ok(false)
+            Ok(())
         }
     }
 }
@@ -425,8 +481,8 @@ fn handle_request(
             if !memory.allow_modbus_write() {
                 return Err(ExceptionCode::ServerDeviceFailure);
             }
-            // SilentDrop may return Ok(false); response still acknowledges.
-            let _applied = write_bit_mapped(memory, map, ModbusTable::Coil, addr, value)?;
+            // SilentDrop skips the target; the response still acknowledges.
+            write_coils(memory, map, addr, &[value])?;
             Ok(Response::WriteSingleCoil(addr, value))
         }
         Request::WriteSingleRegister(addr, value) => {
@@ -438,7 +494,7 @@ fn handle_request(
                 );
                 return Err(ExceptionCode::ServerDeviceFailure);
             }
-            let _applied = write_reg_mapped(memory, map, ModbusTable::Holding, addr, value)?;
+            write_holdings(memory, map, addr, &[value])?;
             Ok(Response::WriteSingleRegister(addr, value))
         }
         Request::WriteMultipleCoils(addr, values) => {
@@ -446,15 +502,7 @@ fn handle_request(
                 return Err(ExceptionCode::ServerDeviceFailure);
             }
             let qty = values.len() as u16;
-            for (i, v) in values.iter().enumerate() {
-                let _applied = write_bit_mapped(
-                    memory,
-                    map,
-                    ModbusTable::Coil,
-                    addr.saturating_add(i as u16),
-                    *v,
-                )?;
-            }
+            write_coils(memory, map, addr, &values)?;
             Ok(Response::WriteMultipleCoils(addr, qty))
         }
         Request::WriteMultipleRegisters(addr, values) => {
@@ -467,15 +515,7 @@ fn handle_request(
                 return Err(ExceptionCode::ServerDeviceFailure);
             }
             let qty = values.len() as u16;
-            for (i, v) in values.iter().enumerate() {
-                let _applied = write_reg_mapped(
-                    memory,
-                    map,
-                    ModbusTable::Holding,
-                    addr.saturating_add(i as u16),
-                    *v,
-                )?;
-            }
+            write_holdings(memory, map, addr, &values)?;
             Ok(Response::WriteMultipleRegisters(addr, qty))
         }
         other => {
@@ -796,9 +836,9 @@ mod tests {
             9
         );
         memory.set_allow_modbus_write(true);
-        assert!(write_bit_mapped(&memory, &map, ModbusTable::Coil, 0, false).unwrap());
+        handle_request(&memory, &map, Request::WriteSingleCoil(0, false)).unwrap();
         assert!(!memory.get_memory_bit(3).unwrap());
-        assert!(write_reg_mapped(&memory, &map, ModbusTable::Holding, 0, 5).unwrap());
+        handle_request(&memory, &map, Request::WriteSingleRegister(0, 5)).unwrap();
         assert_eq!(memory.get_memory_word(2).unwrap(), 5);
 
         // Identity fallback never invents M/MR exposure.
@@ -853,7 +893,7 @@ mod tests {
         );
 
         memory.set_allow_modbus_write(true);
-        write_reg_mapped(&memory, &map, ModbusTable::Holding, 100, 0x00FF).unwrap();
+        handle_request(&memory, &map, Request::WriteSingleRegister(100, 0x00FF)).unwrap();
         for i in 0..16u16 {
             assert_eq!(
                 memory.get_memory_bit(i).unwrap(),
@@ -899,7 +939,7 @@ mod tests {
         // Write protected + Strict → exception, R10 unchanged.
         memory.set_allow_modbus_write(true);
         assert_eq!(
-            write_bit_mapped(&memory, &map, ModbusTable::Coil, 101, false).unwrap_err(),
+            handle_request(&memory, &map, Request::WriteSingleCoil(101, false)).unwrap_err(),
             ExceptionCode::IllegalDataAddress
         );
         assert_eq!(memory.get_holding(10).unwrap(), 0b1000_0000_0000_0001);
@@ -1155,5 +1195,441 @@ mod tests {
 
         let _ = ctx.disconnect().await;
         server.abort();
+    }
+
+    // ─── All-or-nothing writes ───────────────────────────────────────────────
+
+    use crate::plc::modbus_map::{
+        MappingType, ModbusMapEntry, ModbusMapSnapshot, WriteProtectMode,
+    };
+
+    fn rule(
+        mapping_type: MappingType,
+        plc_area: MemArea,
+        plc_start: u16,
+        modbus_table: ModbusTable,
+        modbus_start: u16,
+        is_write_protected: bool,
+    ) -> ModbusMapEntry {
+        ModbusMapEntry {
+            id: format!("{modbus_table:?}{modbus_start}"),
+            enabled: true,
+            mapping_type,
+            symbol_name: String::new(),
+            plc_area,
+            plc_start,
+            plc_bit_offset: 0,
+            modbus_table,
+            modbus_start,
+            length: 1,
+            is_write_protected,
+            comment: String::new(),
+        }
+    }
+
+    /// Direct HR `addr` → R `index`.
+    fn hr(addr: u16, index: u16, protected: bool) -> ModbusMapEntry {
+        rule(
+            MappingType::Direct,
+            MemArea::Holding,
+            index,
+            ModbusTable::Holding,
+            addr,
+            protected,
+        )
+    }
+
+    /// Direct coil `addr` → Q `index`.
+    fn coil(addr: u16, index: u16, protected: bool) -> ModbusMapEntry {
+        rule(
+            MappingType::Direct,
+            MemArea::Coil,
+            index,
+            ModbusTable::Coil,
+            addr,
+            protected,
+        )
+    }
+
+    /// Image with SCADA writes enabled and a map without identity fallback.
+    fn writable(
+        mode: WriteProtectMode,
+        entries: Vec<ModbusMapEntry>,
+    ) -> (Arc<PlcMemory>, Arc<ModbusMap>) {
+        let memory = PlcMemory::new().into_arc();
+        memory.set_allow_modbus_write(true);
+        let map = ModbusMap::new();
+        map.set_all(ModbusMapSnapshot {
+            entries,
+            identity_fallback: false,
+            write_protect_mode: mode,
+        })
+        .unwrap();
+        (memory, map)
+    }
+
+    fn fc16(
+        memory: &PlcMemory,
+        map: &ModbusMap,
+        addr: u16,
+        values: &[u16],
+    ) -> Result<Response, ExceptionCode> {
+        let values = std::borrow::Cow::Owned(values.to_vec());
+        handle_request(memory, map, Request::WriteMultipleRegisters(addr, values))
+    }
+
+    fn fc15(
+        memory: &PlcMemory,
+        map: &ModbusMap,
+        addr: u16,
+        values: &[bool],
+    ) -> Result<Response, ExceptionCode> {
+        let values = std::borrow::Cow::Owned(values.to_vec());
+        handle_request(memory, map, Request::WriteMultipleCoils(addr, values))
+    }
+
+    fn seed_holdings(memory: &PlcMemory, seeds: &[(u16, u16)]) {
+        for &(index, value) in seeds {
+            memory.set_holding(index, value).unwrap();
+        }
+    }
+
+    fn assert_holdings(memory: &PlcMemory, expected: &[(u16, u16)]) {
+        for &(index, value) in expected {
+            assert_eq!(memory.get_holding(index).unwrap(), value, "R{index}");
+        }
+    }
+
+    const THREE: [(u16, u16); 3] = [(0, 10), (1, 11), (2, 12)];
+
+    #[test]
+    fn fc16_protected_register_rejects_whole_request() {
+        let (memory, map) = writable(
+            WriteProtectMode::Strict,
+            vec![hr(0, 0, false), hr(1, 1, true), hr(2, 2, false)],
+        );
+        seed_holdings(&memory, &THREE);
+        assert_eq!(
+            fc16(&memory, &map, 0, &[1, 2, 3]).unwrap_err(),
+            ExceptionCode::IllegalDataAddress
+        );
+        assert_holdings(&memory, &THREE);
+    }
+
+    #[test]
+    fn fc16_unmapped_address_rejects_whole_request() {
+        let (memory, map) = writable(
+            WriteProtectMode::Strict,
+            vec![hr(0, 0, false), hr(2, 2, false)],
+        );
+        seed_holdings(&memory, &THREE);
+        assert_eq!(
+            fc16(&memory, &map, 0, &[1, 2, 3]).unwrap_err(),
+            ExceptionCode::IllegalDataAddress
+        );
+        assert_holdings(&memory, &THREE);
+    }
+
+    #[test]
+    fn fc16_out_of_range_plc_index_rejects_whole_request() {
+        let (memory, map) = writable(
+            WriteProtectMode::Strict,
+            vec![hr(0, 0, false), hr(1, 4096, false), hr(2, 2, false)],
+        );
+        seed_holdings(&memory, &THREE);
+        assert_eq!(
+            fc16(&memory, &map, 0, &[1, 2, 3]).unwrap_err(),
+            ExceptionCode::IllegalDataAddress
+        );
+        assert_holdings(&memory, &THREE);
+    }
+
+    #[test]
+    fn packed_register_past_end_of_memory_changes_no_bit() {
+        let (memory, map) = writable(
+            WriteProtectMode::Strict,
+            vec![
+                hr(0, 0, false),
+                rule(
+                    MappingType::BitToRegister,
+                    MemArea::MemoryBit,
+                    4090,
+                    ModbusTable::Holding,
+                    1,
+                    false,
+                ),
+            ],
+        );
+        seed_holdings(&memory, &[(0, 10)]);
+        let seeded = |i: u16| i % 2 == 0;
+        for i in 4090..4096u16 {
+            memory.set_memory_bit(i, seeded(i)).unwrap();
+        }
+        let unchanged = || {
+            assert_holdings(&memory, &[(0, 10)]);
+            for i in 4090..4096u16 {
+                assert_eq!(memory.get_memory_bit(i).unwrap(), seeded(i), "M{i}");
+            }
+        };
+
+        assert_eq!(
+            fc16(&memory, &map, 0, &[1, 0xFFFF]).unwrap_err(),
+            ExceptionCode::IllegalDataAddress
+        );
+        unchanged();
+        assert_eq!(
+            handle_request(&memory, &map, Request::WriteSingleRegister(1, 0xFFFF)).unwrap_err(),
+            ExceptionCode::IllegalDataAddress
+        );
+        unchanged();
+    }
+
+    #[test]
+    fn fc16_address_overflow_rejects_whole_request() {
+        let (memory, map) = writable(WriteProtectMode::Strict, vec![hr(65535, 0, false)]);
+        seed_holdings(&memory, &[(0, 10)]);
+        assert_eq!(
+            fc16(&memory, &map, 65535, &[1, 2]).unwrap_err(),
+            ExceptionCode::IllegalDataAddress
+        );
+        assert_holdings(&memory, &[(0, 10)]);
+    }
+
+    #[test]
+    fn fc16_silent_drop_skips_only_the_protected_register() {
+        let (memory, map) = writable(
+            WriteProtectMode::SilentDrop,
+            vec![hr(0, 0, false), hr(1, 1, true), hr(2, 2, false)],
+        );
+        seed_holdings(&memory, &THREE);
+        fc16(&memory, &map, 0, &[1, 2, 3]).unwrap();
+        assert_holdings(&memory, &[(0, 1), (1, 11), (2, 3)]);
+    }
+
+    #[test]
+    fn fc16_silent_drop_still_rejects_unmapped_address() {
+        let (memory, map) = writable(
+            WriteProtectMode::SilentDrop,
+            vec![hr(0, 0, false), hr(2, 2, false)],
+        );
+        seed_holdings(&memory, &THREE);
+        assert_eq!(
+            fc16(&memory, &map, 0, &[1, 2, 3]).unwrap_err(),
+            ExceptionCode::IllegalDataAddress
+        );
+        assert_holdings(&memory, &THREE);
+    }
+
+    /// FC15 with all-true values must fail and leave every listed coil false.
+    fn assert_fc15_rejected(entries: Vec<ModbusMapEntry>, start: u16, qty: usize, coils: &[u16]) {
+        let (memory, map) = writable(WriteProtectMode::Strict, entries);
+        assert_eq!(
+            fc15(&memory, &map, start, &vec![true; qty]).unwrap_err(),
+            ExceptionCode::IllegalDataAddress
+        );
+        for &q in coils {
+            assert!(!memory.get_coil(q).unwrap(), "Q{q}");
+        }
+    }
+
+    #[test]
+    fn fc15_protected_coil_rejects_whole_request() {
+        assert_fc15_rejected(
+            vec![coil(0, 0, false), coil(1, 1, true), coil(2, 2, false)],
+            0,
+            3,
+            &[0, 1, 2],
+        );
+    }
+
+    #[test]
+    fn fc15_unmapped_coil_rejects_whole_request() {
+        assert_fc15_rejected(vec![coil(0, 0, false), coil(2, 2, false)], 0, 3, &[0, 2]);
+    }
+
+    #[test]
+    fn fc15_out_of_range_plc_index_rejects_whole_request() {
+        assert_fc15_rejected(
+            vec![coil(0, 0, false), coil(1, 4096, false), coil(2, 2, false)],
+            0,
+            3,
+            &[0, 2],
+        );
+    }
+
+    #[test]
+    fn fc15_address_overflow_rejects_whole_request() {
+        assert_fc15_rejected(vec![coil(65535, 0, false)], 65535, 2, &[0]);
+    }
+
+    #[test]
+    fn fc15_applies_across_direct_and_register_to_bit_rules() {
+        let (memory, map) = writable(
+            WriteProtectMode::Strict,
+            vec![
+                coil(0, 0, false),
+                rule(
+                    MappingType::RegisterToBit,
+                    MemArea::Holding,
+                    10,
+                    ModbusTable::Coil,
+                    1,
+                    false,
+                ),
+            ],
+        );
+        seed_holdings(&memory, &[(10, 0b1000)]);
+        fc15(&memory, &map, 0, &[true, true, false, true]).unwrap();
+        assert!(memory.get_coil(0).unwrap());
+        assert_holdings(&memory, &[(10, 0b1101)]);
+    }
+
+    // ─── Water Tank contract: the shipped map, through the request handler ───
+
+    const WATER_TANK_RW: [(u16, u16); 6] = [
+        (104, 100),
+        (105, 101),
+        (106, 102),
+        (108, 105),
+        (109, 106),
+        (110, 107),
+    ];
+
+    fn water_tank() -> (Arc<PlcMemory>, Arc<ModbusMap>) {
+        let snap: ModbusMapSnapshot =
+            serde_json::from_str(include_str!("../../../programs/water_tank_modbus_map.json"))
+                .unwrap();
+        let memory = PlcMemory::new().into_arc();
+        memory.set_allow_modbus_write(true);
+        let map = ModbusMap::new();
+        map.set_all(snap).unwrap();
+        (memory, map)
+    }
+
+    #[test]
+    fn water_tank_fc06_reaches_only_the_six_rw_registers() {
+        let (memory, map) = water_tank();
+        let mut accepted = Vec::new();
+        for addr in 0..=u16::MAX {
+            match handle_request(&memory, &map, Request::WriteSingleRegister(addr, addr)) {
+                Ok(_) => accepted.push(addr),
+                Err(e) => assert_eq!(e, ExceptionCode::IllegalDataAddress, "HR{addr}"),
+            }
+        }
+        assert_eq!(accepted, WATER_TANK_RW.map(|(addr, _)| addr));
+
+        let image = memory.snapshot();
+        for (index, value) in image.holding_registers.iter().enumerate() {
+            let expected = WATER_TANK_RW
+                .iter()
+                .find(|(_, r)| usize::from(*r) == index)
+                .map_or(0, |(addr, _)| *addr);
+            assert_eq!(*value, expected, "R{index}");
+        }
+    }
+
+    #[test]
+    fn water_tank_fc05_writes_no_coil() {
+        let (memory, map) = water_tank();
+        let seeded = |q: u16| q % 2 == 0;
+        for q in 0..16u16 {
+            memory.set_coil(q, seeded(q)).unwrap();
+        }
+        for addr in 0..=u16::MAX {
+            assert_eq!(
+                handle_request(&memory, &map, Request::WriteSingleCoil(addr, !seeded(addr)))
+                    .unwrap_err(),
+                ExceptionCode::IllegalDataAddress,
+                "coil {addr}"
+            );
+        }
+        for q in 0..16u16 {
+            assert_eq!(memory.get_coil(q).unwrap(), seeded(q), "Q{q}");
+        }
+    }
+
+    #[test]
+    fn water_tank_fc16_cannot_span_a_read_only_register() {
+        let (memory, map) = water_tank();
+        seed_holdings(&memory, &[(100, 500)]);
+        assert_eq!(
+            fc16(&memory, &map, 104, &[1, 2, 3, 4, 5, 6, 7]).unwrap_err(),
+            ExceptionCode::IllegalDataAddress
+        );
+        assert_holdings(&memory, &[(100, 500)]);
+
+        fc16(&memory, &map, 104, &[1, 2, 3]).unwrap();
+        fc16(&memory, &map, 108, &[5, 6, 7]).unwrap();
+        assert_holdings(
+            &memory,
+            &[(100, 1), (101, 2), (102, 3), (105, 5), (106, 6), (107, 7)],
+        );
+    }
+
+    #[test]
+    fn water_tank_documented_reads_return_the_image() {
+        let (memory, map) = water_tank();
+        for bit in 0..16u16 {
+            memory.set_discrete(bit, bit % 2 == 0).unwrap();
+            memory.set_coil(bit, bit % 3 == 0).unwrap();
+            memory.set_memory_bit(bit, bit < 4).unwrap();
+            memory.set_memory_bit(16 + bit, bit >= 12).unwrap();
+        }
+        // HR104…121 in order.
+        let process: [u16; 18] = [
+            100, 101, 102, 103, 105, 106, 107, 112, 113, 114, 120, 121, 122, 123, 124, 125, 126,
+            127,
+        ];
+        for r in process {
+            memory.set_holding(r, 1000 + r).unwrap();
+        }
+        for i in 0..8u16 {
+            memory.set_input_reg(i, 200 + i).unwrap();
+        }
+
+        let mut holdings = vec![0x5555, 0x9249, 0x000F, 0xF000];
+        holdings.extend(process.map(|r| 1000 + r));
+        match handle_request(&memory, &map, Request::ReadHoldingRegisters(100, 22)).unwrap() {
+            Response::ReadHoldingRegisters(regs) => assert_eq!(regs, holdings),
+            other => panic!("unexpected {other:?}"),
+        }
+        match handle_request(&memory, &map, Request::ReadCoils(0, 16)).unwrap() {
+            Response::ReadCoils(bits) => {
+                assert_eq!(bits, (0..16).map(|b| b % 3 == 0).collect::<Vec<_>>())
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        match handle_request(&memory, &map, Request::ReadDiscreteInputs(0, 16)).unwrap() {
+            Response::ReadDiscreteInputs(bits) => {
+                assert_eq!(bits, (0..16).map(|b| b % 2 == 0).collect::<Vec<_>>())
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        match handle_request(&memory, &map, Request::ReadInputRegisters(0, 8)).unwrap() {
+            Response::ReadInputRegisters(regs) => {
+                assert_eq!(regs, (200..208).collect::<Vec<u16>>())
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn water_tank_reads_outside_the_map_are_rejected() {
+        let (memory, map) = water_tank();
+        for req in [
+            Request::ReadHoldingRegisters(122, 1),
+            Request::ReadHoldingRegisters(2048, 1),
+            Request::ReadHoldingRegisters(100, 23),
+            Request::ReadCoils(16, 1),
+            Request::ReadDiscreteInputs(16, 1),
+            Request::ReadInputRegisters(8, 1),
+        ] {
+            let summary = describe_request(&req);
+            assert_eq!(
+                handle_request(&memory, &map, req).unwrap_err(),
+                ExceptionCode::IllegalDataAddress,
+                "{summary}"
+            );
+        }
     }
 }

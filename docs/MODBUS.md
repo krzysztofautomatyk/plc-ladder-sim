@@ -55,6 +55,17 @@ Defense in depth:
    - **Silent drop**: write is ACKed, PLC unchanged (use with care — SCADA may
      show success while the process image did not change).
 
+Multiple writes (FC15 and FC16) are **all-or-nothing**. Every address in the
+request is resolved and checked before the first value is written, so a request
+that ends in an exception leaves PLC memory unchanged:
+
+- In **Strict** mode one write-protected target rejects the whole request.
+- **Silent drop** skips only the write-protected targets and writes the others. An
+  unmapped or out-of-range address still rejects the whole request (`0x02`).
+
+This is not a snapshot against the scan: the scan can run between two writes of
+an accepted request.
+
 Reads always succeed for mapped (or identity-fallback) addresses.
 
 ### Seed defaults (selected)
@@ -71,6 +82,11 @@ Reads always succeed for mapped (or identity-fallback) addresses.
 
 Plus identity fallback (on by default): unmapped coil/DI/HR/IR addresses map to
 the same PLC index in the matching process-image area.
+
+The app installs the **Water Tank** map at start, which turns identity fallback
+off. With that map only its six R/W registers are writable, and the timer and
+counter banks below are not reachable over Modbus. See
+[WATER_TANK_MODBUS_MAP.md](WATER_TANK_MODBUS_MAP.md).
 
 ## Address map sizes (process image)
 
