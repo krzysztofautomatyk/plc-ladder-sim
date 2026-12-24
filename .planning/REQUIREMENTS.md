@@ -43,8 +43,8 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 
 ### Wykonanie programu
 
-- [ ] **EXEC-01**: Adres z bitem jako operand słowny MOVE, MATH lub CMP jest błędem kompilacji i nie nadpisuje całego słowa (CR-03 z przeglądu fazy 1)
-- [ ] **EXEC-02**: Dwa timery albo dwa liczniki nie mogą dzielić numeru: kompilator odrzuca powtórkę, a paleta nadaje nowemu blokowi wolny numer (CR-04 z przeglądu fazy 1)
+- [x] **EXEC-01**: Adres z bitem jako operand słowny MOVE, MATH lub CMP jest błędem kompilacji i nie nadpisuje całego słowa (CR-03 z przeglądu fazy 1)
+- [x] **EXEC-02**: Dwa timery albo dwa liczniki nie mogą dzielić numeru: kompilator odrzuca powtórkę, a paleta nadaje nowemu blokowi wolny numer (CR-04 z przeglądu fazy 1)
 
 ### Błędy silnika
 
@@ -101,8 +101,8 @@ Odłożone.
 | SAFE-07 | Phase 2 | Complete |
 | SAFE-08 | Phase 2 | Pending |
 | SAFE-09 | Phase 2 | Complete |
-| EXEC-01 | Phase 2 | Pending |
-| EXEC-02 | Phase 2 | Pending |
+| EXEC-01 | Phase 2 | Complete |
+| EXEC-02 | Phase 2 | Complete |
 | ERR-01 | Phase 1 | Complete |
 | ERR-02 | Phase 1 | Complete |
 | ERR-03 | Phase 1 | Complete |
