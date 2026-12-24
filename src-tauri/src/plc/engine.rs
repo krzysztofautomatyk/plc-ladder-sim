@@ -54,6 +54,9 @@ impl<R: tauri::Runtime> ScanEvents for AppHandle<R> {
     }
 }
 
+/// Body of the scan thread, handed to whatever creates the thread.
+type ScanJob = Box<dyn FnOnce() + Send + 'static>;
+
 /// Internal timer instance state (ET in ms, previous IN, Q).
 #[derive(Debug, Clone, Default)]
 struct TimerState {
@@ -152,6 +155,20 @@ impl PlcEngine {
 
     /// Start scan loop on a high-priority OS thread with its own Tokio runtime.
     pub fn start(self: &Arc<Self>, events: impl ScanEvents) -> Result<(), EngineError> {
+        self.start_with(events, |job| {
+            std::thread::Builder::new()
+                .name("plc-scan-engine".into())
+                .spawn(job)
+                .map(drop)
+        })
+    }
+
+    /// `start` with thread creation passed in, so that tests can make it fail.
+    fn start_with(
+        self: &Arc<Self>,
+        events: impl ScanEvents,
+        spawn: impl FnOnce(ScanJob) -> std::io::Result<()>,
+    ) -> Result<(), EngineError> {
         if self.running.swap(true, Ordering::SeqCst) {
             return Err(EngineError::AlreadyRunning);
         }
@@ -160,35 +177,33 @@ impl PlcEngine {
         self.memory.set_run_state(PlcRunState::Run);
 
         let engine = Arc::clone(self);
-        std::thread::Builder::new()
-            .name("plc-scan-engine".into())
-            .spawn(move || {
-                // Elevate priority best-effort (platform dependent)
-                if let Err(e) = set_high_priority() {
-                    warn!(error = %e, "could not set high thread priority");
-                }
+        let job: ScanJob = Box::new(move || {
+            // Elevate priority best-effort (platform dependent)
+            if let Err(e) = set_high_priority() {
+                warn!(error = %e, "could not set high thread priority");
+            }
 
-                let rt = match tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                {
-                    Ok(rt) => rt,
-                    Err(e) => {
-                        error!(error = %e, "failed to build engine runtime");
-                        engine.memory.raise_fault(100, format!("runtime: {e}"));
-                        engine.running.store(false, Ordering::SeqCst);
-                        return;
-                    }
-                };
-
-                rt.block_on(Arc::clone(&engine).scan_loop(events));
-                engine.running.store(false, Ordering::SeqCst);
-                if engine.memory.run_state() == PlcRunState::Run {
-                    engine.memory.set_run_state(PlcRunState::Stop);
+            let rt = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(rt) => rt,
+                Err(e) => {
+                    error!(error = %e, "failed to build engine runtime");
+                    engine.memory.raise_fault(100, format!("runtime: {e}"));
+                    engine.running.store(false, Ordering::SeqCst);
+                    return;
                 }
-                info!("PLC scan engine stopped");
-            })
-            .map_err(|e| EngineError::Spawn(e.to_string()))?;
+            };
+
+            rt.block_on(Arc::clone(&engine).scan_loop(events));
+            engine.running.store(false, Ordering::SeqCst);
+            if engine.memory.run_state() == PlcRunState::Run {
+                engine.memory.set_run_state(PlcRunState::Stop);
+            }
+            info!("PLC scan engine stopped");
+        });
+        spawn(job).map_err(|e| EngineError::Spawn(e.to_string()))?;
 
         info!("PLC scan engine started");
         Ok(())
@@ -957,6 +972,14 @@ mod tests {
         }
     }
 
+    fn next_fault(rx: &Receiver<Ev>) -> ScanTickEvent {
+        loop {
+            if let Ev::Fault(tick) = rx.recv_timeout(WAIT).expect("fault event") {
+                return tick;
+            }
+        }
+    }
+
     fn wait_idle(engine: &PlcEngine) {
         let end = Instant::now() + WAIT;
         while engine.is_running() {
@@ -1026,6 +1049,71 @@ mod tests {
 
         wait_idle(&eng);
         assert_eq!(mem.run_state(), PlcRunState::Fault);
+    }
+
+    /// Thread creation that is refused by the "system".
+    fn refuse_spawn(_job: ScanJob) -> std::io::Result<()> {
+        Err(std::io::Error::other("boom"))
+    }
+
+    #[test]
+    fn spawn_failure_leaves_engine_stopped_and_restartable() {
+        let (mem, eng) = divide_by_zero_engine();
+        let (tx, rx) = channel();
+
+        let result = eng.start_with(Sink(tx), refuse_spawn);
+
+        assert!(matches!(result, Err(EngineError::Spawn(msg)) if msg.contains("boom")));
+        assert!(!eng.is_running(), "failed start must not look running");
+        assert_eq!(mem.run_state(), PlcRunState::Stop);
+        assert!(rx.try_recv().is_err(), "no event without a scan thread");
+
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        assert_eq!(next_tick(&rx).run_state, PlcRunState::Run);
+
+        eng.stop();
+        wait_idle(&eng);
+    }
+
+    #[test]
+    fn spawn_failure_after_fault_ends_in_stop() {
+        let (mem, eng) = divide_by_zero_engine();
+        let (tx, rx) = channel();
+        mem.set_discrete(0, true).unwrap();
+        eng.start(Sink(tx)).unwrap();
+        assert_eq!(next_fault(&rx).fault_code, 3);
+        wait_idle(&eng);
+
+        let (tx, _rx) = channel();
+        let result = eng.start_with(Sink(tx), refuse_spawn);
+
+        assert!(matches!(result, Err(EngineError::Spawn(_))));
+        assert_eq!(mem.run_state(), PlcRunState::Stop);
+        assert_eq!(mem.fault_code(), 0);
+        assert_eq!(mem.snapshot().fault_message, "");
+        assert_eq!(mem.get_input_reg(0).unwrap(), 0);
+        assert_eq!(mem.get_input_reg(5).unwrap(), 0);
+        wait_idle(&eng);
+    }
+
+    #[test]
+    fn start_while_running_is_rejected_without_stopping() {
+        let (mem, eng) = divide_by_zero_engine();
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        assert_eq!(next_tick(&rx).run_state, PlcRunState::Run);
+
+        let (other_tx, _other_rx) = channel();
+        let result = eng.start(Sink(other_tx));
+
+        assert!(matches!(result, Err(EngineError::AlreadyRunning)));
+        assert_eq!(mem.run_state(), PlcRunState::Run);
+        let seen = mem.scan_count();
+        while next_tick(&rx).scan_count <= seen {}
+
+        eng.stop();
+        wait_idle(&eng);
     }
 
     fn run_n(engine: &PlcEngine, n: u32, cycle_ms: u32) {
