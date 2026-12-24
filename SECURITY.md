@@ -37,6 +37,8 @@ Dependency vulnerabilities are fixed by updating the dependency. Accepted Rust w
 
 CI runs `cargo audit --deny warnings`, so a new advisory or a yanked crate version can fail an unrelated pull request. This is intentional.
 
+CI also runs `npm audit`, which fails on any npm vulnerability.
+
 ## Safety disclaimer
 
 **This software is not a certified PLC, safety controller, or medical device.**  

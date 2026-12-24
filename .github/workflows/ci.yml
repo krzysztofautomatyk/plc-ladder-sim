@@ -37,6 +37,9 @@ jobs:
       - name: Svelte and TypeScript check
         run: npm run check
 
+      - name: Audit npm dependencies for security advisories
+        run: npm audit
+
   rust:
     name: Rust fmt, clippy, and tests
     runs-on: ubuntu-latest
