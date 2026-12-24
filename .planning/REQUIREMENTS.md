@@ -9,7 +9,7 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 
 ### Punkt odniesienia
 
-- [ ] **BASE-01**: Przed zmianami build, vitest, svelte-check, `cargo fmt`, clippy i `cargo test` przechodzą w tym środowisku, a zastane błędy są spisane
+- [x] **BASE-01**: Przed zmianami build, vitest, svelte-check, `cargo fmt`, clippy i `cargo test` przechodzą w tym środowisku, a zastane błędy są spisane
 
 ### Audyt
 
@@ -60,7 +60,7 @@ Odłożone.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| BASE-01 | Phase 1 | Pending |
+| BASE-01 | Phase 1 | Complete |
 | AUDIT-01 | Phase 3 | Pending |
 | AUDIT-02 | Phase 3 | Pending |
 | AUDIT-03 | Phase 3 | Pending |
