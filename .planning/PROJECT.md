@@ -1,0 +1,94 @@
+# PLC Ladder Simulator Pro
+
+## What This Is
+
+Desktopowy edytor i symulator LAD (Ladder Diagram) działający w czasie rzeczywistym, z wbudowanym slave'em Modbus TCP. Narzędzie szkoleniowe i laboratoryjne (Tauri v2, rdzeń w Rust, UI w Svelte 5). Nie jest certyfikowanym sterownikiem bezpieczeństwa.
+
+Obecny etap to utwardzenie istniejącej aplikacji, bez dodawania nowych funkcji.
+
+## Core Value
+
+Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd prowadzi do znanego, bezpiecznego stanu i nie przechodzi po cichu.
+
+## Requirements
+
+### Validated
+
+<!-- Istnieje w kodzie; wywnioskowane z mapy codebase (.planning/codebase/). -->
+
+- ✓ Graficzny edytor LAD: szczeble, gałęzie równoległe, styki, cewki, SET/RESET — existing
+- ✓ Timery i liczniki (TON, TOF, RTO, CTU, CTD), operacje matematyczne, MOVE, porównania — existing
+- ✓ Kompilacja programu do bytecode z hashem SHA-256 i cyklicznym skanem 5–100 ms — existing
+- ✓ Błędy programu użytkownika (dzielenie przez zero, przepełnienie, błąd pamięci) przełączają silnik w FAULT — existing
+- ✓ Slave Modbus TCP z mapą rejestrów; domyślnie localhost i zapis wyłączony — existing
+- ✓ Tablica symboli, konfiguracja alokacji pamięci, widoki watch i logów — existing
+- ✓ Eksport i import programu (JSON, bytecode) — existing
+- ✓ Łańcuch audytu SHA-256, przywracany i weryfikowany przy starcie — existing
+
+### Active
+
+- [ ] Błędy zapisu i odczytu dziennika audytu są widoczne dla użytkownika i nie zatrzymują symulacji
+- [ ] Uszkodzony lub nieczytelny dziennik audytu jest zgłaszany przy starcie
+- [ ] Wyjścia Q są zerowane przy przejściu w FAULT i w STOP
+- [ ] Komendy Tauri zmieniające stan mają testy: sukces, błędne dane, wpis w audycie
+- [ ] Ścieżki błędów silnika są pokryte testami w Rust
+- [ ] Nieudane utworzenie wątku skanu zostawia silnik w STOP i pozwala spróbować ponownie
+
+### Out of Scope
+
+- Nowe instrukcje, języki PLC i inne nowe funkcje — etap dotyczy wyłącznie utwardzenia
+- HMAC lub klucz dla łańcucha audytu — wystarcza niezawodność; ograniczenie ochrony zostanie opisane
+- Certyfikacja bezpieczeństwa — projekt pozostaje narzędziem szkoleniowym
+- Aktualizacje zależności z gałęzi dependabot — osobny temat, nie należy do tego etapu
+
+## Context
+
+- Mapa codebase z 2026-12-24 jest w `.planning/codebase/` (commit `64820c2`). Dokumenty pisały agenty na modelu Haiku, więc twierdzenia przed użyciem warto potwierdzić w kodzie.
+- Potwierdzone w kodzie:
+  - `src-tauri/src/audit.rs`: błąd otwarcia lub zapisu pliku jest ignorowany; błąd odczytu przy starcie jest traktowany jak pierwsze uruchomienie.
+  - `src-tauri/src/lib.rs`: ostrzeżenie o łańcuchu powstaje tylko, gdy `restored > 0`, więc plik z samymi nieparsowalnymi liniami nie daje ostrzeżenia.
+  - `src-tauri/src/plc/memory.rs` (`raise_fault`, `set_run_state`): wyjścia Q nie są zerowane przy FAULT ani STOP.
+  - `src-tauri/src/commands.rs`: brak testów. `set_coil`, `set_holding_register`, `set_memory_bit`, `set_memory_word`, `upsert_symbol`, `remove_symbol` i `clear_logs` nie tworzą wpisów audytu.
+- Do rozstrzygnięcia przy planowaniu: zerowanie Q musi uwzględniać trwający skan w osobnym wątku oraz zapisy Q z UI i Modbus, gdy silnik nie pracuje.
+- Zależności frontendu nie były jeszcze instalowane i żadne testy nie były uruchamiane w tym środowisku.
+
+## Constraints
+
+- **Bezpieczeństwo**: ścieżka skanu nigdy nie panikuje; błędy wracają jako `ScanError` — reguła z `AGENTS.md` (release ma `panic = "abort"`)
+- **Bezpieczeństwo**: nie osłabiać domyślnych ustawień (localhost, zapis Modbus wyłączony, CSP, minimalne uprawnienia Tauri)
+- **Testy**: każda zmiana semantyki wykonania ma test w Rust
+- **Jakość**: definicja ukończenia jak w CI — build, vitest, svelte-check 0/0, `cargo fmt`, `clippy -D warnings`, `cargo test`
+- **Tech stack**: bez zmiany stosu (Tauri 2, Rust, Svelte 5)
+
+## Key Decisions
+
+| Decision | Rationale | Outcome |
+|----------|-----------|---------|
+| Tylko utwardzenie, bez nowych funkcji | Najpierw solidność tego, co jest | — Pending |
+| Błąd zapisu audytu: ostrzegaj i działaj dalej | Narzędzie szkoleniowe nie powinno stawać z powodu dziennika | — Pending |
+| Bez HMAC dla audytu | Celem jest niezawodność, nie ochrona przed atakującym z dostępem do pliku | — Pending |
+| Zerowanie Q przy FAULT i STOP | Bezpieczny stan typowy dla PLC; zmienia obecne zachowanie | — Pending |
+| Testy obejmują komendy zmieniające stan | Komendy tylko do odczytu dają małą wartość testową | — Pending |
+| Zapisy Modbus w audycie jako wpisy zbiorcze | Pełny ślad każdego zapisu rozdąłby dziennik czytany w całości przy starcie | — Pending |
+| Wymuszenia z aplikacji i zmiany symboli trafiają do audytu | Każda zmiana stanu ma być odnotowana | — Pending |
+| Po zerowaniu Q wolno je wymusić przy stojącym silniku | Testowanie wyjść na postoju ma nadal działać | — Pending |
+
+## Evolution
+
+This document evolves at phase transitions and milestone boundaries.
+
+**After each phase transition** (via `/gsd-transition`):
+1. Requirements invalidated? → Move to Out of Scope with reason
+2. Requirements validated? → Move to Validated with phase reference
+3. New requirements emerged? → Add to Active
+4. Decisions to log? → Add to Key Decisions
+5. "What This Is" still accurate? → Update if drifted
+
+**After each milestone** (via `/gsd-complete-milestone`):
+1. Full review of all sections
+2. Core Value check — still the right priority?
+3. Audit Out of Scope — reasons still valid?
+4. Update Context with current state
+
+---
+*Last updated: 2026-12-24 after initialization*

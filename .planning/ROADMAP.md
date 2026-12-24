@@ -1,0 +1,81 @@
+# Roadmap: PLC Ladder Simulator Pro
+
+## Overview
+
+Etap utwardza istniejącą aplikację i nie dodaje nowych funkcji. Najpierw potwierdzamy, że obecny kod przechodzi wszystkie kontrole, i utrwalamy testami zachowanie silnika przy błędach. Na tej podstawie zmieniamy zachowanie wyjść Q przy FAULT i STOP oraz sprawiamy, że awarie dziennika audytu są widoczne. Na końcu uzupełniamy brakujące wpisy audytu i obejmujemy testami wszystkie komendy zmieniające stan, bo te testy sprawdzają zachowanie ustalone w poprzednich fazach.
+
+Każda faza kończy się kompletem zielonych kontroli z `AGENTS.md`: `npm run build`, `npm run test`, `npm run check` (0/0), `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings` i `cargo test --all-features`.
+
+## Phases
+
+**Phase Numbering:**
+- Integer phases (1, 2, 3): Planned milestone work
+- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+
+Decimal phases appear between their surrounding integers in numeric order.
+
+- [ ] **Phase 1: Punkt odniesienia i awarie silnika** - Zielone kontrole przed zmianami oraz testy każdego błędu silnika i wyjścia z FAULT
+- [ ] **Phase 2: Zerowanie Q przy FAULT i STOP** - Zatrzymany silnik zawsze zostawia wyjścia Q wyzerowane, a ręczne wymuszenie nadal działa
+- [ ] **Phase 3: Widoczne awarie dziennika audytu** - Błąd zapisu, odczytu lub łańcucha audytu zawsze daje ostrzeżenie i nie zatrzymuje symulacji
+- [ ] **Phase 4: Audyt i testy zmian stanu** - Każda zmiana stanu z aplikacji i z Modbus zostawia ślad, a komendy zmieniające stan mają testy
+
+## Phase Details
+
+### Phase 1: Punkt odniesienia i awarie silnika
+**Goal**: Wiadomo, że obecny kod jest sprawny, a zachowanie silnika przy każdym błędzie jest potwierdzone testami. Pierwszy plan tej fazy obejmuje wyłącznie BASE-01; pozostałe plany od niego zależą, bo żadna zmiana kodu nie może go wyprzedzić.
+**Depends on**: Nothing (first phase)
+**Requirements**: BASE-01, ERR-01, ERR-02, ERR-03, ERR-04
+**Success Criteria** (what must be TRUE):
+  1. Przed pierwszą zmianą kodu istnieje zapis wyników build, vitest, svelte-check, `cargo fmt`, clippy i `cargo test` z tego środowiska, wraz z listą zastanych błędów albo informacją, że ich nie ma. Drobne błędy są naprawione przed resztą fazy, a większe spisane i rozstrzygnięte przez użytkownika.
+  2. Program z adresem spoza zakresu, przepełnieniem lub dzieleniem przez zero przełącza działający silnik w FAULT z kodem odpowiednio 1, 2 lub 3 i właściwym komunikatem; potwierdza to osobny test dla każdego wariantu `ScanError`.
+  3. Błędny program lub adres spoza zakresu nie zamyka aplikacji: testy obejmują wszystkie rodzaje elementów LAD, w tym pominięte w obecnym teście fuzz (TOF, RTO, CTD, zbocze opadające, cewka zanegowana, gałąź równoległa).
+  4. Po FAULT użytkownik może usunąć przyczynę i ponownie uruchomić symulację: stan wraca do RUN, kod błędu znika, a licznik skanów rośnie; potwierdza to test.
+  5. Gdy nie da się utworzyć wątku skanu, użytkownik dostaje błąd, silnik pozostaje w STOP (nie w RUN) i kolejna próba startu jest możliwa; potwierdza to test.
+**Plans**: TBD
+
+### Phase 2: Zerowanie Q przy FAULT i STOP
+**Goal**: Gdy silnik przestaje pracować, wyjścia Q są w znanym stanie: wszystkie wyzerowane, dopóki użytkownik świadomie ich nie wymusi.
+**Depends on**: Phase 1
+**Requirements**: SAFE-01, SAFE-02, SAFE-03, SAFE-04
+**Success Criteria** (what must be TRUE):
+  1. Gdy program z załączonymi wyjściami wpada w FAULT, wszystkie Q mają wartość 0 zarówno w aplikacji, jak i w odczycie przez Modbus.
+  2. Po STOP wszystkie Q mają wartość 0 w aplikacji i przez Modbus i tak zostają, także gdy STOP trafi w środek trwającego skanu; potwierdza to test tego wyścigu.
+  3. Przy silniku w STOP lub FAULT użytkownik może wymusić Q z aplikacji, a klient Modbus może to zrobić przy włączonym zapisie. Wymuszona wartość utrzymuje się do kolejnej zmiany; przy wyłączonym zapisie Modbus dostaje odmowę i Q się nie zmienia.
+  4. Dokumentacja mówi, co dzieje się z Q przy FAULT i STOP, które obszary pamięci zachowują wartości i kiedy można ręcznie wymusić wyjście.
+**Plans**: TBD
+
+### Phase 3: Widoczne awarie dziennika audytu
+**Goal**: Użytkownik zawsze wie, że dziennik audytu nie działa lub jest uszkodzony, a symulacja działa mimo to.
+**Depends on**: Phase 1
+**Requirements**: AUDIT-01, AUDIT-02, AUDIT-03, AUDIT-06
+**Success Criteria** (what must be TRUE):
+  1. Gdy wpisu nie da się zapisać do pliku, użytkownik widzi ostrzeżenie w UI i w logach, jego operacja kończy się powodzeniem, a symulacja dalej skanuje.
+  2. Gdy plik audytu istnieje, ale nie da się go odczytać (brak uprawnień, niepoprawne kodowanie), po starcie widać ostrzeżenie. Prawdziwe pierwsze uruchomienie, bez pliku, ostrzeżenia nie daje.
+  3. Uszkodzony łańcuch daje ostrzeżenie po każdym starcie, także gdy w pliku nie ma ani jednej linii, którą da się sparsować.
+  4. Dokumentacja mówi, że łańcuch wykrywa zmianę lub usunięcie wpisów w środku pliku, a nie wykrywa przepisania całego pliku ani obcięcia jego końca.
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 4: Audyt i testy zmian stanu
+**Goal**: Każda zmiana stanu zostawia ślad w audycie, niezależnie od tego, czy pochodzi z aplikacji, czy z klienta Modbus, a komendy zmieniające stan są chronione testami.
+**Depends on**: Phase 2, Phase 3
+**Requirements**: AUDIT-04, AUDIT-05, TEST-01, TEST-02, TEST-03
+**Zakres komend**: 23 z 37 komend zarejestrowanych w `src-tauri/src/lib.rs`: `update_program`, `load_demo_program`, `import_program_json`, `import_program_bytecode`, `start_simulation`, `stop_simulation`, `reset_memory`, `set_cycle_ms`, `set_discrete_input`, `set_coil`, `set_holding_register`, `set_memory_bit`, `set_memory_word`, `set_symbols`, `upsert_symbol`, `remove_symbol`, `start_modbus`, `stop_modbus`, `set_modbus_port`, `set_modbus_write_enabled`, `set_modbus_map`, `set_memory_config`, `clear_logs`. Pozostałe 14 (`get_*`, `export_*`, `verify_audit_chain`) nie zmienia stanu symulatora.
+**Success Criteria** (what must be TRUE):
+  1. Po wymuszeniu Q, M, R lub MR, dodaniu albo usunięciu symbolu i wyczyszczeniu logów użytkownik widzi w widoku Audit trail wpis z autorem, adresem lub nazwą oraz nową wartością, jeśli operacja ją ma.
+  2. Pierwszy zapis z klienta Modbus i odmowa zapisu tworzą wpisy oznaczone jako pochodzące z Modbus, a kolejne zapisy są widoczne jako liczba. Klient piszący wiele razy na sekundę nie dodaje wpisu na każdy zapis.
+  3. Każda z 23 komend ma test, w którym udane wywołanie zmienia stan i tworzy właściwy wpis w audycie.
+  4. Każda z tych komend, która może odrzucić dane, ma test, w którym błędne dane dają błąd, a stan pozostaje bez zmian.
+**Plans**: TBD
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Punkt odniesienia i awarie silnika | 0/TBD | Not started | - |
+| 2. Zerowanie Q przy FAULT i STOP | 0/TBD | Not started | - |
+| 3. Widoczne awarie dziennika audytu | 0/TBD | Not started | - |
+| 4. Audyt i testy zmian stanu | 0/TBD | Not started | - |

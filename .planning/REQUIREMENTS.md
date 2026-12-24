@@ -1,0 +1,89 @@
+# Requirements: PLC Ladder Simulator Pro
+
+**Defined:** 2026-12-24
+**Core Value:** Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd prowadzi do znanego, bezpiecznego stanu i nie przechodzi po cichu.
+
+## v1 Requirements
+
+Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
+
+### Punkt odniesienia
+
+- [ ] **BASE-01**: Przed zmianami build, vitest, svelte-check, `cargo fmt`, clippy i `cargo test` przechodzą w tym środowisku, a zastane błędy są spisane
+
+### Audyt
+
+- [ ] **AUDIT-01**: Nieudany zapis wpisu do pliku daje widoczne ostrzeżenie w UI i w logach, a operacja i symulacja działają dalej
+- [ ] **AUDIT-02**: Nieczytelny plik audytu przy starcie nie jest traktowany jak pierwsze uruchomienie i użytkownik widzi ostrzeżenie
+- [ ] **AUDIT-03**: Uszkodzony łańcuch zawsze daje ostrzeżenie, także gdy żadnej linii nie da się sparsować
+- [ ] **AUDIT-04**: Każda zmiana stanu z aplikacji tworzy wpis audytu, w tym wymuszenia Q/M/R/MR, dodanie i usunięcie symbolu oraz czyszczenie logów
+- [ ] **AUDIT-05**: Zapisy Modbus są odnotowane zbiorczo: pierwszy zapis i odmowy tworzą wpisy, a kolejne zapisy są zliczane
+- [ ] **AUDIT-06**: Dokumentacja opisuje, przed czym łańcuch audytu chroni, a przed czym nie
+
+### Bezpieczny stan
+
+- [ ] **SAFE-01**: Przejście w FAULT zeruje wszystkie wyjścia Q
+- [ ] **SAFE-02**: Przejście w STOP zeruje wszystkie wyjścia Q, bez nadpisania ich przez trwający skan
+- [ ] **SAFE-03**: Po zerowaniu przy stojącym silniku można ręcznie wymusić Q z aplikacji i przez Modbus (jeśli zapis jest włączony)
+- [ ] **SAFE-04**: Dokumentacja opisuje zachowanie wyjść przy FAULT i STOP
+
+### Błędy silnika
+
+- [ ] **ERR-01**: Każdy wariant `ScanError` ma test, który przechodzi przez silnik do FAULT z właściwym kodem i komunikatem
+- [ ] **ERR-02**: Testy pokazują, że błędny program lub adres spoza zakresu nie powoduje paniki w ścieżce skanu
+- [ ] **ERR-03**: Ze stanu FAULT da się wyjść i uruchomić symulację ponownie, co potwierdza test
+- [ ] **ERR-04**: Gdy nie da się utworzyć wątku skanu, start zwraca błąd, silnik wraca do STOP i można spróbować ponownie
+
+### Testy komend
+
+- [ ] **TEST-01**: Każda komenda Tauri zmieniająca stan ma test udanego wywołania
+- [ ] **TEST-02**: Każda komenda zmieniająca stan, która może odrzucić dane, ma test błędnych danych: zwraca błąd i nie zmienia stanu
+- [ ] **TEST-03**: Każda komenda zmieniająca stan ma test wpisu w audycie
+
+## v2 Requirements
+
+Odłożone.
+
+- **SEC-01**: Łańcuch audytu podpisany HMAC z kluczem poza plikiem
+- **PERF-01**: Rotacja lub punkty kontrolne dziennika audytu
+
+## Out of Scope
+
+| Feature | Reason |
+|---------|--------|
+| Nowe instrukcje i języki PLC | Etap dotyczy wyłącznie utwardzenia |
+| Certyfikacja bezpieczeństwa | Narzędzie szkoleniowe |
+| Aktualizacje z gałęzi dependabot | Osobny temat |
+| Podział dużych modułów | Tylko tam, gdzie wymaga tego test lub poprawka |
+
+## Traceability
+
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| BASE-01 | Phase 1 | Pending |
+| AUDIT-01 | Phase 3 | Pending |
+| AUDIT-02 | Phase 3 | Pending |
+| AUDIT-03 | Phase 3 | Pending |
+| AUDIT-04 | Phase 4 | Pending |
+| AUDIT-05 | Phase 4 | Pending |
+| AUDIT-06 | Phase 3 | Pending |
+| SAFE-01 | Phase 2 | Pending |
+| SAFE-02 | Phase 2 | Pending |
+| SAFE-03 | Phase 2 | Pending |
+| SAFE-04 | Phase 2 | Pending |
+| ERR-01 | Phase 1 | Pending |
+| ERR-02 | Phase 1 | Pending |
+| ERR-03 | Phase 1 | Pending |
+| ERR-04 | Phase 1 | Pending |
+| TEST-01 | Phase 4 | Pending |
+| TEST-02 | Phase 4 | Pending |
+| TEST-03 | Phase 4 | Pending |
+
+**Coverage:**
+- v1 requirements: 18 total
+- Mapped to phases: 18
+- Unmapped: 0
+
+---
+*Requirements defined: 2026-12-24*
+*Last updated: 2026-12-24 after roadmap creation*
