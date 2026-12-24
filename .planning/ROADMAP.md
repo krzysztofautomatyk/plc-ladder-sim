@@ -49,14 +49,14 @@ Plans:
 **Goal:** Podatności zgłaszane przez `cargo audit` i `npm audit`, spisane w `01-BASELINE.md` fazy 1 ("Zastane błędy większe"), są usunięte albo świadomie przyjęte, a kontrole z `AGENTS.md` nadal przechodzą.
 **Requirements**: DEP-01, DEP-02, DEP-03, DEP-04, DEP-05, DEP-06
 **Depends on:** Phase 1
-**Plans:** 1/3 plans executed
+**Plans:** 2/3 plans executed
 
 Plans:
 **Wave 1**
 - [x] 01.1-01-PLAN.md — Rust: aktualizacja 9 crate'ów, lista przyjętych ostrzeżeń, `cargo audit --deny warnings` w CI, `rust-version` 1.88 (DEP-02, DEP-03, DEP-04, DEP-05)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 01.1-02-PLAN.md — npm: zatwierdzenie wersji przez użytkownika, usunięcie 9 podatności, `npm audit` w CI (DEP-01, DEP-04)
+- [x] 01.1-02-PLAN.md — npm: zatwierdzenie wersji przez użytkownika, usunięcie 9 podatności, `npm audit` w CI (DEP-01, DEP-04)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01.1-03-PLAN.md — Komplet kontroli, build release i test dymny aplikacji po aktualizacji (DEP-05, DEP-06)
@@ -107,7 +107,7 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Punkt odniesienia i awarie silnika | 3/3 | Complete    | 2026-12-24 |
-| 1.1. Naprawa podatności zależności | 1/3 | In Progress | - |
+| 1.1. Naprawa podatności zależności | 2/3 | In Progress | - |
 | 2. Zerowanie Q przy FAULT i STOP | 0/TBD | Not started | - |
 | 3. Widoczne awarie dziennika audytu | 0/TBD | Not started | - |
 | 4. Audyt i testy zmian stanu | 0/TBD | Not started | - |
