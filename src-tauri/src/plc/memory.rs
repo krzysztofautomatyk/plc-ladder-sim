@@ -641,7 +641,7 @@ mod tests {
         let writer = std::thread::spawn(move || {
             let mut i: u16 = 0;
             while !sw.load(Ordering::Relaxed) {
-                let _ = mw.set_coil(i % 64, i % 2 == 0);
+                let _ = mw.set_coil(i % 64, i.is_multiple_of(2));
                 let _ = mw.set_holding(i % 64, i);
                 i = i.wrapping_add(1);
             }

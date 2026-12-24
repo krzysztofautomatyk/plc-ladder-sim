@@ -942,7 +942,7 @@ mod tests {
             _ => MemArea::MemoryWord,
         };
         let index = (lcg(r) % 5000) as u16; // deliberately includes out-of-range
-        let bit = if lcg(r) % 2 == 0 {
+        let bit = if lcg(r).is_multiple_of(2) {
             Some((lcg(r) % 16) as u8)
         } else {
             None
@@ -951,7 +951,7 @@ mod tests {
     }
 
     fn maybe_addr(r: &mut u64) -> Option<Address> {
-        if lcg(r) % 2 == 0 {
+        if lcg(r).is_multiple_of(2) {
             Some(rand_addr(r))
         } else {
             None

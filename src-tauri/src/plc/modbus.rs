@@ -1361,7 +1361,7 @@ mod tests {
             ],
         );
         seed_holdings(&memory, &[(0, 10)]);
-        let seeded = |i: u16| i % 2 == 0;
+        let seeded = |i: u16| i.is_multiple_of(2);
         for i in 4090..4096u16 {
             memory.set_memory_bit(i, seeded(i)).unwrap();
         }
@@ -1531,7 +1531,7 @@ mod tests {
     #[test]
     fn water_tank_fc05_writes_no_coil() {
         let (memory, map) = water_tank();
-        let seeded = |q: u16| q % 2 == 0;
+        let seeded = |q: u16| q.is_multiple_of(2);
         for q in 0..16u16 {
             memory.set_coil(q, seeded(q)).unwrap();
         }

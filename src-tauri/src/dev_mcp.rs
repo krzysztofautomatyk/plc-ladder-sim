@@ -340,9 +340,7 @@ fn is_loopback_host(host: &str) -> bool {
         None => (host, None),
     };
     matches!(name, "127.0.0.1" | "localhost")
-        && port.map_or(true, |p| {
-            !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())
-        })
+        && port.is_none_or(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Digests are compared, so timing does not reveal how much of the token matched.
