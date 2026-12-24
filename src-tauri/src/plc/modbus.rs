@@ -10,7 +10,7 @@ use serde::Serialize;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -525,7 +525,7 @@ fn handle_request(
     }
 }
 
-/// Bind the listener, retrying briefly on `AddrInUse` (WSAEADDRINUSE / os error 10048).
+/// Bind the listener, retrying briefly on `AddrInUse` (WSAEADDRINUSE on Windows).
 ///
 /// On Windows a port held by a just-closed listener stays unbindable for ~1–3 s and
 /// `SO_REUSEADDR` is intentionally not used (it would allow socket hijacking), so a
@@ -546,10 +546,12 @@ async fn bind_with_retry(
                 return Ok(listener);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-                warn!(target: "modbus", %port, attempt, error = %e,
-                    "port busy (os error 10048), retrying in 200ms");
+                if attempt < attempts {
+                    warn!(target: "modbus", %port, attempt, error = %e,
+                        "port busy, retrying in 200ms");
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                }
                 last = Some(e);
-                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
             }
             Err(e) => return Err(e),
         }
@@ -559,6 +561,9 @@ async fn bind_with_retry(
 
 /// Run the Modbus TCP serve loop until `shutdown` fires. Extracted so it can be
 /// driven directly from an integration test over a real loopback socket.
+///
+/// `shutdown` ends only the accept loop. Each client runs in a task spawned by
+/// tokio-modbus, so the clients go when the runtime is dropped.
 async fn run_server(
     listener: TcpListener,
     memory: Arc<PlcMemory>,
@@ -589,18 +594,109 @@ async fn run_server(
     }
 }
 
+/// One running server: a named thread with its own current-thread runtime.
+///
+/// tokio-modbus spawns a task per connection and gives no handle to it, so the
+/// way to take the clients down is to drop the runtime they live on.
+struct ServerThread {
+    shutdown: oneshot::Sender<()>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl ServerThread {
+    /// Start a server and wait until it listens on `port`, or report why it does not.
+    fn spawn(
+        port: u16,
+        attempts: u32,
+        memory: Arc<PlcMemory>,
+        map: Arc<ModbusMap>,
+        running: Arc<AtomicBool>,
+    ) -> Result<Self, String> {
+        let (shutdown, shutdown_rx) = oneshot::channel::<()>();
+        let (report, reported) = std::sync::mpsc::channel::<Result<(), String>>();
+        let thread = std::thread::Builder::new()
+            .name("modbus-tcp".into())
+            .spawn(move || {
+                let runtime = match tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    Ok(runtime) => runtime,
+                    Err(e) => {
+                        let _ = report.send(Err(format!("modbus runtime: {e}")));
+                        return;
+                    }
+                };
+                let bound = runtime.block_on(async {
+                    let addr: SocketAddr = format!("{DEFAULT_MODBUS_BIND}:{port}")
+                        .parse()
+                        .map_err(|e| format!("bind {port}: {e}"))?;
+                    bind_with_retry(addr, port, attempts)
+                        .await
+                        .map_err(|e| format!("bind {port}: {e}"))
+                });
+                let listener = match bound {
+                    Ok(listener) => listener,
+                    Err(e) => {
+                        let _ = report.send(Err(e));
+                        return;
+                    }
+                };
+                running.store(true, Ordering::SeqCst);
+                info!(target: "modbus", %port, "Modbus TCP slave listening");
+                let _ = report.send(Ok(()));
+
+                runtime.block_on(run_server(listener, memory, map, shutdown_rx));
+
+                // Closes every client socket before the server counts as stopped.
+                drop(runtime);
+                running.store(false, Ordering::SeqCst);
+                info!(target: "modbus", %port, "Modbus TCP slave stopped");
+            })
+            .map_err(|e| format!("modbus thread: {e}"))?;
+
+        let server = Self { shutdown, thread };
+        let failure = match reported.recv() {
+            Ok(Ok(())) => return Ok(server),
+            Ok(Err(e)) => e,
+            Err(e) => format!("modbus thread: {e}"),
+        };
+        server.stop();
+        Err(failure)
+    }
+
+    /// Close the port and every connection; returns once both are gone.
+    fn stop(self) {
+        // Fails only if the server has already ended by itself.
+        let _ = self.shutdown.send(());
+        if self.thread.join().is_err() {
+            error!(target: "modbus", "Modbus server thread panicked");
+        }
+    }
+}
+
+/// What `start`, `stop` and `set_port` change together, under one lock.
+#[derive(Default)]
+struct Lifecycle {
+    server: Option<ServerThread>,
+    /// The port that was listening last, the only one worth retrying.
+    last_port: Option<u16>,
+}
+
 /// Controllable Modbus TCP server (enable/disable, port change).
+///
+/// `start`, `stop` and `set_port` return only when the port is bound or closed,
+/// so they block (up to about 4 s) and must not run on the UI thread.
+/// `status` never waits for them.
 pub struct ModbusController {
     memory: Arc<PlcMemory>,
     map: Arc<ModbusMap>,
     port: AtomicU16,
     enabled: AtomicBool,
-    running: AtomicBool,
-    /// Generation counter: only the current server task may mutate `running`.
-    epoch: AtomicU64,
+    /// Written only by the server thread.
+    running: Arc<AtomicBool>,
     last_error: Mutex<String>,
-    /// oneshot sender to stop current server
-    stop_tx: Mutex<Option<oneshot::Sender<()>>>,
+    lifecycle: Mutex<Lifecycle>,
 }
 
 impl ModbusController {
@@ -610,10 +706,9 @@ impl ModbusController {
             map,
             port: AtomicU16::new(DEFAULT_MODBUS_PORT),
             enabled: AtomicBool::new(false),
-            running: AtomicBool::new(false),
-            epoch: AtomicU64::new(0),
+            running: Arc::new(AtomicBool::new(false)),
             last_error: Mutex::new(String::new()),
-            stop_tx: Mutex::new(None),
+            lifecycle: Mutex::new(Lifecycle::default()),
         })
     }
 
@@ -632,107 +727,77 @@ impl ModbusController {
         }
     }
 
-    pub fn set_port(self: &Arc<Self>, port: u16) -> Result<(), String> {
+    pub fn set_port(&self, port: u16) -> Result<(), String> {
         if port == 0 {
             return Err("port must be 1–65535".into());
         }
 
+        let mut lifecycle = self.lifecycle.lock();
         let was_running = self.running.load(Ordering::SeqCst);
-        if was_running {
-            self.stop_internal();
-        }
+        self.stop_locked(&mut lifecycle);
         self.port.store(port, Ordering::SeqCst);
-        if was_running || self.enabled.load(Ordering::SeqCst) {
-            self.start_internal()?;
+        if was_running {
+            self.start_locked(&mut lifecycle)?;
         }
         Ok(())
     }
 
-    pub fn start(self: &Arc<Self>) -> Result<ModbusStatus, String> {
-        self.enabled.store(true, Ordering::SeqCst);
-        self.start_internal()?;
+    pub fn start(&self) -> Result<ModbusStatus, String> {
+        let mut lifecycle = self.lifecycle.lock();
+        self.start_locked(&mut lifecycle)?;
         Ok(self.status())
     }
 
-    pub fn stop(self: &Arc<Self>) -> ModbusStatus {
-        self.enabled.store(false, Ordering::SeqCst);
-        self.stop_internal();
+    pub fn stop(&self) -> ModbusStatus {
+        let mut lifecycle = self.lifecycle.lock();
+        self.stop_locked(&mut lifecycle);
         self.status()
     }
 
-    fn stop_internal(&self) {
-        // Invalidate the current task so its exit cannot clobber a later start.
-        self.epoch.fetch_add(1, Ordering::SeqCst);
-        if let Some(tx) = self.stop_tx.lock().take() {
-            let _ = tx.send(());
+    fn stop_locked(&self, lifecycle: &mut Lifecycle) {
+        self.enabled.store(false, Ordering::SeqCst);
+        self.last_error.lock().clear();
+        if let Some(server) = lifecycle.server.take() {
+            server.stop();
         }
-        self.running.store(false, Ordering::SeqCst);
-        info!(target: "modbus", "Modbus TCP stop requested");
     }
 
-    fn start_internal(self: &Arc<Self>) -> Result<(), String> {
+    fn start_locked(&self, lifecycle: &mut Lifecycle) -> Result<(), String> {
         if self.running.load(Ordering::SeqCst) {
             return Ok(());
         }
+        // A server that ended by itself still has a thread to join.
+        if let Some(server) = lifecycle.server.take() {
+            server.stop();
+        }
         let port = self.port.load(Ordering::SeqCst);
-        let (tx, rx) = oneshot::channel::<()>();
-        *self.stop_tx.lock() = Some(tx);
-
-        let my_epoch = self.epoch.fetch_add(1, Ordering::SeqCst) + 1;
-        let memory = Arc::clone(&self.memory);
-        let map = Arc::clone(&self.map);
-        let this = Arc::clone(self);
-
-        tauri::async_runtime::spawn(async move {
-            let addr: SocketAddr = match format!("{DEFAULT_MODBUS_BIND}:{port}").parse() {
-                Ok(a) => a,
-                Err(e) => {
-                    error!(target: "modbus", error = %e, %port, "invalid bind address");
-                    *this.last_error.lock() = e.to_string();
-                    if this.epoch.load(Ordering::SeqCst) == my_epoch {
-                        this.running.store(false, Ordering::SeqCst);
-                    }
-                    return;
-                }
-            };
-
-            // Retry on WSAEADDRINUSE so a stop→start / port change rebinds cleanly.
-            let listener = match bind_with_retry(addr, port, 20).await {
-                Ok(l) => l,
-                Err(e) => {
-                    error!(target: "modbus", error = %e, %port,
-                        "bind failed after retries (port busy or blocked)");
-                    *this.last_error.lock() = format!("bind {port}: {e}");
-                    if this.epoch.load(Ordering::SeqCst) == my_epoch {
-                        this.running.store(false, Ordering::SeqCst);
-                    }
-                    return;
-                }
-            };
-
-            if this.epoch.load(Ordering::SeqCst) == my_epoch {
-                this.running.store(true, Ordering::SeqCst);
-                *this.last_error.lock() = String::new();
+        // Any other busy port belongs to someone else, so fail at once.
+        let attempts = if lifecycle.last_port == Some(port) {
+            20
+        } else {
+            1
+        };
+        match ServerThread::spawn(
+            port,
+            attempts,
+            Arc::clone(&self.memory),
+            Arc::clone(&self.map),
+            Arc::clone(&self.running),
+        ) {
+            Ok(server) => {
+                lifecycle.server = Some(server);
+                lifecycle.last_port = Some(port);
+                self.enabled.store(true, Ordering::SeqCst);
+                self.last_error.lock().clear();
+                Ok(())
             }
-            info!(target: "modbus", %addr, "Modbus TCP slave listening");
-
-            run_server(listener, memory, map, rx).await;
-
-            if this.epoch.load(Ordering::SeqCst) == my_epoch {
-                this.running.store(false, Ordering::SeqCst);
-            }
-            info!(target: "modbus", %port, "Modbus TCP slave stopped");
-        });
-
-        // Brief yield so an immediate bind error can be reported synchronously.
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        if !self.running.load(Ordering::SeqCst) {
-            let err = self.last_error.lock().clone();
-            if !err.is_empty() {
-                return Err(err);
+            Err(e) => {
+                error!(target: "modbus", error = %e, %port, "Modbus TCP start failed");
+                self.enabled.store(false, Ordering::SeqCst);
+                self.last_error.lock().clone_from(&e);
+                Err(e)
             }
         }
-        Ok(())
     }
 }
 

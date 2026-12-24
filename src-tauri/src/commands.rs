@@ -462,7 +462,9 @@ pub fn get_modbus_status(state: State<'_, AppState>) -> CommandResult<ModbusStat
     CommandResult::ok(state.modbus.status())
 }
 
-#[tauri::command]
+// The three lifecycle commands wait for the server thread, so they run off the
+// main thread (`async`) and never freeze the window.
+#[tauri::command(async)]
 pub fn start_modbus(state: State<'_, AppState>) -> CommandResult<ModbusStatus> {
     match state.modbus.start() {
         Ok(st) => {
@@ -486,7 +488,7 @@ pub fn start_modbus(state: State<'_, AppState>) -> CommandResult<ModbusStatus> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stop_modbus(state: State<'_, AppState>) -> CommandResult<ModbusStatus> {
     let st = state.modbus.stop();
     state.audit.record(
@@ -498,7 +500,7 @@ pub fn stop_modbus(state: State<'_, AppState>) -> CommandResult<ModbusStatus> {
     CommandResult::ok(st)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_modbus_port(state: State<'_, AppState>, port: u16) -> CommandResult<ModbusStatus> {
     match state.modbus.set_port(port) {
         Ok(()) => {
@@ -510,7 +512,15 @@ pub fn set_modbus_port(state: State<'_, AppState>, port: u16) -> CommandResult<M
             );
             CommandResult::ok(state.modbus.status())
         }
-        Err(e) => CommandResult::err(e),
+        Err(e) => {
+            state.audit.record(
+                "operator",
+                "MODBUS_SET_PORT_FAILED",
+                e.clone(),
+                state.memory.program_hash(),
+            );
+            CommandResult::err(e)
+        }
     }
 }
 
