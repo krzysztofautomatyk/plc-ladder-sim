@@ -38,7 +38,8 @@ pub struct ScanTickEvent {
 /// trait, and tests plug in a stub instead of a running application.
 ///
 /// Implementations are called on the scan thread and must not call
-/// `PlcEngine::is_running`: after a fault it waits for that very thread to exit.
+/// `PlcEngine::is_running`: after STOP and after a fault it waits for that very
+/// thread to exit.
 pub trait ScanEvents: Send + Sync + 'static {
     fn scan_tick(&self, tick: &ScanTickEvent);
     fn memory(&self, snapshot: &MemorySnapshot);
@@ -59,8 +60,8 @@ impl<R: tauri::Runtime> ScanEvents for AppHandle<R> {
     }
 }
 
-/// How long a caller waits after a fault for the faulted scan thread to exit.
-const FAULT_EXIT_LIMIT: Duration = Duration::from_millis(500);
+/// How long a caller waits, after STOP or a fault, for the scan thread to exit.
+const THREAD_EXIT_LIMIT: Duration = Duration::from_millis(500);
 
 /// Body of the scan thread, handed to whatever creates the thread.
 type ScanJob = Box<dyn FnOnce() + Send + 'static>;
@@ -152,24 +153,26 @@ impl PlcEngine {
         })
     }
 
-    /// Whether the scan thread is alive. After a fault it first waits (bounded
-    /// by `FAULT_EXIT_LIMIT`) for the thread to exit.
+    /// Whether the scan thread is alive. After STOP or a fault it first waits
+    /// (bounded by `THREAD_EXIT_LIMIT`) for the thread to exit.
     pub fn is_running(&self) -> bool {
-        self.wait_for_faulted_thread();
+        self.wait_for_exiting_thread();
         self.running.load(Ordering::SeqCst)
     }
 
-    /// A faulted scan thread only delivers its events and exits, but `running`
-    /// stays set until then. Waiting closes the window in which RUN pressed
-    /// right after FAULT would be rejected. Only FAULT is waited for: after STOP
-    /// the thread may still be scanning. The limit matters because synchronous
-    /// commands run on the application's main thread, which a hung scan thread
-    /// must not freeze. `ScanEvents` implementations must not call `is_running`
-    /// from the scan thread.
-    fn wait_for_faulted_thread(&self) {
-        let deadline = Instant::now() + FAULT_EXIT_LIMIT;
+    /// A scan thread that was told to stop, or has faulted, only finishes its
+    /// cycle, delivers its events and exits, but `running` stays set until
+    /// then. Waiting closes the window in which RUN pressed right after STOP or
+    /// FAULT would be rejected, and in which the status would still say
+    /// running. The limit matters because synchronous commands run on the
+    /// application's main thread, which a hung scan thread must not freeze.
+    /// `ScanEvents` implementations must not call `is_running` from the scan
+    /// thread.
+    fn wait_for_exiting_thread(&self) {
+        let deadline = Instant::now() + THREAD_EXIT_LIMIT;
         while self.running.load(Ordering::SeqCst)
-            && self.memory.run_state() == PlcRunState::Fault
+            && (self.stop_flag.load(Ordering::SeqCst)
+                || self.memory.run_state() == PlcRunState::Fault)
             && Instant::now() < deadline
         {
             std::thread::sleep(Duration::from_millis(1));
@@ -210,7 +213,7 @@ impl PlcEngine {
         events: impl ScanEvents,
         spawn: impl FnOnce(ScanJob) -> std::io::Result<()>,
     ) -> Result<(), EngineError> {
-        self.wait_for_faulted_thread();
+        self.wait_for_exiting_thread();
         if self.running.swap(true, Ordering::SeqCst) {
             return Err(EngineError::AlreadyRunning);
         }
@@ -232,6 +235,8 @@ impl PlcEngine {
         });
         if let Err(e) = spawn(job) {
             error!(error = %e, "failed to spawn engine thread");
+            // No scan ran, so Q is left alone: clearing it would drop an output
+            // forced while the engine was stopped.
             self.memory.set_run_state(PlcRunState::Stop);
             self.running.store(false, Ordering::SeqCst);
             return Err(EngineError::Spawn(e.to_string()));
@@ -248,17 +253,18 @@ impl PlcEngine {
         events: impl ScanEvents,
         runtime: std::io::Result<tokio::runtime::Runtime>,
     ) {
-        let rt = match runtime {
-            Ok(rt) => rt,
+        match runtime {
+            Ok(rt) => rt.block_on(Arc::clone(&self).scan_loop(events)),
             Err(e) => {
                 error!(error = %e, "failed to build engine runtime");
-                self.memory.raise_fault(100, format!("runtime: {e}"));
-                self.running.store(false, Ordering::SeqCst);
-                return;
+                {
+                    // Through `leave_run`, so an earlier STOP stays a STOP.
+                    let _gate = self.scan_gate.lock();
+                    self.leave_run(Some((100, format!("runtime: {e}"))));
+                }
+                self.send_final_events(&events);
             }
-        };
-
-        rt.block_on(Arc::clone(&self).scan_loop(events));
+        }
         self.finish_scan_thread(|| self.running.store(false, Ordering::SeqCst));
         info!("PLC scan engine stopped");
     }
