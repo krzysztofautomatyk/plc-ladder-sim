@@ -217,6 +217,19 @@ class PlcStore {
     return res;
   }
 
+  /** The editor must never show a program that the backend refused. */
+  private async replaceProgram(candidate: LadderProgram) {
+    const next = normalizeProgram(candidate);
+    this.busy = true;
+    const res = await api.updateProgram(next);
+    this.busy = false;
+    if (res.ok) {
+      this.program = next;
+      this.applyProgramInfo(res.data);
+    }
+    return res;
+  }
+
   async start() {
     await this.pushProgram();
     const res = await api.start();
@@ -435,8 +448,10 @@ class PlcStore {
       this.message = "Demo program loaded";
       await this.refreshProgramFromBackend();
     } else {
-      this.program = createDemoProgram();
-      await this.pushProgram();
+      const retry = await this.replaceProgram(createDemoProgram());
+      this.message = retry.ok
+        ? "Demo program loaded"
+        : `Demo load failed: ${retry.error ?? res.error ?? "update_program failed"}`;
     }
   }
 
@@ -554,13 +569,17 @@ class PlcStore {
       this.program = normalizeProgram(JSON.parse(text) as LadderProgram);
       this.message = "Imported program";
     } else {
+      let parsed: LadderProgram;
       try {
-        this.program = normalizeProgram(JSON.parse(text) as LadderProgram);
-        await this.pushProgram();
-        this.message = "Imported program (client parse)";
+        parsed = normalizeProgram(JSON.parse(text) as LadderProgram);
       } catch {
         this.message = res.error ?? "import failed";
+        return;
       }
+      const retry = await this.replaceProgram(parsed);
+      this.message = retry.ok
+        ? "Imported program (client parse)"
+        : `Import failed: ${retry.error ?? res.error ?? "update_program failed"}`;
     }
   }
 
