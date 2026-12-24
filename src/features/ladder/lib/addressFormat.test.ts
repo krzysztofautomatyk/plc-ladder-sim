@@ -5,6 +5,7 @@ import {
   formToAddress,
   parseVarString,
   prefixToArea,
+  wordOperandError,
 } from "./addressFormat";
 
 describe("formatAddress", () => {
@@ -182,5 +183,21 @@ describe("formToAddress", () => {
       area: "input_reg",
       index: 4,
     });
+  });
+});
+
+describe("wordOperandError", () => {
+  it("refuses a bit address and names the whole word to use", () => {
+    for (const [bit, word] of [["R1.3", "R1"], ["MR1.0", "MR1"], ["IW4.15", "IW4"]]) {
+      expect(wordOperandError(parseVarString(bit)!.address)).toBe(
+        `${bit} is a single bit. MATH, MOVE and CMP need a whole word, e.g. ${word}.`
+      );
+    }
+  });
+
+  it("accepts whole words and bit areas written without a bit number", () => {
+    for (const text of ["R1", "MR1", "IW4", "TV0", "T0", "I0", "Q0", "M0"]) {
+      expect(wordOperandError(parseVarString(text)!.address)).toBeNull();
+    }
   });
 });

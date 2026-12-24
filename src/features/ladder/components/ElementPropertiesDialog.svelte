@@ -11,6 +11,7 @@
     formatAddress,
     parseVarString,
     type VarPrefix,
+    wordOperandError,
   } from "../lib/addressFormat";
   import { instanceNumberError } from "../lib/instanceNumbers";
   import {
@@ -199,6 +200,17 @@
     return p.address;
   }
 
+  /** An operand of MATH, MOVE or CMP, which work on whole words. */
+  function mustParseWord(s: string, label: string): Address | null {
+    const address = mustParse(s, label);
+    const e = address && wordOperandError(address);
+    if (e) {
+      parseError = `${label}: ${e}`;
+      return null;
+    }
+    return address;
+  }
+
   function apply() {
     parseError = "";
     let next: LadderElement = { ...element } as LadderElement;
@@ -279,19 +291,19 @@
         load_address: ld,
       };
     } else if (next.type === "math") {
-      const a = mustParse(addrA, "A");
-      const b = mustParse(addrB, "B");
-      const d = mustParse(addrDest, "dest");
+      const a = mustParseWord(addrA, "A");
+      const b = mustParseWord(addrB, "B");
+      const d = mustParseWord(addrDest, "dest");
       if (!a || !b || !d) return;
       next = { ...next, op: mathOp, a, b, dest: d };
     } else if (next.type === "move") {
-      const s = mustParse(addrA, "source");
-      const d = mustParse(addrDest, "dest");
+      const s = mustParseWord(addrA, "source");
+      const d = mustParseWord(addrDest, "dest");
       if (!s || !d) return;
       next = { ...next, source: s, dest: d };
     } else if (next.type === "compare") {
-      const a = mustParse(addrA, "A");
-      const b = mustParse(addrB, "B");
+      const a = mustParseWord(addrA, "A");
+      const b = mustParseWord(addrB, "B");
       if (!a || !b) return;
       next = { ...next, op: cmpOp, a, b };
     } else if (isWire) {
