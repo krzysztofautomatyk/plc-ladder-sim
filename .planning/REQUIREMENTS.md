@@ -28,6 +28,7 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 - [ ] **SAFE-04**: Dokumentacja opisuje zachowanie wyjść przy FAULT i STOP
 - [ ] **SAFE-05**: RUN wciśnięty zaraz po STOP uruchamia symulację zamiast zwracać „simulation already running”, co potwierdza test
 - [ ] **SAFE-06**: Po STOP aplikacja pokazuje stan zatrzymany: status nie zgłasza `running`, a RUN jest dostępny bez drugiego kliknięcia STOP; po stronie silnika potwierdza to test (CR-01 z przeglądu fazy 1)
+- [ ] **SAFE-07**: Gdy wątek skanu nie może zbudować runtime, aplikacja dostaje informację o FAULT i nie pokazuje symulacji jako działającej, co potwierdza test (WR-02 z przeglądu fazy 1)
 
 ### Błędy silnika
 
@@ -75,6 +76,7 @@ Odłożone.
 | SAFE-04 | Phase 2 | Pending |
 | SAFE-05 | Phase 2 | Pending |
 | SAFE-06 | Phase 2 | Pending |
+| SAFE-07 | Phase 2 | Pending |
 | ERR-01 | Phase 1 | Complete |
 | ERR-02 | Phase 1 | Complete |
 | ERR-03 | Phase 1 | Complete |
@@ -84,10 +86,10 @@ Odłożone.
 | TEST-03 | Phase 4 | Pending |
 
 **Coverage:**
-- v1 requirements: 20 total
-- Mapped to phases: 20
+- v1 requirements: 21 total
+- Mapped to phases: 21
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-24*
-*Last updated: 2026-12-24 after adding SAFE-06*
+*Last updated: 2026-12-24 after adding SAFE-07*

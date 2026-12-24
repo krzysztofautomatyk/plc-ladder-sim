@@ -57,7 +57,7 @@ Plans:
 ### Phase 2: Zerowanie Q przy FAULT i STOP
 **Goal**: Gdy silnik przestaje pracować, wyjścia Q są w znanym stanie: wszystkie wyzerowane, dopóki użytkownik świadomie ich nie wymusi.
 **Depends on**: Phase 1
-**Requirements**: SAFE-01, SAFE-02, SAFE-03, SAFE-04, SAFE-05, SAFE-06
+**Requirements**: SAFE-01, SAFE-02, SAFE-03, SAFE-04, SAFE-05, SAFE-06, SAFE-07
 **Success Criteria** (what must be TRUE):
   1. Gdy program z załączonymi wyjściami wpada w FAULT, wszystkie Q mają wartość 0 zarówno w aplikacji, jak i w odczycie przez Modbus.
   2. Po STOP wszystkie Q mają wartość 0 w aplikacji i przez Modbus i tak zostają, także gdy STOP trafi w środek trwającego skanu; potwierdza to test tego wyścigu.
@@ -65,6 +65,7 @@ Plans:
   4. Dokumentacja mówi, co dzieje się z Q przy FAULT i STOP, które obszary pamięci zachowują wartości i kiedy można ręcznie wymusić wyjście.
   5. RUN wciśnięty zaraz po STOP, zanim wątek skanu skończy cykl, uruchamia symulację i nie zwraca „simulation already running”; potwierdza to test.
   6. Po STOP status nie zgłasza `running`, przycisk RUN jest aktywny, a STOP nie wymaga drugiego kliknięcia; po stronie silnika potwierdza to test (CR-01, `01-REVIEW.md` fazy 1).
+  7. Gdy budowa runtime w wątku skanu się nie uda, aplikacja dostaje informację o FAULT i nie pokazuje symulacji jako działającej; potwierdza to test (WR-02, `01-REVIEW.md` fazy 1).
 **Plans**: TBD
 
 ### Phase 3: Widoczne awarie dziennika audytu

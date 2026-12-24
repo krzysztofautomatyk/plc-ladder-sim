@@ -73,6 +73,7 @@ Recent decisions affecting current work:
 - [Phase 01]: is_running i start_with czekają po FAULT na koniec wątku skanu (najwyżej 500 ms), po STOP nie czekają
 - [Phase 01]: RUN tuż po STOP może zwrócić 'simulation already running' (wątek skanu śpi do końca cyklu); użytkownik zdecydował naprawić to w Phase 2 (SAFE-05)
 - [Phase 01]: CR-01 z przeglądu (po STOP interfejs zostaje w stanie "działa") użytkownik przeniósł do Phase 2 (SAFE-06)
+- [Phase 01]: WR-02 z przeglądu (błąd budowy runtime daje FAULT bez zdarzenia) użytkownik przeniósł do Phase 2 (SAFE-07)
 
 ### Pending Todos
 

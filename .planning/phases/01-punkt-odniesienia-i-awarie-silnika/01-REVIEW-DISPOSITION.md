@@ -13,7 +13,7 @@ findings:
     title: "Testy nie wykrywają usunięcia części nowych gwarancji cyklu życia"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: deferred
     title: "Błąd budowy runtime przechodzi w FAULT bez żadnego zdarzenia"
   - id: WR-03
     severity: warning
@@ -39,7 +39,7 @@ findings:
     severity: info
     disposition: open
     title: "Nieużywany prop `onChange` w `LadderElementHost`"
-open: 9
+open: 7
 total: 9
 recorded: 2026-12-24T06:22:27.645Z
 ---
@@ -50,7 +50,7 @@ recorded: 2026-12-24T06:22:27.645Z
 |---------|----------|-------------|--------|
 | CR-01 | critical | deferred | odłożone do fazy 2 decyzją użytkownika (SAFE-06) |
 | WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
+| WR-02 | warning | deferred | odłożone do fazy 2 decyzją użytkownika (SAFE-07) |
 | WR-03 | warning | open | - |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
