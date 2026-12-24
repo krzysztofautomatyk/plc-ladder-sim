@@ -5,7 +5,7 @@ titles: json
 findings:
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: deferred
     title: "Po STOP interfejs dostaje `running: true` i nie dostaje już żadnej aktualizacji"
   - id: WR-01
     severity: warning
@@ -48,7 +48,7 @@ recorded: 2026-12-24T06:22:27.645Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
+| CR-01 | critical | deferred | odłożone do fazy 2 decyzją użytkownika (SAFE-06) |
 | WR-01 | warning | open | - |
 | WR-02 | warning | open | - |
 | WR-03 | warning | open | - |
