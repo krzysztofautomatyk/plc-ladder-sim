@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Zerowanie Q przy FAULT i STOP
-status: executing
-stopped_at: Completed 02-03-PLAN.md
-last_updated: "2026-12-24T17:40:31.435Z"
+status: verifying
+stopped_at: Completed 02-04-PLAN.md
+last_updated: "2026-12-24T17:51:50.547Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 02 execution started
-state_head: 6fa7bd4f7cbd55dee4ea9a03d353cf5d52dd2dc6
+state_head: d7a5dc686a27eeead44fbc2088e126b44d92db2b
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 10
-  completed_plans: 9
+  completed_plans: 10
   percent: 40
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 
 Phase: 02 (Zerowanie Q przy FAULT i STOP) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-24 — Phase 02 execution started
 
 Progress: [████░░░░░░] 40%
@@ -65,6 +65,7 @@ Progress: [████░░░░░░] 40%
 | Phase 02 P01 | 7 min | 3 tasks | 6 files |
 | Phase 02 P02 | 5min | 3 tasks | 9 files |
 | Phase 02 P03 | 3min | 2 tasks | 2 files |
+| Phase 02 P04 | 10min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -94,6 +95,8 @@ Recent decisions affecting current work:
 - [Phase 02]: Mock przeglądarkowy odpowiada błędem na get_memory_snapshot bez logowania, bo store pyta co 500 ms
 - [Phase 02]: Adres z bitem jako operand MOVE, MATH lub CMP jest błędem kompilacji (CompileError::BitAddressAsWord)
 - [Phase 02]: Powtórzony numer timera lub licznika jest błędem kompilacji; liczą się tylko włączone sieci, pule TON/TOF/RTO i CTU/CTD są osobne
+- [Phase 02]: Dokumentacja mówi wprost, że STOP nie chroni przed klientem Modbus z prawem zapisu i że timery i liczniki (także RTO) po RUN liczą od zera
+- [Phase 02]: SAFE-06 i SAFE-08 potwierdzone w oknie Tauri: kroki 2-4, 6 i 7 testu dymnego 02-04 mają PASS; trzy human-checki czekają na człowieka
 
 ### Pending Todos
 
@@ -138,6 +141,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T17:40:31.322Z
-Stopped at: Completed 02-03-PLAN.md
+Last session: 2026-12-24T17:51:50.445Z
+Stopped at: Completed 02-04-PLAN.md
 Resume file: None
