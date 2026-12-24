@@ -49,7 +49,7 @@ Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd 
   - `src-tauri/src/lib.rs`: ostrzeżenie o łańcuchu powstaje tylko, gdy `restored > 0`, więc plik z samymi nieparsowalnymi liniami nie daje ostrzeżenia.
   - `src-tauri/src/plc/memory.rs` (`raise_fault`, `set_run_state`): wyjścia Q nie są zerowane przy FAULT ani STOP.
   - `src-tauri/src/commands.rs`: brak testów. `set_coil`, `set_holding_register`, `set_memory_bit`, `set_memory_word`, `upsert_symbol`, `remove_symbol` i `clear_logs` nie tworzą wpisów audytu.
-- Zastane, potwierdzone 2026-12-24: interfejs przy starcie ładuje projekt Water Tank, włącza zapis Modbus i uruchamia serwer na `127.0.0.1` (`src/shared/stores/plc.svelte.ts`, `loadWaterTank`), więc domyślne „zapis wyłączony” dotyczy tylko backendu.
+- Naprawione 2026-12-24 (zadanie 261224-b3u): interfejs nie włącza już zapisu Modbus ani nie uruchamia serwera przy starcie i przy ładowaniu Water Tank; robi to tylko świadoma akcja użytkownika.
 - Do rozstrzygnięcia przy planowaniu: zerowanie Q musi uwzględniać trwający skan w osobnym wątku oraz zapisy Q z UI i Modbus, gdy silnik nie pracuje.
 - Zależności frontendu nie były jeszcze instalowane i żadne testy nie były uruchamiane w tym środowisku.
 
