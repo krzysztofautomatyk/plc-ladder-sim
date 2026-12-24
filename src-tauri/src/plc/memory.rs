@@ -181,6 +181,12 @@ impl PlcMemory {
         self.coils.write().fill(false);
     }
 
+    /// Holds the coil area, so a test can stall `clear_coils`.
+    #[cfg(test)]
+    pub(crate) fn hold_coils(&self) -> parking_lot::RwLockReadGuard<'_, Vec<bool>> {
+        self.coils.read()
+    }
+
     // -------------------------------------------------------------------------
     // Discrete inputs
     // -------------------------------------------------------------------------

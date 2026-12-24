@@ -1583,6 +1583,43 @@ mod tests {
         assert_eq!(mem.scan_count(), 0);
     }
 
+    /// Stalls the clearing of Q while the engine leaves RUN, and checks that
+    /// neither the run state nor IR0 shows the new state yet.
+    fn assert_clears_before_publishing(fault: Option<(u16, String)>, expected: PlcRunState) {
+        let (mem, eng) = coil_q0_engine();
+        mem.set_run_state(PlcRunState::Run);
+        mem.set_coil(0, true).unwrap();
+        let coils = mem.hold_coils();
+
+        let leaver = {
+            let eng = Arc::clone(&eng);
+            std::thread::spawn(move || {
+                let _gate = eng.scan_gate.lock();
+                eng.leave_run(fault);
+            })
+        };
+        wait_until(|| eng.scan_gate.is_locked());
+        // Only gives a wrong order time to publish; no result is awaited with it.
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(mem.run_state(), PlcRunState::Run);
+        assert_eq!(mem.get_input_reg(0).unwrap(), 1, "IR0 still says RUN");
+        drop(coils);
+        leaver.join().unwrap();
+
+        assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.run_state(), expected);
+    }
+
+    #[test]
+    fn stop_clears_outputs_before_publishing_the_state() {
+        assert_clears_before_publishing(None, PlcRunState::Stop);
+    }
+
+    #[test]
+    fn fault_clears_outputs_before_publishing_the_state() {
+        assert_clears_before_publishing(Some((3, "divide by zero".into())), PlcRunState::Fault);
+    }
+
     /// Like `Sink`, but keeps the scan thread inside the first `scan_tick`
     /// until released.
     struct HoldOnTick {
