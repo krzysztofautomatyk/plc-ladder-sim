@@ -1485,6 +1485,23 @@ mod tests {
         assert_holdings(&memory, &THREE);
     }
 
+    #[test]
+    fn fc15_requires_enable_and_then_applies() {
+        let memory = PlcMemory::new().into_arc();
+        let map = ModbusMap::new();
+        assert_eq!(
+            fc15(&memory, &map, 0, &[true, true]).unwrap_err(),
+            ExceptionCode::ServerDeviceFailure
+        );
+        assert!(!memory.get_coil(0).unwrap());
+        assert!(!memory.get_coil(1).unwrap());
+
+        memory.set_allow_modbus_write(true);
+        fc15(&memory, &map, 0, &[true, true]).unwrap();
+        assert!(memory.get_coil(0).unwrap());
+        assert!(memory.get_coil(1).unwrap());
+    }
+
     /// FC15 with all-true values must fail and leave every listed coil false.
     fn assert_fc15_rejected(entries: Vec<ModbusMapEntry>, start: u16, qty: usize, coils: &[u16]) {
         let (memory, map) = writable(WriteProtectMode::Strict, entries);
