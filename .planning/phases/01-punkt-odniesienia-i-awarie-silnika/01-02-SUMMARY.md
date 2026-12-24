@@ -85,7 +85,7 @@ status: complete
 
 # Phase 1 Plan 02: Awarie silnika Summary
 
-**Silnik skanu wysyła zdarzenia przez trait ScanEvents, nieudane utworzenie wątku zostawia go w STOP, RUN działa tuż po FAULT, a zachowanie potwierdza 12 testów, z czego 11 na prawdziwym lub odmówionym wątku skanu i jeden na odrzuconym drugim starcie**
+**Silnik skanu wysyła zdarzenia przez trait ScanEvents, nieudane utworzenie wątku zostawia go w STOP, RUN działa tuż po FAULT, a zachowanie potwierdza 12 nowych testów silnika**
 
 ## Performance
 

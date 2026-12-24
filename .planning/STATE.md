@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Punkt odniesienia i awarie silnika
 status: executing
-stopped_at: Completed 01-01-PLAN.md
-last_updated: "2026-12-24T05:56:07.886Z"
+stopped_at: Completed 01-02-PLAN.md
+last_updated: "2026-12-24T06:02:12.937Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 01 execution started
-state_head: 4c807a389eba05c3701317f06151ac55ea7e7281
+state_head: 1b3d434706a6719f48b0580168fdab4268d06e96
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 3
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 ## Current Position
 
 Phase: 01 (Punkt odniesienia i awarie silnika) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 01 execution started
 
@@ -57,6 +57,7 @@ Progress: [░░░░░░░░░░] 0%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 01 P01 | 10 min | 3 tasks | 4 files |
+| Phase 01 P02 | 6 min | 3 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -69,6 +70,8 @@ Recent decisions affecting current work:
 - [Roadmap]: Testy błędów silnika (ERR) powstają przed zmianą zachowania Q (SAFE)
 - [Roadmap]: Testy komend (TEST) są na końcu, bo sprawdzają wpisy audytu z AUDIT-04 i zachowanie Q z SAFE
 - [Phase 01]: insert-phase: wszystkie większe zastane problemy z zależnościami (cargo audit, npm audit) idą do fazy 1.1; faza 1 jest kontynuowana
+- [Phase 01]: is_running i start_with czekają po FAULT na koniec wątku skanu (najwyżej 500 ms), po STOP nie czekają
+- [Phase 01]: Otwarte, do decyzji użytkownika: RUN tuż po STOP może zwrócić 'simulation already running' (wątek skanu śpi do końca cyklu)
 
 ### Pending Todos
 
@@ -101,6 +104,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T05:55:42.816Z
-Stopped at: Completed 01-01-PLAN.md
+Last session: 2026-12-24T06:02:12.918Z
+Stopped at: Completed 01-02-PLAN.md
 Resume file: None

@@ -29,10 +29,10 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 
 ### Błędy silnika
 
-- [ ] **ERR-01**: Każdy wariant `ScanError` ma test, który przechodzi przez silnik do FAULT z właściwym kodem i komunikatem
+- [x] **ERR-01**: Każdy wariant `ScanError` ma test, który przechodzi przez silnik do FAULT z właściwym kodem i komunikatem
 - [ ] **ERR-02**: Testy pokazują, że błędny program lub adres spoza zakresu nie powoduje paniki w ścieżce skanu
-- [ ] **ERR-03**: Ze stanu FAULT da się wyjść i uruchomić symulację ponownie, co potwierdza test
-- [ ] **ERR-04**: Gdy nie da się utworzyć wątku skanu, start zwraca błąd, silnik wraca do STOP i można spróbować ponownie
+- [x] **ERR-03**: Ze stanu FAULT da się wyjść i uruchomić symulację ponownie, co potwierdza test
+- [x] **ERR-04**: Gdy nie da się utworzyć wątku skanu, start zwraca błąd, silnik wraca do STOP i można spróbować ponownie
 
 ### Testy komend
 
@@ -71,10 +71,10 @@ Odłożone.
 | SAFE-02 | Phase 2 | Pending |
 | SAFE-03 | Phase 2 | Pending |
 | SAFE-04 | Phase 2 | Pending |
-| ERR-01 | Phase 1 | Pending |
+| ERR-01 | Phase 1 | Complete |
 | ERR-02 | Phase 1 | Pending |
-| ERR-03 | Phase 1 | Pending |
-| ERR-04 | Phase 1 | Pending |
+| ERR-03 | Phase 1 | Complete |
+| ERR-04 | Phase 1 | Complete |
 | TEST-01 | Phase 4 | Pending |
 | TEST-02 | Phase 4 | Pending |
 | TEST-03 | Phase 4 | Pending |
