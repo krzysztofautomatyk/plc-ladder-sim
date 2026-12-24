@@ -237,6 +237,38 @@ fn bit_ref(a: &Address) -> BitRef {
     (a.area, a.index, a.bit)
 }
 
+/// A bit address written the way the editor shows it: R1.3, MR1.3, IW4.2.
+fn bit_address_label(area: MemArea, index: u16, bit: u8) -> String {
+    let prefix = match area {
+        MemArea::Coil => "Q",
+        MemArea::Discrete => "I",
+        MemArea::Holding => "R",
+        MemArea::InputReg => "IW",
+        MemArea::MemoryBit => "M",
+        MemArea::MemoryWord => "MR",
+    };
+    format!("{prefix}{index}.{bit}")
+}
+
+/// Operand of MOVE, MATH or CMP. These work on whole words, so a bit number is
+/// an error: dropping it would overwrite or compare the other fifteen bits.
+fn word_ref(
+    network: usize,
+    element: &str,
+    operand: &'static str,
+    a: &Address,
+) -> Result<(MemArea, u16), CompileError> {
+    match a.bit {
+        None => Ok((a.area, a.index)),
+        Some(bit) => Err(CompileError::BitAddressAsWord {
+            address: bit_address_label(a.area, a.index, bit),
+            network,
+            element: element.to_string(),
+            operand,
+        }),
+    }
+}
+
 /// Bytecode instruction executed by the scan engine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Instruction {
@@ -366,6 +398,17 @@ pub enum CompileError {
     EmptyRung(String),
     #[error("rung {0}: invalid element: {1}")]
     InvalidElement(String, String),
+    // The messages below start with the fault itself, because the message bar
+    // shows only the beginning. `network` is the number in the diagram header.
+    #[error(
+        "bit address {address} used as word: network {network}, element {element} ({operand})"
+    )]
+    BitAddressAsWord {
+        address: String,
+        network: usize,
+        element: String,
+        operand: &'static str,
+    },
     #[error("serialization failed: {0}")]
     Serialize(String),
 }
@@ -387,7 +430,8 @@ pub fn compile(program: LadderProgram) -> Result<CompiledProgram, CompileError> 
     let mut instructions = Vec::new();
     let mut debug_map = BTreeMap::new();
 
-    for rung in &program.rungs {
+    // Counted before the disabled networks are skipped, as the diagram does.
+    for (network, rung) in program.rungs.iter().enumerate() {
         if !rung.enabled {
             continue;
         }
@@ -408,12 +452,12 @@ pub fn compile(program: LadderProgram) -> Result<CompiledProgram, CompileError> 
                         format!("empty OR branch {bi}"),
                     ));
                 }
-                compile_elements(branch, &mut instructions, &mut debug_map)?;
+                compile_elements(branch, network, &mut instructions, &mut debug_map)?;
             }
             instructions.push(Instruction::OrEnd);
         }
 
-        compile_elements(&rung.elements, &mut instructions, &mut debug_map)?;
+        compile_elements(&rung.elements, network, &mut instructions, &mut debug_map)?;
 
         instructions.push(Instruction::EndRung {
             rung_id: rung.id.clone(),
@@ -434,6 +478,7 @@ pub fn compile(program: LadderProgram) -> Result<CompiledProgram, CompileError> 
 
 fn compile_elements(
     elements: &[LadderElement],
+    network: usize,
     instructions: &mut Vec<Instruction>,
     debug_map: &mut BTreeMap<String, usize>,
 ) -> Result<(), CompileError> {
@@ -586,17 +631,17 @@ fn compile_elements(
                 debug_map.insert(id.clone(), idx);
                 instructions.push(Instruction::Math {
                     op: *op,
-                    a: (a.area, a.index),
-                    b: (b.area, b.index),
-                    dest: (dest.area, dest.index),
+                    a: word_ref(network, id, "MATH a", a)?,
+                    b: word_ref(network, id, "MATH b", b)?,
+                    dest: word_ref(network, id, "MATH dest", dest)?,
                     element_id: id.clone(),
                 });
             }
             LadderElement::Move { id, source, dest } => {
                 debug_map.insert(id.clone(), idx);
                 instructions.push(Instruction::Move {
-                    source: (source.area, source.index),
-                    dest: (dest.area, dest.index),
+                    source: word_ref(network, id, "MOVE source", source)?,
+                    dest: word_ref(network, id, "MOVE dest", dest)?,
                     element_id: id.clone(),
                 });
             }
@@ -604,8 +649,8 @@ fn compile_elements(
                 debug_map.insert(id.clone(), idx);
                 instructions.push(Instruction::Compare {
                     op: *op,
-                    a: (a.area, a.index),
-                    b: (b.area, b.index),
+                    a: word_ref(network, id, "CMP a", a)?,
+                    b: word_ref(network, id, "CMP b", b)?,
                     element_id: id.clone(),
                 });
             }
@@ -626,7 +671,7 @@ fn compile_elements(
                             format!("empty parallel branch {bi}"),
                         ));
                     }
-                    compile_elements(branch, instructions, debug_map)?;
+                    compile_elements(branch, network, instructions, debug_map)?;
                 }
                 instructions.push(Instruction::OrEnd);
             }
@@ -1176,6 +1221,14 @@ mod tests {
         Address { area, index, bit }
     }
 
+    /// Operand of MOVE, MATH or CMP, where a bit number is a compile error.
+    fn rand_word_addr(r: &mut u64) -> Address {
+        Address {
+            bit: None,
+            ..rand_addr(r)
+        }
+    }
+
     fn maybe_addr(r: &mut u64) -> Option<Address> {
         if lcg(r).is_multiple_of(2) {
             Some(rand_addr(r))
@@ -1232,20 +1285,20 @@ mod tests {
                     2 => MathOp::Mul,
                     _ => MathOp::Div,
                 },
-                a: rand_addr(r),
-                b: rand_addr(r),
-                dest: rand_addr(r),
+                a: rand_word_addr(r),
+                b: rand_word_addr(r),
+                dest: rand_word_addr(r),
             },
             9 => LadderElement::Move {
                 id,
-                source: rand_addr(r),
-                dest: rand_addr(r),
+                source: rand_word_addr(r),
+                dest: rand_word_addr(r),
             },
             10 => LadderElement::Compare {
                 id,
                 op: CmpOp::Ge,
-                a: rand_addr(r),
-                b: rand_addr(r),
+                a: rand_word_addr(r),
+                b: rand_word_addr(r),
             },
             11 => LadderElement::Wire { id },
             _ => LadderElement::CoilReset {
@@ -1258,16 +1311,17 @@ mod tests {
     #[test]
     fn fuzz_random_programs_never_panic_and_roundtrip() {
         let mut r: u64 = 0x9E3779B97F4A7C15;
-        for _ in 0..500 {
+        for i in 0..500 {
             let n = 1 + (lcg(&mut r) % 6) as usize;
             let elements: Vec<LadderElement> = (0..n).map(|_| rand_element(&mut r)).collect();
-            // Compilation must be total: Ok or a typed Err, never a panic.
-            if let Ok(c) = compile(single_rung(elements)) {
-                assert_eq!(c.hash.len(), 64);
-                let bytes = export_bytecode(&c).unwrap();
-                let c2 = import_bytecode(&bytes).unwrap();
-                assert_eq!(c.instructions, c2.instructions);
-            }
+            // The generator builds only valid programs, so a rejected one is
+            // a bug and must not be skipped. Rejections have their own tests.
+            let c = compile(single_rung(elements))
+                .unwrap_or_else(|e| panic!("program {i} rejected: {e}"));
+            assert_eq!(c.hash.len(), 64);
+            let bytes = export_bytecode(&c).unwrap();
+            let c2 = import_bytecode(&bytes).unwrap();
+            assert_eq!(c.instructions, c2.instructions);
         }
     }
 

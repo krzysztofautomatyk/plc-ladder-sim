@@ -3068,6 +3068,14 @@ mod tests {
             Address { area, index, bit }
         }
 
+        /// Operand of MOVE, MATH or CMP, where a bit number is a compile error.
+        fn word_address(&mut self) -> Address {
+            Address {
+                bit: None,
+                ..self.address()
+            }
+        }
+
         fn optional_address(&mut self) -> Option<Address> {
             if self.pick(2) == 0 {
                 Some(self.address())
@@ -3189,14 +3197,14 @@ mod tests {
                         2 => MathOp::Mul,
                         _ => MathOp::Div,
                     },
-                    a: self.address(),
-                    b: self.address(),
-                    dest: self.address(),
+                    a: self.word_address(),
+                    b: self.word_address(),
+                    dest: self.word_address(),
                 },
                 14 => LadderElement::Move {
                     id: id.clone(),
-                    source: self.address(),
-                    dest: self.address(),
+                    source: self.word_address(),
+                    dest: self.word_address(),
                 },
                 15 => LadderElement::Compare {
                     id: id.clone(),
@@ -3208,8 +3216,8 @@ mod tests {
                         4 => CmpOp::Lt,
                         _ => CmpOp::Le,
                     },
-                    a: self.address(),
-                    b: self.address(),
+                    a: self.word_address(),
+                    b: self.word_address(),
                 },
                 16 => LadderElement::Wire { id: id.clone() },
                 _ => {
