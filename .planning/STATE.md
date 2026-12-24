@@ -4,10 +4,10 @@ current_phase: 2
 current_phase_name: Zerowanie Q przy FAULT i STOP
 status: planning
 stopped_at: Phase 01.1 complete, ready to plan Phase 2
-last_updated: "2026-12-24T12:55:05.235Z"
+last_updated: "2026-12-24T12:59:41.561Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 01.1 complete, transitioned to Phase 2
-state_head: 989240b0d778200de6e5aa139e0eac1b96c85d68
+state_head: ec395d52b40c7e25ab39bc6a9d1106ec5956b17a
 progress:
   total_phases: 5
   completed_phases: 2
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 Phase: 2 — Zerowanie Q przy FAULT i STOP
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-24 — Phase 01.1 complete, transitioned to Phase 2
+Last activity: 2026-12-24 — Completed quick task 261224-jc8: hash załadowanego programu w stopce
 
 Progress: [████░░░░░░] 40%
 
@@ -99,8 +99,6 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 - [Phase 3]: Po nieudanym zapisie kolejne wpisy odwołują się do brakującego, więc następny start zgłosi przerwany łańcuch. Trzeba ustalić, czy to pożądane i co robić z trwale uszkodzonym plikiem
 - [Phase 3]: Weryfikacja audytu przy starcie działa, zanim powstanie okno; samo zdarzenie może nie dotrzeć do UI
 - [Phase 4]: Do ustalenia, kiedy zapisywać liczbę zapisów Modbus i czy powtarzające się odmowy też zliczać (klient przy wyłączonym zapisie może je wywoływać wiele razy na sekundę)
-- [Phase 01.1]: stopka pokazuje hash programu demo do pierwszego RUN (loadWaterTank nie aktualizuje status.program_hash); zastany kod w src/, nie poprawiono
-
 ### Quick Tasks Completed
 
 | # | Description | Date | Commit | Directory |
@@ -109,6 +107,7 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 | 261224-b3u | Zimny start i ładowanie Water Tank nie włączają serwera ani zapisu Modbus | 2026-12-24 | d366321 | [261224-b3u-zimny-start-nie-wlacza-modbus-ani-zapisu](./quick/261224-b3u-zimny-start-nie-wlacza-modbus-ani-zapisu/) |
 | 261224-c6b | Mapa Water Tank: zapisywalne tylko HR R/W, atomowe FC15/16, mapa zostaje przy włączonym zapisie | 2026-12-24 | 9a9055e | [261224-c6b-ograniczenie-zapisu-mapy-water-tank](./quick/261224-c6b-ograniczenie-zapisu-mapy-water-tank/) |
 | 261224-c4d | Utwardzenie po przeglądzie: wybór gałęzi z klawiatury, svelte-check 0/0 z --fail-on-warnings, testy Modbus, mock w przeglądarce, aktualne opisy | 2026-12-24 | 2f8cc12 | [261224-c4d-utwardzenie-po-przegladzie](./quick/261224-c4d-utwardzenie-po-przegladzie/) |
+| 261224-jc8 | Stopka pokazuje hash załadowanego programu po starcie, Water Tank, Demo i imporcie JSON | 2026-12-24 | ec395d5 | [261224-jc8-po-starcie-stopka-pokazuje-hash-programu](./quick/261224-jc8-po-starcie-stopka-pokazuje-hash-programu/) |
 
 ### Roadmap Evolution
 
