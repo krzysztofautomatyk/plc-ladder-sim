@@ -5,6 +5,7 @@
 use super::compiler::MemArea;
 use super::memory::PlcMemory;
 use super::modbus_map::{ModbusMap, ModbusTable, ResolvedBit, ResolvedReg, WriteProtectMode};
+use crate::audit::AuditTrail;
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::future::Future;
@@ -700,7 +701,7 @@ pub struct ModbusController {
 }
 
 impl ModbusController {
-    pub fn new(memory: Arc<PlcMemory>, map: Arc<ModbusMap>) -> Arc<Self> {
+    pub fn new(memory: Arc<PlcMemory>, map: Arc<ModbusMap>, _audit: Arc<AuditTrail>) -> Arc<Self> {
         Arc::new(Self {
             memory,
             map,
@@ -802,7 +803,7 @@ impl ModbusController {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::plc::compiler::{compile, Address, LadderElement, LadderProgram, MathOp, Rung};
     use crate::plc::engine::{PlcEngine, ScanEvents, ScanTickEvent};
@@ -1852,7 +1853,7 @@ mod tests {
     // ─── Server lifecycle, over real loopback sockets ───
 
     /// A port the OS picked, free again once the probe listener is dropped.
-    fn free_port() -> u16 {
+    pub(crate) fn free_port() -> u16 {
         std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -1862,23 +1863,32 @@ mod tests {
 
     /// A controller listening on a free port, with SCADA writes enabled.
     fn running_server() -> (Arc<ModbusController>, Arc<PlcMemory>, u16) {
-        let memory = PlcMemory::new().into_arc();
-        memory.set_allow_modbus_write(true);
-        let controller = ModbusController::new(Arc::clone(&memory), ModbusMap::new());
-        let port = free_port();
-        controller.set_port(port).unwrap();
-        controller.start().unwrap();
+        let (controller, memory, port, _audit) = running_server_with_audit();
         (controller, memory, port)
     }
 
-    fn connect(port: u16) -> std::io::Result<std::net::TcpStream> {
+    /// `running_server` together with the audit trail of the server.
+    fn running_server_with_audit() -> (Arc<ModbusController>, Arc<PlcMemory>, u16, Arc<AuditTrail>)
+    {
+        let memory = PlcMemory::new().into_arc();
+        memory.set_allow_modbus_write(true);
+        let audit = AuditTrail::new();
+        let controller =
+            ModbusController::new(Arc::clone(&memory), ModbusMap::new(), Arc::clone(&audit));
+        let port = free_port();
+        controller.set_port(port).unwrap();
+        controller.start().unwrap();
+        (controller, memory, port, audit)
+    }
+
+    pub(crate) fn connect(port: u16) -> std::io::Result<std::net::TcpStream> {
         let stream = std::net::TcpStream::connect((DEFAULT_MODBUS_BIND, port))?;
         stream.set_read_timeout(Some(std::time::Duration::from_secs(2)))?;
         Ok(stream)
     }
 
     /// FC06 write to R0; succeeds only if the server echoes the request.
-    fn write_r0(stream: &mut std::net::TcpStream, value: u16) -> std::io::Result<()> {
+    pub(crate) fn write_r0(stream: &mut std::net::TcpStream, value: u16) -> std::io::Result<()> {
         use std::io::{Read, Write};
 
         let [hi, lo] = value.to_be_bytes();
@@ -1948,7 +1958,11 @@ mod tests {
     fn start_on_a_busy_port_returns_the_error() {
         let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = holder.local_addr().unwrap().port();
-        let controller = ModbusController::new(PlcMemory::new().into_arc(), ModbusMap::new());
+        let controller = ModbusController::new(
+            PlcMemory::new().into_arc(),
+            ModbusMap::new(),
+            AuditTrail::new(),
+        );
         controller.set_port(port).unwrap();
 
         let begun = std::time::Instant::now();
@@ -2026,5 +2040,105 @@ mod tests {
         write_r0(&mut client, 6).unwrap();
         assert_eq!(memory.get_holding(0).unwrap(), 6);
         controller.stop();
+    }
+
+    // ─── Audit trail of write requests ───
+
+    /// Actor, action and detail of every audit entry.
+    fn entries(audit: &AuditTrail) -> Vec<(String, String, String)> {
+        audit
+            .entries()
+            .into_iter()
+            .map(|e| (e.actor, e.action, e.detail))
+            .collect()
+    }
+
+    /// An entry that `entries` gives for something a client did.
+    fn from_client(action: &str, detail: &str) -> (String, String, String) {
+        ("modbus".into(), action.into(), detail.into())
+    }
+
+    /// Sends one request and returns the PDU of the reply.
+    fn transact(stream: &mut std::net::TcpStream, pdu: &[u8]) -> std::io::Result<Vec<u8>> {
+        use std::io::{Read, Write};
+
+        let length = u8::try_from(pdu.len() + 1).unwrap();
+        // MBAP: txn=1 proto=0 len unit=1
+        let mut request = vec![0, 1, 0, 0, 0, length, 1];
+        request.extend_from_slice(pdu);
+        stream.write_all(&request)?;
+        let mut header = [0u8; 7];
+        stream.read_exact(&mut header)?;
+        let rest = usize::from(u16::from_be_bytes([header[4], header[5]])) - 1;
+        let mut reply = vec![0u8; rest];
+        stream.read_exact(&mut reply)?;
+        Ok(reply)
+    }
+
+    #[test]
+    fn first_write_is_recorded_with_its_target() {
+        let (controller, _memory, port, audit) = running_server_with_audit();
+
+        write_r0(&mut connect(port).unwrap(), 7).unwrap();
+
+        assert_eq!(
+            entries(&audit),
+            [from_client("MODBUS_WRITE", "FC06 addr=0 R0=7")]
+        );
+        controller.stop();
+    }
+
+    #[test]
+    fn writes_over_new_connections_share_one_series() {
+        let (controller, _memory, port, audit) = running_server_with_audit();
+
+        for value in 1..=5 {
+            write_r0(&mut connect(port).unwrap(), value).unwrap();
+        }
+        controller.stop();
+
+        assert_eq!(
+            entries(&audit),
+            [
+                from_client("MODBUS_WRITE", "FC06 addr=0 R0=1"),
+                from_client("MODBUS_WRITE_COUNT", "requests=4"),
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_leave_no_entry() {
+        let (controller, _memory, port, audit) = running_server_with_audit();
+        let mut client = connect(port).unwrap();
+
+        // FC01 to FC04, one value from address 0.
+        for function in 1..=4 {
+            let reply = transact(&mut client, &[function, 0, 0, 0, 1]).unwrap();
+            assert_eq!(reply[0], function, "{reply:?}");
+        }
+        controller.stop();
+
+        assert_eq!(entries(&audit), []);
+    }
+
+    #[test]
+    fn empty_accepted_write_leaves_no_entry() {
+        let (controller, _memory, port, audit) = running_server_with_audit();
+        let mut client = connect(port).unwrap();
+
+        // FC15 and FC16 from address 0 with quantity 0 and no data bytes.
+        for function in [0x0F, 0x10] {
+            let reply = transact(&mut client, &[function, 0, 0, 0, 0, 0]).unwrap();
+            assert_eq!(reply, [function, 0, 0, 0, 0]);
+        }
+        assert_eq!(entries(&audit), []);
+
+        // They started no series either.
+        write_r0(&mut client, 5).unwrap();
+        controller.stop();
+        assert_eq!(
+            entries(&audit),
+            [from_client("MODBUS_WRITE", "FC06 addr=0 R0=5")]
+        );
     }
 }

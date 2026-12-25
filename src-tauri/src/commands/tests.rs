@@ -3,6 +3,7 @@
 //! calls `AuditTrail::open` unless it gives it a folder of its own.
 
 use super::*;
+use crate::plc::modbus::tests::{connect, free_port, write_r0};
 use crate::plc::modbus_map::ModbusMap;
 use crate::plc::symbols::DataType;
 use std::path::PathBuf;
@@ -13,10 +14,11 @@ use tauri::Manager;
 fn app() -> tauri::App<MockRuntime> {
     let app = mock_app();
     let memory = PlcMemory::new().into_arc();
+    let audit = AuditTrail::new();
     app.manage(AppState {
         engine: PlcEngine::new(Arc::clone(&memory)),
-        audit: AuditTrail::new(),
-        modbus: ModbusController::new(Arc::clone(&memory), ModbusMap::new()),
+        modbus: ModbusController::new(Arc::clone(&memory), ModbusMap::new(), Arc::clone(&audit)),
+        audit,
         symbols: SymbolTable::new(),
         mem_config: crate::plc::memconfig::MemoryConfigStore::new(),
         memory,
@@ -338,4 +340,73 @@ fn check_program_answers_as_a_load_would() {
     let refused = check_program(program);
     assert!(!refused.ok);
     assert_eq!(refused.error, loaded.err());
+}
+
+/// An entry that `entries` gives for something a Modbus client did.
+fn from_client(action: &str, detail: &str) -> (String, String, String) {
+    ("modbus".into(), action.into(), detail.into())
+}
+
+/// Starts the server on a free port with SCADA writes enabled, past the
+/// commands, so that the trail holds no entry of theirs.
+fn start_server(state: &AppState) -> u16 {
+    let port = free_port();
+    state.modbus.set_port(port).unwrap();
+    state.modbus.start().unwrap();
+    state.memory.set_allow_modbus_write(true);
+    port
+}
+
+/// R0=1, R0=2 and R0=3, over one connection.
+fn write_three_times(port: u16) {
+    let mut client = connect(port).unwrap();
+    for value in 1..=3 {
+        write_r0(&mut client, value).unwrap();
+    }
+}
+
+/// What `write_three_times` leaves once its series has ended.
+fn three_writes() -> [(String, String, String); 2] {
+    [
+        from_client("MODBUS_WRITE", "FC06 addr=0 R0=1"),
+        from_client("MODBUS_WRITE_COUNT", "requests=2"),
+    ]
+}
+
+#[test]
+fn stop_records_the_count_before_itself() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let port = start_server(&state);
+    write_three_times(port);
+
+    assert!(stop_modbus(app.state()).ok);
+
+    let [first, count] = three_writes();
+    let stop = operator("MODBUS_STOP", &format!("port={port}"));
+    assert_eq!(entries(&state), [first, count, stop]);
+}
+
+#[test]
+fn port_change_records_the_count_before_itself() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let port = start_server(&state);
+    write_three_times(port);
+    let new_port = free_port();
+
+    assert!(set_modbus_port(app.state(), new_port).ok);
+
+    let [first, count] = three_writes();
+    let change = operator("MODBUS_SET_PORT", &new_port.to_string());
+    assert_eq!(
+        entries(&state),
+        [first.clone(), count.clone(), change.clone()]
+    );
+
+    // The new server starts a series of its own.
+    write_r0(&mut connect(new_port).unwrap(), 9).unwrap();
+    let next = from_client("MODBUS_WRITE", "FC06 addr=0 R0=9");
+    assert_eq!(entries(&state), [first, count, change, next]);
+    state.modbus.stop();
 }

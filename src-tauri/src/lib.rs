@@ -71,7 +71,8 @@ pub fn run() {
             let engine = PlcEngine::new(Arc::clone(&memory));
             let audit = AuditTrail::new();
             let map = ModbusMap::new();
-            let modbus = ModbusController::new(Arc::clone(&memory), Arc::clone(&map));
+            let modbus =
+                ModbusController::new(Arc::clone(&memory), Arc::clone(&map), Arc::clone(&audit));
             let symbols = SymbolTable::new();
             let mem_config = plc::memconfig::MemoryConfigStore::new();
 

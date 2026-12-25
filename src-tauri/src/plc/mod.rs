@@ -7,3 +7,4 @@ pub mod memory;
 pub mod modbus;
 pub mod modbus_map;
 pub mod symbols;
+pub mod write_log;
