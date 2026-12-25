@@ -22,7 +22,7 @@ created: "2026-12-25"
 | **Config file** | `vitest.config.ts`; testy Rust w modułach `#[cfg(test)]` |
 | **Quick run command** | `cargo test --manifest-path src-tauri/Cargo.toml --lib audit` / `npx vitest run <plik>` |
 | **Full suite command** | `npm run build && npm run test && npm run check`, potem w `src-tauri/`: `cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --all-features` |
-| **Estimated runtime** | szybka: kilka sekund po kompilacji; pełna: ok. 60 s |
+| **Estimated runtime** | szybka: kilka sekund po kompilacji; pełna: 8 s zmierzone na `07d0d0c` przy skompilowanych zależnościach (build 1 s, Vitest 2 s, check 2 s, fmt 0 s, clippy 1 s, cargo test 2 s) |
 
 Vitest i kompilacja cargo nie mogą działać równocześnie: pod obciążeniem testy z zegarem padają bez powodu.
 
@@ -41,14 +41,14 @@ Vitest i kompilacja cargo nie mogą działać równocześnie: pod obciążeniem 
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 03-01-01 | 03-01 | 1 | AUDIT-01 | T-03-01 | Nieudany zapis nie gubi wpisu po cichu; ścieżka i błąd trafiają do okna jako tekst | unit (Rust, Vitest, SSR) | `cargo test --lib --all-features audit::` z listą nazw; `npx vitest run src/features/audit/AuditBanner.test.ts src/shared/stores/plc.audit.test.ts src/shared/lib/auditText.test.ts src/shared/lib/api.test.ts` | ❌ powstaje w zadaniu (jest tylko `api.test.ts`) | ⬜ pending |
-| 03-01-02 | 03-01 | 1 | AUDIT-01, AUDIT-02 | T-03-02, T-03-03, T-03-04 | Aplikacja nie rusza treści, której nie zapisała, także przy sprzątaniu po nieudanym zapisie; plik nie wywołuje paniki; logi bez powtórek | unit (Rust) | `cargo test --lib --all-features audit::` z listą nazw; kontrola lintu modułu | ❌ powstaje w zadaniu | ⬜ pending |
-| 03-02-01 | 03-02 | 2 | AUDIT-01, AUDIT-02 | T-03-12 | Brak katalogu danych nie zatrzymuje startu i jest widoczny w stanie | unit (Rust) | `cargo test --lib --all-features audit::` z listą nazw | ❌ powstaje w zadaniu | ⬜ pending |
-| 03-02-02 | 03-02 | 2 | AUDIT-02, AUDIT-03 | T-03-08, T-03-09, T-03-11 | Uszkodzony lub nieczytelny plik nie przechodzi sprawdzenia; format hasha bez zmian | unit (Rust) | `cargo test --lib --all-features audit::` z listą nazw; `OPISY-OK`; `HASH-OK` | ❌ powstaje w zadaniu | ⬜ pending |
-| 03-03-01 | 03-03 | 3 | AUDIT-01, AUDIT-02, AUDIT-03 | T-03-16 | Ukryty pasek wraca przy nowej awarii | unit (Vitest, SSR) | `npx vitest run src/shared/lib/auditText.test.ts src/shared/stores/plc.audit.test.ts src/features/audit/AuditBanner.test.ts` | ✅ po 03-01 | ⬜ pending |
-| 03-03-02 | 03-03 | 3 | AUDIT-01, AUDIT-02, AUDIT-03 | T-03-13, T-03-14, T-03-15 | Zielony wynik tylko przy znanym stanie bez problemu; bez `{@html}`; jedno zapytanie naraz | unit (Vitest, SSR) | `npx vitest run src/shared/lib/auditText.test.ts src/shared/stores/plc.audit.test.ts src/features/audit/AuditPanel.test.ts src/features/audit/AuditBanner.test.ts`; `WIDOK-OK` | ❌ `AuditPanel.test.ts` powstaje w zadaniu | ⬜ pending |
-| 03-04-01 | 03-04 | 4 | AUDIT-06 | T-03-19 | Dokumentacja nie obiecuje więcej, niż łańcuch wykrywa | kontrola tekstu + przegląd | `DOCS-OK`; `OBIETNICE-OK`; `KOMENDY-OK` | ❌ sekcja powstaje w zadaniu | ⬜ pending |
-| 03-04-02 | 03-04 | 4 | AUDIT-01, AUDIT-02, AUDIT-03 | T-03-20, T-03-SC | Zależności, uprawnienia Tauri, CSP, silnik i Modbus bez zmian | pełny zestaw | pełny zestaw z "Full suite command"; `GRANICE-OK` | ✅ | ⬜ pending |
+| 03-01-01 | 03-01 | 1 | AUDIT-01 | T-03-01 | Nieudany zapis nie gubi wpisu po cichu; ścieżka i błąd trafiają do okna jako tekst | unit (Rust, Vitest, SSR) | `cargo test --lib --all-features audit::` z listą nazw; `npx vitest run src/features/audit/AuditBanner.test.ts src/shared/stores/plc.audit.test.ts src/shared/lib/auditText.test.ts src/shared/lib/api.test.ts` | ❌ powstaje w zadaniu (jest tylko `api.test.ts`) | ✅ green |
+| 03-01-02 | 03-01 | 1 | AUDIT-01, AUDIT-02 | T-03-02, T-03-03, T-03-04 | Aplikacja nie rusza treści, której nie zapisała, także przy sprzątaniu po nieudanym zapisie; plik nie wywołuje paniki; logi bez powtórek | unit (Rust) | `cargo test --lib --all-features audit::` z listą nazw; kontrola lintu modułu | ❌ powstaje w zadaniu | ✅ green |
+| 03-02-01 | 03-02 | 2 | AUDIT-01, AUDIT-02 | T-03-12 | Brak katalogu danych nie zatrzymuje startu i jest widoczny w stanie | unit (Rust) | `cargo test --lib --all-features audit::` z listą nazw | ❌ powstaje w zadaniu | ✅ green |
+| 03-02-02 | 03-02 | 2 | AUDIT-02, AUDIT-03 | T-03-08, T-03-09, T-03-11 | Uszkodzony lub nieczytelny plik nie przechodzi sprawdzenia; format hasha bez zmian | unit (Rust) | `cargo test --lib --all-features audit::` z listą nazw; `OPISY-OK`; `HASH-OK` | ❌ powstaje w zadaniu | ✅ green |
+| 03-03-01 | 03-03 | 3 | AUDIT-01, AUDIT-02, AUDIT-03 | T-03-16 | Ukryty pasek wraca przy nowej awarii | unit (Vitest, SSR) | `npx vitest run src/shared/lib/auditText.test.ts src/shared/stores/plc.audit.test.ts src/features/audit/AuditBanner.test.ts` | ✅ po 03-01 | ✅ green |
+| 03-03-02 | 03-03 | 3 | AUDIT-01, AUDIT-02, AUDIT-03 | T-03-13, T-03-14, T-03-15 | Zielony wynik tylko przy znanym stanie bez problemu; bez `{@html}`; jedno zapytanie naraz | unit (Vitest, SSR) | `npx vitest run src/shared/lib/auditText.test.ts src/shared/stores/plc.audit.test.ts src/features/audit/AuditPanel.test.ts src/features/audit/AuditBanner.test.ts`; `WIDOK-OK` | ❌ `AuditPanel.test.ts` powstaje w zadaniu | ✅ green |
+| 03-04-01 | 03-04 | 4 | AUDIT-06 | T-03-19 | Dokumentacja nie obiecuje więcej, niż łańcuch wykrywa | kontrola tekstu + przegląd | `DOCS-OK`; `OBIETNICE-OK`; `KOMENDY-OK` | ❌ sekcja powstaje w zadaniu | ✅ green |
+| 03-04-02 | 03-04 | 4 | AUDIT-01, AUDIT-02, AUDIT-03 | T-03-20, T-03-SC | Zależności, uprawnienia Tauri, CSP, silnik i Modbus bez zmian | pełny zestaw | pełny zestaw z "Full suite command"; `GRANICE-OK` | ✅ | ✅ green |
 | 03-04-03 | 03-04 | 4 | AUDIT-01, AUDIT-02, AUDIT-03 | T-03-17, T-03-18 | Test nie dotyka dziennika użytkownika; token poza repozytorium | prawdziwe okno (dev MCP), werdykty ze skryptu | `SMOKE-LOG-OK`; `SMOKE-PASS` (`smoke-home-03/results.jsonl` i tabela w SUMMARY) | ❌ wyniki i tabela powstają w zadaniu | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
@@ -59,10 +59,10 @@ Vitest i kompilacja cargo nie mogą działać równocześnie: pod obciążeniem 
 
 Testy powstają razem z kodem, w tym samym zadaniu. Osobnej fali na szkielety nie trzeba, bo oba frameworki działają.
 
-- [ ] `src-tauri/src/audit.rs`: pomocnik z katalogiem tymczasowym i wstrzykiwanie błędów zapisu tylko w `#[cfg(test)]`
-- [ ] `src/shared/lib/auditText.test.ts`
-- [ ] `src/shared/stores/plc.audit.test.ts` (fake timers)
-- [ ] `src/features/audit/AuditBanner.test.ts`, `src/features/audit/AuditPanel.test.ts`
+- [x] `src-tauri/src/audit.rs`: pomocnik z katalogiem tymczasowym i wstrzykiwanie błędów zapisu tylko w `#[cfg(test)]`
+- [x] `src/shared/lib/auditText.test.ts`
+- [x] `src/shared/stores/plc.audit.test.ts` (fake timers)
+- [x] `src/features/audit/AuditBanner.test.ts`, `src/features/audit/AuditPanel.test.ts`
 
 ---
 
