@@ -27,6 +27,16 @@ const LISTED_VALUES: usize = 8;
 pub enum Kind {
     /// A write request that was accepted and changed something.
     Written,
+    /// Refused: SCADA writes are switched off.
+    WriteDisabled,
+    /// Refused: a write-protected target in Strict mode.
+    Protected,
+    /// Refused: an address without a rule, or outside the PLC memory.
+    Unmapped,
+    /// Refused: a write function that the server does not support.
+    Unsupported,
+    /// Values left out of an acknowledged request (Silent drop mode).
+    SilentDrop,
 }
 
 /// What `Tally::note` asks the caller to record.
@@ -122,14 +132,32 @@ pub enum Write {
     Register(ResolvedReg, u16),
 }
 
+/// A place in the process image that a write request addresses.
+#[derive(Debug, Clone, Copy)]
+pub enum Target {
+    Bit(ResolvedBit),
+    Register(ResolvedReg),
+}
+
+/// How a write request ended.
+pub enum Outcome {
+    /// Acknowledged: what was written and what Silent drop left out.
+    Done {
+        written: Vec<Write>,
+        dropped: Vec<Target>,
+    },
+    /// Refused as a whole, for the reason of this kind.
+    Refused(Kind),
+}
+
 /// What one write request did: the input of the count and of the entry text.
 pub struct WriteReport {
-    /// `FC05`, `FC06`, `FC15` or `FC16`.
+    /// `FC05`, `FC06`, `FC15`, `FC16`, `FC21`, `FC22` or `FC23`.
     pub function: &'static str,
-    /// Modbus address and number of values, as the request gave them.
-    pub address: u16,
-    pub quantity: usize,
-    pub written: Vec<Write>,
+    /// Modbus address and number of values to write, as the request gave them.
+    /// FC21 has neither.
+    pub span: Option<(u16, usize)>,
+    pub outcome: Outcome,
 }
 
 fn bit_address(target: ResolvedBit) -> String {
@@ -174,16 +202,32 @@ fn limited_list<T>(items: &[T], text: impl Fn(&T) -> String) -> String {
 
 /// Detail of the entry for an accepted request.
 fn written_detail(report: &WriteReport) -> String {
-    let quantity = match report.quantity {
+    let (Some((address, quantity)), Outcome::Done { written, .. }) = (report.span, &report.outcome)
+    else {
+        return String::new();
+    };
+    let quantity = match quantity {
         1 => String::new(),
         n => format!(" qty={n}"),
     };
     format!(
-        "{} addr={}{quantity} {}",
+        "{} addr={address}{quantity} {}",
         report.function,
-        report.address,
-        limited_list(&report.written, written_value)
+        limited_list(written, written_value)
     )
+}
+
+/// Action and detail of the entry that starts the series of `kind`.
+fn first_entry(report: &WriteReport, kind: Kind) -> (&'static str, String) {
+    match kind {
+        Kind::Written => ("MODBUS_WRITE", written_detail(report)),
+        _ => ("", String::new()),
+    }
+}
+
+/// Action and detail of the entry for a count.
+fn count_entry(_kind: Kind, _amount: u64) -> (&'static str, String) {
+    ("", String::new())
 }
 
 /// The `Tally` of the server in front of the audit trail.
@@ -225,7 +269,7 @@ impl WriteLog {
     }
 
     fn count(&self, tally: &mut Tally, report: &WriteReport, now: Instant) {
-        if report.written.is_empty() {
+        if !matches!(&report.outcome, Outcome::Done { written, .. } if !written.is_empty()) {
             return;
         }
         let noted = tally.note(Kind::Written, 1, now);
@@ -241,6 +285,7 @@ impl WriteLog {
                 Kind::Written => {
                     self.record("MODBUS_WRITE_COUNT", format!("requests={amount}"));
                 }
+                _ => {}
             }
         }
     }
@@ -387,14 +432,24 @@ mod tests {
         Write::Register(target, value)
     }
 
+    /// An acknowledged request.
+    fn done(
+        function: &'static str,
+        address: u16,
+        quantity: usize,
+        written: Vec<Write>,
+        dropped: Vec<Target>,
+    ) -> WriteReport {
+        WriteReport {
+            function,
+            span: Some((address, quantity)),
+            outcome: Outcome::Done { written, dropped },
+        }
+    }
+
     /// The detail of an accepted request that wrote every value it carried.
     fn detail(function: &'static str, address: u16, written: Vec<Write>) -> String {
-        written_detail(&WriteReport {
-            function,
-            address,
-            quantity: written.len(),
-            written,
-        })
+        written_detail(&done(function, address, written.len(), written, Vec::new()))
     }
 
     #[test]
@@ -447,6 +502,139 @@ mod tests {
         assert_eq!(
             detail("FC16", 0, (0..12).map(|i| r(i, i)).collect()),
             format!("FC16 addr=0 qty=12 {first_eight} +4 more")
+        );
+        // Silent drop left one value out.
+        let partly = done("FC16", 104, 3, vec![r(100, 1), r(102, 3)], Vec::new());
+        assert_eq!(
+            written_detail(&partly),
+            "FC16 addr=104 qty=3 written=2 R100=1 R102=3"
+        );
+    }
+
+    const KINDS: [Kind; 6] = [
+        Kind::Written,
+        Kind::WriteDisabled,
+        Kind::Protected,
+        Kind::Unmapped,
+        Kind::Unsupported,
+        Kind::SilentDrop,
+    ];
+
+    #[test]
+    fn each_refusal_reason_has_its_own_series() {
+        let mut tally = Tally::new(REPORT_PERIOD);
+        let start = Instant::now();
+        let mut firsts = Vec::new();
+        let mut counts = Vec::new();
+
+        // The six kinds in turn, one event each 10 ms for 10 minutes.
+        for i in 0..60_000u64 {
+            let now = start + Duration::from_millis(10 * i);
+            if i % 100 == 0 {
+                counts.extend(tally.tick(now).into_iter().map(|c| (now, c)));
+            }
+            let kind = KINDS[(i % 6) as usize];
+            let noted = tally.note(kind, 1, now);
+            if noted.first {
+                firsts.push(kind);
+            }
+            counts.extend(noted.counts.into_iter().map(|c| (now, c)));
+        }
+        let left = tally.flush();
+
+        assert_eq!(firsts, KINDS);
+        for kind in KINDS {
+            let of_kind: Vec<_> = counts.iter().filter(|(_, c)| c.0 == kind).collect();
+            assert!((1..=10).contains(&of_kind.len()), "{kind:?}");
+            for pair in of_kind.windows(2) {
+                assert!(pair[1].0 - pair[0].0 >= REPORT_PERIOD, "{kind:?}");
+            }
+            let reported: u64 = of_kind.iter().map(|(_, c)| c.1).sum();
+            let waiting: u64 = left.iter().filter(|c| c.0 == kind).map(|c| c.1).sum();
+            assert_eq!(1 + reported + waiting, 10_000, "{kind:?}");
+        }
+
+        // A quiet minute ends only the series that had nothing to count.
+        let mut tally = Tally::new(REPORT_PERIOD);
+        tally.note(Kind::WriteDisabled, 1, start);
+        tally.note(Kind::Protected, 1, start);
+        tally.note(Kind::Protected, 1, secs(start, 1));
+        assert_eq!(tally.tick(secs(start, 60)), [(Kind::Protected, 1)]);
+        assert_eq!(tally.note(Kind::WriteDisabled, 1, secs(start, 61)), first());
+        assert_eq!(tally.note(Kind::Protected, 1, secs(start, 61)), counted());
+    }
+
+    fn refused(function: &'static str, span: Option<(u16, usize)>, kind: Kind) -> WriteReport {
+        WriteReport {
+            function,
+            span,
+            outcome: Outcome::Refused(kind),
+        }
+    }
+
+    #[test]
+    fn refusals_name_the_reason_and_the_request() {
+        let entry = |function, span, kind| first_entry(&refused(function, span, kind), kind);
+        let refusal = |detail: &str| ("MODBUS_WRITE_REFUSED", detail.to_string());
+
+        assert_eq!(
+            entry("FC06", Some((0, 1)), Kind::WriteDisabled),
+            refusal("reason=write_disabled FC06 addr=0 qty=1")
+        );
+        assert_eq!(
+            entry("FC05", Some((2, 1)), Kind::Protected),
+            refusal("reason=protected FC05 addr=2 qty=1")
+        );
+        assert_eq!(
+            entry("FC16", Some((104, 7)), Kind::Unmapped),
+            refusal("reason=unmapped FC16 addr=104 qty=7")
+        );
+        assert_eq!(
+            entry("FC22", Some((4, 1)), Kind::Unsupported),
+            refusal("reason=unsupported FC22 addr=4 qty=1")
+        );
+        assert_eq!(
+            entry("FC23", Some((14, 3)), Kind::Unsupported),
+            refusal("reason=unsupported FC23 addr=14 qty=3")
+        );
+        assert_eq!(
+            entry("FC21", None, Kind::Unsupported),
+            refusal("reason=unsupported FC21")
+        );
+
+        let left_out = |index| {
+            Target::Register(ResolvedReg::Direct {
+                area: MemArea::Holding,
+                index,
+                write_protected: true,
+            })
+        };
+        let dropped = done("FC16", 104, 4, Vec::new(), vec![left_out(103)]);
+        assert_eq!(
+            first_entry(&dropped, Kind::SilentDrop),
+            refusal("reason=silent_drop FC16 addr=104 qty=4 values=1 R103")
+        );
+        let many = done("FC16", 0, 12, Vec::new(), (0..12).map(left_out).collect());
+        assert_eq!(
+            first_entry(&many, Kind::SilentDrop),
+            refusal(
+                "reason=silent_drop FC16 addr=0 qty=12 values=12 \
+                 R0 R1 R2 R3 R4 R5 R6 R7 +4 more"
+            )
+        );
+
+        assert_eq!(
+            count_entry(Kind::Written, 118),
+            ("MODBUS_WRITE_COUNT", "requests=118".to_string())
+        );
+        let count = |detail: &str| ("MODBUS_WRITE_REFUSED_COUNT", detail.to_string());
+        assert_eq!(
+            count_entry(Kind::WriteDisabled, 240),
+            count("reason=write_disabled requests=240")
+        );
+        assert_eq!(
+            count_entry(Kind::SilentDrop, 3),
+            count("reason=silent_drop values=3")
         );
     }
 }
