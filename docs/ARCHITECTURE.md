@@ -93,6 +93,7 @@ src-tauri/src/
     ├── memory.rs
     ├── compiler.rs
     ├── engine.rs
+    ├── frame_guard.rs
     ├── modbus.rs
     ├── modbus_map.rs
     └── symbols.rs
