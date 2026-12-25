@@ -103,6 +103,11 @@ const BREAK = {
   details: [FILE],
   viewLines: ABOUT_A_BREAK,
 };
+/** Beside a write that fails: nothing may say that entries are saved. */
+const BREAK_NOT_SAVING = {
+  ...BREAK,
+  body: "The file did not pass the check at startup. To start a new log, close the app and move the file.",
+};
 const FOLDER_BLOCKED = {
   title: "Audit log: the data folder cannot be created.",
   body: "The app tries again with the next entry; entries still unsaved when you close it are lost. Check that you can write to this location.",
@@ -176,7 +181,7 @@ describe("auditNotices for the other states", () => {
     const [writing, broken, ...rest] = auditNotices(state);
 
     expect(rest).toEqual([]);
-    expect(broken).toEqual(BREAK);
+    expect(broken).toEqual(BREAK_NOT_SAVING);
     expect(writing.body).not.toContain("chain break");
     expect(auditBannerNotice(state)).toEqual({
       ...writing,
@@ -296,7 +301,7 @@ const waiting = (over: Partial<AuditStatus> = {}) => ({
   ...over,
 });
 
-/** The file is no longer the one read at startup. */
+/** The file is no longer the one this session left. */
 const gone = (type: "missing" | "changed", over: Partial<AuditStatus> = {}) => ({
   ...notSaving({ type }),
   unsaved: 3,
@@ -359,7 +364,7 @@ describe("auditExportText", () => {
       label: "for a missing file that was new",
       state: gone("missing", { checked: false }),
       valid: true,
-      text: "Report exported. Entries: 7. The log file is missing now, so it is not checked. Entries not saved to the log file: 3.",
+      text: "Report exported. Entries: 7. No log file was found at startup to check. The log file is missing now, so it is not checked. Entries not saved to the log file: 3.",
     },
     {
       label: "for a missing file with a broken chain",
