@@ -2639,7 +2639,7 @@ pub(crate) mod tests {
     #[test]
     fn gate_change_and_writes_keep_their_order() {
         const CLIENTS: usize = 4;
-        const CHANGES: usize = 200;
+        const CHANGES: usize = 1000;
         let (controller, _memory, port, audit) = running_server_with_audit();
         let done = Arc::new(AtomicBool::new(false));
         let clients: Vec<_> = (0..CLIENTS)
