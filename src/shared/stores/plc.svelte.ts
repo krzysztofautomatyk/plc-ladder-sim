@@ -1213,6 +1213,8 @@ class PlcStore {
     this.selectedParallel = { groupId, branch };
   }
 
+  hideAuditBanner() {}
+
   /** The audit log warning to keep on screen, else null. */
   get auditBanner(): AuditNotice | null {
     return auditNotices(this.auditStatus)[0] ?? null;

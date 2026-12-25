@@ -128,3 +128,82 @@ describe("watchAudit", () => {
     expect(plc.message).toBe("Simulation RUN");
   });
 });
+
+describe("hiding the banner", () => {
+  const BROKEN = "Audit log: the hash chain breaks at line 526.";
+  const NOT_SAVING = "Audit log is not being saved.";
+
+  const broken = status({ break_line: 526 });
+  const write = (outage: number, error = "disk full", over: Partial<AuditStatus> = {}) =>
+    status({
+      problem: { type: "not_saving", cause: { type: "io", error } },
+      unsaved: 1,
+      outage,
+      ...over,
+    });
+
+  it("hides what is shown until a kind that is not hidden appears", async () => {
+    const { plc } = await freshStore();
+    plc.auditStatus = broken;
+    expect(plc.auditBanner?.title).toBe(BROKEN);
+
+    plc.hideAuditBanner();
+    expect(plc.auditBanner).toBeNull();
+
+    plc.auditStatus = write(1, "disk full", { break_line: 526 });
+    expect(plc.auditBanner?.title).toBe(NOT_SAVING);
+    expect(plc.auditBanner?.body).toContain("The file also has a chain break at line 526.");
+
+    plc.auditStatus = status({ break_line: 526, outage: 1 });
+    expect(plc.auditBanner).toBeNull();
+  });
+
+  it("keeps a failed write hidden while it is the same failure", async () => {
+    const { plc } = await freshStore();
+    plc.auditStatus = status({
+      problem: { type: "folder", folder: "/data", error: "Not a directory" },
+      unsaved: 1,
+      outage: 1,
+    });
+    plc.hideAuditBanner();
+
+    plc.auditStatus = write(1, "another error");
+
+    expect(plc.auditBanner).toBeNull();
+  });
+
+  it("shows a new failure even when the window saw no recovery", async () => {
+    const { plc } = await freshStore();
+    plc.auditStatus = write(1);
+    plc.hideAuditBanner();
+
+    plc.auditStatus = write(2);
+
+    expect(plc.auditBanner?.title).toBe(NOT_SAVING);
+  });
+
+  it("hides both problems at once", async () => {
+    const { plc } = await freshStore();
+    plc.auditStatus = write(1, "disk full", { break_line: 526 });
+
+    plc.hideAuditBanner();
+
+    expect(plc.auditBanner).toBeNull();
+    plc.auditStatus = status({ break_line: 526, outage: 1 });
+    expect(plc.auditBanner).toBeNull();
+    plc.auditStatus = write(1);
+    expect(plc.auditBanner).toBeNull();
+  });
+
+  it("is forgotten with the window", async () => {
+    const { plc } = await freshStore();
+    plc.auditStatus = broken;
+    plc.hideAuditBanner();
+    vi.resetModules();
+
+    const { plc: next } = await freshStore();
+    next.auditStatus = broken;
+
+    expect(next.auditBanner?.title).toBe(BROKEN);
+  });
+});

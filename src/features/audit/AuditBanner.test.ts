@@ -99,3 +99,31 @@ describe("the audit warning above the views", () => {
     expect(html).not.toContain("<b>");
   });
 });
+
+describe("Hide in the audit warning", () => {
+  it("is a named button that empties the live region", async () => {
+    const before = await shell(notSaving());
+    const button = /<button[^>]*>\s*Hide\s*<\/button>/.exec(liveRegion(before) ?? "")?.[0];
+    expect(button).toContain('type="button"');
+    expect(button).toContain('aria-label="Hide audit log warning"');
+    expect(button).toMatch(/class="[^"]*\btia-btn\b/);
+
+    const { plc } = await import("../../shared/stores/plc.svelte");
+    const { render } = await import("svelte/server");
+    const { default: App } = await import("../../app/App.svelte");
+    plc.hideAuditBanner();
+    const after = render(App).body.replace(/<!--.*?-->/g, "");
+
+    expect(after).toContain('class="audit-live" role="status"');
+    expect(liveRegion(after)?.replace(/<\/div>|\s/g, "")).toBe("");
+  });
+
+  it("shows the break of the chain with the file and without an error line", async () => {
+    const html = await shell(status({ break_line: 526 }));
+
+    const region = liveRegion(html);
+    expect(region).toContain("Audit log: the hash chain breaks at line 526.");
+    expect(region).toContain("/data/audit_trail.jsonl");
+    expect(region).not.toContain("Error:");
+  });
+});

@@ -38,3 +38,11 @@ export function auditNotices(status: AuditStatus | null): AuditNotice[] {
     },
   ];
 }
+
+export function auditBannerNotice(_status: AuditStatus | null): AuditNotice | null {
+  return null;
+}
+
+export function auditProblemKeys(_status: AuditStatus | null): string[] {
+  return [];
+}
