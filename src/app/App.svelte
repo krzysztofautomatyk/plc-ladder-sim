@@ -15,6 +15,7 @@
   import WaterTankRegisterMapView from "../features/modbus/WaterTankRegisterMapView.svelte";
   import MathHelpView from "../features/docs/MathHelpView.svelte";
   import AuditPanel from "../features/audit/AuditPanel.svelte";
+  import AuditBanner from "../features/audit/AuditBanner.svelte";
   import LogsView from "../features/diagnostics/LogsView.svelte";
   import MemoryView from "../features/memory/MemoryView.svelte";
   import MemoryAllocationView from "../features/memory/MemoryAllocationView.svelte";
@@ -26,6 +27,7 @@
 
   onMount(() => {
     plc.init();
+    plc.watchAudit();
     const closing = listenCloseRequested(() => void onCloseRequested());
     return () => {
       void closing.then((stop) => stop());
@@ -208,6 +210,7 @@
       {#if plc.faultBanner}
         <p class="fault-banner" role="alert">{plc.faultBanner}</p>
       {/if}
+      <AuditBanner />
       <div class="tia-center-tabs">
         <button
           type="button"

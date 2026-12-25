@@ -3,7 +3,7 @@
 //! update_program, start/stop_simulation, get_memory_snapshot, Modbus/IO helpers.
 //! =============================================================================
 
-use crate::audit::{AuditEntry, AuditReport, AuditTrail};
+use crate::audit::{AuditEntry, AuditReport, AuditStatus, AuditTrail};
 use crate::close_guard::CloseGuard;
 use crate::plc::compiler::{
     compile, demo_program, export_bytecode, import_bytecode, LadderProgram,
@@ -415,6 +415,13 @@ pub fn get_audit_entries(
 #[tauri::command]
 pub fn verify_audit_chain(state: State<'_, AppState>) -> CommandResult<bool> {
     CommandResult::ok(state.audit.verify_chain())
+}
+
+/// State of the audit log file. Read only and not logged: the window asks every
+/// second.
+#[tauri::command]
+pub fn get_audit_status(state: State<'_, AppState>) -> CommandResult<AuditStatus> {
+    CommandResult::ok(state.audit.status())
 }
 
 /// Return currently loaded compiled program (source AST for editor).

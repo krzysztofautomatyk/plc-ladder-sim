@@ -2,6 +2,7 @@
  * Reactive PLC application store (Svelte 5 runes).
  */
 import { api, listenFault, listenMemory, listenScanTick } from "../lib/api";
+import { auditNotices, type AuditNotice } from "../lib/auditText";
 import { createDemoProgram, uid } from "../lib/demoProgram";
 import {
   createWaterTankProgram,
@@ -28,6 +29,7 @@ import {
 } from "../../features/ladder/lib/ladderMove";
 import { SvelteSet } from "svelte/reactivity";
 import type {
+  AuditStatus,
   Address,
   AppView,
   LadderElement,
@@ -81,6 +83,9 @@ const RUNTIME_FAULT_CODE = 100;
 
 /** How often the process image is read while the engine does not run. */
 const IDLE_REFRESH_MS = 500;
+
+/** How often the state of the audit log file is asked for. */
+const AUDIT_REFRESH_MS = 1000;
 
 /** One text for a fault, whether a command reply or an event reported it. */
 function faultText(code: number, message: string): string {
@@ -173,11 +178,9 @@ class PlcStore {
   /** Fault that a scan event reported since `start()` sent its command. */
   private faultSeen: EngineState | null = null;
   private refreshInFlight = false;
-  auditStatus = $state<import("../lib/types").AuditStatus | null>(null);
-  watchAudit() {}
-  get auditBanner(): import("../lib/auditText").AuditNotice | null {
-    return null;
-  }
+  private auditInFlight = false;
+  /** State of the audit log file; `null` until the backend has answered. */
+  auditStatus = $state<AuditStatus | null>(null);
   /** Content as last loaded or exported; `$state`, because Export changes it alone. */
   private savedContent = $state(programContent(this.program));
   /** Content that the backend last accepted, `null` when unknown. */
@@ -224,6 +227,29 @@ class PlcStore {
     // No scan events arrive outside RUN, but a Modbus client can still write.
     const refresh = setInterval(() => void this.refreshIdleMemory(), IDLE_REFRESH_MS);
     this.unsubs.push(() => clearInterval(refresh));
+  }
+
+  /**
+   * Asks about the audit log now and every second, in every engine state: a
+   * failed write makes no event, and the check at start-up ends before the
+   * window exists. Not part of `init()`, which the shell does not wait for.
+   */
+  watchAudit() {
+    void this.refreshAuditStatus();
+    const timer = setInterval(() => void this.refreshAuditStatus(), AUDIT_REFRESH_MS);
+    this.unsubs.push(() => clearInterval(timer));
+  }
+
+  /** Silent: a failed request keeps the last answer and writes no `message`. */
+  private async refreshAuditStatus() {
+    if (this.auditInFlight) return;
+    this.auditInFlight = true;
+    try {
+      const res = await api.getAuditStatus();
+      if (res.ok && res.data) this.auditStatus = res.data;
+    } finally {
+      this.auditInFlight = false;
+    }
   }
 
   destroy() {
@@ -1185,6 +1211,11 @@ class PlcStore {
     this.selectedRungId = rungId;
     this.selectedBranch = null;
     this.selectedParallel = { groupId, branch };
+  }
+
+  /** The audit log warning to keep on screen, else null. */
+  get auditBanner(): AuditNotice | null {
+    return auditNotices(this.auditStatus)[0] ?? null;
   }
 
   /** Currently selected network index, or -1. */

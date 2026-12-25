@@ -9,8 +9,8 @@ use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::OpenOptions;
-use std::io::Write;
-use std::path::PathBuf;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -80,17 +80,63 @@ struct Inner {
 }
 
 impl Inner {
-    /// Scaffold: writes the newest entry and ignores every failure, as before.
+    /// Appends the waiting entries in order and stops at the first failure; the
+    /// next record tries again, nothing retries in the background. Returns
+    /// whether the problem changed.
     fn flush(&mut self) -> bool {
-        if let (Some(path), Some(entry)) = (self.path.as_ref(), self.entries.last()) {
-            if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
-                if let Ok(line) = serde_json::to_string(entry) {
-                    let _ = writeln!(f, "{line}");
-                }
+        let Some(path) = self.path.clone() else {
+            return false;
+        };
+        let mut written = 0;
+        while let Some(entry) = self.entries.get(self.persisted) {
+            if let Err(e) = append(&path, entry) {
+                let cause = WriteCause::Io {
+                    error: e.to_string(),
+                };
+                return self.set_problem(Some(AuditProblem::NotSaving { cause }), written);
             }
+            self.persisted += 1;
+            written += 1;
         }
-        false
+        self.set_problem(None, written)
     }
+
+    /// The one place that changes the problem. A change is logged, a repeat is
+    /// not, at any level: the log buffer keeps `debug` too.
+    fn set_problem(&mut self, next: Option<AuditProblem>, written: usize) -> bool {
+        if self.problem == next {
+            return false;
+        }
+        let path = self
+            .path
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        match &next {
+            Some(AuditProblem::NotSaving {
+                cause: WriteCause::Io { error },
+            }) => {
+                if self.problem.is_none() {
+                    self.outage = self.outage.saturating_add(1);
+                }
+                warn!(path = %path, error = %error, "audit log not saved");
+            }
+            None => info!(path = %path, entries = written, "audit log saved again"),
+        }
+        self.problem = next;
+        true
+    }
+}
+
+/// One line is one write, so the line and its newline go out together.
+fn append(path: &Path, entry: &AuditEntry) -> io::Result<()> {
+    let mut line = serde_json::to_string(entry)?;
+    line.push('\n');
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?
+        .write_all(line.as_bytes())
 }
 
 pub struct AuditTrail {
@@ -205,6 +251,7 @@ impl AuditTrail {
             "audit"
         );
 
+        // Written under the same lock: the order in the file is the chain order.
         inner.entries.push(entry.clone());
         inner.flush();
         entry

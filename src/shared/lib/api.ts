@@ -37,6 +37,13 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
   if (cmd === "get_memory_snapshot") {
     return { ok: false, error: "no process image in the browser" };
   }
+  // The browser writes no log file. Not logged: the store asks every second.
+  if (cmd === "get_audit_status") {
+    return {
+      ok: true,
+      data: { path: null, problem: null, break_line: null, unsaved: 0, outage: 0 } as T,
+    };
+  }
   console.warn(`[mock] ${cmd}`, _args);
   if (cmd === "get_status") {
     return {

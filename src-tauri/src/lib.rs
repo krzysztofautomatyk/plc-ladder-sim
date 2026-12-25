@@ -145,6 +145,7 @@ pub fn run() {
             commands::export_audit_report,
             commands::get_audit_entries,
             commands::verify_audit_chain,
+            commands::get_audit_status,
             commands::get_program,
             commands::get_active_elements,
             commands::get_symbols,
