@@ -25,8 +25,8 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 - [x] **AUDIT-01**: Nieudany zapis wpisu do pliku daje widoczne ostrzeżenie w UI i w logach, a operacja i symulacja działają dalej
 - [x] **AUDIT-02**: Nieczytelny plik audytu przy starcie nie jest traktowany jak pierwsze uruchomienie i użytkownik widzi ostrzeżenie
 - [x] **AUDIT-03**: Uszkodzony łańcuch zawsze daje ostrzeżenie, także gdy żadnej linii nie da się sparsować
-- [ ] **AUDIT-04**: Każda zmiana stanu z aplikacji tworzy wpis audytu, w tym wymuszenia Q/M/R/MR, dodanie i usunięcie symbolu oraz czyszczenie logów
-- [ ] **AUDIT-05**: Zapisy Modbus są odnotowane zbiorczo: pierwszy zapis i odmowy tworzą wpisy, a kolejne zapisy są zliczane
+- [x] **AUDIT-04**: Każda zmiana stanu z aplikacji tworzy wpis audytu, w tym wymuszenia Q/M/R/MR, dodanie i usunięcie symbolu oraz czyszczenie logów
+- [x] **AUDIT-05**: Zapisy Modbus są odnotowane zbiorczo: pierwszy zapis i odmowy tworzą wpisy, a kolejne zapisy są zliczane
 - [x] **AUDIT-06**: Dokumentacja opisuje, przed czym łańcuch audytu chroni, a przed czym nie
 
 ### Bezpieczny stan
@@ -55,9 +55,9 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 
 ### Testy komend
 
-- [ ] **TEST-01**: Każda komenda Tauri zmieniająca stan ma test udanego wywołania
-- [ ] **TEST-02**: Każda komenda zmieniająca stan, która może odrzucić dane, ma test błędnych danych: zwraca błąd i nie zmienia stanu
-- [ ] **TEST-03**: Każda komenda zmieniająca stan ma test wpisu w audycie
+- [x] **TEST-01**: Każda komenda Tauri zmieniająca stan ma test udanego wywołania
+- [x] **TEST-02**: Każda komenda zmieniająca stan, która może odrzucić dane, ma test błędnych danych: zwraca błąd i nie zmienia stanu
+- [x] **TEST-03**: Każda komenda zmieniająca stan ma test wpisu w audycie
 
 ## v2 Requirements
 
@@ -89,8 +89,8 @@ Odłożone.
 | AUDIT-01 | Phase 3 | Complete |
 | AUDIT-02 | Phase 3 | Complete |
 | AUDIT-03 | Phase 3 | Complete |
-| AUDIT-04 | Phase 4 | Pending |
-| AUDIT-05 | Phase 4 | Pending |
+| AUDIT-04 | Phase 4 | Complete |
+| AUDIT-05 | Phase 4 | Complete |
 | AUDIT-06 | Phase 3 | Complete |
 | SAFE-01 | Phase 2 | Complete |
 | SAFE-02 | Phase 2 | Complete |
@@ -107,9 +107,9 @@ Odłożone.
 | ERR-02 | Phase 1 | Complete |
 | ERR-03 | Phase 1 | Complete |
 | ERR-04 | Phase 1 | Complete |
-| TEST-01 | Phase 4 | Pending |
-| TEST-02 | Phase 4 | Pending |
-| TEST-03 | Phase 4 | Pending |
+| TEST-01 | Phase 4 | Complete |
+| TEST-02 | Phase 4 | Complete |
+| TEST-03 | Phase 4 | Complete |
 
 **Coverage:**
 - v1 requirements: 31 total
