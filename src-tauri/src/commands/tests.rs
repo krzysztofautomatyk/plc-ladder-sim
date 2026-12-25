@@ -3,8 +3,9 @@
 //! calls `AuditTrail::open` unless it gives it a folder of its own.
 
 use super::*;
+use crate::plc::memconfig::MemoryConfig;
 use crate::plc::modbus::tests::{connect, free_port, transact, write_r0};
-use crate::plc::modbus_map::ModbusMap;
+use crate::plc::modbus_map::{ModbusMap, WriteProtectMode};
 use crate::plc::symbols::DataType;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -916,4 +917,292 @@ fn set_cycle_ms_is_recorded() {
     }
     let taken = ["50", "5", "100"].map(|detail| operator("SET_CYCLE_MS", detail));
     assert_eq!(entries(&state), taken);
+}
+
+// Every command that can refuse has a `_refusal_changes_nothing` test (or, for
+// `start_modbus`, the busy port test). Eight commands cannot refuse:
+//
+// - `load_demo_program`: the program is fixed,
+// - `stop_simulation`: takes no data and works when nothing runs,
+// - `stop_modbus`: takes no data and works when no server runs,
+// - `set_cycle_ms`: takes any number and clamps it to 5..100,
+// - `set_symbols`: takes any table of tags,
+// - `upsert_symbol`: takes any tag,
+// - `set_modbus_write_enabled`: takes yes or no,
+// - `clear_logs`: takes no data.
+//
+// The `START_SIMULATION_FAILED` branch has no test of the command: it runs only
+// when the system cannot create the scan thread, which a command cannot force.
+// The failure itself is tested in `plc/engine.rs`.
+//
+// A test starts a Modbus server only on a port from `free_port`: the default
+// port may be in use by the application of the user.
+
+#[test]
+fn set_discrete_input_is_recorded() {
+    let app = app();
+    let state = app.state::<AppState>();
+
+    let answer = set_discrete_input(app.state(), 3, true);
+
+    assert!(answer.ok, "{:?}", answer.error);
+    assert_eq!(answer.data, Some(true));
+    assert!(state.memory.get_discrete(3).unwrap());
+    assert_eq!(entries(&state), [operator("SET_DISCRETE", "I3=true")]);
+}
+
+#[test]
+fn set_discrete_input_refusal_changes_nothing() {
+    assert_refused(
+        |state| set_discrete_input(state, 4096, true),
+        "address out of range in discrete_input: 4096",
+    );
+}
+
+#[test]
+fn set_modbus_port_is_recorded() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let port = free_port();
+    let mut expected = fingerprint(&state);
+    expected["modbus"]["port"] = port.into();
+
+    // A stopped server: only the number changes.
+    let answer = set_modbus_port(app.state(), port);
+
+    assert!(answer.ok, "{:?}", answer.error);
+    assert_eq!(answer.data.unwrap().port, port);
+    assert_eq!(fingerprint(&state), expected);
+    let first = operator("MODBUS_SET_PORT", &port.to_string());
+    assert_eq!(entries(&state), std::slice::from_ref(&first));
+
+    // A running server moves to the new port.
+    state.modbus.start().unwrap();
+    connect(port).unwrap();
+    let new_port = free_port();
+
+    let answer = set_modbus_port(app.state(), new_port);
+
+    assert!(answer.ok, "{:?}", answer.error);
+    let status = answer.data.unwrap();
+    assert!(status.running);
+    assert_eq!(status.port, new_port);
+    connect(new_port).unwrap();
+    assert!(connect(port).is_err(), "old port still open");
+    let second = operator("MODBUS_SET_PORT", &new_port.to_string());
+    assert_eq!(entries(&state), [first, second]);
+    state.modbus.stop();
+}
+
+#[test]
+fn set_modbus_port_refusal_changes_nothing() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let port = free_port();
+    state.modbus.set_port(port).unwrap();
+    state.modbus.start().unwrap();
+    let mut client = connect(port).unwrap();
+    let before = fingerprint(&state);
+
+    let answer = set_modbus_port(app.state(), 0);
+
+    let error = "port must be 1\u{2013}65535";
+    assert!(!answer.ok);
+    assert!(answer.data.is_none(), "{:?}", answer.data);
+    assert_eq!(answer.error.as_deref(), Some(error));
+    let entry = operator("MODBUS_SET_PORT_FAILED", error);
+    assert_eq!(entries(&state), std::slice::from_ref(&entry));
+    assert_eq!(fingerprint(&state), before);
+    // Reading R0: the connection from before the refusal still works.
+    let reply = transact(&mut client, &[0x03, 0, 0, 0, 1]).unwrap();
+    assert_eq!(reply, [0x03, 2, 0, 0]);
+    connect(port).unwrap();
+    assert_eq!(entries(&state), [entry]);
+    state.modbus.stop();
+}
+
+#[test]
+fn start_modbus_is_recorded() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let port = free_port();
+    state.modbus.set_port(port).unwrap();
+
+    let answer = start_modbus(app.state());
+
+    assert!(answer.ok, "{:?}", answer.error);
+    let status = answer.data.unwrap();
+    assert!(status.enabled && status.running);
+    assert_eq!(status.port, port);
+    connect(port).unwrap();
+    let entry = operator("MODBUS_START", &format!("port={port}"));
+    assert_eq!(entries(&state), [entry]);
+    state.modbus.stop();
+}
+
+#[test]
+fn start_modbus_on_a_busy_port_only_reports_the_error() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = holder.local_addr().unwrap().port();
+    state.modbus.set_port(port).unwrap();
+    let mut expected = fingerprint(&state);
+
+    let answer = start_modbus(app.state());
+
+    assert!(!answer.ok);
+    assert!(answer.data.is_none(), "{:?}", answer.data);
+    let error = answer.error.unwrap();
+    assert!(error.contains(&port.to_string()), "{error}");
+    let entry = operator("MODBUS_START_FAILED", &error);
+    assert_eq!(entries(&state), [entry]);
+    let status = state.modbus.status();
+    assert!(!status.enabled && !status.running);
+    // The window shows the cause, so it is the one thing that stays.
+    expected["modbus"]["last_error"] = error.into();
+    assert_eq!(fingerprint(&state), expected);
+}
+
+#[test]
+fn stop_modbus_is_recorded() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let port = free_port();
+    state.modbus.set_port(port).unwrap();
+    state.modbus.start().unwrap();
+    connect(port).unwrap();
+
+    let answer = stop_modbus(app.state());
+
+    assert!(answer.ok, "{:?}", answer.error);
+    let status = answer.data.unwrap();
+    assert!(!status.enabled && !status.running);
+    assert!(connect(port).is_err(), "port still open");
+    let entry = operator("MODBUS_STOP", &format!("port={port}"));
+    assert_eq!(entries(&state), std::slice::from_ref(&entry));
+
+    // A stop of a stopped server leaves an entry too.
+    assert!(stop_modbus(app.state()).ok);
+    assert_eq!(entries(&state), [entry.clone(), entry]);
+}
+
+#[test]
+fn set_modbus_write_enabled_is_recorded() {
+    let app = app();
+    let state = app.state::<AppState>();
+
+    for allow in [true, false] {
+        let answer = set_modbus_write_enabled(app.state(), allow);
+
+        assert!(answer.ok, "{:?}", answer.error);
+        assert_eq!(answer.data.unwrap().write_enabled, allow);
+        assert_eq!(state.modbus.status().write_enabled, allow);
+    }
+    let changes = ["true", "false"].map(|detail| operator("MODBUS_SET_WRITE_ENABLED", detail));
+    assert_eq!(entries(&state), changes);
+}
+
+#[test]
+fn set_modbus_map_is_recorded() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let mut map = state.modbus.map().snapshot();
+    map.entries.truncate(2);
+    map.write_protect_mode = WriteProtectMode::SilentDrop;
+    let wanted = serde_json::to_value(&map).unwrap();
+
+    let answer = set_modbus_map(app.state(), map);
+
+    assert!(answer.ok, "{:?}", answer.error);
+    assert_eq!(serde_json::to_value(answer.data.unwrap()).unwrap(), wanted);
+    let saved = state.modbus.map().snapshot();
+    assert_eq!(serde_json::to_value(saved).unwrap(), wanted);
+    let entry = operator("MODBUS_SET_MAP", "entries=2 write_protect_mode=SilentDrop");
+    assert_eq!(entries(&state), [entry]);
+}
+
+#[test]
+fn set_modbus_map_refusal_changes_nothing() {
+    // A map with a new mode, so that a partly stored one would show.
+    let mut map = ModbusMap::new().snapshot();
+    map.write_protect_mode = WriteProtectMode::SilentDrop;
+
+    let mut bit_offset = map.clone();
+    bit_offset.entries[0].plc_bit_offset = 16;
+    assert_refused(
+        |state| set_modbus_map(state, bit_offset),
+        "entry[0] id=map_i0: plc_bit_offset 16 out of range 0\u{2013}15",
+    );
+
+    let mut twice = map;
+    let mut copy = twice.entries[0].clone();
+    copy.id = "copy".into();
+    twice.entries = vec![twice.entries[0].clone(), copy];
+    assert_refused(
+        |state| set_modbus_map(state, twice),
+        "overlapping Modbus bit mapping on Discrete:0",
+    );
+}
+
+/// An allocation in which all eight numbers differ.
+fn allocation() -> MemoryConfig {
+    MemoryConfig {
+        inputs: 1,
+        outputs: 2,
+        markers: 3,
+        data16: 4,
+        data32: 5,
+        internal16: 6,
+        timers: 7,
+        counters: 8,
+    }
+}
+
+#[test]
+fn set_memory_config_is_recorded() {
+    let app = app();
+    let state = app.state::<AppState>();
+
+    let answer = set_memory_config(app.state(), allocation());
+
+    assert!(answer.ok, "{:?}", answer.error);
+    assert_eq!(answer.data.unwrap().config, allocation());
+    assert_eq!(state.mem_config.get(), allocation());
+    let entry = operator("MEMORY_CONFIG_SET", "I=1 Q=2 M=3 R16=4 R32=5 MR=6 T=7 C=8");
+    assert_eq!(entries(&state), [entry]);
+}
+
+#[test]
+fn set_memory_config_refusal_changes_nothing() {
+    let over = MemoryConfig {
+        markers: 4097,
+        ..allocation()
+    };
+    assert_refused(
+        |state| set_memory_config(state, over),
+        "markers 4097 exceeds maximum 4096",
+    );
+}
+
+/// The window reads the freshness of its message from the report it gets back.
+#[test]
+fn export_audit_report_answers_with_its_own_entry() {
+    let app = app();
+    let state = app.state::<AppState>();
+    assert!(set_coil(app.state(), 5, true).ok);
+
+    let answer = export_audit_report(app.state());
+
+    assert!(answer.ok, "{:?}", answer.error);
+    let report = answer.data.unwrap();
+    let export = operator("EXPORT_AUDIT", "entries=1 valid=true");
+    let last = report.entries.last().unwrap();
+    assert_eq!(
+        (&last.actor, &last.action, &last.detail),
+        (&export.0, &export.1, &export.2)
+    );
+    assert_eq!(report.entry_count, 2);
+    assert_eq!(report.entries.len(), 2);
+    assert_eq!(entries(&state), [operator("SET_COIL", "Q5=true"), export]);
 }
