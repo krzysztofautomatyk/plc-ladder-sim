@@ -75,13 +75,15 @@ pub fn run() {
             let symbols = SymbolTable::new();
             let mem_config = plc::memconfig::MemoryConfigStore::new();
 
-            if let Ok(dir) = app.path().app_data_dir() {
-                let _ = std::fs::create_dir_all(&dir);
-                audit.set_log_path(dir.join("audit_trail.jsonl"));
-            }
-
             // Restore the persisted hash chain so tamper-evidence spans restarts.
-            let (restored, chain_intact) = audit.load_persisted();
+            let (restored, chain_intact) = match app.path().app_data_dir() {
+                Ok(dir) => {
+                    let _ = std::fs::create_dir_all(&dir);
+                    audit.open(dir.join("audit_trail.jsonl"))
+                }
+                // No data folder: the entries of this session stay in memory.
+                Err(_) => (0, true),
+            };
             if restored > 0 && !chain_intact {
                 audit.record(
                     "system",
