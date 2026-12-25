@@ -124,6 +124,10 @@
                 type="number"
                 min="0"
                 value={r.index}
+                oninput={(e) => {
+                  // An edit counts as unsaved while it is typed; an emptied field waits for the next digit.
+                  if (e.currentTarget.value !== "") onIndexChange(r, Number(e.currentTarget.value));
+                }}
                 onchange={(e) => onIndexChange(r, Number(e.currentTarget.value))}
               />
             </td>
