@@ -1,9 +1,9 @@
-//! Audit trail of Modbus writes, without one entry per request.
+//! Audit trail of Modbus writes and refusals, without one entry per request.
 //!
-//! A client can write many times a second. The first write is recorded at once
-//! and the following ones are only counted; the count is recorded once per
-//! `REPORT_PERIOD` and when the server ends. `Tally` is that rule, with the
-//! time as an argument. `WriteLog` puts it, behind one lock, in front of the
+//! A client can write many times a second. The first write, and the first
+//! refusal for each reason, is recorded at once and the following ones are only
+//! counted; the count is recorded once per `REPORT_PERIOD` and when the server
+//! ends. `Tally` is that rule, with the time as an argument. `WriteLog` puts it, behind one lock, in front of the
 //! audit trail. The Modbus server thread takes that lock; the scan never does.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
@@ -37,6 +37,20 @@ pub enum Kind {
     Unsupported,
     /// Values left out of an acknowledged request (Silent drop mode).
     SilentDrop,
+}
+
+impl Kind {
+    /// The name of the reason in an entry; an accepted write has none.
+    fn reason(self) -> Option<&'static str> {
+        match self {
+            Self::Written => None,
+            Self::WriteDisabled => Some("write_disabled"),
+            Self::Protected => Some("protected"),
+            Self::Unmapped => Some("unmapped"),
+            Self::Unsupported => Some("unsupported"),
+            Self::SilentDrop => Some("silent_drop"),
+        }
+    }
 }
 
 /// What `Tally::note` asks the caller to record.
@@ -160,6 +174,27 @@ pub struct WriteReport {
     pub outcome: Outcome,
 }
 
+impl WriteReport {
+    /// What the request adds to the count: requests, or for Silent drop the
+    /// values that were left out.
+    fn events(&self) -> Vec<(Kind, u64)> {
+        match &self.outcome {
+            Outcome::Done { written, dropped } => {
+                let mut events = Vec::new();
+                if !written.is_empty() {
+                    events.push((Kind::Written, 1));
+                }
+                if !dropped.is_empty() {
+                    let values = u64::try_from(dropped.len()).unwrap_or(u64::MAX);
+                    events.push((Kind::SilentDrop, values));
+                }
+                events
+            }
+            Outcome::Refused(kind) => vec![(*kind, 1)],
+        }
+    }
+}
+
 fn bit_address(target: ResolvedBit) -> String {
     match target {
         ResolvedBit::Direct { area, index, .. } => address_text(area, index),
@@ -190,6 +225,13 @@ fn written_value(write: &Write) -> String {
     }
 }
 
+fn dropped_address(target: &Target) -> String {
+    match *target {
+        Target::Bit(target) => bit_address(target),
+        Target::Register(target) => register_address(target),
+    }
+}
+
 /// The first `LISTED_VALUES` items and then how many were left out.
 fn limited_list<T>(items: &[T], text: impl Fn(&T) -> String) -> String {
     let mut parts: Vec<String> = items.iter().take(LISTED_VALUES).map(text).collect();
@@ -200,34 +242,62 @@ fn limited_list<T>(items: &[T], text: impl Fn(&T) -> String) -> String {
     parts.join(" ")
 }
 
-/// Detail of the entry for an accepted request.
+/// Function, Modbus address and number of values of a request.
+fn request_text(report: &WriteReport) -> String {
+    match report.span {
+        Some((address, quantity)) => {
+            format!("{} addr={address} qty={quantity}", report.function)
+        }
+        None => report.function.to_string(),
+    }
+}
+
+/// Detail of the entry for an accepted request. The quantity is named when the
+/// request carried several values, and `written` when not all were written.
 fn written_detail(report: &WriteReport) -> String {
     let (Some((address, quantity)), Outcome::Done { written, .. }) = (report.span, &report.outcome)
     else {
-        return String::new();
+        return request_text(report);
     };
-    let quantity = match quantity {
-        1 => String::new(),
-        n => format!(" qty={n}"),
-    };
-    format!(
-        "{} addr={address}{quantity} {}",
-        report.function,
-        limited_list(written, written_value)
-    )
+    let mut detail = format!("{} addr={address}", report.function);
+    if quantity > 1 {
+        detail.push_str(&format!(" qty={quantity}"));
+    }
+    if written.len() < quantity {
+        detail.push_str(&format!(" written={}", written.len()));
+    }
+    format!("{detail} {}", limited_list(written, written_value))
 }
 
 /// Action and detail of the entry that starts the series of `kind`.
 fn first_entry(report: &WriteReport, kind: Kind) -> (&'static str, String) {
-    match kind {
-        Kind::Written => ("MODBUS_WRITE", written_detail(report)),
-        _ => ("", String::new()),
+    let Some(reason) = kind.reason() else {
+        return ("MODBUS_WRITE", written_detail(report));
+    };
+    let mut detail = format!("reason={reason} {}", request_text(report));
+    if let (Kind::SilentDrop, Outcome::Done { dropped, .. }) = (kind, &report.outcome) {
+        detail.push_str(&format!(
+            " values={} {}",
+            dropped.len(),
+            limited_list(dropped, dropped_address)
+        ));
     }
+    ("MODBUS_WRITE_REFUSED", detail)
 }
 
 /// Action and detail of the entry for a count.
-fn count_entry(_kind: Kind, _amount: u64) -> (&'static str, String) {
-    ("", String::new())
+fn count_entry(kind: Kind, amount: u64) -> (&'static str, String) {
+    let Some(reason) = kind.reason() else {
+        return ("MODBUS_WRITE_COUNT", format!("requests={amount}"));
+    };
+    let unit = match kind {
+        Kind::SilentDrop => "values",
+        _ => "requests",
+    };
+    (
+        "MODBUS_WRITE_REFUSED_COUNT",
+        format!("reason={reason} {unit}={amount}"),
+    )
 }
 
 /// The `Tally` of the server in front of the audit trail.
@@ -269,28 +339,22 @@ impl WriteLog {
     }
 
     fn count(&self, tally: &mut Tally, report: &WriteReport, now: Instant) {
-        if !matches!(&report.outcome, Outcome::Done { written, .. } if !written.is_empty()) {
-            return;
-        }
-        let noted = tally.note(Kind::Written, 1, now);
-        self.record_counts(noted.counts);
-        if noted.first {
-            self.record("MODBUS_WRITE", written_detail(report));
+        for (kind, amount) in report.events() {
+            let noted = tally.note(kind, amount, now);
+            self.record_counts(noted.counts);
+            if noted.first {
+                self.record(first_entry(report, kind));
+            }
         }
     }
 
     fn record_counts(&self, counts: Vec<(Kind, u64)>) {
         for (kind, amount) in counts {
-            match kind {
-                Kind::Written => {
-                    self.record("MODBUS_WRITE_COUNT", format!("requests={amount}"));
-                }
-                _ => {}
-            }
+            self.record(count_entry(kind, amount));
         }
     }
 
-    fn record(&self, action: &str, detail: String) {
+    fn record(&self, (action, detail): (&str, String)) {
         let program_hash = self.memory.program_hash();
         self.audit.record("modbus", action, detail, program_hash);
     }
