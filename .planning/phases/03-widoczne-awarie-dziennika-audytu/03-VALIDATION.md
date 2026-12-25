@@ -49,7 +49,7 @@ Vitest i kompilacja cargo nie mogą działać równocześnie: pod obciążeniem 
 | 03-03-02 | 03-03 | 3 | AUDIT-01, AUDIT-02, AUDIT-03 | T-03-13, T-03-14, T-03-15 | Zielony wynik tylko przy znanym stanie bez problemu; bez `{@html}`; jedno zapytanie naraz | unit (Vitest, SSR) | `npx vitest run src/shared/lib/auditText.test.ts src/shared/stores/plc.audit.test.ts src/features/audit/AuditPanel.test.ts src/features/audit/AuditBanner.test.ts`; `WIDOK-OK` | ❌ `AuditPanel.test.ts` powstaje w zadaniu | ✅ green |
 | 03-04-01 | 03-04 | 4 | AUDIT-06 | T-03-19 | Dokumentacja nie obiecuje więcej, niż łańcuch wykrywa | kontrola tekstu + przegląd | `DOCS-OK`; `OBIETNICE-OK`; `KOMENDY-OK` | ❌ sekcja powstaje w zadaniu | ✅ green |
 | 03-04-02 | 03-04 | 4 | AUDIT-01, AUDIT-02, AUDIT-03 | T-03-20, T-03-SC | Zależności, uprawnienia Tauri, CSP, silnik i Modbus bez zmian | pełny zestaw | pełny zestaw z "Full suite command"; `GRANICE-OK` | ✅ | ✅ green |
-| 03-04-03 | 03-04 | 4 | AUDIT-01, AUDIT-02, AUDIT-03 | T-03-17, T-03-18 | Test nie dotyka dziennika użytkownika; token poza repozytorium | prawdziwe okno (dev MCP), werdykty ze skryptu | `SMOKE-LOG-OK`; `SMOKE-PASS` (`smoke-home-03/results.jsonl` i tabela w SUMMARY) | ❌ wyniki i tabela powstają w zadaniu | ⬜ pending |
+| 03-04-03 | 03-04 | 4 | AUDIT-01, AUDIT-02, AUDIT-03 | T-03-17, T-03-18 | Test nie dotyka dziennika użytkownika; token poza repozytorium | prawdziwe okno (dev MCP), werdykty ze skryptu | `SMOKE-LOG-OK`; `SMOKE-PASS` (`smoke-home-03/results.jsonl` i tabela w SUMMARY) | ❌ wyniki i tabela powstają w zadaniu | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
