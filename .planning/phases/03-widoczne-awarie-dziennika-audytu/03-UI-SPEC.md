@@ -1,7 +1,8 @@
 ---
 phase: "03"
 slug: "widoczne-awarie-dziennika-audytu"
-status: draft
+status: approved
+reviewed_at: "2026-12-25"
 shadcn_initialized: false
 preset: none
 created: "2026-12-25"
@@ -46,13 +47,13 @@ Bramka shadcn: Svelte 5 na Vite, bez `components.json`. Inicjalizacji nie propon
 | sm | 8px | Wypełnienie pionowe paska i opisu stanu |
 | md | 16px | Wypełnienie poziome, odstęp między tekstem a `Hide` |
 
-Exceptions: none. Istniejące wymiary (`.fault-banner`, `.tia-btn`, `.tia-badge`, nagłówek strony) zostają bez zmian.
+Nowe wymiary: bez wyjątków. Istniejące wymiary spoza siatki 4px zostają, bo faza ich nie zmienia: `.fault-banner` 10px, `.tia-btn` 3px/10px, `.tia-badge` 2px/8px, `.tia-table td` 3px/6px.
 
 ---
 
 ## Typography
 
-Trzy rozmiary i dwie grubości, wszystkie już używane. Dotyczy tekstów dodawanych lub zmienianych przez fazę.
+Trzy rozmiary i dwie grubości, wszystkie już używane. Rozmiary 11px i 12px zostają celowo: tak wygląda reszta aplikacji, a role rozróżnia grubość i kolor. Dotyczy tekstów dodawanych lub zmienianych przez fazę.
 
 | Role | Size | Weight | Line Height |
 |------|------|--------|-------------|
@@ -100,8 +101,7 @@ Teksty po angielsku.
 | Primary CTA | `Export report` (istniejący, bez zmian) |
 | Przycisk w pasku | `Hide`, `aria-label="Hide audit log warning"` |
 | Podtytuł widoku (zamiast `Hash-chained operator actions (regulated-style log).`) | `Operator and system actions in a SHA-256 hash chain.` |
-| Empty state heading | brak nowego: tabela ma zawsze co najmniej `APPLICATION_START`; przed wczytaniem widać sam nagłówek tabeli |
-| Empty state body | brak |
+| Empty state | nieosiągalny: tabela ma zawsze co najmniej `APPLICATION_START`. Przed wczytaniem (stan ładowania) widać sam nagłówek tabeli, bez tekstu |
 | Error state (wpisy nie dały się pobrać) | `Audit entries not loaded. Press Refresh. ({res.error})` |
 | Error state (dziennik) | tabela "Pasek ostrzeżenia" |
 | Destructive confirmation | brak. Aplikacja nie kasuje ani nie przenosi pliku (D-10); robi to użytkownik po jej zamknięciu |
@@ -113,6 +113,7 @@ Układ: tytuł (700) w osobnej linii, pod nim treść, potem `File:` lub `Folder
 | Przypadek | Tytuł | Treść | Linie techniczne |
 |-----------|-------|-------|------------------|
 | **W** — wpisy nie są zapisywane (AUDIT-01) | `Audit log is not being saved.` | `The app tries again with the next entry; entries still unsaved when you close it are lost. Free disk space or allow writing to this file.` | `File: {path}`, `Error: {error}` |
+| **W, plik zniknął** (D-20) | `Audit log is not being saved.` | `The log file is missing, and the app does not start a new one while it is running. Put the file back, or restart the app to start a new log; entries still unsaved when you close it are lost.` | `File: {path}` |
 | **U** — plik nieczytelny (AUDIT-02) | `Audit log file cannot be read.` | `Nothing is written to it, so this session's entries are lost when you close the app. Close the app, fix access to the file and start it again.` | `File: {path}`, `Error: {error}` |
 | **D** — łańcuch przerwany (AUDIT-03, D-19) | `Audit log: the hash chain breaks at line {line}.` | `New entries are still saved, but the file no longer passes the check. To start a new log, close the app and move the file.` | `File: {path}` |
 | **F** — nie da się utworzyć katalogu danych (D-05) | `Audit log: the data folder cannot be created.` | `The app tries again with the next entry; entries still unsaved when you close it are lost. Check that you can write to this location.` | `Folder: {folder}`, `Error: {error}` |
@@ -121,6 +122,7 @@ Układ: tytuł (700) w osobnej linii, pod nim treść, potem `File:` lub `Folder
 Reguły:
 
 - **D nie orzeka o przyczynie.** Nie używa słów `tampered`, `modified`, `corrupted`, `evidence`, `attack`. Prawdziwy plik użytkownika jest przerwany, bo dawne wersje zaczynały nowy łańcuch przy każdym starcie.
+- "W, plik zniknął" to ten sam rodzaj problemu co W (badge, ukrywanie, eksport i logi bez różnic), tylko z inną treścią. Backend oznacza go osobnym polem; okno nie rozpoznaje go po tekście błędu, bo ten zależy od systemu i języka.
 - D nie ma linii `Error:`, bo przerwa nie jest błędem systemu.
 - `{line}` to numer linii w pliku liczony od 1, razem z pustymi (tak jak w edytorze tekstu). Jest to pierwsza linia, której nie da się odczytać albo która nie pasuje do poprzedniej (`prev_hash`, `entry_hash` lub `sequence`). Ten sam numer pojawia się w pasku, w widoku, w logu i w komunikacie po eksporcie. Gdy żadna linia nie jest czytelna, `{line}` to pierwsza niepusta.
 - `{path}` i `{folder}` to pełna ścieżka bezwzględna, bez skracania i bez `~`, możliwa do zaznaczenia i skopiowania.
@@ -198,7 +200,7 @@ Każdy problem jest logowany raz przy wejściu w stan (ponownie tylko przy innym
 
 ### Hierarchia wizualna
 
-Przy FAULT punkt skupienia to czerwony pasek (14px, 700, pełne tło). Pasek audytu jest drugorzędny (12px, jasne tło, akcent z lewej). Bez FAULT nie odbiera uwagi od RUN/STOP.
+Przy FAULT punkt skupienia to czerwony pasek (14px, 700, pełne tło). Pasek audytu jest drugorzędny (12px, jasne tło, akcent z lewej). Bez FAULT nie odbiera uwagi od RUN/STOP. W widoku Audit trail punktem skupienia jest badge stanu w nagłówku, potem opis stanu, potem tabela.
 
 ### Położenie i układ
 
@@ -238,7 +240,7 @@ Przy FAULT punkt skupienia to czerwony pasek (14px, 700, pełne tło). Pasek aud
 
 ### Dane potrzebne oknu
 
-Kształt i sposób przekazania wybiera planista (Claude's Discretion). Okno potrzebuje: aktywnych rodzajów problemu, ścieżki pliku lub katalogu (także bez problemu), tekstu błędu, numeru linii przerwy i liczby niezapisanych wpisów.
+Kształt i sposób przekazania wybiera planista (Claude's Discretion). Okno potrzebuje: aktywnych rodzajów problemu, ścieżki pliku lub katalogu (także bez problemu), tekstu błędu, informacji, że plik zniknął w trakcie pracy (D-20), numeru linii przerwy i liczby niezapisanych wpisów.
 
 ---
 
@@ -282,7 +284,7 @@ Faza nie instaluje pakietów i nie poszerza uprawnień Tauri.
 
 | Źródło | Co z niego pochodzi |
 |--------|---------------------|
-| `03-CONTEXT.md` D-01..D-19, Specific Ideas | Stany, pasek, ukrywanie, numer linii, brak przypisywania winy |
+| `03-CONTEXT.md` D-01..D-20, Specific Ideas | Stany, pasek, ukrywanie, numer linii, brak przypisywania winy |
 | `02-UI-SPEC.md` | Struktura, tokeny, dwie grubości pisma |
 | Kod: `app.css`, `App.svelte`, `AuditPanel.svelte`, `MemoryAllocationView.svelte`, `audit.rs`, `commands.rs` | Kolory, klasy, istniejące teksty i zachowanie |
 | Domyślne researchera (do zmiany przez użytkownika) | Jasny styl ostrzeżenia; dokładne teksty; pierwszeństwo i zdanie o D przy W + D; F jako rodzaj "zapis" z ponowieniem; ponowne pokazanie po powrocie i kolejnej awarii; odpytywanie co 1 s; `role="status"`; fokus po `Hide`; badge `STATE UNKNOWN`; komunikat o niepobranych wpisach |
@@ -291,12 +293,12 @@ Faza nie instaluje pakietów i nie poszerza uprawnień Tauri.
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: FLAG, poprawione po kontroli
+- [x] Dimension 2 Visuals: FLAG, poprawione po kontroli
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: FLAG, poprawione po kontroli
+- [x] Dimension 5 Spacing: FLAG, poprawione po kontroli
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved 2026-12-25 (gsd-ui-checker: bez BLOCK; uwagi FLAG wprowadzone po kontroli, bez ponownej kontroli. `Hide` zostaje: jest krótki, a `aria-label` mówi, co ukrywa)
