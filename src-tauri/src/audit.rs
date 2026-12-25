@@ -4,18 +4,29 @@
 //! Exportable report for regulatory review (IEC 62304 / 21 CFR Part 11 style).
 //! =============================================================================
 
+// The log file is data from outside and release builds abort on a panic.
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
 use chrono::{DateTime, Utc};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::fs::OpenOptions;
-use std::io::{self, Write};
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tracing::{info, warn};
 use uuid::Uuid;
 
 const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+
+/// How many bytes of its own end the session remembers. A line ends with its
+/// `entry_hash`, so this tells one log from another.
+const TAIL: usize = 128;
+
+/// Texts for the logs of the two causes that have no system error.
+const MISSING_TEXT: &str = "the log file is missing";
+const CHANGED_TEXT: &str = "the log file was changed while the app was running";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditEntry {
@@ -74,12 +85,57 @@ pub enum WriteCause {
     Changed,
 }
 
+/// How the session may use the log file.
+#[derive(Default, Clone, Copy, PartialEq)]
+enum FileUse {
+    /// Not there at start-up: the session creates it.
+    ToCreate,
+    /// Created by this session.
+    Created,
+    /// Read at start-up.
+    Loaded,
+    /// Not read by this session, so never written by it.
+    #[default]
+    Never,
+}
+
+/// Why a line did not reach the file.
+enum WriteFail {
+    Missing,
+    Changed,
+    /// A file that this session has not read is where it wanted to create one.
+    NotRead(io::Error),
+    Io(io::Error),
+}
+
+impl WriteFail {
+    fn into_problem(self) -> AuditProblem {
+        let cause = match self {
+            Self::Missing => WriteCause::Missing,
+            Self::Changed => WriteCause::Changed,
+            Self::Io(e) => WriteCause::Io {
+                error: e.to_string(),
+            },
+            Self::NotRead(e) => {
+                return AuditProblem::Unreadable {
+                    error: e.to_string(),
+                }
+            }
+        };
+        AuditProblem::NotSaving { cause }
+    }
+}
+
 #[derive(Default)]
 struct Inner {
     entries: Vec<AuditEntry>,
     path: Option<PathBuf>,
     /// How many entries, from the first one, are in the file.
     persisted: usize,
+    usage: FileUse,
+    /// The length the session left the file with, and its last bytes.
+    own_len: u64,
+    tail: Vec<u8>,
     problem: Option<AuditProblem>,
     break_line: Option<usize>,
     outage: u32,
@@ -102,14 +158,16 @@ impl Inner {
         let Some(path) = self.path.clone() else {
             return false;
         };
+        if self.usage == FileUse::Never {
+            return false;
+        }
         let mut written = 0;
         while let Some(entry) = self.entries.get(self.persisted) {
-            let entry = entry.clone();
-            if let Err(e) = self.append(&path, &entry) {
-                let cause = WriteCause::Io {
-                    error: e.to_string(),
-                };
-                return self.set_problem(Some(AuditProblem::NotSaving { cause }), written);
+            let result = serde_json::to_string(entry)
+                .map_err(|e| WriteFail::Io(e.into()))
+                .and_then(|json| self.append(&path, &json));
+            if let Err(fail) = result {
+                return self.set_problem(Some(fail.into_problem()), written);
             }
             self.persisted += 1;
             written += 1;
@@ -117,22 +175,82 @@ impl Inner {
         self.set_problem(None, written)
     }
 
-    /// Scaffold: the way of writing from before, with the hooks of the tests.
-    fn append(&mut self, path: &Path, entry: &AuditEntry) -> io::Result<()> {
-        let mut line = serde_json::to_string(entry)?;
-        line.push('\n');
-        let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+    /// Writes one line, but only to the file as the session left it.
+    fn append(&mut self, path: &Path, json: &str) -> Result<(), WriteFail> {
+        let mut file = self.open_for_append(path)?;
+        let mut line = Vec::with_capacity(json.len() + 2);
+        // A loaded file may end without a newline: never join two entries.
+        if self.tail.last().is_some_and(|byte| *byte != b'\n') {
+            line.push(b'\n');
+        }
+        line.extend_from_slice(json.as_bytes());
+        line.push(b'\n');
+
+        if piece_after_own_end(&mut file, self.own_len, &self.tail, &line)? > 0 {
+            cut_back(path, self.own_len, &self.tail, &line)?;
+        }
         #[cfg(test)]
         if let Some(foreign) = self.foreign.take() {
-            file.write_all(&foreign)?;
+            file.write_all(&foreign).map_err(WriteFail::Io)?;
         }
+        if let Err(error) = self.write_line(&mut file, &line) {
+            #[cfg(test)]
+            if self.skip_cut_back {
+                return Err(WriteFail::Io(error));
+            }
+            // A second copy may have written since the check above, so
+            // `cut_back` looks again. When it cannot, the next attempt does.
+            return Err(match cut_back(path, self.own_len, &self.tail, &line) {
+                Err(WriteFail::Changed) => WriteFail::Changed,
+                _ => WriteFail::Io(error),
+            });
+        }
+
+        self.own_len += line.len() as u64;
+        self.tail.extend_from_slice(&line);
+        let excess = self.tail.len().saturating_sub(TAIL);
+        self.tail.drain(..excess);
+        Ok(())
+    }
+
+    /// Opens the log for appending, and is the one place that can create it:
+    /// when it was not there at start-up and nothing has been written to it. A
+    /// file that vanished is not started anew, in the middle of the chain.
+    fn open_for_append(&mut self, path: &Path) -> Result<File, WriteFail> {
+        let mut options = OpenOptions::new();
+        options.read(true).append(true);
+        if self.usage != FileUse::ToCreate {
+            match options.open(path) {
+                Ok(file) => return Ok(file),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                    if self.usage != FileUse::Created || self.persisted > 0 {
+                        return Err(WriteFail::Missing);
+                    }
+                }
+                Err(e) => return Err(WriteFail::Io(e)),
+            }
+        }
+        // One step: a check for the file before creating it would race.
+        match options.create_new(true).open(path) {
+            Ok(file) => {
+                self.usage = FileUse::Created;
+                Ok(file)
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                self.usage = FileUse::Never;
+                Err(WriteFail::NotRead(e))
+            }
+            Err(e) => Err(WriteFail::Io(e)),
+        }
+    }
+
+    fn write_line(&mut self, file: &mut File, line: &[u8]) -> io::Result<()> {
         #[cfg(test)]
         if let Some(bytes) = self.fail_after {
-            let piece = line.as_bytes();
-            file.write_all(piece.get(..bytes).unwrap_or(piece))?;
+            file.write_all(line.get(..bytes).unwrap_or(line))?;
             return Err(io::ErrorKind::StorageFull.into());
         }
-        file.write_all(line.as_bytes())
+        file.write_all(line)
     }
 
     /// The one place that changes the problem. A change is logged, a repeat is
@@ -147,15 +265,22 @@ impl Inner {
             .map(|p| p.display().to_string())
             .unwrap_or_default();
         match &next {
-            Some(AuditProblem::NotSaving {
-                cause: WriteCause::Io { error },
-            }) => {
+            Some(AuditProblem::NotSaving { cause }) => {
                 if self.problem.is_none() {
                     self.outage = self.outage.saturating_add(1);
                 }
+                let error = match cause {
+                    WriteCause::Io { error } => error,
+                    WriteCause::Missing => MISSING_TEXT,
+                    WriteCause::Changed => CHANGED_TEXT,
+                };
                 warn!(path = %path, error = %error, "audit log not saved");
             }
-            Some(_) => {}
+            Some(AuditProblem::Unreadable { error }) => warn!(
+                path = %path,
+                error = %error,
+                "audit log cannot be read, this session is not written to it"
+            ),
             None => info!(path = %path, entries = written, "audit log saved again"),
         }
         self.problem = next;
@@ -174,42 +299,40 @@ impl AuditTrail {
         })
     }
 
-    /// Load previously persisted entries from the append-only log so the
-    /// cryptographic hash chain **continues across application restarts**.
+    /// Reads the log of earlier sessions, so that the hash chain **continues
+    /// across application restarts**. Call once, before the first `record`.
     ///
-    /// Returns `(loaded_count, chain_intact)`. `chain_intact` is `false` if any
-    /// line failed to parse or the recomputed hash chain does not validate —
-    /// i.e. the on-disk trail was tampered with or truncated.
+    /// Returns `(loaded_count, chain_intact)`. `chain_intact` is `false` when a
+    /// line is not a readable entry, when the chain does not validate and when
+    /// the file could not be read at all. Only a missing file is a first run.
     pub fn open(&self, path: PathBuf) -> (usize, bool) {
-        self.inner.write().path = Some(path.clone());
-        let content = match std::fs::read_to_string(&path) {
-            Ok(c) => c,
-            // No file yet (first run) is not an integrity failure.
-            Err(_) => return (0, true),
+        let read = std::fs::read(&path);
+        let mut inner = self.inner.write();
+        inner.path = Some(path);
+        let bytes = match read {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                inner.usage = FileUse::ToCreate;
+                return (0, true);
+            }
+            Err(e) => {
+                inner.usage = FileUse::Never;
+                let error = e.to_string();
+                inner.set_problem(Some(AuditProblem::Unreadable { error }), 0);
+                return (0, false);
+            }
         };
 
-        let mut loaded: Vec<AuditEntry> = Vec::new();
-        let mut parse_ok = true;
-        for line in content.lines() {
-            let line = line.trim();
-            if line.is_empty() {
-                continue;
-            }
-            match serde_json::from_str::<AuditEntry>(line) {
-                Ok(e) => loaded.push(e),
-                Err(e) => {
-                    parse_ok = false;
-                    warn!(error = %e, "audit log: unparseable line — chain integrity suspect");
-                }
-            }
-        }
-
+        let (loaded, parse_ok) = parse_lines(&bytes);
         let count = loaded.len();
-        {
-            let mut inner = self.inner.write();
-            inner.persisted = count;
-            inner.entries = loaded;
-        }
+        inner.usage = FileUse::Loaded;
+        inner.own_len = bytes.len() as u64;
+        let tail_start = bytes.len().saturating_sub(TAIL);
+        inner.tail = bytes.get(tail_start..).unwrap_or_default().to_vec();
+        inner.persisted = count;
+        inner.entries = loaded;
+        drop(inner);
+
         let valid = parse_ok && self.verify_chain();
         if count > 0 {
             info!(count, valid, "audit trail restored from disk");
@@ -341,6 +464,70 @@ impl AuditTrail {
     }
 }
 
+/// The readable entries, and whether every line with content was one. Nothing
+/// is logged per line: a binary file would fill the whole log buffer.
+fn parse_lines(bytes: &[u8]) -> (Vec<AuditEntry>, bool) {
+    let mut entries = Vec::new();
+    let mut all_readable = true;
+    for line in bytes.split(|byte| *byte == b'\n') {
+        let line = line.trim_ascii();
+        if line.is_empty() {
+            continue;
+        }
+        match std::str::from_utf8(line)
+            .ok()
+            .and_then(|text| serde_json::from_str::<AuditEntry>(text).ok())
+        {
+            Some(entry) => entries.push(entry),
+            None => all_readable = false,
+        }
+    }
+    (entries, all_readable)
+}
+
+/// What lies behind the session's own end: nothing, or a piece of `line`, as a
+/// failed write leaves it. Returns the length of that piece. Anything else
+/// means the file is not the one the session left.
+fn piece_after_own_end(
+    file: &mut File,
+    own_len: u64,
+    tail: &[u8],
+    line: &[u8],
+) -> Result<usize, WriteFail> {
+    if file.metadata().map_err(WriteFail::Io)?.len() < own_len {
+        return Err(WriteFail::Changed);
+    }
+    let mut end = Vec::new();
+    // One byte more than the longest piece, so that a longer file shows.
+    let longest = (tail.len() + line.len() + 1) as u64;
+    file.seek(SeekFrom::Start(own_len.saturating_sub(tail.len() as u64)))
+        .and_then(|_| (&mut *file).take(longest).read_to_end(&mut end))
+        .map_err(WriteFail::Io)?;
+    match end.strip_prefix(tail) {
+        Some(piece) if line.starts_with(piece) => Ok(piece.len()),
+        _ => Err(WriteFail::Changed),
+    }
+}
+
+/// The only thing that shortens the log. It removes a piece of the line being
+/// written, back to the length the session left, and looks at the bytes through
+/// the handle it truncates, so that a file put at the same path in between is
+/// not cut on the strength of a look at another one.
+///
+/// The handle is a separate one because on Windows an append handle has no
+/// right to change the length, which tests on macOS and Linux do not show.
+fn cut_back(path: &Path, own_len: u64, tail: &[u8], line: &[u8]) -> Result<(), WriteFail> {
+    let mut file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .map_err(WriteFail::Io)?;
+    if piece_after_own_end(&mut file, own_len, tail, line)? > 0 {
+        file.set_len(own_len).map_err(WriteFail::Io)?;
+    }
+    Ok(())
+}
+
 fn compute_hash(
     prev_hash: &str,
     timestamp: &DateTime<Utc>,
@@ -368,6 +555,7 @@ fn compute_hash(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use std::path::Path;
