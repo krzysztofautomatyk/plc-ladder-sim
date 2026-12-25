@@ -4,6 +4,7 @@
  *
  * The real `@tauri-apps/api/core` is used; only the globals it reads are stubbed.
  */
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./api";
 import { createDemoProgram } from "./demoProgram";
@@ -53,10 +54,23 @@ describe("in a browser", () => {
 
     expect(res).toEqual({
       ok: true,
-      data: { path: null, problem: null, break_line: null, unsaved: 0, outage: 0 },
+      data: { path: null, problem: null, checked: false, break_line: null, unsaved: 0, outage: 0 },
     });
     // The store asks every second, so this answer is not logged.
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("the commands", () => {
+  it("are all registered in the backend", () => {
+    const backend = readFileSync("src-tauri/src/lib.rs", "utf8");
+    const registered = new Set([...backend.matchAll(/commands::(\w+)/g)].map((m) => m[1]));
+    const asked = [
+      ...readFileSync("src/shared/lib/api.ts", "utf8").matchAll(/invoke<[^(]*>\("(\w+)"/g),
+    ].map((m) => m[1]);
+
+    expect(asked).toHaveLength(Object.keys(api).length);
+    expect(asked.filter((name) => !registered.has(name))).toEqual([]);
   });
 });
 

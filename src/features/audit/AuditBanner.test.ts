@@ -13,9 +13,17 @@ vi.mock("../../shared/lib/api", () => ({
   listenCloseRequested: vi.fn(),
 }));
 
+/** What the components would run in a window; rendering to HTML mounts nothing. */
+const onMountCalls = vi.hoisted(() => [] as Array<() => unknown>);
+vi.mock("svelte", async (original) => ({
+  ...(await original<typeof import("svelte")>()),
+  onMount: (run: () => unknown) => void onMountCalls.push(run),
+}));
+
 const status = (over: Partial<AuditStatus> = {}): AuditStatus => ({
   path: "/data/audit_trail.jsonl",
   problem: null,
+  checked: true,
   break_line: null,
   unsaved: 0,
   outage: 0,
@@ -54,6 +62,7 @@ const liveRegion = (html: string) =>
   /<div class="audit-live" role="status">([\s\S]*?)<div class="tia-center-tabs/.exec(html)?.[1];
 
 beforeEach(() => {
+  onMountCalls.length = 0;
   vi.resetModules();
   vi.clearAllMocks();
 });
@@ -99,6 +108,28 @@ describe("the audit warning above the views", () => {
 
     expect(liveRegion(html)).toContain("/data/&lt;b>&amp;co/audit_trail.jsonl");
     expect(html).not.toContain("<b>");
+  });
+});
+
+describe("the window at startup", () => {
+  it("starts to ask about the audit log", async () => {
+    const { render } = await import("svelte/server");
+    const { plc } = await import("../../shared/stores/plc.svelte");
+    const { api } = await import("../../shared/lib/api");
+    const { default: App } = await import("../../app/App.svelte");
+    stores.push(plc);
+    vi.spyOn(plc, "init").mockResolvedValue();
+    vi.mocked(api.getAuditStatus).mockResolvedValue({ ok: true, data: notSaving() });
+    void render(App).body;
+    expect(api.getAuditStatus).not.toHaveBeenCalled();
+
+    // The first one is of App itself: its script runs before its children.
+    onMountCalls[0]();
+    await new Promise((done) => setTimeout(done, 0));
+
+    expect(plc.init).toHaveBeenCalledTimes(1);
+    expect(api.getAuditStatus).toHaveBeenCalledTimes(1);
+    expect(plc.auditBanner?.title).toBe("Audit log is not being saved.");
   });
 });
 

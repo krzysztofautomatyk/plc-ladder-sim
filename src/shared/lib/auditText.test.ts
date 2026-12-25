@@ -21,6 +21,7 @@ const PATH = "/data/audit_trail.jsonl";
 const status = (over: Partial<AuditStatus> = {}): AuditStatus => ({
   path: PATH,
   problem: null,
+  checked: true,
   break_line: null,
   unsaved: 0,
   outage: 0,
@@ -237,6 +238,21 @@ describe("auditBadges", () => {
       state: status(),
       badges: [{ text: "CHECK PASSED", kind: "run" }],
     },
+    {
+      label: "for a new log",
+      state: status({ checked: false }),
+      badges: [{ text: "NEW LOG", kind: null }],
+    },
+    {
+      label: "for a new log that fails",
+      state: { ...notSaving({ type: "missing" }), checked: false },
+      badges: [BADGE_NOT_SAVING],
+    },
+    {
+      label: "without a file, as in the browser",
+      state: status({ path: null, checked: false }),
+      badges: [],
+    },
     { label: "for a break", state: status({ break_line: 526 }), badges: [BADGE_BREAK] },
     {
       label: "for an unreadable file",
@@ -297,10 +313,16 @@ describe("auditExportText", () => {
       text: "Report exported. Entries: 7. Chain check passed. Entries not saved to the log file: 3.",
     },
     {
-      label: "with a blocked folder",
-      state: folderBlocked(DENIED, { unsaved: 3 }),
+      label: "for a new log",
+      state: status({ checked: false }),
       valid: true,
-      text: "Report exported. Entries: 7. Chain check passed. Entries not saved to the log file: 3.",
+      text: "Report exported. Entries: 7. No log file was found at startup to check.",
+    },
+    {
+      label: "with a blocked folder",
+      state: folderBlocked(DENIED, { unsaved: 3, checked: false }),
+      valid: true,
+      text: "Report exported. Entries: 7. No log file was found at startup to check. Entries not saved to the log file: 3.",
     },
     {
       label: "for a broken chain",
@@ -334,6 +356,7 @@ describe("auditExportText", () => {
   it.each([
     { label: "a clean state", state: status() },
     { label: "entries that wait", state: waiting() },
+    { label: "a new log", state: status({ checked: false }) },
   ])("claims no passed check for a failed report beside $label", ({ state }) => {
     expect(auditExportText(report(false), state)).toBe(UNKNOWN_EXPORT);
   });
@@ -357,6 +380,12 @@ describe("auditCheckedText", () => {
   it("names the file and the limits of the check", () => {
     expect(auditCheckedText(status(), false)).toBe(
       "File checked at startup: /data/audit_trail.jsonl. The check finds entries changed or removed inside the file, not a rewritten file or a cut-off end."
+    );
+  });
+
+  it("does not call a new log checked", () => {
+    expect(auditCheckedText(status({ checked: false }), false)).toBe(
+      "No log file was found at startup, so this session started a new one: /data/audit_trail.jsonl. The next start checks it."
     );
   });
 

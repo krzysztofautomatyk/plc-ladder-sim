@@ -67,6 +67,9 @@ pub struct AuditStatus {
     /// Full path of the log file; `None` without a data folder.
     pub path: Option<String>,
     pub problem: Option<AuditProblem>,
+    /// Whether a file was there at start-up and was read. A log that this
+    /// session started has not been checked by anything.
+    pub checked: bool,
     /// First break of the chain, as a line number of the file.
     pub break_line: Option<usize>,
     /// Entries held in memory that are not in the file.
@@ -510,6 +513,7 @@ impl AuditTrail {
                 .as_ref()
                 .map(|p| p.to_string_lossy().into_owned()),
             problem: inner.problem.clone(),
+            checked: true,
             break_line: inner.break_line,
             unsaved: inner.entries.len().saturating_sub(inner.persisted),
             outage: inner.outage,
@@ -840,6 +844,7 @@ mod tests {
             serde_json::json!({
                 "path": path.to_str(),
                 "problem": { "type": "not_saving", "cause": { "type": "io", "error": error } },
+                "checked": false,
                 "break_line": null,
                 "unsaved": 1,
                 "outage": 1,
@@ -1272,6 +1277,7 @@ mod tests {
             serde_json::json!({
                 "path": null,
                 "problem": { "type": "no_folder", "error": "no home directory" },
+                "checked": false,
                 "break_line": null,
                 "unsaved": 2,
                 "outage": 0,
@@ -1298,6 +1304,7 @@ mod tests {
             serde_json::json!({
                 "path": path.to_str(),
                 "problem": { "type": "folder", "folder": data.to_str(), "error": error },
+                "checked": false,
                 "break_line": null,
                 "unsaved": 1,
                 "outage": 1,
@@ -1340,6 +1347,57 @@ mod tests {
         assert_eq!(read(&path), content);
         assert!(is_unreadable(&trail), "{:?}", trail.status());
         assert_eq!(trail.status().unsaved, 3);
+
+        // The window says that nothing is written, so no file is started either.
+        std::fs::remove_file(&path).unwrap();
+        note(&trail, "FOURTH");
+        assert!(!path.exists());
+        assert_eq!(trail.status().unsaved, 4);
+    }
+
+    #[test]
+    fn only_a_file_read_at_startup_counts_as_checked() {
+        let dir = TempDir::new();
+        let path = dir.log();
+        let (first, ..) = open_log(&path);
+        assert!(!first.status().checked);
+        note(&first, "FIRST");
+        assert!(!first.status().checked);
+
+        let (second, ..) = open_log(&path);
+        assert!(second.status().checked);
+
+        // The history is gone, which the next start must not call checked.
+        std::fs::remove_file(&path).unwrap();
+        let (third, ..) = open_log(&path);
+        note(&third, "THIRD");
+        assert!(!third.status().checked);
+        assert_eq!(problem(&third), None);
+
+        std::fs::write(&path, "garbage\n").unwrap();
+        let (broken, ..) = open_log(&path);
+        assert!(broken.status().checked);
+    }
+
+    /// For example a log kept on a disk that is not connected.
+    #[cfg(unix)]
+    #[test]
+    fn link_to_a_missing_file_is_not_a_first_run() {
+        let dir = TempDir::new();
+        let path = dir.log();
+        let target = path.with_file_name("elsewhere.jsonl");
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+
+        let (trail, count, state) = open_state(&path);
+        note(&trail, "FIRST");
+
+        assert_eq!((count, state), (0, "not_read"));
+        let missing = io::Error::from_raw_os_error(2).to_string();
+        assert_eq!(
+            problem(&trail),
+            Some(AuditProblem::Unreadable { error: missing })
+        );
+        assert!(!target.exists());
     }
 
     #[test]

@@ -17,6 +17,7 @@ const PATH = "/data/audit_trail.jsonl";
 const status = (over: Partial<AuditStatus> = {}): AuditStatus => ({
   path: PATH,
   problem: null,
+  checked: true,
   break_line: null,
   unsaved: 0,
   outage: 0,
@@ -83,10 +84,22 @@ describe("the Audit trail view", () => {
     expect(blocks(html)).toBe(0);
   });
 
-  it("names no file when there is none", async () => {
-    const { html } = await panel(status({ path: null }));
+  it("passes nothing when no file was there at startup", async () => {
+    const { html } = await panel(status({ checked: false }));
 
-    expect(badges(html)).toEqual([["CHECK PASSED", "tia-badge run"]]);
+    expect(badges(html)).toEqual([["NEW LOG", "tia-badge"]]);
+    expect(paragraphs(html)).toContain(
+      `No log file was found at startup, so this session started a new one: ${PATH}. The next start checks it.`
+    );
+    expect(html).not.toContain("File checked at startup");
+    expect(blocks(html)).toBe(0);
+  });
+
+  it("names no file when there is none, as in the browser", async () => {
+    const { html } = await panel(status({ path: null, checked: false }));
+
+    expect(badges(html)).toEqual([]);
+    expect(html).not.toContain("No log file was found");
     expect(html).not.toContain("File checked at startup");
   });
 

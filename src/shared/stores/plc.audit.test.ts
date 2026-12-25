@@ -17,6 +17,7 @@ type Answer = CommandResult<AuditStatus>;
 const status = (over: Partial<AuditStatus> = {}): AuditStatus => ({
   path: "/data/audit_trail.jsonl",
   problem: null,
+  checked: true,
   break_line: null,
   unsaved: 0,
   outage: 0,

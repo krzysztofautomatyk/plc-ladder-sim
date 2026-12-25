@@ -211,6 +211,8 @@ export type AuditProblem =
 export interface AuditStatus {
   path: string | null;
   problem: AuditProblem | null;
+  /** A file was there at startup and was read; a log just started is not checked. */
+  checked: boolean;
   /** First break of the chain, as a line number of the file. */
   break_line: number | null;
   /** Entries held in memory that are not in the file. */
