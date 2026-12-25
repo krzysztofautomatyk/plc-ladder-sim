@@ -480,7 +480,7 @@ pub fn set_symbols(
     state: State<'_, AppState>,
     symbols: Vec<PlcSymbol>,
 ) -> CommandResult<SymbolTableSnapshot> {
-    state.symbols.set_all(symbols);
+    state.symbols.replace(symbols);
     state.audit.record(
         "operator",
         "SET_SYMBOLS",
@@ -626,7 +626,7 @@ pub fn get_logs(
 }
 
 #[tauri::command]
-pub fn clear_logs() -> CommandResult<usize> {
+pub fn clear_logs(_state: State<'_, AppState>) -> CommandResult<usize> {
     CommandResult::ok(crate::logbuf::clear())
 }
 

@@ -53,8 +53,10 @@ impl SymbolTable {
         self.symbols.read().clone()
     }
 
-    pub fn set_all(&self, symbols: Vec<PlcSymbol>) {
-        *self.symbols.write() = symbols;
+    /// Puts in a whole table and gives back the one it replaced, under one
+    /// lock, so that two saves at once cannot describe the same change.
+    pub fn replace(&self, symbols: Vec<PlcSymbol>) -> Vec<PlcSymbol> {
+        std::mem::replace(&mut *self.symbols.write(), symbols)
     }
 
     pub fn upsert(&self, symbol: PlcSymbol) {
@@ -69,11 +71,15 @@ impl SymbolTable {
         }
     }
 
-    pub fn remove(&self, id: &str) -> bool {
+    /// Removes the tags with this id and gives them back; none for an id that
+    /// is not in the table.
+    pub fn remove(&self, id: &str) -> Vec<PlcSymbol> {
         let mut list = self.symbols.write();
-        let before = list.len();
-        list.retain(|s| s.id != id);
-        list.len() < before
+        let (removed, kept) = std::mem::take(&mut *list)
+            .into_iter()
+            .partition(|s| s.id == id);
+        *list = kept;
+        removed
     }
 
     pub fn snapshot(&self) -> SymbolTableSnapshot {
@@ -81,6 +87,14 @@ impl SymbolTable {
             symbols: self.list(),
         }
     }
+}
+
+pub fn describe_tag(_tag: &PlcSymbol) -> String {
+    String::new()
+}
+
+pub fn describe_changes(_old: &[PlcSymbol], _new: &[PlcSymbol]) -> String {
+    String::new()
 }
 
 fn default_symbols() -> Vec<PlcSymbol> {
@@ -225,7 +239,7 @@ mod tests {
     #[test]
     fn upsert_updates_in_place_by_id_then_by_name() {
         let t = SymbolTable::new();
-        t.set_all(vec![]);
+        t.replace(vec![]);
         assert!(t.list().is_empty());
 
         let s = sym("s1", "Motor", MemArea::Coil, 0, DataType::Bool, "");
@@ -247,18 +261,163 @@ mod tests {
     }
 
     #[test]
-    fn remove_reports_whether_anything_was_deleted() {
+    fn remove_gives_back_what_it_deleted() {
         let t = SymbolTable::new();
-        t.set_all(vec![sym(
-            "s1",
-            "Tag",
-            MemArea::Holding,
-            3,
-            DataType::Word,
-            "",
-        )]);
-        assert!(t.remove("s1"));
-        assert!(t.list().is_empty());
-        assert!(!t.remove("missing"));
+        t.replace(vec![
+            tag("s1", "Tag", MemArea::Holding, 3),
+            tag("s2", "Other", MemArea::Coil, 1),
+        ]);
+        let names = |tags: Vec<PlcSymbol>| tags.into_iter().map(|t| t.name).collect::<Vec<_>>();
+
+        assert_eq!(names(t.remove("s1")), ["Tag"]);
+        assert_eq!(names(t.list()), ["Other"]);
+        assert!(t.remove("missing").is_empty());
+        assert_eq!(names(t.list()), ["Other"]);
+    }
+
+    fn tag(id: &str, name: &str, area: MemArea, index: u16) -> PlcSymbol {
+        sym(id, name, area, index, DataType::Bool, "")
+    }
+
+    /// `count` tags `T0`, `T1`, ... on the inputs with the same numbers.
+    fn numbered(count: u16) -> Vec<PlcSymbol> {
+        (0..count)
+            .map(|i| tag(&format!("t{i}"), &format!("T{i}"), MemArea::Discrete, i))
+            .collect()
+    }
+
+    #[test]
+    fn save_without_changes_says_so() {
+        let old = default_symbols();
+        let mut reordered = old.clone();
+        reordered.reverse();
+        // Derived from the area and the number, so not a change of the tag.
+        let mut redisplayed = old.clone();
+        for tag in &mut redisplayed {
+            tag.address_display = "?".into();
+        }
+
+        for (label, new) in [
+            ("the same table", old.clone()),
+            ("another order", reordered),
+            ("another address_display", redisplayed),
+        ] {
+            assert_eq!(
+                describe_changes(&old, &new),
+                "count=12 no changes",
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn added_removed_and_changed_tags_are_listed() {
+        let mut added = default_symbols();
+        added.push(tag("n1", "New_Tag", MemArea::Discrete, 0));
+        assert_eq!(
+            describe_changes(&default_symbols(), &added),
+            "count=13 added=1 [New_Tag I0] removed=0 changed=0"
+        );
+
+        let motor = tag("m", "Motor_Run", MemArea::Coil, 0);
+        let edited = |change: &dyn Fn(&mut PlcSymbol)| {
+            let mut after = motor.clone();
+            change(&mut after);
+            describe_changes(std::slice::from_ref(&motor), &[after])
+        };
+        let changed = |list: &str| format!("count=1 added=0 removed=0 changed=1 [{list}]");
+        assert_eq!(
+            edited(&|t| t.name = "Pump".into()),
+            changed("Motor_Run Q0 -> Pump Q0")
+        );
+        assert_eq!(
+            edited(&|t| t.index = 7),
+            changed("Motor_Run Q0 -> Motor_Run Q7")
+        );
+        assert_eq!(
+            edited(&|t| t.area = MemArea::MemoryBit),
+            changed("Motor_Run Q0 -> Motor_Run M0")
+        );
+        assert_eq!(
+            edited(&|t| t.data_type = DataType::Word),
+            changed("Motor_Run Q0")
+        );
+        assert_eq!(
+            edited(&|t| t.comment = "pump".into()),
+            changed("Motor_Run Q0")
+        );
+
+        // Added in the order of the new table, removed in that of the old one.
+        let old = [
+            tag("a", "First", MemArea::Holding, 1),
+            motor.clone(),
+            tag("b", "Second", MemArea::InputReg, 2),
+        ];
+        let new = [
+            tag("y", "Why", MemArea::MemoryWord, 3),
+            motor,
+            tag("x", "Ex", MemArea::MemoryBit, 4),
+        ];
+        assert_eq!(
+            describe_changes(&old, &new),
+            "count=3 added=2 [Why MR3, Ex M4] removed=2 [First R1, Second IW2] changed=0"
+        );
+    }
+
+    #[test]
+    fn long_lists_are_cut_with_the_number_left_out() {
+        let ten = "T0 I0, T1 I1, T2 I2, T3 I3, T4 I4, T5 I5, T6 I6, T7 I7, T8 I8, T9 I9";
+
+        assert_eq!(
+            describe_changes(&[], &numbered(41)),
+            format!("count=41 added=41 [{ten}, +31 more] removed=0 changed=0")
+        );
+        assert_eq!(
+            describe_changes(&[], &numbered(10)),
+            format!("count=10 added=10 [{ten}] removed=0 changed=0")
+        );
+        assert_eq!(
+            describe_changes(&numbered(12), &[]),
+            format!("count=0 added=0 removed=12 [{ten}, +2 more] changed=0")
+        );
+        let mut commented = numbered(11);
+        for tag in &mut commented {
+            tag.comment = "new".into();
+        }
+        assert_eq!(
+            describe_changes(&numbered(11), &commented),
+            format!("count=11 added=0 removed=0 changed=11 [{ten}, +1 more]")
+        );
+    }
+
+    #[test]
+    fn repeated_ids_are_paired_in_order() {
+        let twice = [
+            tag("dup", "A", MemArea::Coil, 0),
+            tag("dup", "B", MemArea::Coil, 1),
+        ];
+
+        assert_eq!(describe_changes(&twice, &twice), "count=2 no changes");
+        assert_eq!(
+            describe_changes(&twice, &twice[..1]),
+            "count=1 added=0 removed=1 [B Q1] changed=0"
+        );
+        assert_eq!(
+            describe_changes(&twice[..1], &twice),
+            "count=2 added=1 [B Q1] removed=0 changed=0"
+        );
+    }
+
+    #[test]
+    fn long_names_are_cut_by_characters() {
+        // Two bytes each, so that a cut by bytes would show.
+        let longer = tag("l", &"ż".repeat(41), MemArea::Coil, 0);
+        let longest_kept = tag("k", &"ż".repeat(40), MemArea::Coil, 0);
+
+        assert_eq!(describe_tag(&longer), format!("{}... Q0", "ż".repeat(40)));
+        assert_eq!(
+            describe_tag(&longest_kept),
+            format!("{} Q0", "ż".repeat(40))
+        );
     }
 }
