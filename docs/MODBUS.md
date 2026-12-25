@@ -50,6 +50,10 @@ Rules are compiled into an O(1) index on save. Overlapping Modbus addresses are
 rejected. **Internal markers (M) and memory registers (MR) are never exposed by
 identity fallback** — only by an explicit enabled rule.
 
+Modbus uses the **saved** map, not unsaved rules in the view. A saved map lives
+only until the app is closed. Loading the Water Tank map asks before it drops
+unsaved rules.
+
 ### Mapping types
 
 | Type | PLC side | Modbus side | Notes |

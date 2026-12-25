@@ -87,6 +87,7 @@ Rules:
 src-tauri/src/
 ├── main.rs / lib.rs
 ├── commands.rs
+├── close_guard.rs
 ├── audit.rs
 └── plc/
     ├── memory.rs
@@ -109,6 +110,7 @@ src-tauri/src/
 | `set_coil` | Force an output Q (the Process image view offers this outside RUN) |
 | `export_program_json` / `import_program_json` | Program exchange |
 | `export_audit_report` / `verify_audit_chain` | Audit |
+| `set_unsaved_changes` / `discard_and_close` | Window close with unsaved edits; neither changes the simulator |
 
 ## Events (backend → UI)
 
@@ -117,6 +119,37 @@ src-tauri/src/
 | `plc://scan-tick` | Active elements/rungs, metrics |
 | `plc://memory` | Memory snapshot |
 | `plc://fault` | Fault stop |
+| `app://close-requested` | None; the window was asked to close while it has unsaved edits |
+
+## Unsaved changes
+
+An edit counts as unsaved in these cases:
+
+| What | Unsaved when it differs from |
+|------|------------------------------|
+| Ladder program | the one last loaded (Water Tank, Demo, Import) or exported; RUN and Download to PLC do **not** save it |
+| PLC tags | the saved tags |
+| Modbus map | the map last loaded into the Modbus view |
+| Memory allocation | the saved allocation |
+
+Water Tank (program, tags, and the map only while SCADA writes are off), Demo and
+Import (program) and **Mapa rejestrów** (map) ask before they replace unsaved
+edits. Closing the window and ⌘Q ask about all four.
+
+Only an exported file keeps the program. A saved map, tags and allocation live
+until the app is closed.
+
+For the close question the UI reports to `close_guard.rs` whether anything is
+unsaved, and Rust decides. A window that reports nothing for 5 s after a close
+request is treated as dead and closes at the next request.
+
+Known limits:
+
+- Quit from the Dock, logging out and killing the process do not ask.
+- On macOS a page reload triggered by code does not ask: WKWebView ignores
+  `beforeunload`. The context menu, which has Reload, is therefore disabled
+  outside text fields and selected text.
+- The app cannot tell whether the file from Export reached the disk.
 
 ## Scan semantics
 
