@@ -26,12 +26,9 @@
     loading = true;
     const list = await api.getAudit(100);
     loading = false;
-    if (list.ok && list.data) {
-      entries = list.data.reverse();
-      loadError = "";
-    } else {
-      loadError = auditLoadErrorText(list.error);
-    }
+    // Only a failed request is an error: the browser mock answers without data.
+    loadError = list.ok ? "" : auditLoadErrorText(list.error);
+    if (list.ok && list.data) entries = list.data.reverse();
   }
 
   function refresh() {
