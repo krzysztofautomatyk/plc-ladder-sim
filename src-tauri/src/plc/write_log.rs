@@ -321,6 +321,20 @@ impl WriteLog {
         })
     }
 
+    /// A log with a period short enough for a test to wait for.
+    #[cfg(test)]
+    pub fn with_period(
+        memory: Arc<PlcMemory>,
+        audit: Arc<AuditTrail>,
+        period: Duration,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            tally: Mutex::new(Tally::new(period)),
+            audit,
+            memory,
+        })
+    }
+
     /// Runs `work`, which answers one write request, and records what it did.
     pub fn handle<T>(&self, work: impl FnOnce() -> (T, Option<WriteReport>)) -> T {
         let mut tally = self.tally.lock();

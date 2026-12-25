@@ -3,7 +3,7 @@
 //! calls `AuditTrail::open` unless it gives it a folder of its own.
 
 use super::*;
-use crate::plc::modbus::tests::{connect, free_port, write_r0};
+use crate::plc::modbus::tests::{connect, free_port, transact, write_r0};
 use crate::plc::modbus_map::ModbusMap;
 use crate::plc::symbols::DataType;
 use std::path::PathBuf;
@@ -409,4 +409,55 @@ fn port_change_records_the_count_before_itself() {
     let next = from_client("MODBUS_WRITE", "FC06 addr=0 R0=9");
     assert_eq!(entries(&state), [first, count, change, next]);
     state.modbus.stop();
+}
+
+#[test]
+fn gate_change_records_the_count_before_itself() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let port = start_server(&state);
+    write_three_times(port);
+
+    let answer = set_modbus_write_enabled(app.state(), false);
+
+    assert!(answer.ok, "{:?}", answer.error);
+    assert!(!answer.data.unwrap().write_enabled);
+    let [first, count] = three_writes();
+    let off = operator("MODBUS_SET_WRITE_ENABLED", "false");
+    assert_eq!(entries(&state), [first.clone(), count.clone(), off.clone()]);
+
+    // The next attempt is a first refusal.
+    let reply = transact(&mut connect(port).unwrap(), &[0x06, 0, 0, 0, 9]).unwrap();
+    assert_eq!(reply, [0x86, 4]);
+    let refused = from_client(
+        "MODBUS_WRITE_REFUSED",
+        "reason=write_disabled FC06 addr=0 qty=1",
+    );
+    // The same value again is a command of the operator too.
+    assert!(set_modbus_write_enabled(app.state(), false).ok);
+    assert_eq!(entries(&state), [first, count, off.clone(), refused, off]);
+    state.modbus.stop();
+}
+
+#[test]
+fn exit_records_the_count() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let port = start_server(&state);
+    write_three_times(port);
+
+    crate::on_exit(app.handle());
+
+    // The operator stopped nothing, so there is no MODBUS_STOP.
+    assert_eq!(entries(&state), three_writes());
+    assert!(!state.modbus.status().running);
+}
+
+#[test]
+fn exit_without_app_state_does_nothing() {
+    let app = mock_app();
+
+    crate::on_exit(app.handle());
+
+    assert!(app.try_state::<AppState>().is_none());
 }

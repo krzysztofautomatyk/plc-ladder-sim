@@ -855,6 +855,14 @@ pub struct ModbusController {
 impl ModbusController {
     pub fn new(memory: Arc<PlcMemory>, map: Arc<ModbusMap>, audit: Arc<AuditTrail>) -> Arc<Self> {
         let write_log = WriteLog::new(Arc::clone(&memory), audit);
+        Self::with_write_log(memory, map, write_log)
+    }
+
+    fn with_write_log(
+        memory: Arc<PlcMemory>,
+        map: Arc<ModbusMap>,
+        write_log: Arc<WriteLog>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             write_log,
             memory,
@@ -866,6 +874,15 @@ impl ModbusController {
             lifecycle: Mutex::new(Lifecycle::default()),
         })
     }
+
+    /// Switches SCADA writes; `record` adds the entry of it.
+    pub fn set_write_enabled(&self, allow: bool, record: impl FnOnce()) {
+        self.memory.set_allow_modbus_write(allow);
+        record();
+    }
+
+    /// Ends the server because the application closes.
+    pub fn shut_down(&self) {}
 
     pub fn map(&self) -> Arc<ModbusMap> {
         Arc::clone(&self.map)
@@ -2216,7 +2233,10 @@ pub(crate) mod tests {
     }
 
     /// Sends one request and returns the PDU of the reply.
-    fn transact(stream: &mut std::net::TcpStream, pdu: &[u8]) -> std::io::Result<Vec<u8>> {
+    pub(crate) fn transact(
+        stream: &mut std::net::TcpStream,
+        pdu: &[u8],
+    ) -> std::io::Result<Vec<u8>> {
         use std::io::{Read, Write};
 
         let length = u8::try_from(pdu.len() + 1).unwrap();
@@ -2541,5 +2561,168 @@ pub(crate) mod tests {
         controller.stop();
 
         assert_eq!(entries(&audit), []);
+    }
+
+    #[test]
+    fn count_is_recorded_while_the_server_runs() {
+        let memory = PlcMemory::new().into_arc();
+        memory.set_allow_modbus_write(true);
+        let audit = AuditTrail::new();
+        let log = WriteLog::with_period(
+            Arc::clone(&memory),
+            Arc::clone(&audit),
+            Duration::from_millis(500),
+        );
+        let controller = ModbusController::with_write_log(memory, ModbusMap::new(), log);
+        let port = free_port();
+        controller.set_port(port).unwrap();
+        controller.start().unwrap();
+        let mut client = connect(port).unwrap();
+        write_r0(&mut client, 1).unwrap();
+        write_r0(&mut client, 2).unwrap();
+
+        // No further write and no stop: only the clock of the server is left.
+        let limit = Instant::now() + Duration::from_secs(5);
+        while entries(&audit).len() < 2 && Instant::now() < limit {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+
+        assert_eq!(
+            entries(&audit),
+            [
+                from_client("MODBUS_WRITE", "FC06 addr=0 R0=1"),
+                from_client("MODBUS_WRITE_COUNT", "requests=1"),
+            ]
+        );
+        assert!(controller.status().running);
+        controller.stop();
+    }
+
+    /// Requests that an entry stands for: one, or the number that a count names.
+    fn requests_of(action: &str, detail: &str) -> u64 {
+        match detail.rsplit_once("requests=") {
+            Some((_, number)) if action.ends_with("_COUNT") => number.parse().unwrap(),
+            _ => 1,
+        }
+    }
+
+    #[test]
+    fn gate_change_and_writes_keep_their_order() {
+        const CLIENTS: usize = 4;
+        const CHANGES: usize = 200;
+        let (controller, _memory, port, audit) = running_server_with_audit();
+        let done = Arc::new(AtomicBool::new(false));
+        let clients: Vec<_> = (0..CLIENTS)
+            .map(|_| {
+                let done = Arc::clone(&done);
+                let mut client = connect(port).unwrap();
+                std::thread::spawn(move || {
+                    let (mut confirmed, mut refused) = (0u64, 0u64);
+                    while !done.load(Ordering::SeqCst) {
+                        let reply = transact(&mut client, &[0x06, 0, 0, 0, 1]).unwrap();
+                        match reply.as_slice() {
+                            [0x06, ..] => confirmed += 1,
+                            [0x86, 4] => refused += 1,
+                            other => panic!("unexpected reply {other:?}"),
+                        }
+                    }
+                    (confirmed, refused)
+                })
+            })
+            .collect();
+
+        for change in 0..CHANGES {
+            let allow = change % 2 == 1;
+            controller.set_write_enabled(allow, || {
+                audit.record("operator", "GATE", allow.to_string(), "hash");
+            });
+            std::thread::sleep(Duration::from_micros(500));
+        }
+        done.store(true, Ordering::SeqCst);
+        let (mut confirmed, mut refused) = (0, 0);
+        for client in clients {
+            let (ok, denied) = client.join().unwrap();
+            confirmed += ok;
+            refused += denied;
+        }
+        controller.stop();
+
+        let mut open = true;
+        let (mut written, mut denied) = (0, 0);
+        for (position, (_, action, detail)) in entries(&audit).iter().enumerate() {
+            match action.as_str() {
+                "GATE" => open = detail == "true",
+                "MODBUS_WRITE" | "MODBUS_WRITE_COUNT" => {
+                    assert!(open, "{position}: {action} {detail} while writes are off");
+                    written += requests_of(action, detail);
+                }
+                _ => {
+                    assert!(!open, "{position}: {action} {detail} while writes are on");
+                    assert!(detail.starts_with("reason=write_disabled "), "{detail}");
+                    denied += requests_of(action, detail);
+                }
+            }
+        }
+        assert!(confirmed > 0 && refused > 0, "{confirmed} {refused}");
+        assert_eq!((written, denied), (confirmed, refused));
+    }
+
+    #[test]
+    fn shut_down_records_the_count() {
+        let (controller, _memory, port, audit) = running_server_with_audit();
+        let mut client = connect(port).unwrap();
+        for value in 1..=3 {
+            write_r0(&mut client, value).unwrap();
+        }
+
+        controller.shut_down();
+
+        assert_eq!(
+            entries(&audit),
+            [
+                from_client("MODBUS_WRITE", "FC06 addr=0 R0=1"),
+                from_client("MODBUS_WRITE_COUNT", "requests=2"),
+            ]
+        );
+        assert!(!controller.status().running);
+        assert_disconnected(&mut client);
+        assert!(connect(port).is_err(), "port still open");
+    }
+
+    #[test]
+    fn shut_down_does_not_wait_for_a_port_change() {
+        let (controller, _memory, port, audit) = running_server_with_audit();
+        let mut client = connect(port).unwrap();
+        for value in 1..=3 {
+            write_r0(&mut client, value).unwrap();
+        }
+        // Stands in for `set_port`, which holds the lifecycle while it waits
+        // for a port.
+        let (locked, is_locked) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let holder = {
+            let controller = Arc::clone(&controller);
+            std::thread::spawn(move || {
+                let _lifecycle = controller.lifecycle.lock();
+                locked.send(()).unwrap();
+                let _ = released.recv_timeout(Duration::from_secs(5));
+            })
+        };
+        is_locked.recv().unwrap();
+
+        let begun = Instant::now();
+        controller.shut_down();
+
+        assert!(begun.elapsed() < Duration::from_secs(2));
+        assert_eq!(
+            entries(&audit),
+            [
+                from_client("MODBUS_WRITE", "FC06 addr=0 R0=1"),
+                from_client("MODBUS_WRITE_COUNT", "requests=2"),
+            ]
+        );
+        release.send(()).unwrap();
+        holder.join().unwrap();
+        controller.stop();
     }
 }

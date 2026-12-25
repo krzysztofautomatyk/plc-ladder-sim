@@ -22,9 +22,12 @@ use plc::modbus_map::ModbusMap;
 use plc::symbols::SymbolTable;
 use std::sync::Arc;
 use std::time::Instant;
-use tauri::{Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
 use tracing::{error, info};
 use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+
+/// The application is closing.
+fn on_exit<R: Runtime>(_app: &AppHandle<R>) {}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
