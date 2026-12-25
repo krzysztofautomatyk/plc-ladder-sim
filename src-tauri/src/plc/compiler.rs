@@ -6,7 +6,6 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use super::symbols::address_text;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::btree_map::{BTreeMap, Entry};
@@ -240,7 +239,15 @@ fn bit_ref(a: &Address) -> BitRef {
 
 /// A bit address written the way the editor shows it: R1.3, MR1.3, IW4.2.
 fn bit_address_label(area: MemArea, index: u16, bit: u8) -> String {
-    format!("{}.{bit}", address_text(area, index))
+    let prefix = match area {
+        MemArea::Coil => "Q",
+        MemArea::Discrete => "I",
+        MemArea::Holding => "R",
+        MemArea::InputReg => "IW",
+        MemArea::MemoryBit => "M",
+        MemArea::MemoryWord => "MR",
+    };
+    format!("{prefix}{index}.{bit}")
 }
 
 /// Operand of MOVE, MATH or CMP. These work on whole words, so a bit number is
