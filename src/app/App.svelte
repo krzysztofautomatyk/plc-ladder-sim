@@ -33,6 +33,7 @@
   onMount(() => {
     plc.init();
     plc.watchAudit();
+    plc.watchModbus();
     const closing = listenCloseRequested(() => void onCloseRequested());
     return () => {
       void closing.then((stop) => stop());

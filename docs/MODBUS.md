@@ -29,6 +29,9 @@ Enable/port may be configured from the app UI (Modbus view).
   it only changes the number.
 - After a stop, a start on the same port may wait up to about 4 s for the system
   to release it (seen on Windows).
+- If the running server cannot accept a new connection, for example because too
+  many are open, it tries again every second. Connected clients are still served,
+  and the Modbus view shows the reason until accepting works again.
 - None of these changes **Allow SCADA writes**; it stays as the user set it.
 
 ## Function codes

@@ -92,6 +92,8 @@ const IDLE_REFRESH_MS = 500;
 
 /** How often the state of the audit log file is asked for. */
 const AUDIT_REFRESH_MS = 1000;
+/** How often the window asks about the Modbus server. */
+const MODBUS_REFRESH_MS = 1000;
 
 /** One text for a fault, whether a command reply or an event reported it. */
 function faultText(code: number, message: string): string {
@@ -278,6 +280,36 @@ class PlcStore {
       });
     this.auditRequest = request;
     return request;
+  }
+
+  /**
+   * Asks about the Modbus server every second: it makes no event when it cannot
+   * accept connections. Like `watchAudit()`, not part of `init()`.
+   */
+  watchModbus() {
+    let asking = false;
+    const timer = setInterval(async () => {
+      if (asking) return;
+      asking = true;
+      await this.askModbusStatus();
+      asking = false;
+    }, MODBUS_REFRESH_MS);
+    this.unsubs.push(() => clearInterval(timer));
+  }
+
+  /** Silent, except that a problem of the server and its end get a message. */
+  private async askModbusStatus() {
+    const before = this.modbus;
+    const res = await api.getModbusStatus();
+    // A command that finished meanwhile knows better than this answer.
+    if (!res.ok || !res.data || this.modbus !== before) return;
+    const problem = res.data.last_error;
+    if (problem && problem !== before.last_error) {
+      this.message = `Modbus: ${problem}`;
+    } else if (!problem && this.message === `Modbus: ${before.last_error}`) {
+      this.message = "Modbus: accepting connections again";
+    }
+    this.modbus = res.data;
   }
 
   /** Exports the report; the message comes from a state asked for afterwards. */

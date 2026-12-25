@@ -10,6 +10,7 @@ use super::write_log::{Kind, Outcome, Target, Write, WriteLog, WriteReport};
 use crate::audit::AuditTrail;
 use parking_lot::Mutex;
 use serde::Serialize;
+use std::convert::Infallible;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
@@ -30,6 +31,8 @@ pub const DEFAULT_MODBUS_BIND: &str = "127.0.0.1";
 /// How often a running server looks for a due count, so a count is at most this
 /// much later than its period.
 const CLOCK_PERIOD: Duration = Duration::from_secs(1);
+/// How long the server waits before it tries to accept again after a failure.
+const ACCEPT_PAUSE: Duration = Duration::from_secs(1);
 /// How long closing the application waits for a change of the lifecycle.
 const SHUTDOWN_LOCK_LIMIT: Duration = Duration::from_millis(500);
 
@@ -704,6 +707,58 @@ async fn bind_with_retry(
     Err(last.unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::AddrInUse, "bind failed")))
 }
 
+/// Accepts clients for good: each time `serve` ends, it is started again.
+///
+/// `serve` of tokio-modbus ends at the first failed accept, for example when the
+/// process is out of file descriptors. Connected clients do not notice, because
+/// they run in tasks of their own. While accepting fails, `problem` says why; it
+/// is cleared once accepting has gone on for a whole `pause`.
+async fn keep_accepting<F>(
+    serve: impl Fn() -> F,
+    pause: Duration,
+    problem: &Mutex<String>,
+) -> Infallible
+where
+    F: Future<Output = std::io::Result<()>>,
+{
+    use std::io::ErrorKind::{ConnectionAborted, ConnectionRefused, ConnectionReset};
+
+    loop {
+        let serving = serve();
+        tokio::pin!(serving);
+        let shown = !problem.lock().is_empty();
+        let ended = match tokio::time::timeout(pause, &mut serving).await {
+            Ok(ended) => ended,
+            Err(_) => {
+                if shown {
+                    problem.lock().clear();
+                    info!(target: "modbus", "accepting connections again");
+                }
+                serving.await
+            }
+        };
+        let reason = match ended {
+            // Only that client is gone, before it was accepted.
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ConnectionAborted | ConnectionRefused | ConnectionReset
+                ) =>
+            {
+                continue;
+            }
+            Err(e) => format!("cannot accept new connections: {e}"),
+            Ok(()) => "cannot accept new connections".to_string(),
+        };
+        // Once per problem, because the next try may fail in the same way.
+        if *problem.lock() != reason {
+            error!(target: "modbus", "{reason}");
+            *problem.lock() = reason;
+        }
+        tokio::time::sleep(pause).await;
+    }
+}
+
 /// Run the Modbus TCP serve loop until `shutdown` fires. Extracted so it can be
 /// driven directly from an integration test over a real loopback socket.
 ///
@@ -714,6 +769,7 @@ async fn run_server(
     memory: Arc<PlcMemory>,
     map: Arc<ModbusMap>,
     write_log: Arc<WriteLog>,
+    problem: Arc<Mutex<String>>,
     shutdown: oneshot::Receiver<()>,
 ) {
     let server = Server::new(listener);
@@ -735,21 +791,19 @@ async fn run_server(
         }
     };
     // Pinned once: a tick of the clock must not cancel the accept loop.
-    let serve = server.serve(&on_connected, |err| {
-        warn!(target: "modbus", error = %err, "client processing error / disconnect");
-    });
-    tokio::pin!(serve);
+    let serve = || {
+        server.serve(&on_connected, |err| {
+            warn!(target: "modbus", error = %err, "client processing error / disconnect");
+        })
+    };
+    let accepting = keep_accepting(serve, ACCEPT_PAUSE, &problem);
+    tokio::pin!(accepting);
     let mut shutdown = shutdown;
     let mut clock = tokio::time::interval(CLOCK_PERIOD);
     clock.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         tokio::select! {
-            res = &mut serve => {
-                if let Err(e) = res {
-                    error!(target: "modbus", error = %e, "server loop error");
-                }
-                break;
-            }
+            never = &mut accepting => match never {},
             _ = &mut shutdown => {
                 info!(target: "modbus", "shutdown signal received");
                 break;
@@ -776,10 +830,9 @@ impl ServerThread {
     fn spawn(
         port: u16,
         attempts: u32,
-        memory: Arc<PlcMemory>,
-        map: Arc<ModbusMap>,
-        write_log: Arc<WriteLog>,
+        service: PlcModbusService,
         running: Arc<AtomicBool>,
+        problem: Arc<Mutex<String>>,
         on_listening: impl FnOnce(),
     ) -> Result<Self, String> {
         let (shutdown, shutdown_rx) = oneshot::channel::<()>();
@@ -818,11 +871,13 @@ impl ServerThread {
                 let _ = report.send(Ok(()));
                 let _ = may_serve.recv();
 
+                let write_log = Arc::clone(&service.write_log);
                 runtime.block_on(run_server(
                     listener,
-                    memory,
-                    map,
-                    Arc::clone(&write_log),
+                    service.memory,
+                    service.map,
+                    service.write_log,
+                    problem,
                     shutdown_rx,
                 ));
 
@@ -880,7 +935,8 @@ pub struct ModbusController {
     enabled: AtomicBool,
     /// Written only by the server thread.
     running: Arc<AtomicBool>,
-    last_error: Mutex<String>,
+    /// Why the last start failed or the running server cannot accept clients.
+    last_error: Arc<Mutex<String>>,
     lifecycle: Mutex<Lifecycle>,
     write_log: Arc<WriteLog>,
 }
@@ -903,7 +959,7 @@ impl ModbusController {
             port: AtomicU16::new(DEFAULT_MODBUS_PORT),
             enabled: AtomicBool::new(false),
             running: Arc::new(AtomicBool::new(false)),
-            last_error: Mutex::new(String::new()),
+            last_error: Arc::new(Mutex::new(String::new())),
             lifecycle: Mutex::new(Lifecycle::default()),
         })
     }
@@ -989,10 +1045,11 @@ impl ModbusController {
 
     fn stop_locked(&self, lifecycle: &mut Lifecycle) {
         self.enabled.store(false, Ordering::SeqCst);
-        self.last_error.lock().clear();
         if let Some(server) = lifecycle.server.take() {
             server.stop();
         }
+        // Only now, because the server may write to it until it has ended.
+        self.last_error.lock().clear();
     }
 
     /// `record` runs before the server serves its first client, and not at all
@@ -1006,6 +1063,8 @@ impl ModbusController {
         if let Some(server) = lifecycle.server.take() {
             server.stop();
         }
+        // Before the server runs, because from then on it is the one to write here.
+        self.last_error.lock().clear();
         let port = self.port.load(Ordering::SeqCst);
         // Any other busy port belongs to someone else, so fail at once.
         let attempts = if lifecycle.last_port == Some(port) {
@@ -1016,17 +1075,19 @@ impl ModbusController {
         match ServerThread::spawn(
             port,
             attempts,
-            Arc::clone(&self.memory),
-            Arc::clone(&self.map),
-            Arc::clone(&self.write_log),
+            PlcModbusService {
+                memory: Arc::clone(&self.memory),
+                map: Arc::clone(&self.map),
+                write_log: Arc::clone(&self.write_log),
+            },
             Arc::clone(&self.running),
+            Arc::clone(&self.last_error),
             record,
         ) {
             Ok(server) => {
                 lifecycle.server = Some(server);
                 lifecycle.last_port = Some(port);
                 self.enabled.store(true, Ordering::SeqCst);
-                self.last_error.lock().clear();
                 Ok(())
             }
             Err(e) => {
@@ -1060,7 +1121,14 @@ pub(crate) mod tests {
         let addr = listener.local_addr().unwrap();
         let (tx, rx) = oneshot::channel();
         let write_log = WriteLog::new(Arc::clone(&memory), AuditTrail::new());
-        let handle = tokio::spawn(run_server(listener, memory, map, write_log, rx));
+        let handle = tokio::spawn(run_server(
+            listener,
+            memory,
+            map,
+            write_log,
+            Arc::default(),
+            rx,
+        ));
 
         let mut stream = TcpStream::connect(addr).await.unwrap();
         // MBAP: txn=1 proto=0 len=6 unit=1 | PDU: FC=0x03 addr=41(0x0029) qty=1
@@ -1122,6 +1190,7 @@ pub(crate) mod tests {
             Arc::clone(&memory),
             ModbusMap::new(),
             Arc::clone(&write_log),
+            Arc::default(),
             shutdown,
         ));
         (addr, memory, write_log, audit, stop)
@@ -1340,6 +1409,109 @@ pub(crate) mod tests {
         )
         .await;
         assert_eq!(PANICS.get(), 0, "server panicked");
+    }
+
+    // ─── Accepting fails ───
+
+    /// Runs `keep_accepting` on a server whose n-th accept loop ends with the
+    /// n-th error, and the ones after the last error go on without one.
+    struct Accepting {
+        problem: Arc<Mutex<String>>,
+        starts: Arc<std::sync::atomic::AtomicUsize>,
+        task: tokio::task::JoinHandle<Infallible>,
+    }
+
+    const PAUSE: Duration = Duration::from_millis(100);
+
+    impl Accepting {
+        fn start(failures: Vec<std::io::Error>) -> Self {
+            let problem = Arc::new(Mutex::new(String::new()));
+            let starts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let failures = Mutex::new(failures.into_iter());
+            let (shown, count) = (Arc::clone(&problem), Arc::clone(&starts));
+            let task = tokio::spawn(async move {
+                let serve = || {
+                    count.fetch_add(1, Ordering::SeqCst);
+                    let failure = failures.lock().next();
+                    async move {
+                        match failure {
+                            Some(e) => Err(e),
+                            None => std::future::pending().await,
+                        }
+                    }
+                };
+                keep_accepting(serve, PAUSE, &shown).await
+            });
+            Self {
+                problem,
+                starts,
+                task,
+            }
+        }
+
+        fn starts(&self) -> usize {
+            self.starts.load(Ordering::SeqCst)
+        }
+
+        /// Waits until `reached` holds, for at most 5 s.
+        async fn until(&self, what: &str, reached: impl Fn(&Self) -> bool) {
+            for _ in 0..500 {
+                if reached(self) {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            panic!("{what}: starts={}, {:?}", self.starts(), self.problem);
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_accept_is_shown_and_retried_until_it_works() {
+        let full = || std::io::Error::other("too many open files");
+        let server = Accepting::start(vec![full(), full()]);
+
+        server
+            .until("shown", |s| !s.problem.lock().is_empty())
+            .await;
+        assert_eq!(
+            *server.problem.lock(),
+            "cannot accept new connections: too many open files"
+        );
+
+        // Shown until accepting has worked for a whole pause.
+        server.until("retried", |s| s.starts() == 3).await;
+        assert!(!server.problem.lock().is_empty());
+        server
+            .until("cleared", |s| s.problem.lock().is_empty())
+            .await;
+        assert_eq!(server.starts(), 3);
+        assert!(!server.task.is_finished(), "the server goes on");
+        server.task.abort();
+    }
+
+    #[tokio::test]
+    async fn retries_of_a_failing_accept_are_paused() {
+        let failures = (0..1000).map(|_| std::io::Error::other("full")).collect();
+        let server = Accepting::start(failures);
+
+        tokio::time::sleep(PAUSE * 5).await;
+
+        assert!((2..=6).contains(&server.starts()), "{}", server.starts());
+        server.task.abort();
+    }
+
+    #[tokio::test]
+    async fn client_gone_before_it_was_accepted_is_no_problem_of_the_server() {
+        use std::io::ErrorKind::{ConnectionAborted, ConnectionRefused, ConnectionReset};
+
+        let gone = [ConnectionAborted, ConnectionReset, ConnectionRefused];
+        let server = Accepting::start(gone.map(Into::into).into());
+
+        server.until("retried", |s| s.starts() == 4).await;
+
+        assert_eq!(*server.problem.lock(), "");
+        assert!(!server.task.is_finished(), "the server goes on");
+        server.task.abort();
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
