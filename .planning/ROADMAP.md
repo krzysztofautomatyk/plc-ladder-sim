@@ -17,7 +17,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 1: Punkt odniesienia i awarie silnika** - Zielone kontrole przed zmianami oraz testy każdego błędu silnika i wyjścia z FAULT (completed 2026-12-24)
 - [x] **Phase 01.1: Naprawa podatności zależności** (completed 2026-12-24)
 - [x] **Phase 2: Zerowanie Q przy FAULT i STOP** - Zatrzymany silnik zawsze zostawia wyjścia Q wyzerowane, a ręczne wymuszenie nadal działa (completed 2026-12-25)
-- [ ] **Phase 3: Widoczne awarie dziennika audytu** - Błąd zapisu, odczytu lub łańcucha audytu zawsze daje ostrzeżenie i nie zatrzymuje symulacji
+- [x] **Phase 3: Widoczne awarie dziennika audytu** - Błąd zapisu, odczytu lub łańcucha audytu zawsze daje ostrzeżenie i nie zatrzymuje symulacji (completed 2026-12-25)
 - [ ] **Phase 4: Audyt i testy zmian stanu** - Każda zmiana stanu z aplikacji i z Modbus zostawia ślad, a komendy zmieniające stan mają testy
 
 ## Phase Details
@@ -100,7 +100,7 @@ Plans:
   2. Gdy plik audytu istnieje, ale nie da się go odczytać (brak uprawnień, niepoprawne kodowanie), po starcie widać ostrzeżenie. Prawdziwe pierwsze uruchomienie, bez pliku, ostrzeżenia nie daje.
   3. Uszkodzony łańcuch daje ostrzeżenie po każdym starcie, także gdy w pliku nie ma ani jednej linii, którą da się sparsować.
   4. Dokumentacja mówi, że łańcuch wykrywa zmianę lub usunięcie wpisów w środku pliku, a nie wykrywa przepisania całego pliku ani obcięcia jego końca.
-**Plans**: 4/4 plans executed
+**Plans**: 4/4 plans complete
 
 Plans:
 **Wave 1**
@@ -138,5 +138,5 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4
 | 1. Punkt odniesienia i awarie silnika | 3/3 | Complete    | 2026-12-24 |
 | 1.1. Naprawa podatności zależności | 3/3 | Complete    | 2026-12-24 |
 | 2. Zerowanie Q przy FAULT i STOP | 4/4 | Complete    | 2026-12-25 |
-| 3. Widoczne awarie dziennika audytu | 4/4 | In Progress | - |
+| 3. Widoczne awarie dziennika audytu | 4/4 | Complete    | 2026-12-25 |
 | 4. Audyt i testy zmian stanu | 0/TBD | Not started | - |

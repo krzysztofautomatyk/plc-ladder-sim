@@ -31,11 +31,11 @@ Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd 
 - ✓ Wyjścia Q są zerowane przy każdym przejściu w FAULT i STOP, a okno pokazuje rzeczywisty stan silnika — Phase 2
 - ✓ Program z adresem bitowym jako operandem słownym albo z powtórzonym numerem timera lub licznika nie kompiluje się — Phase 2
 - ✓ Niezapisany program, tagi, mapa i alokacja nie giną bez pytania — zadanie 261225-2q7
+- ✓ Nieudany zapis, nieczytelny plik i przerwany łańcuch dziennika audytu są widoczne w oknie i w logach, a symulacja działa dalej — Phase 3
+- ✓ Dokumentacja opisuje, czego łańcuch audytu nie wykrywa — Phase 3
 
 ### Active
 
-- [ ] Błędy zapisu i odczytu dziennika audytu są widoczne dla użytkownika i nie zatrzymują symulacji
-- [ ] Uszkodzony lub nieczytelny dziennik audytu jest zgłaszany przy starcie
 - [ ] Komendy Tauri zmieniające stan mają testy: sukces, błędne dane, wpis w audycie
 
 ### Out of Scope
@@ -68,8 +68,10 @@ Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
 | Tylko utwardzenie, bez nowych funkcji | Najpierw solidność tego, co jest | — Pending |
-| Błąd zapisu audytu: ostrzegaj i działaj dalej | Narzędzie szkoleniowe nie powinno stawać z powodu dziennika | — Pending |
-| Bez HMAC dla audytu | Celem jest niezawodność, nie ochrona przed atakującym z dostępem do pliku | — Pending |
+| Błąd zapisu audytu: ostrzegaj i działaj dalej | Narzędzie szkoleniowe nie powinno stawać z powodu dziennika | ✓ Phase 3 |
+| Bez HMAC dla audytu | Celem jest niezawodność, nie ochrona przed atakującym z dostępem do pliku | ✓ Phase 3 |
+| Aplikacja nie rusza w dzienniku treści, której sama nie zapisała | Historia użytkownika jest ważniejsza niż ciągłość zapisu sesji | ✓ Phase 3 |
+| Eksport nie mówi o zdanym sprawdzeniu, gdy plik zniknął lub się zmienił | Wynik ze startu nie dotyczy takiego pliku | ✓ Phase 3 |
 | Zerowanie Q przy FAULT i STOP | Bezpieczny stan typowy dla PLC; zmienia obecne zachowanie | ✓ Phase 2 |
 | Testy obejmują komendy zmieniające stan | Komendy tylko do odczytu dają małą wartość testową | — Pending |
 | Zapisy Modbus w audycie jako wpisy zbiorcze | Pełny ślad każdego zapisu rozdąłby dziennik czytany w całości przy starcie | — Pending |
@@ -96,4 +98,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-25 after Phase 2*
+*Last updated: 2026-12-25 after Phase 3*
