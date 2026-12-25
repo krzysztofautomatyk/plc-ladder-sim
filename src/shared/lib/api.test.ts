@@ -47,6 +47,17 @@ describe("in a browser", () => {
     // The store asks twice a second, so this answer is not logged.
     expect(warn).not.toHaveBeenCalled();
   });
+
+  it("answers get_audit_status with a log that has no problem", async () => {
+    const res = await api.getAuditStatus();
+
+    expect(res).toEqual({
+      ok: true,
+      data: { path: null, problem: null, break_line: null, unsaved: 0, outage: 0 },
+    });
+    // The store asks every second, so this answer is not logged.
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
 
 describe("in Tauri", () => {

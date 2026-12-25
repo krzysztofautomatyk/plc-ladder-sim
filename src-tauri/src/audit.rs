@@ -39,21 +39,73 @@ pub struct AuditReport {
     pub entries: Vec<AuditEntry>,
 }
 
+/// State of the log file, as the window reads it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct AuditStatus {
+    /// Full path of the log file; `None` while no path is set.
+    pub path: Option<String>,
+    pub problem: Option<AuditProblem>,
+    /// First break of the chain, as a line number of the file.
+    pub break_line: Option<usize>,
+    /// Entries held in memory that are not in the file.
+    pub unsaved: usize,
+    /// Raised each time writing starts to fail, so that a recovery between two
+    /// questions is still seen.
+    pub outage: u32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum AuditProblem {
+    /// New entries do not reach the file.
+    NotSaving { cause: WriteCause },
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum WriteCause {
+    /// The system refused; `error` is its own text.
+    Io { error: String },
+}
+
+#[derive(Default)]
+struct Inner {
+    entries: Vec<AuditEntry>,
+    path: Option<PathBuf>,
+    /// How many entries, from the first one, are in the file.
+    persisted: usize,
+    problem: Option<AuditProblem>,
+    break_line: Option<usize>,
+    outage: u32,
+}
+
+impl Inner {
+    /// Scaffold: writes the newest entry and ignores every failure, as before.
+    fn flush(&mut self) -> bool {
+        if let (Some(path), Some(entry)) = (self.path.as_ref(), self.entries.last()) {
+            if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+                if let Ok(line) = serde_json::to_string(entry) {
+                    let _ = writeln!(f, "{line}");
+                }
+            }
+        }
+        false
+    }
+}
+
 pub struct AuditTrail {
-    entries: RwLock<Vec<AuditEntry>>,
-    log_path: RwLock<Option<PathBuf>>,
+    inner: RwLock<Inner>,
 }
 
 impl AuditTrail {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
-            entries: RwLock::new(Vec::new()),
-            log_path: RwLock::new(None),
+            inner: RwLock::new(Inner::default()),
         })
     }
 
     pub fn set_log_path(&self, path: PathBuf) {
-        *self.log_path.write() = Some(path);
+        self.inner.write().path = Some(path);
     }
 
     /// Load previously persisted entries from the append-only log so the
@@ -63,7 +115,7 @@ impl AuditTrail {
     /// line failed to parse or the recomputed hash chain does not validate —
     /// i.e. the on-disk trail was tampered with or truncated.
     pub fn load_persisted(&self) -> (usize, bool) {
-        let path = self.log_path.read().clone();
+        let path = self.inner.read().path.clone();
         let Some(path) = path else {
             return (0, true);
         };
@@ -89,8 +141,12 @@ impl AuditTrail {
             }
         }
 
-        *self.entries.write() = loaded;
-        let count = self.entries.read().len();
+        let count = loaded.len();
+        {
+            let mut inner = self.inner.write();
+            inner.persisted = count;
+            inner.entries = loaded;
+        }
         let valid = parse_ok && self.verify_chain();
         if count > 0 {
             info!(count, valid, "audit trail restored from disk");
@@ -112,9 +168,10 @@ impl AuditTrail {
         let program_hash = program_hash.into();
         let timestamp = Utc::now();
 
-        let mut entries = self.entries.write();
-        let sequence = entries.len() as u64 + 1;
-        let prev_hash = entries
+        let mut inner = self.inner.write();
+        let sequence = inner.entries.len() as u64 + 1;
+        let prev_hash = inner
+            .entries
             .last()
             .map(|e| e.entry_hash.clone())
             .unwrap_or_else(|| GENESIS_HASH.to_string());
@@ -141,15 +198,6 @@ impl AuditTrail {
             entry_hash,
         };
 
-        // Append-only file mirror
-        if let Some(path) = self.log_path.read().as_ref() {
-            if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
-                if let Ok(line) = serde_json::to_string(&entry) {
-                    let _ = writeln!(f, "{line}");
-                }
-            }
-        }
-
         info!(
             sequence = entry.sequence,
             action = %entry.action,
@@ -157,16 +205,34 @@ impl AuditTrail {
             "audit"
         );
 
-        entries.push(entry.clone());
+        inner.entries.push(entry.clone());
+        inner.flush();
         entry
     }
 
     pub fn entries(&self) -> Vec<AuditEntry> {
-        self.entries.read().clone()
+        self.inner.read().entries.clone()
+    }
+
+    /// Copies the small state only: the window asks every second, so this neither
+    /// clones entries nor computes hashes nor touches the file.
+    pub fn status(&self) -> AuditStatus {
+        let inner = self.inner.read();
+        AuditStatus {
+            path: inner
+                .path
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
+            problem: inner.problem.clone(),
+            break_line: inner.break_line,
+            unsaved: inner.entries.len().saturating_sub(inner.persisted),
+            outage: inner.outage,
+        }
     }
 
     pub fn verify_chain(&self) -> bool {
-        let entries = self.entries.read();
+        let inner = self.inner.read();
+        let entries = &inner.entries;
         let mut expected_prev = GENESIS_HASH.to_string();
         for (i, e) in entries.iter().enumerate() {
             if e.prev_hash != expected_prev {
@@ -240,6 +306,7 @@ fn compute_hash(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
     fn chain_valid_after_records() {
@@ -301,6 +368,157 @@ mod tests {
         assert!(!intact, "tampered on-disk trail must fail integrity check");
 
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// A folder of its own for one test, removed even when the test fails.
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> Self {
+            let dir = std::env::temp_dir().join(format!("plc_audit_test_{}", Uuid::new_v4()));
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        fn log(&self) -> PathBuf {
+            self.0.join("audit_trail.jsonl")
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Every test below opens the log the same way, as a start of the app does.
+    fn open_log(path: &Path) -> (Arc<AuditTrail>, usize, bool) {
+        let trail = AuditTrail::new();
+        trail.set_log_path(path.to_path_buf());
+        let (count, intact) = trail.load_persisted();
+        (trail, count, intact)
+    }
+
+    /// Puts a directory where the log is: writing to it fails on every system.
+    fn block(path: &Path) {
+        std::fs::rename(path, path.with_extension("aside")).unwrap();
+        std::fs::create_dir(path).unwrap();
+    }
+
+    fn unblock(path: &Path) {
+        std::fs::remove_dir(path).unwrap();
+        std::fs::rename(path.with_extension("aside"), path).unwrap();
+    }
+
+    fn actions_on_disk(path: &Path) -> Vec<String> {
+        std::fs::read_to_string(path)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<AuditEntry>(line).unwrap().action)
+            .collect()
+    }
+
+    fn note(trail: &AuditTrail, action: &str) -> AuditEntry {
+        trail.record("operator", action, "detail", "hash")
+    }
+
+    #[test]
+    fn failed_write_keeps_the_entry_and_is_reported() {
+        let dir = TempDir::new();
+        let path = dir.log();
+        let (trail, ..) = open_log(&path);
+        note(&trail, "FIRST");
+
+        block(&path);
+        let second = note(&trail, "SECOND");
+
+        assert_eq!(second.sequence, 2);
+        assert_eq!(trail.entries().len(), 2);
+        let status = trail.status();
+        assert!(
+            matches!(
+                &status.problem,
+                Some(AuditProblem::NotSaving { cause: WriteCause::Io { error } }) if !error.is_empty()
+            ),
+            "{status:?}"
+        );
+        assert_eq!(status.unsaved, 1);
+        assert_eq!(status.path.as_deref(), path.to_str());
+    }
+
+    #[test]
+    fn waiting_entries_are_written_in_order_after_recovery() {
+        let dir = TempDir::new();
+        let path = dir.log();
+        let (trail, ..) = open_log(&path);
+        note(&trail, "FIRST");
+        block(&path);
+        note(&trail, "SECOND");
+
+        unblock(&path);
+        note(&trail, "THIRD");
+
+        assert_eq!(actions_on_disk(&path), ["FIRST", "SECOND", "THIRD"]);
+        let status = trail.status();
+        assert_eq!(status.problem, None);
+        assert_eq!(status.unsaved, 0);
+        let (_, count, intact) = open_log(&path);
+        assert_eq!((count, intact), (3, true));
+    }
+
+    #[test]
+    fn repeated_failure_is_one_transition() {
+        let dir = TempDir::new();
+        let path = dir.log();
+        let (trail, ..) = open_log(&path);
+        note(&trail, "FIRST");
+
+        block(&path);
+        note(&trail, "SECOND");
+        note(&trail, "THIRD");
+        assert_eq!(trail.status().outage, 1);
+        assert!(
+            !trail.inner.write().flush(),
+            "the same failure again is no transition"
+        );
+
+        unblock(&path);
+        note(&trail, "FOURTH");
+        assert_eq!(trail.status().problem, None);
+        assert_eq!(trail.status().outage, 1);
+
+        block(&path);
+        note(&trail, "FIFTH");
+        assert_eq!(trail.status().outage, 2);
+    }
+
+    #[test]
+    fn status_has_the_shape_the_window_reads() {
+        let dir = TempDir::new();
+        let path = dir.log();
+        let (trail, ..) = open_log(&path);
+        note(&trail, "FIRST");
+        block(&path);
+        note(&trail, "SECOND");
+
+        let value = serde_json::to_value(trail.status()).unwrap();
+
+        // The text of a system error differs between systems.
+        let error = value["problem"]["cause"]["error"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        assert!(!error.is_empty(), "{value}");
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "path": path.to_str(),
+                "problem": { "type": "not_saving", "cause": { "type": "io", "error": error } },
+                "break_line": null,
+                "unsaved": 1,
+                "outage": 1,
+            })
+        );
     }
 
     #[test]

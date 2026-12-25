@@ -4,6 +4,7 @@
 import type {
   AuditEntry,
   AuditReport,
+  AuditStatus,
   CommandResult,
   LadderProgram,
   LogEntry,
@@ -133,6 +134,7 @@ export const api = {
   getAudit: (limit = 50) => invoke<AuditEntry[]>("get_audit_entries", { limit }),
   verifyAudit: () => invoke<boolean>("verify_audit_chain"),
   exportAudit: () => invoke<AuditReport>("export_audit_report"),
+  getAuditStatus: () => invoke<AuditStatus>("get_audit_status"),
   getSymbols: () => invoke<SymbolTableSnapshot>("get_symbols"),
   setSymbols: (symbols: PlcSymbol[]) => invoke<SymbolTableSnapshot>("set_symbols", { symbols }),
   upsertSymbol: (symbol: PlcSymbol) =>

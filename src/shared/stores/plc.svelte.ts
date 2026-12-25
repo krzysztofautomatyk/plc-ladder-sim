@@ -173,6 +173,11 @@ class PlcStore {
   /** Fault that a scan event reported since `start()` sent its command. */
   private faultSeen: EngineState | null = null;
   private refreshInFlight = false;
+  auditStatus = $state<import("../lib/types").AuditStatus | null>(null);
+  watchAudit() {}
+  get auditBanner(): import("../lib/auditText").AuditNotice | null {
+    return null;
+  }
   /** Content as last loaded or exported; `$state`, because Export changes it alone. */
   private savedContent = $state(programContent(this.program));
   /** Content that the backend last accepted, `null` when unknown. */
