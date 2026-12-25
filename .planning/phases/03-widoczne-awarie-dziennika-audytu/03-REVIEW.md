@@ -169,7 +169,7 @@ pub struct AuditStatus {
 
 ### IN-02: Po wykryciu zmienionego lub brakującego pliku eksport nadal mówi "Chain check passed."
 
-**Stan: OTWARTE.** Bez zmian, zgodnie z decyzją w UI-SPEC. Nie blokuje zamknięcia fazy.
+**Stan: NAPRAWIONE** (`eec9641`, decyzja użytkownika przy UAT, D-27).
 
 **File:** `src/shared/lib/auditText.ts:179-183`, `src-tauri/src/audit.rs:289-293`
 
@@ -238,4 +238,4 @@ _Reviewed: 2026-12-25T09:10:48Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: deep_
 
-**Werdykt: GO** (WR-01 i WR-02 naprawione; otwarte IN-02 i IN-06 nie blokują zamknięcia fazy)
+**Werdykt: GO** (otwarte IN-06 i IN-08 nie blokują zamknięcia fazy)

@@ -42,7 +42,7 @@ Poza fazą: nowe wpisy audytu dla kolejnych komend i zapisów Modbus (AUDIT-04, 
 - **D-09:** Ostrzeżenie pojawia się po każdym starcie, dopóki plik jest uszkodzony, także gdy nie ma w nim ani jednej poprawnej linii. Wpis `AUDIT_CHAIN_WARNING` powstaje w obu przypadkach.
 - **D-10:** Aplikacja nie naprawia, nie przenosi i nie kasuje uszkodzonego pliku, bo jest on dowodem. Nowe wpisy są dopisywane za ostatnim czytelnym. Dokumentacja mówi, jak zacząć od nowa: zamknąć aplikację i przenieść plik.
 - **D-11:** Widok Audit trail i eksport raportu nie mogą pokazać "CHAIN VALID", gdy plik na dysku był uszkodzony lub nieczytelny. Dziś pokazują, jeśli czytelne wpisy same do siebie pasują.
-- **D-27 (decyzja użytkownika przy UAT, IN-02):** Gdy plik zniknął lub zmienił się w trakcie pracy, eksport nie pisze `Chain check passed.`, tylko że plik nie jest sprawdzony. `chain_valid` w raporcie JSON zostaje bez zmian, bo opisuje wpisy zawarte w raporcie.
+- **D-27 (decyzja użytkownika przy UAT, IN-02):** Gdy plik zniknął lub zmienił się w trakcie pracy, eksport nie pisze `Chain check passed.`, tylko że plik nie jest sprawdzony. Założenie agenta, nie decyzja użytkownika: `chain_valid` w raporcie JSON zostaje bez zmian, bo opisuje wpisy zawarte w raporcie.
 
 - **D-19:** Ostrzeżenie w logach i widok Audit trail podają numer linii pierwszej przerwy. Sam `sequence` nie wystarcza: w prawdziwym pliku użytkownika wartość 1 występuje 14 razy.
 
