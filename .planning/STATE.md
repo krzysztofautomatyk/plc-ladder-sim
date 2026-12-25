@@ -4,10 +4,10 @@ current_phase: 02
 current_phase_name: Zerowanie Q przy FAULT i STOP
 status: verifying
 stopped_at: Completed 02-04-PLAN.md
-last_updated: "2026-12-25T00:46:37.886Z"
+last_updated: "2026-12-25T01:17:11.665Z"
 last_activity: 2026-12-25
 last_activity_desc: Merged quick task 261225-1sr into phase 02
-state_head: d7a5dc686a27eeead44fbc2088e126b44d92db2b
+state_head: 5e4bddf22bf428fd734a262493a69b0012b8907b
 progress:
   total_phases: 5
   completed_phases: 2
@@ -128,6 +128,8 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 | 261224-mfq | Odrzucony import JSON lub Demo nie podmienia programu w edytorze i nie ukrywa błędu | 2026-12-24 | ba9814e | [261224-mfq-importjsonfile-loaddemo-replace-the-edit](./quick/261224-mfq-importjsonfile-loaddemo-replace-the-edit/) |
 | 261225-1sr | Widok Modbus TCP zachowuje niezapisane zmiany po akcjach na serwerze | 2026-12-25 | 8f3490d | [261225-1sr-widok-modbus-zachowuje-niezapisane-zmian](./quick/261225-1sr-widok-modbus-zachowuje-niezapisane-zmian/) |
 | 10 | Widok Modbus TCP zachowuje niezapisane zmiany po przejściu do innego widoku i oznacza je jako niezapisane | 2026-12-25 | 7416db9 | — |
+| 11 | Panel Watch mieści się w oknie 1024 px także przy długim komunikacie FAULT | 2026-12-25 | 40e0122 | — |
+| 12 | Zmiana Cycle dociera do silnika, a odmowa przywraca pokazywany czas i daje komunikat | 2026-12-25 | 5e4bddf | — |
 
 ### Roadmap Evolution
 
