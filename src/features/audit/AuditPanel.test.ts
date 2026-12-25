@@ -79,7 +79,7 @@ describe("the Audit trail view", () => {
     const { html } = await panel(status());
 
     expect(badges(html)).toEqual([["CHECK PASSED", "tia-badge run"]]);
-    expect(paragraphs(html)).toContain("Operator and system actions in a SHA-256 hash chain.");
+    expect(paragraphs(html)).toContain("Operator, system and Modbus client actions in a SHA-256 hash chain.");
     expect(paragraphs(html)).toContain(CHECKED);
     expect(blocks(html)).toBe(0);
   });

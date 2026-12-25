@@ -52,6 +52,7 @@ Poza fazą: wpisy o zmianach robionych przez sam program LAD i silnik (skan, prz
 
 ### Kontrola w oknie
 - **D-23 [informational]:** Ostatni plan sprawdza kryteria 1 i 2 w prawdziwym oknie osobnej kopii (`com.plc-ladder-sim.verify`, własny `HOME`, inny port) z klientem Modbus. Prawdziwego dziennika użytkownika nie wolno dotknąć.
+- **D-24 (decyzja użytkownika przy UAT, IN-01):** Podtytuł widoku Audit trail wymienia też klienta Modbus: `Operator, system and Modbus client actions in a SHA-256 hash chain.` To jedyny wyjątek od D-08. Dokładne brzmienie wybrał agent. Komentarz w nagłówku `audit.rs` zostaje bez zmian, bo plik jest poza zakresem fazy.
 
 ### Claude's Discretion
 - Nazwy akcji Modbus i dokładny zapis szczegółów, o ile są czytelne i spójne z istniejącymi.

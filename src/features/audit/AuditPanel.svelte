@@ -64,7 +64,7 @@
   <div class="tia-page-header">
     <div>
       <h1>Audit trail</h1>
-      <p>Operator and system actions in a SHA-256 hash chain.</p>
+      <p>Operator, system and Modbus client actions in a SHA-256 hash chain.</p>
     </div>
     <div class="tia-actions">
       <button type="button" class="tia-btn" disabled={loading} onclick={refresh}>Refresh</button>
