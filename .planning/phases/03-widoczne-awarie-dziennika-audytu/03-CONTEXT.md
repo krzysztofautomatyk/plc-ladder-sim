@@ -27,6 +27,8 @@ Poza fazą: nowe wpisy audytu dla kolejnych komend i zapisów Modbus (AUDIT-04, 
 
 - **D-20:** Plik jest tworzony tylko wtedy, gdy przy starcie go nie było i sesja jeszcze nic do niego nie zapisała. Jeśli zniknie w trakcie pracy, aplikacja nie zakłada nowego od środka łańcucha: zapis się nie udaje i działa D-01. Tak samo utworzony później katalog nie pozwala dopisywać do istniejącego pliku, którego sesja nie wczytała (D-07).
 
+- **D-24:** D-03 dotyczy błędów, które aplikacja widzi. Linia urwana przez zanik zasilania lub zabicie procesu to zastana treść pliku: następny start zgłasza przerwę (D-09) i nic nie przycina (D-10). Dokumentacja wymienia tę przyczynę.
+- **D-25:** Zniknięcie lub zmianę pliku w trakcie pracy aplikacja zauważa przy następnym wpisie, nie w zapytaniu o stan. Bez nowego wpisu nic nie ginie, a widok mówi, że plik sprawdzono przy starcie. Dlatego `CHECK PASSED` zostaje.
 - **D-21:** Aplikacja dopisuje tylko do pliku, który ma taką długość i taki koniec, jakie zostawiła. Plik podmieniony, skrócony, opróżniony albo zmieniony w trakcie pracy nie jest ruszany: wpisy czekają w pamięci, a pasek mówi, że plik się zmienił (osobna treść, nie tekst błędu systemu). Ten sam plik odłożony z powrotem dostaje zaległości po kolei.
 - **D-22:** Skutek D-21 przy dwóch kopiach aplikacji naraz: kopia, która zobaczy cudzy wpis, przestaje zapisywać i ostrzega. Dziś obie piszą i rozwidlają łańcuch. Blokady jednej instancji nie dodajemy (nowa funkcja). Dokumentacja mówi, żeby uruchamiać jedną kopię.
 
