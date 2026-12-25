@@ -2,7 +2,7 @@
  * Reactive PLC application store (Svelte 5 runes).
  */
 import { api, listenFault, listenMemory, listenScanTick } from "../lib/api";
-import { auditNotices, type AuditNotice } from "../lib/auditText";
+import { auditBannerNotice, auditProblemKeys, type AuditNotice } from "../lib/auditText";
 import { createDemoProgram, uid } from "../lib/demoProgram";
 import {
   createWaterTankProgram,
@@ -181,6 +181,8 @@ class PlcStore {
   private auditInFlight = false;
   /** State of the audit log file; `null` until the backend has answered. */
   auditStatus = $state<AuditStatus | null>(null);
+  /** Kinds of audit problems hidden with Hide; kept in memory only. */
+  private hiddenAudit = new SvelteSet<string>();
   /** Content as last loaded or exported; `$state`, because Export changes it alone. */
   private savedContent = $state(programContent(this.program));
   /** Content that the backend last accepted, `null` when unknown. */
@@ -1213,11 +1215,16 @@ class PlcStore {
     this.selectedParallel = { groupId, branch };
   }
 
-  hideAuditBanner() {}
+  /** Hides the warning until a kind of problem that is not hidden appears. */
+  hideAuditBanner() {
+    for (const key of auditProblemKeys(this.auditStatus)) this.hiddenAudit.add(key);
+  }
 
   /** The audit log warning to keep on screen, else null. */
   get auditBanner(): AuditNotice | null {
-    return auditNotices(this.auditStatus)[0] ?? null;
+    const keys = auditProblemKeys(this.auditStatus);
+    if (keys.every((key) => this.hiddenAudit.has(key))) return null;
+    return auditBannerNotice(this.auditStatus);
   }
 
   /** Currently selected network index, or -1. */

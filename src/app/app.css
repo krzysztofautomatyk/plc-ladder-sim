@@ -323,8 +323,8 @@ textarea:focus {
 /* Calm on purpose, unlike FAULT: a broken log file comes back at every start. */
 .audit-notice {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: flex-start;
+  gap: 16px;
   flex-shrink: 0;
   min-width: 0;
   padding: 8px 16px;
@@ -333,6 +333,15 @@ textarea:focus {
   border-bottom: 1px solid var(--tia-border);
   font-size: 12px;
   line-height: 1.4;
+}
+
+/* A long path wraps here, so that Hide beside it keeps its width. */
+.audit-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
@@ -346,6 +355,16 @@ textarea:focus {
 
 .audit-value {
   font-family: var(--font-mono);
+}
+
+.audit-hide {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.audit-hide:focus-visible {
+  outline: 2px solid var(--tia-blue-mid);
+  outline-offset: 1px;
 }
 
 .tia-center-tabs {

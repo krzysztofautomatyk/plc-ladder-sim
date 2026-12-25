@@ -1,19 +1,31 @@
 <script lang="ts">
   /** Warning that the audit log does not do its job, above every view. */
   import { plc } from "../../shared/stores/plc.svelte";
+  import AuditNoticeBlock from "./AuditNoticeBlock.svelte";
+
+  /** Gives the focus a place to go: the button that had it disappears. */
+  let { onHide }: { onHide: () => void } = $props();
 
   const notice = $derived(plc.auditBanner);
+
+  function hide() {
+    plc.hideAuditBanner();
+    onHide();
+  }
 </script>
 
 <!-- The container is always there, so that what appears in it is announced. -->
 <div class="audit-live" role="status">
   {#if notice}
-    <div class="audit-notice">
-      <p class="audit-title">{notice.title}</p>
-      <p>{notice.body}</p>
-      {#each notice.details as line (line.label)}
-        <p>{line.label}: <span class="audit-value">{line.value}</span></p>
-      {/each}
-    </div>
+    <AuditNoticeBlock {notice}>
+      {#snippet action()}
+        <button
+          type="button"
+          class="tia-btn audit-hide"
+          aria-label="Hide audit log warning"
+          onclick={hide}>Hide</button
+        >
+      {/snippet}
+    </AuditNoticeBlock>
   {/if}
 </div>

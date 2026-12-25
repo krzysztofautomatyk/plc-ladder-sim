@@ -24,6 +24,11 @@
 
   let fileInput: HTMLInputElement | undefined = $state();
   let treeOpen = $state(true);
+  let viewTabs: HTMLDivElement | undefined = $state();
+
+  function focusActiveTab() {
+    viewTabs?.querySelector<HTMLButtonElement>(".tab.active")?.focus();
+  }
 
   onMount(() => {
     plc.init();
@@ -210,8 +215,8 @@
       {#if plc.faultBanner}
         <p class="fault-banner" role="alert">{plc.faultBanner}</p>
       {/if}
-      <AuditBanner />
-      <div class="tia-center-tabs">
+      <AuditBanner onHide={focusActiveTab} />
+      <div class="tia-center-tabs" bind:this={viewTabs}>
         <button
           type="button"
           class="tab"
