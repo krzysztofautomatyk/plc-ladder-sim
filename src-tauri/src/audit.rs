@@ -1,7 +1,13 @@
 //! =============================================================================
-//! Audit Trail — military/medical grade cryptographic hash chaining.
-//! Each entry hashes: prev_hash || timestamp || actor || action || detail.
-//! Exportable report for regulatory review (IEC 62304 / 21 CFR Part 11 style).
+//! Audit trail: operator and system actions in a hash chain.
+//!
+//! The entries are linked by SHA-256 without a key: each hash covers the hash
+//! of the entry before it, the time, actor, action, detail, program hash and
+//! sequence number. The log file is checked when the app starts. The check
+//! finds a changed field that the hash covers, and an entry removed, inserted
+//! or moved before the end of the file. It does not find a rewritten file or an
+//! end that was cut off, nor a change to the `id`, an added field or a `|`
+//! moved between neighbouring fields.
 //! =============================================================================
 
 // The log file is data from outside and release builds abort on a panic.
@@ -276,6 +282,14 @@ impl Inner {
         file.write_all(line)
     }
 
+    /// Whether the entries in memory fit each other and the file they came from
+    /// was read and unbroken. A failed write alone does not change the answer.
+    fn passes_check(&self) -> bool {
+        self.break_line.is_none()
+            && !matches!(self.problem, Some(AuditProblem::Unreadable { .. }))
+            && first_break(&self.entries).is_none()
+    }
+
     /// The one place that changes the problem. A change is logged, a repeat is
     /// not, at any level: the log buffer keeps `debug` too.
     fn set_problem(&mut self, next: Option<AuditProblem>, written: usize) -> bool {
@@ -335,23 +349,29 @@ impl AuditTrail {
     }
 
     /// Takes the data folder, or why the system gave none, and reads the log
-    /// of earlier sessions in it, so that the hash chain **continues across
-    /// application restarts**. Call once, before the first `record`.
+    /// of earlier sessions in it, so that the chain continues across restarts.
+    /// Call once, before the first `record`.
     ///
-    /// Returns `(loaded_count, chain_intact)`. `chain_intact` is `false` when a
-    /// line is not a readable entry, when the chain does not validate and when
-    /// the file could not be read at all. Only a missing file is a first run.
+    /// Returns how many entries were loaded and the state of the log:
+    /// - `new`: there was no file; the session creates it with its first entry.
+    /// - `ok`: the file was read and the chain holds.
+    /// - `broken`: the file was read and the chain breaks at `break_line`. An
+    ///   `AUDIT_CHAIN_WARNING` entry records it, with `program_hash`. The file
+    ///   is not repaired: new entries are added behind what is there.
+    /// - `not_read`: nothing was loaded. Either the file cannot be read, and
+    ///   this session never writes to it, or there is no data folder, or it
+    ///   cannot be created yet; the entries then wait in memory.
     pub fn open(
         &self,
         data_dir: Result<PathBuf, String>,
-        _program_hash: impl Into<String>,
+        program_hash: impl Into<String>,
     ) -> (usize, &'static str) {
         let dir = match data_dir {
             Ok(dir) => dir,
             Err(error) => {
                 let problem = AuditProblem::NoFolder { error };
                 self.inner.write().set_problem(Some(problem), 0);
-                return (0, "ok");
+                return (0, "not_read");
             }
         };
         let path = dir.join(LOG_FILE);
@@ -361,43 +381,63 @@ impl AuditTrail {
             let mut inner = self.inner.write();
             inner.path = Some(path);
             inner.usage = FileUse::ToCreate;
-            return (0, "ok");
+            return (0, "not_read");
         }
         let read = std::fs::read(&path);
         let mut inner = self.inner.write();
-        inner.path = Some(path);
+        inner.path = Some(path.clone());
         let bytes = match read {
             Ok(bytes) => bytes,
+            // Only a missing file is a first run.
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 inner.usage = FileUse::ToCreate;
-                return (0, "ok");
+                return (0, "new");
             }
             Err(e) => {
                 inner.usage = FileUse::Never;
                 let error = e.to_string();
                 inner.set_problem(Some(AuditProblem::Unreadable { error }), 0);
-                return (0, "broken");
+                return (0, "not_read");
             }
         };
 
-        let (loaded, parse_ok) = parse_lines(&bytes);
-        let count = loaded.len();
+        let Parsed {
+            entries,
+            lines,
+            unreadable,
+        } = parse_lines(&bytes);
+        // The position in the list is not the line: empty and unreadable lines
+        // are not in the list.
+        let misfit = first_break(&entries).and_then(|at| lines.get(at).copied());
+        let break_line = unreadable.into_iter().chain(misfit).min();
+        let count = entries.len();
         inner.usage = FileUse::Loaded;
         inner.own_len = bytes.len() as u64;
         let tail_start = bytes.len().saturating_sub(TAIL);
         inner.tail = bytes.get(tail_start..).unwrap_or_default().to_vec();
         inner.persisted = count;
-        inner.entries = loaded;
+        inner.entries = entries;
+        inner.break_line = break_line;
         drop(inner);
 
-        let valid = parse_ok && self.verify_chain();
+        let state = if break_line.is_some() { "broken" } else { "ok" };
         if count > 0 {
-            info!(count, valid, "audit trail restored from disk");
+            info!(count, state, "audit trail restored from disk");
         }
-        (count, if valid { "ok" } else { "broken" })
+        if let Some(line) = break_line {
+            warn!(path = %path.display(), line, "audit log hash chain breaks");
+            // The place only: the check cannot tell what caused the break.
+            self.record(
+                "system",
+                "AUDIT_CHAIN_WARNING",
+                format!("audit log hash chain breaks at line {line}"),
+                program_hash,
+            );
+        }
+        (count, state)
     }
 
-    /// Append immutable audit record with hash chain.
+    /// Adds an entry to the chain and appends it to the log file.
     pub fn record(
         &self,
         actor: impl Into<String>,
@@ -474,39 +514,18 @@ impl AuditTrail {
         }
     }
 
+    /// The answer of `Inner::passes_check`. Logs nothing: the window and the
+    /// export ask often, and a break is logged once, by `open`.
     pub fn verify_chain(&self) -> bool {
-        let inner = self.inner.read();
-        let entries = &inner.entries;
-        let mut expected_prev = GENESIS_HASH.to_string();
-        for (i, e) in entries.iter().enumerate() {
-            if e.prev_hash != expected_prev {
-                warn!(sequence = e.sequence, "audit chain break (prev_hash)");
-                return false;
-            }
-            let recomputed = compute_hash(
-                &e.prev_hash,
-                &e.timestamp,
-                &e.actor,
-                &e.action,
-                &e.detail,
-                &e.program_hash,
-                e.sequence,
-            );
-            if recomputed != e.entry_hash {
-                warn!(sequence = e.sequence, "audit chain break (entry_hash)");
-                return false;
-            }
-            if e.sequence != (i as u64 + 1) {
-                return false;
-            }
-            expected_prev = e.entry_hash.clone();
-        }
-        true
+        self.inner.read().passes_check()
     }
 
     pub fn report(&self) -> AuditReport {
-        let entries = self.entries();
-        let chain_valid = self.verify_chain();
+        // One lock, so that the count, the result and the head are of one state.
+        let inner = self.inner.read();
+        let entries = inner.entries.clone();
+        let chain_valid = inner.passes_check();
+        drop(inner);
         let head_hash = entries
             .last()
             .map(|e| e.entry_hash.clone())
@@ -521,12 +540,48 @@ impl AuditTrail {
     }
 }
 
-/// The readable entries, and whether every line with content was one. Nothing
-/// is logged per line: a binary file would fill the whole log buffer.
-fn parse_lines(bytes: &[u8]) -> (Vec<AuditEntry>, bool) {
-    let mut entries = Vec::new();
-    let mut all_readable = true;
-    for line in bytes.split(|byte| *byte == b'\n') {
+/// Position of the first entry that does not follow the one before it: another
+/// `prev_hash`, a hash that is not of its fields or a number that is not its
+/// position. A chain that starts anew in the middle is such a break.
+fn first_break(entries: &[AuditEntry]) -> Option<usize> {
+    let mut expected_prev = GENESIS_HASH;
+    entries.iter().zip(1u64..).position(|(e, sequence)| {
+        let fits = e.prev_hash == expected_prev
+            && e.entry_hash
+                == compute_hash(
+                    &e.prev_hash,
+                    &e.timestamp,
+                    &e.actor,
+                    &e.action,
+                    &e.detail,
+                    &e.program_hash,
+                    e.sequence,
+                )
+            && e.sequence == sequence;
+        expected_prev = &e.entry_hash;
+        !fits
+    })
+}
+
+/// What a log file holds. Lines are numbered from 1, empty ones too, as a text
+/// editor shows them.
+struct Parsed {
+    entries: Vec<AuditEntry>,
+    /// The line of each entry.
+    lines: Vec<usize>,
+    /// The first line with content that is not an entry.
+    unreadable: Option<usize>,
+}
+
+/// Reads the entries that can be read. Nothing is logged per line: a binary
+/// file would fill the whole log buffer.
+fn parse_lines(bytes: &[u8]) -> Parsed {
+    let mut parsed = Parsed {
+        entries: Vec::new(),
+        lines: Vec::new(),
+        unreadable: None,
+    };
+    for (number, line) in (1..).zip(bytes.split(|byte| *byte == b'\n')) {
         let line = line.trim_ascii();
         if line.is_empty() {
             continue;
@@ -535,11 +590,16 @@ fn parse_lines(bytes: &[u8]) -> (Vec<AuditEntry>, bool) {
             .ok()
             .and_then(|text| serde_json::from_str::<AuditEntry>(text).ok())
         {
-            Some(entry) => entries.push(entry),
-            None => all_readable = false,
+            Some(entry) => {
+                parsed.entries.push(entry);
+                parsed.lines.push(number);
+            }
+            None => {
+                parsed.unreadable.get_or_insert(number);
+            }
         }
     }
-    (entries, all_readable)
+    parsed
 }
 
 /// What lies behind the session's own end: nothing, or a piece of `line`, as a

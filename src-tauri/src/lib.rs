@@ -75,20 +75,12 @@ pub fn run() {
             let symbols = SymbolTable::new();
             let mem_config = plc::memconfig::MemoryConfigStore::new();
 
-            // Restore the persisted hash chain so tamper-evidence spans restarts.
+            // Reads the log of earlier sessions, so that the hash chain
+            // continues across restarts, and records a break it finds there.
             let (restored, log_state) = audit.open(
                 app.path().app_data_dir().map_err(|e| e.to_string()),
                 memory.program_hash(),
             );
-            let chain_intact = log_state != "broken";
-            if restored > 0 && !chain_intact {
-                audit.record(
-                    "system",
-                    "AUDIT_CHAIN_WARNING",
-                    "restored audit trail failed integrity verification",
-                    memory.program_hash(),
-                );
-            }
 
             if let Ok(compiled) = compile(demo_program()) {
                 engine.load_program(compiled);
@@ -97,7 +89,7 @@ pub fn run() {
             audit.record(
                 "system",
                 "APPLICATION_START",
-                format!("PLC Ladder Simulator Pro boot (restored={restored}, chain_intact={chain_intact})"),
+                format!("PLC Ladder Simulator Pro boot (restored={restored}, log={log_state})"),
                 memory.program_hash(),
             );
 
