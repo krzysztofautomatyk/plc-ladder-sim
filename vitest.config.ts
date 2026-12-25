@@ -12,6 +12,9 @@ export default defineConfig({
     include: ["src/**/*.{test,spec}.ts"],
     environment: "node",
     reporters: "default",
+    // Tests that reset modules import the store or the whole App inside the test.
+    // That takes seconds on a busy machine, so the default 5 s is too tight.
+    testTimeout: 30_000,
     coverage: {
       provider: "v8",
       // Scope coverage to the pure-logic modules that unit tests target
