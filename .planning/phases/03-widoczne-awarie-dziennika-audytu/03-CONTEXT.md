@@ -27,6 +27,9 @@ Poza fazą: nowe wpisy audytu dla kolejnych komend i zapisów Modbus (AUDIT-04, 
 
 - **D-20:** Plik jest tworzony tylko wtedy, gdy przy starcie go nie było i sesja jeszcze nic do niego nie zapisała. Jeśli zniknie w trakcie pracy, aplikacja nie zakłada nowego od środka łańcucha: zapis się nie udaje i działa D-01. Tak samo utworzony później katalog nie pozwala dopisywać do istniejącego pliku, którego sesja nie wczytała (D-07).
 
+- **D-21:** Aplikacja dopisuje tylko do pliku, który ma taką długość i taki koniec, jakie zostawiła. Plik podmieniony, skrócony, opróżniony albo zmieniony w trakcie pracy nie jest ruszany: wpisy czekają w pamięci, a pasek mówi, że plik się zmienił (osobna treść, nie tekst błędu systemu). Ten sam plik odłożony z powrotem dostaje zaległości po kolei.
+- **D-22:** Skutek D-21 przy dwóch kopiach aplikacji naraz: kopia, która zobaczy cudzy wpis, przestaje zapisywać i ostrzega. Dziś obie piszą i rozwidlają łańcuch. Blokady jednej instancji nie dodajemy (nowa funkcja). Dokumentacja mówi, żeby uruchamiać jedną kopię.
+
 ### Nieczytelny plik przy starcie (AUDIT-02)
 - **D-06:** Tylko brak pliku (`NotFound`) jest pierwszym uruchomieniem i nie daje ostrzeżenia. Każdy inny błąd odczytu je daje.
 - **D-07:** Gdy pliku nie da się w ogóle odczytać (brak uprawnień, katalog zamiast pliku, błąd I/O), sesja do niego **nie pisze**. Nowe wpisy zaczęłyby w nim drugi łańcuch od zera i uszkodziłyby dobry plik. Wpisy sesji są tylko w pamięci, a ostrzeżenie to mówi.
@@ -50,6 +53,7 @@ Poza fazą: nowe wpisy audytu dla kolejnych komend i zapisów Modbus (AUDIT-04, 
 
 ### Dokumentacja (AUDIT-06)
 - **D-17:** Dokumentacja mówi, że łańcuch wykrywa zmianę lub usunięcie wpisów w środku pliku, a nie wykrywa przepisania całego pliku ani obcięcia końca. Opisuje też D-02, D-07 i D-10.
+- **D-23:** Obietnica z D-17 dotyczy tylko pól objętych hashem. Hash nie obejmuje `id` ani obcych pól, a przesunięcie `|` między sąsiednimi polami też nie wychodzi (sprawdzone próbą). Dokumentacja to mówi. Formatu hasha nie zmieniamy, bo unieważniłoby to istniejące dzienniki.
 - **D-18:** Opisy obiecujące więcej (nagłówek `audit.rs`: "military/medical grade", "regulated-style log" w widoku, komentarz `load_persisted` o wykrywaniu obcięcia, "tamper-evidence") zostają poprawione do stanu faktycznego.
 
 ### Claude's Discretion
