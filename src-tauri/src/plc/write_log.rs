@@ -2,9 +2,13 @@
 //!
 //! A client can write many times a second. The first write, and the first
 //! refusal for each reason, is recorded at once and the following ones are only
-//! counted; the count is recorded once per `REPORT_PERIOD` and when the server
-//! ends. `Tally` is that rule, with the time as an argument. `WriteLog` puts it, behind one lock, in front of the
-//! audit trail. The Modbus server thread takes that lock; the scan never does.
+//! counted. A count is recorded once per `REPORT_PERIOD`, and at once when the
+//! server ends, when SCADA writes are switched and when the application closes.
+//!
+//! `Tally` is that rule, with the time as an argument. `WriteLog` puts it,
+//! behind one lock, in front of the audit trail. The Modbus server thread takes
+//! that lock for write requests and its clock, the controller for the write gate
+//! and the exit; the scan never does.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
@@ -345,11 +349,26 @@ impl WriteLog {
         answer
     }
 
+    /// Records the counts that are due.
+    pub fn tick(&self) {
+        let mut tally = self.tally.lock();
+        let counts = tally.tick(Instant::now());
+        self.record_counts(counts);
+    }
+
     /// Records every count that waits and ends all series.
     pub fn flush(&self) {
+        self.end_series(|| (), || ());
+    }
+
+    /// `change`, the counts that waited, then `record`, with no request in
+    /// flight: the counts stand before the entry of what ended their series.
+    pub fn end_series(&self, change: impl FnOnce(), record: impl FnOnce()) {
         let mut tally = self.tally.lock();
+        change();
         let counts = tally.flush();
         self.record_counts(counts);
+        record();
     }
 
     fn count(&self, tally: &mut Tally, report: &WriteReport, now: Instant) {

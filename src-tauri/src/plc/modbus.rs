@@ -14,8 +14,10 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
+use tokio::time::MissedTickBehavior;
 use tokio_modbus::prelude::*;
 use tokio_modbus::server::tcp::{accept_tcp_connection, Server};
 use tokio_modbus::server::Service;
@@ -23,6 +25,12 @@ use tracing::{debug, error, info, warn};
 
 pub const DEFAULT_MODBUS_PORT: u16 = 5020;
 pub const DEFAULT_MODBUS_BIND: &str = "127.0.0.1";
+
+/// How often a running server looks for a due count, so a count is at most this
+/// much later than its period.
+const CLOCK_PERIOD: Duration = Duration::from_secs(1);
+/// How long closing the application waits for a change of the lifecycle.
+const SHUTDOWN_LOCK_LIMIT: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ModbusStatus {
@@ -708,6 +716,7 @@ async fn run_server(
     shutdown: oneshot::Receiver<()>,
 ) {
     let server = Server::new(listener);
+    let clock_log = Arc::clone(&write_log);
     let on_connected = move |stream, socket_addr| {
         let mem = Arc::clone(&memory);
         let map = Arc::clone(&map);
@@ -722,16 +731,27 @@ async fn run_server(
             accept_tcp_connection(stream, socket_addr, move |_addr| Ok(Some(service.clone())))
         }
     };
-    tokio::select! {
-        res = server.serve(&on_connected, |err| {
-            warn!(target: "modbus", error = %err, "client processing error / disconnect");
-        }) => {
-            if let Err(e) = res {
-                error!(target: "modbus", error = %e, "server loop error");
+    // Pinned once: a tick of the clock must not cancel the accept loop.
+    let serve = server.serve(&on_connected, |err| {
+        warn!(target: "modbus", error = %err, "client processing error / disconnect");
+    });
+    tokio::pin!(serve);
+    let mut shutdown = shutdown;
+    let mut clock = tokio::time::interval(CLOCK_PERIOD);
+    clock.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            res = &mut serve => {
+                if let Err(e) = res {
+                    error!(target: "modbus", error = %e, "server loop error");
+                }
+                break;
             }
-        }
-        _ = shutdown => {
-            info!(target: "modbus", "shutdown signal received");
+            _ = &mut shutdown => {
+                info!(target: "modbus", "shutdown signal received");
+                break;
+            }
+            _ = clock.tick() => clock_log.tick(),
         }
     }
 }
@@ -875,14 +895,24 @@ impl ModbusController {
         })
     }
 
-    /// Switches SCADA writes; `record` adds the entry of it.
+    /// Switches SCADA writes and calls `record`, which adds the entry of it. A
+    /// request in flight ends wholly before or after the switch, and the counts
+    /// from before it stand before the entry.
     pub fn set_write_enabled(&self, allow: bool, record: impl FnOnce()) {
-        self.memory.set_allow_modbus_write(allow);
-        record();
+        self.write_log
+            .end_series(|| self.memory.set_allow_modbus_write(allow), record);
     }
 
-    /// Ends the server because the application closes.
-    pub fn shut_down(&self) {}
+    /// Ends the server because the application closes; the count is recorded.
+    ///
+    /// A change of the port holds the lifecycle for seconds. This does not wait
+    /// that long: it then only records the count.
+    pub fn shut_down(&self) {
+        match self.lifecycle.try_lock_for(SHUTDOWN_LOCK_LIMIT) {
+            Some(mut lifecycle) => self.stop_locked(&mut lifecycle),
+            None => self.write_log.flush(),
+        }
+    }
 
     pub fn map(&self) -> Arc<ModbusMap> {
         Arc::clone(&self.map)

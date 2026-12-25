@@ -598,13 +598,14 @@ pub fn set_modbus_write_enabled(
     state: State<'_, AppState>,
     allow: bool,
 ) -> CommandResult<ModbusStatus> {
-    state.memory.set_allow_modbus_write(allow);
-    state.audit.record(
-        "operator",
-        "MODBUS_SET_WRITE_ENABLED",
-        format!("{allow}"),
-        state.memory.program_hash(),
-    );
+    state.modbus.set_write_enabled(allow, || {
+        state.audit.record(
+            "operator",
+            "MODBUS_SET_WRITE_ENABLED",
+            format!("{allow}"),
+            state.memory.program_hash(),
+        );
+    });
     CommandResult::ok(state.modbus.status())
 }
 

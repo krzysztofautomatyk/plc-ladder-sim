@@ -22,12 +22,17 @@ use plc::modbus_map::ModbusMap;
 use plc::symbols::SymbolTable;
 use std::sync::Arc;
 use std::time::Instant;
-use tauri::{AppHandle, Emitter, Manager, Runtime, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WindowEvent};
 use tracing::{error, info};
 use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
-/// The application is closing.
-fn on_exit<R: Runtime>(_app: &AppHandle<R>) {}
+/// The application is closing. The process ends right after this, without any
+/// `Drop`, so what still waits for the audit trail is recorded here.
+fn on_exit<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(state) = app.try_state::<AppState>() {
+        state.modbus.shut_down();
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -161,6 +166,12 @@ pub fn run() {
             commands::set_unsaved_changes,
             commands::discard_and_close,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running PLC Ladder Simulator Pro");
+        .build(tauri::generate_context!())
+        .expect("error while running PLC Ladder Simulator Pro")
+        // `Exit`, not `ExitRequested`: Quit from the Dock of macOS skips that one.
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                on_exit(app);
+            }
+        });
 }
