@@ -35,6 +35,7 @@ vi.mock("../lib/api", () => {
       start: unused(),
       stop: unused(),
       resetMemory: unused(),
+      setCycleMs: unused(),
       updateProgram: vi.fn(async () => ({
         ok: true,
         data: { name: "P", hash: "hash", version: "1.0.0", instruction_count: 3 },
@@ -360,6 +361,27 @@ describe("messages", () => {
     expect(plc.message).toBe(
       "FAULT 100: runtime: boom. Outputs Q cleared: press RUN again or restart the app."
     );
+  });
+});
+
+describe("scan cycle", () => {
+  it("shows the time that the engine accepted", async () => {
+    const { plc, api } = await freshStore();
+    api.setCycleMs.mockResolvedValueOnce({ ok: true, data: 100 });
+
+    await plc.setCycle(500);
+
+    expect(plc.cycleMs).toBe(100);
+  });
+
+  it("goes back to the engine's time and says so when the change is refused", async () => {
+    const { plc, api } = await freshStore();
+    api.setCycleMs.mockResolvedValueOnce({ ok: false, error: "invalid args" });
+
+    await plc.setCycle(50);
+
+    expect(plc.cycleMs).toBe(20);
+    expect(plc.message).toBe("Cycle time not changed, still 20 ms. (invalid args)");
   });
 });
 

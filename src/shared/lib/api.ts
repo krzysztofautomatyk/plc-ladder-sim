@@ -110,7 +110,8 @@ export const api = {
   getMemory: (compact = true) =>
     invoke<MemorySnapshot>("get_memory_snapshot", { compact }),
   getStatus: () => invoke<SimStatus>("get_status"),
-  setCycleMs: (cycle_ms: number) => invoke<number>("set_cycle_ms", { cycle_ms }),
+  // Tauri expects camelCase keys for snake_case command arguments.
+  setCycleMs: (cycleMs: number) => invoke<number>("set_cycle_ms", { cycleMs }),
   setDiscrete: (address: number, value: boolean) =>
     invoke<boolean>("set_discrete_input", { address, value }),
   setCoil: (address: number, value: boolean) =>
@@ -124,8 +125,8 @@ export const api = {
   exportJson: () => invoke<string>("export_program_json"),
   importJson: (json: string) => invoke<ProgramInfo>("import_program_json", { json }),
   exportBytecode: () => invoke<string>("export_program_bytecode"),
-  importBytecode: (hex_data: string) =>
-    invoke<ProgramInfo>("import_program_bytecode", { hex_data }),
+  importBytecode: (hexData: string) =>
+    invoke<ProgramInfo>("import_program_bytecode", { hexData }),
   resetMemory: () => invoke<MemorySnapshot>("reset_memory"),
   getProgram: () => invoke<LadderProgram | null>("get_program"),
   getAudit: (limit = 50) => invoke<AuditEntry[]>("get_audit_entries", { limit }),

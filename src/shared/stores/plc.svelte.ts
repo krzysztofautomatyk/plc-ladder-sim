@@ -378,9 +378,13 @@ class PlcStore {
   }
 
   async setCycle(ms: number) {
+    const previous = this.cycleMs;
     this.cycleMs = ms;
     const res = await api.setCycleMs(ms);
-    if (res.ok && res.data != null) this.cycleMs = res.data;
+    if (!res.ok) {
+      this.cycleMs = previous;
+      this.message = `Cycle time not changed, still ${previous} ms.${errorDetail(res.error)}`;
+    } else if (res.data != null) this.cycleMs = res.data;
   }
 
   async toggleDiscrete(addr: number) {

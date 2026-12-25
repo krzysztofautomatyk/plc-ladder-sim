@@ -65,8 +65,19 @@ describe("in Tauri", () => {
     const res = await api.setCycleMs(40);
 
     expect(res).toBe(answer);
-    expect(ipc.mock.calls[0].slice(0, 2)).toEqual(["set_cycle_ms", { cycle_ms: 40 }]);
+    expect(ipc.mock.calls[0].slice(0, 2)).toEqual(["set_cycle_ms", { cycleMs: 40 }]);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("names a multi-word argument in camelCase, as Tauri requires", async () => {
+    ipc.mockResolvedValueOnce({ ok: true, data: null });
+
+    await api.importBytecode("00ff");
+
+    expect(ipc.mock.calls[0].slice(0, 2)).toEqual([
+      "import_program_bytecode",
+      { hexData: "00ff" },
+    ]);
   });
 
   it.each([
