@@ -29,6 +29,7 @@ import {
 } from "../../features/ladder/lib/ladderMove";
 import { SvelteSet } from "svelte/reactivity";
 import type {
+  AuditReport,
   AuditStatus,
   Address,
   AppView,
@@ -181,6 +182,7 @@ class PlcStore {
   private auditInFlight = false;
   /** State of the audit log file; `null` until the backend has answered. */
   auditStatus = $state<AuditStatus | null>(null);
+  auditUnknown = $state(false);
   /** Kinds of audit problems hidden with Hide; kept in memory only. */
   private hiddenAudit = new SvelteSet<string>();
   /** Content as last loaded or exported; `$state`, because Export changes it alone. */
@@ -252,6 +254,12 @@ class PlcStore {
     } finally {
       this.auditInFlight = false;
     }
+  }
+
+  async refreshAudit(): Promise<void> {}
+
+  async exportAudit(): Promise<{ report?: AuditReport; message: string }> {
+    return { message: "" };
   }
 
   destroy() {

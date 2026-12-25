@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { auditBannerNotice, auditNotices, auditProblemKeys } from "./auditText";
-import type { AuditProblem, AuditStatus, AuditWriteCause } from "./types";
+import {
+  auditBadges,
+  auditBannerNotice,
+  auditCheckedText,
+  auditExportText,
+  auditLoadErrorText,
+  auditNotices,
+  auditProblemKeys,
+} from "./auditText";
+import type {
+  AuditProblem,
+  AuditReport,
+  AuditStatus,
+  AuditWriteCause,
+  CommandResult,
+} from "./types";
 
 const PATH = "/data/audit_trail.jsonl";
 
@@ -18,6 +32,11 @@ const notSaving = (cause: AuditWriteCause) =>
 
 const TITLE = "Audit log is not being saved.";
 const FILE = { label: "File", value: PATH };
+/** Lines of the Audit trail view only, from "Dodatkowa linia" of the UI spec. */
+const ONE_WAITING = ["Entries not saved yet: 1."];
+const ABOUT_A_BREAK = [
+  "A break does not show who or what caused it. Older app versions started a new chain at every launch.",
+];
 
 describe("auditNotices", () => {
   it("says nothing before the first answer", () => {
@@ -54,7 +73,9 @@ describe("auditNotices", () => {
       details: [FILE],
     },
   ])("explains $label", ({ cause, body, details }) => {
-    expect(auditNotices(notSaving(cause))).toEqual([{ title: TITLE, body, details }]);
+    expect(auditNotices(notSaving(cause))).toEqual([
+      { title: TITLE, body, details, viewLines: ONE_WAITING },
+    ]);
   });
 });
 
@@ -79,6 +100,7 @@ const BREAK = {
   title: "Audit log: the hash chain breaks at line 526.",
   body: "New entries are still saved, but the file no longer passes the check. To start a new log, close the app and move the file.",
   details: [FILE],
+  viewLines: ABOUT_A_BREAK,
 };
 const FOLDER_BLOCKED = {
   title: "Audit log: the data folder cannot be created.",
@@ -106,12 +128,20 @@ describe("auditNotices for the other states", () => {
     {
       label: "a data folder that cannot be created",
       state: folderBlocked(DENIED),
-      notice: { ...FOLDER_BLOCKED, details: [{ label: "Folder", value: FOLDER }, ERROR] },
+      notice: {
+        ...FOLDER_BLOCKED,
+        details: [{ label: "Folder", value: FOLDER }, ERROR],
+        viewLines: ONE_WAITING,
+      },
     },
     {
       label: "a blocked folder without an error text",
       state: folderBlocked(""),
-      notice: { ...FOLDER_BLOCKED, details: [{ label: "Folder", value: FOLDER }] },
+      notice: {
+        ...FOLDER_BLOCKED,
+        details: [{ label: "Folder", value: FOLDER }],
+        viewLines: ONE_WAITING,
+      },
     },
     {
       label: "no data folder",
@@ -179,5 +209,164 @@ describe("auditProblemKeys", () => {
     },
   ])("names the kinds $label", ({ state, keys }) => {
     expect(auditProblemKeys(state)).toEqual(keys);
+  });
+});
+
+describe("the lines of the view", () => {
+  it("counts every entry that waits", () => {
+    const [notice] = auditNotices({ ...notSaving({ type: "missing" }), unsaved: 12 });
+
+    expect(notice.viewLines).toEqual(["Entries not saved yet: 12."]);
+  });
+
+  it.each([
+    { label: "an unreadable file", state: unreadable(DENIED) },
+    { label: "no data folder", state: noFolder("x") },
+  ])("has none for $label", ({ state }) => {
+    expect(auditNotices(state)[0].viewLines ?? []).toEqual([]);
+  });
+});
+
+const BADGE_BREAK = { text: "BREAK AT LINE 526", kind: "warn" };
+const BADGE_NOT_SAVING = { text: "NOT SAVING", kind: "warn" };
+
+describe("auditBadges", () => {
+  it.each([
+    {
+      label: "without a problem",
+      state: status(),
+      badges: [{ text: "CHECK PASSED", kind: "run" }],
+    },
+    { label: "for a break", state: status({ break_line: 526 }), badges: [BADGE_BREAK] },
+    {
+      label: "for an unreadable file",
+      state: unreadable(DENIED),
+      badges: [{ text: "FILE NOT READ", kind: "warn" }],
+    },
+    {
+      label: "for a failed write",
+      state: notSaving({ type: "changed" }),
+      badges: [BADGE_NOT_SAVING],
+    },
+    { label: "for a blocked folder", state: folderBlocked(DENIED), badges: [BADGE_NOT_SAVING] },
+    { label: "for no data folder", state: noFolder("x"), badges: [BADGE_NOT_SAVING] },
+    {
+      label: "for a failed write and a break",
+      state: { ...notSaving({ type: "missing" }), break_line: 526 },
+      badges: [BADGE_BREAK, BADGE_NOT_SAVING],
+    },
+    { label: "before the first answer", state: null, badges: [] },
+  ])("shows what it knows $label", ({ state, badges }) => {
+    expect(auditBadges(state, false)).toEqual(badges);
+  });
+
+  it.each([
+    { label: "a clean state", state: status() },
+    { label: "a break", state: status({ break_line: 526 }) },
+    { label: "no state at all", state: null },
+  ])("says only that the state is unknown after $label", ({ state }) => {
+    expect(auditBadges(state, true)).toEqual([{ text: "STATE UNKNOWN", kind: null }]);
+  });
+});
+
+const report = (chain_valid: boolean): CommandResult<AuditReport> => ({
+  ok: true,
+  data: { generated_at: "", entry_count: 7, chain_valid, head_hash: "", entries: [] },
+});
+
+const waiting = (over: Partial<AuditStatus> = {}) => ({
+  ...notSaving({ type: "io", error: DENIED }),
+  unsaved: 3,
+  ...over,
+});
+
+const UNKNOWN_EXPORT = "Report exported. Entries: 7. Log file state unknown.";
+
+describe("auditExportText", () => {
+  it.each([
+    {
+      label: "without a problem",
+      state: status(),
+      valid: true,
+      text: "Report exported. Entries: 7. Chain check passed.",
+    },
+    {
+      label: "with entries that wait",
+      state: waiting(),
+      valid: true,
+      text: "Report exported. Entries: 7. Chain check passed. Entries not saved to the log file: 3.",
+    },
+    {
+      label: "with a blocked folder",
+      state: folderBlocked(DENIED, { unsaved: 3 }),
+      valid: true,
+      text: "Report exported. Entries: 7. Chain check passed. Entries not saved to the log file: 3.",
+    },
+    {
+      label: "for a broken chain",
+      state: status({ break_line: 526 }),
+      valid: false,
+      text: "Report exported. Entries: 7. Chain check failed at line 526 of the log file.",
+    },
+    {
+      label: "for a broken chain with entries that wait",
+      state: waiting({ break_line: 526 }),
+      valid: false,
+      text: "Report exported. Entries: 7. Chain check failed at line 526 of the log file. Entries not saved to the log file: 3.",
+    },
+    {
+      label: "for an unreadable file",
+      state: unreadable(DENIED),
+      valid: false,
+      text: "Report exported. Entries: 7, this session only. The log file could not be read.",
+    },
+    {
+      label: "without a data folder",
+      state: noFolder("x"),
+      valid: true,
+      text: "Report exported. Entries: 7, this session only. They are not saved to a log file.",
+    },
+    { label: "when the state is unknown", state: null, valid: true, text: UNKNOWN_EXPORT },
+  ])("reports the export $label", ({ state, valid, text }) => {
+    expect(auditExportText(report(valid), state)).toBe(text);
+  });
+
+  it.each([
+    { label: "a clean state", state: status() },
+    { label: "entries that wait", state: waiting() },
+  ])("claims no passed check for a failed report beside $label", ({ state }) => {
+    expect(auditExportText(report(false), state)).toBe(UNKNOWN_EXPORT);
+  });
+
+  it("says what to do when the export fails", () => {
+    expect(auditExportText({ ok: false, error: "IPC gone" }, status())).toBe(
+      "Report not exported. Press Export report again. (IPC gone)"
+    );
+  });
+});
+
+describe("auditLoadErrorText", () => {
+  it("says what to do when the entries do not load", () => {
+    expect(auditLoadErrorText("IPC gone")).toBe(
+      "Audit entries not loaded. Press Refresh. (IPC gone)"
+    );
+  });
+});
+
+describe("auditCheckedText", () => {
+  it("names the file and the limits of the check", () => {
+    expect(auditCheckedText(status(), false)).toBe(
+      "File checked at startup: /data/audit_trail.jsonl. The check finds entries changed or removed inside the file, not a rewritten file or a cut-off end."
+    );
+  });
+
+  it.each([
+    { label: "before the first answer", state: null, unknown: false },
+    { label: "when the state is unknown", state: status(), unknown: true },
+    { label: "without a file", state: status({ path: null }), unknown: false },
+    { label: "with a break", state: status({ break_line: 1 }), unknown: false },
+    { label: "with a problem", state: unreadable("x"), unknown: false },
+  ])("says nothing $label", ({ state, unknown }) => {
+    expect(auditCheckedText(state, unknown)).toBeNull();
   });
 });

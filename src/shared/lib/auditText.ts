@@ -3,11 +3,25 @@
  * Pure: the state comes from `get_audit_status`, never from an error text,
  * which depends on the system and its language.
  */
-import type { AuditProblem, AuditStatus, AuditWriteCause } from "./types";
+import type {
+  AuditProblem,
+  AuditReport,
+  AuditStatus,
+  AuditWriteCause,
+  CommandResult,
+} from "./types";
+
+export interface AuditBadge {
+  text: string;
+  /** Class of `.tia-badge`, if it has one. */
+  kind: "run" | "warn" | null;
+}
 
 export interface AuditNotice {
   title: string;
   body: string;
+  /** Lines of the Audit trail view only; the banner leaves them out. */
+  viewLines?: string[];
   /** Technical lines: the value may be a long path or a system error. */
   details: { label: string; value: string }[];
 }
@@ -104,4 +118,23 @@ export function auditProblemKeys(status: AuditStatus | null): string[] {
   if (problem) keys.push(writeFails(problem) ? `write:${status.outage}` : problem.type);
   if (status.break_line !== null) keys.push("chain");
   return keys;
+}
+
+export function auditBadges(_status: AuditStatus | null, _unknown: boolean): AuditBadge[] {
+  return [];
+}
+
+export function auditExportText(
+  _result: CommandResult<AuditReport>,
+  _status: AuditStatus | null
+): string {
+  return "";
+}
+
+export function auditLoadErrorText(_error: string | null | undefined): string {
+  return "";
+}
+
+export function auditCheckedText(_status: AuditStatus | null, _unknown: boolean): string | null {
+  return null;
 }

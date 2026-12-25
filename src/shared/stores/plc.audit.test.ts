@@ -3,10 +3,10 @@
  * event, and the check at start-up ends before the window exists.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AuditStatus, CommandResult, SimStatus } from "../lib/types";
+import type { AuditReport, AuditStatus, CommandResult, SimStatus } from "../lib/types";
 
 vi.mock("../lib/api", () => ({
-  api: { getAuditStatus: vi.fn() },
+  api: { getAuditStatus: vi.fn(), exportAudit: vi.fn() },
   listenScanTick: vi.fn(),
   listenMemory: vi.fn(),
   listenFault: vi.fn(),
@@ -49,7 +49,7 @@ async function freshStore() {
   openStores.push(() => plc.destroy());
   const ask = vi.mocked(api.getAuditStatus);
   ask.mockResolvedValue(answer(status()));
-  return { plc, ask };
+  return { plc, ask, exporting: vi.mocked(api.exportAudit) };
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -205,5 +205,121 @@ describe("hiding the banner", () => {
     next.auditStatus = broken;
 
     expect(next.auditBanner?.title).toBe(BROKEN);
+  });
+});
+
+const report: AuditReport = {
+  generated_at: "2026-12-25T00:00:00Z",
+  entry_count: 7,
+  chain_valid: true,
+  head_hash: "abc",
+  entries: [],
+};
+
+describe("refreshAudit", () => {
+  it("waits for the request in flight and then sends its own", async () => {
+    const { plc, ask } = await freshStore();
+    const old = deferred<Answer>();
+    const own = deferred<Answer>();
+    ask.mockReturnValueOnce(old.promise).mockReturnValueOnce(own.promise);
+    plc.watchAudit();
+    let done = false;
+
+    void plc.refreshAudit().then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(ask).toHaveBeenCalledTimes(1);
+
+    old.resolve(answer(status()));
+    await settle();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(done).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(ask).toHaveBeenCalledTimes(2);
+    own.resolve(answer(failing));
+    await settle();
+
+    expect(done).toBe(true);
+    expect(plc.auditStatus).toEqual(failing);
+  });
+
+  it("keeps one request at a time for two callers", async () => {
+    const { plc, ask } = await freshStore();
+    const first = deferred<Answer>();
+    const second = deferred<Answer>();
+    ask.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+
+    void plc.refreshAudit();
+    void plc.refreshAudit();
+    await settle();
+    expect(ask).toHaveBeenCalledTimes(1);
+
+    first.resolve(answer(status()));
+    await settle();
+    expect(ask).toHaveBeenCalledTimes(2);
+    second.resolve(answer(failing));
+    await settle();
+    expect(plc.auditStatus).toEqual(failing);
+  });
+
+  it("marks the state unknown after a failed request and keeps the banner", async () => {
+    const { plc, ask } = await freshStore();
+    ask.mockResolvedValueOnce(answer(failing));
+    await plc.refreshAudit();
+    expect(plc.auditUnknown).toBe(false);
+    ask.mockResolvedValueOnce({ ok: false, error: "IPC gone" });
+
+    await plc.refreshAudit();
+
+    expect(plc.auditUnknown).toBe(true);
+    expect(plc.auditBanner?.title).toBe("Audit log is not being saved.");
+
+    await plc.refreshAudit();
+
+    expect(plc.auditUnknown).toBe(false);
+    expect(plc.auditBanner).toBeNull();
+  });
+});
+
+describe("exportAudit", () => {
+  it("takes the message from a state asked for after the export", async () => {
+    const { plc, ask, exporting } = await freshStore();
+    plc.auditStatus = status();
+    const stale = deferred<Answer>();
+    ask.mockReturnValueOnce(stale.promise);
+    ask.mockResolvedValue(answer(status({ break_line: 526 })));
+    exporting.mockResolvedValue({ ok: true, data: report });
+    plc.watchAudit();
+
+    const exported = plc.exportAudit();
+    await settle();
+    stale.resolve(answer(status()));
+
+    expect(await exported).toEqual({
+      report,
+      message: "Report exported. Entries: 7. Chain check failed at line 526 of the log file.",
+    });
+    expect(exporting.mock.invocationCallOrder[0]).toBeLessThan(ask.mock.invocationCallOrder[1]);
+  });
+
+  it("does not pass the check when the state cannot be asked for", async () => {
+    const { plc, ask, exporting } = await freshStore();
+    plc.auditStatus = status();
+    ask.mockResolvedValue({ ok: false, error: "IPC gone" });
+    exporting.mockResolvedValue({ ok: true, data: report });
+
+    expect((await plc.exportAudit()).message).toBe(
+      "Report exported. Entries: 7. Log file state unknown."
+    );
+  });
+
+  it("returns only a message when the export fails", async () => {
+    const { plc, ask, exporting } = await freshStore();
+    exporting.mockResolvedValue({ ok: false, error: "IPC gone" });
+
+    expect(await plc.exportAudit()).toEqual({
+      message: "Report not exported. Press Export report again. (IPC gone)",
+    });
+    expect(ask).not.toHaveBeenCalled();
   });
 });

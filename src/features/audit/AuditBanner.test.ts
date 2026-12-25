@@ -82,6 +82,8 @@ describe("the audit warning above the views", () => {
     expect(region).toContain("The app tries again with the next entry");
     expect(region).toContain("/data/audit_trail.jsonl");
     expect(region).toContain("No space left (os error 28)");
+    // The count of waiting entries belongs to the Audit trail view.
+    expect(region).not.toContain("Entries not saved yet");
   });
 
   it("is an empty live region while there is no problem", async () => {
