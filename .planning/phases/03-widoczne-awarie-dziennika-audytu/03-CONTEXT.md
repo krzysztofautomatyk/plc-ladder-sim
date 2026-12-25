@@ -34,6 +34,7 @@ Poza fazą: nowe wpisy audytu dla kolejnych komend i zapisów Modbus (AUDIT-04, 
 
 ### Nieczytelny plik przy starcie (AUDIT-02)
 - **D-06:** Tylko brak pliku (`NotFound`) jest pierwszym uruchomieniem i nie daje ostrzeżenia. Każdy inny błąd odczytu je daje.
+- **D-26 (po przeglądzie fazy, WR-01):** Pierwsze uruchomienie nadal nie daje ostrzeżenia ani paska, ale okno nie twierdzi wtedy, że plik sprawdzono. Widok pokazuje neutralny badge `NEW LOG` i zdanie, że przy starcie nie było pliku, a eksport mówi to samo. Dzięki temu widać, że historia zniknęła. Dowiązanie do nieistniejącego pliku to nie pierwsze uruchomienie, tylko plik nieczytelny (IN-01).
 - **D-07:** Gdy pliku nie da się w ogóle odczytać (brak uprawnień, katalog zamiast pliku, błąd I/O), sesja do niego **nie pisze**. Nowe wpisy zaczęłyby w nim drugi łańcuch od zera i uszkodziłyby dobry plik. Wpisy sesji są tylko w pamięci, a ostrzeżenie to mówi.
 - **D-08:** Niepoprawne kodowanie to uszkodzona treść, nie błąd odczytu: czytelne linie są wczytywane, nieczytelne liczą się jak nieparsowalne, a łańcuch jest zgłoszony jako uszkodzony.
 

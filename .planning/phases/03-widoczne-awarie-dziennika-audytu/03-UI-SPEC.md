@@ -145,7 +145,9 @@ Badge w nagłówku zastępuje `CHAIN VALID` i `CHAIN BROKEN`:
 
 | Stan | Badge | Klasa |
 |------|-------|-------|
-| Brak problemów | `CHECK PASSED` | `.tia-badge.run` |
+| Brak problemów, plik wczytany przy starcie | `CHECK PASSED` | `.tia-badge.run` |
+| Brak problemów, przy starcie nie było pliku (D-26) | `NEW LOG` | `.tia-badge` |
+| Brak problemów i brak ścieżki (tryb przeglądarkowy) | brak badge'a | |
 | D | `BREAK AT LINE {line}` | `.tia-badge.warn` |
 | U | `FILE NOT READ` | `.tia-badge.warn` |
 | W, F, N | `NOT SAVING` | `.tia-badge.warn` |
@@ -156,6 +158,8 @@ Badge w nagłówku zastępuje `CHAIN VALID` i `CHAIN BROKEN`:
 Pod nagłówkiem, bez problemów, jedna linia w `--tia-muted` 11px (5.95:1 na białym):
 
 `File checked at startup: {path}. The check finds entries changed or removed inside the file, not a rewritten file or a cut-off end.`
+
+Gdy przy starcie nie było pliku (D-26): `No log file was found at startup, so this session started a new one: {path}. The next start checks it.`
 
 Z problemem w jej miejscu jest opis stanu w stylu ostrzeżenia: dla każdego aktywnego problemu osobny blok z tytułem, treścią i liniami technicznymi z tabeli paska (W + D to dwa bloki, bez zdania łączącego), bez przycisku `Hide`. Dodatkowe linie:
 
@@ -173,6 +177,7 @@ Istniejący akapit pod nagłówkiem, z dodanym `role="status"`. Store najpierw o
 | Stan | Copy |
 |------|------|
 | Brak problemów | `Report exported. Entries: {n}. Chain check passed.` |
+| Brak pliku przy starcie (D-26) | `No log file was found at startup to check.` w miejscu `Chain check passed.`, także przy W i F |
 | W, F | `Report exported. Entries: {n}. Chain check passed. Entries not saved to the log file: {k}.` |
 | D | `Report exported. Entries: {n}. Chain check failed at line {line} of the log file.` |
 | W + D | `Report exported. Entries: {n}. Chain check failed at line {line} of the log file. Entries not saved to the log file: {k}.` |
