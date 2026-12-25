@@ -261,9 +261,9 @@ when the system gives no folder at all, until they are lost at close.
 New entries are added behind what is there, and an `AUDIT_CHAIN_WARNING` entry
 records the line. The warning returns at every start until the file is moved away.
 `verify_audit_chain` and the exported report say the chain is not valid for a
-broken file and for one that could not be read. When the file goes missing or
-changes while the app runs, they still describe the entries the app holds; the
-message after `Export report` then says that the file is not checked.
+broken file and for one that could not be read. They describe the entries the app
+holds, not a file that goes missing or changes while the app runs. When a write
+finds such a file, the message after `Export report` says that it is not checked.
 
 **A break does not show its cause or who made it.** Usual causes:
 

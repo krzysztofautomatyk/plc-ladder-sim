@@ -117,6 +117,7 @@ Układ: tytuł (700) w osobnej linii, pod nim treść, potem `File:` lub `Folder
 | **W, plik zmieniony** (D-21, D-22) | `Audit log is not being saved.` | `The log file was changed while the app was running, for example by a second copy of the app, so nothing is added to it. Put the original file back, or restart the app to continue the current file; entries still unsaved when you close it are lost.` | `File: {path}` |
 | **U** — plik nieczytelny (AUDIT-02) | `Audit log file cannot be read.` | `Nothing is written to it, so this session's entries are lost when you close the app. Close the app, fix access to the file and start it again.` | `File: {path}`, `Error: {error}` |
 | **D** — łańcuch przerwany (AUDIT-03, D-19) | `Audit log: the hash chain breaks at line {line}.` | `New entries are still saved, but the file no longer passes the check. To start a new log, close the app and move the file.` | `File: {path}` |
+| **D** w widoku Audit trail obok W | jak wyżej | `The file did not pass the check at startup. To start a new log, close the app and move the file.` (nic nie jest wtedy zapisywane) | jak wyżej |
 | **F** — nie da się utworzyć katalogu danych (D-05) | `Audit log: the data folder cannot be created.` | `The app tries again with the next entry; entries still unsaved when you close it are lost. Check that you can write to this location.` | `Folder: {folder}`, `Error: {error}` |
 | **N** — system nie podał katalogu danych (D-05) | `Audit log: no data folder.` | `This session's entries are not saved and are lost when you close the app. Check your user account, then restart the app.` | `Error: {error}` |
 
@@ -177,7 +178,7 @@ Istniejący akapit pod nagłówkiem, z dodanym `role="status"`. Store najpierw o
 | Stan | Copy |
 |------|------|
 | Brak problemów | `Report exported. Entries: {n}. Chain check passed.` |
-| Brak pliku przy starcie (D-26) | `No log file was found at startup to check.` w miejscu `Chain check passed.`, także przy W i F |
+| Brak pliku przy starcie (D-26) | `No log file was found at startup to check.` w miejscu `Chain check passed.`, także przy W i F; gdy plik potem zniknął lub się zmienił (D-27), przed zdaniem o pliku |
 | W, F | `Report exported. Entries: {n}. Chain check passed. Entries not saved to the log file: {k}.` |
 | W, plik zniknął (D-27) | `Report exported. Entries: {n}. The log file is missing now, so it is not checked. Entries not saved to the log file: {k}.` |
 | W, plik zmieniony (D-27) | `Report exported. Entries: {n}. The log file was changed while the app was running, so its current content is not checked. Entries not saved to the log file: {k}.` |

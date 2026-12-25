@@ -87,10 +87,13 @@ function problemNotice(problem: AuditProblem, status: AuditStatus): AuditNotice 
 }
 
 /** It says where the chain breaks and not why: the file cannot tell. */
-function breakNotice(line: number, path: string | null): AuditNotice {
+function breakNotice(line: number, path: string | null, saving: boolean): AuditNotice {
+  const result = saving
+    ? "New entries are still saved, but the file no longer passes the check."
+    : "The file did not pass the check at startup.";
   return {
     title: `Audit log: the hash chain breaks at line ${line}.`,
-    body: "New entries are still saved, but the file no longer passes the check. To start a new log, close the app and move the file.",
+    body: `${result} To start a new log, close the app and move the file.`,
     details: detail("File", path),
     viewLines: [
       "A break does not show who or what caused it. Older app versions started a new chain at every launch.",
@@ -103,7 +106,9 @@ export function auditNotices(status: AuditStatus | null): AuditNotice[] {
   if (!status) return [];
   const notices: AuditNotice[] = [];
   if (status.problem) notices.push(problemNotice(status.problem, status));
-  if (status.break_line !== null) notices.push(breakNotice(status.break_line, status.path));
+  if (status.break_line !== null) {
+    notices.push(breakNotice(status.break_line, status.path, !status.problem));
+  }
   return notices;
 }
 
@@ -159,7 +164,7 @@ function errorDetail(error: string | null | undefined): string {
   return error ? ` (${error})` : "";
 }
 
-/** Set when the file is no longer the one read at startup. */
+/** Set when the file is no longer the one this session left. */
 function goneText(problem: AuditProblem | null): string | null {
   if (problem?.type !== "not_saving") return null;
   switch (problem.cause.type) {
@@ -174,14 +179,14 @@ function goneText(problem: AuditProblem | null): string | null {
 
 /** The check was made at startup; it says nothing about a file that is gone. */
 function exportCheckText({ problem, break_line: line, checked }: AuditStatus): string {
+  const noFile = "No log file was found at startup to check.";
   const gone = goneText(problem);
-  if (gone) {
-    return line === null
-      ? gone
-      : `At startup the chain check failed at line ${line} of the log file. ${gone}`;
+  if (gone && line !== null) {
+    return `At startup the chain check failed at line ${line} of the log file. ${gone}`;
   }
+  if (gone) return checked ? gone : `${noFile} ${gone}`;
   if (line !== null) return `Chain check failed at line ${line} of the log file.`;
-  return checked ? "Chain check passed." : "No log file was found at startup to check.";
+  return checked ? "Chain check passed." : noFile;
 }
 
 /** What an export says; `status` is `null` when the state of the file is unknown. */
