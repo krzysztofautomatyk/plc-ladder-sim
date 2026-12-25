@@ -1,7 +1,7 @@
 ---
 phase: 02-zerowanie-q-przy-fault-i-stop
 verified: 2026-12-25T03:49:49Z
-status: human_needed
+status: passed
 score: 39/39 must-haves verified
 covered_files:
   - ".github/instructions/frontend.instructions.md"
@@ -61,7 +61,7 @@ human_verification:
 
 **Cel fazy:** Gdy silnik przestaje pracować, wyjścia Q są w znanym stanie: wszystkie wyzerowane, dopóki użytkownik świadomie ich nie wymusi. Aplikacja pokazuje ten stan zgodnie z prawdą i nie wykonuje po cichu czegoś innego niż załadowany program.
 **Zweryfikowano:** 2026-12-25T03:49:49Z (HEAD `c803222`, baza `a9dc2fe`)
-**Status:** human_needed
+**Status:** passed (raport weryfikatora: human_needed; jedyną otwartą pozycję, UAT 12, użytkownik potwierdził 2026-12-25, zob. `02-UAT.md`)
 **Weryfikacja ponowna:** tak, pełna, po zmianach `3a0cfb1..27b22e2` (stan bloków T/C, ochrona niezapisanych edycji, szkic mapy Modbus, pasek i szerokość okna, czas cyklu), a potem przyrostowa dla `27b22e2..c803222` (dwa testy i poprawki dokumentów). Poprzedni raport nie miał sekcji `gaps:`.
 
 Luk w kodzie nie znaleziono. Kryteria sukcesu 1-11 i wymagania SAFE-01..09, EXEC-01..02 są spełnione na końcowym kodzie, a zintegrowane zmiany niczego z nich nie cofnęły. Zostaje UAT 12. Luka w testach stanu bloków z wcześniejszego przebiegu jest zamknięta w `c803222`.

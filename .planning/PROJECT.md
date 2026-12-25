@@ -28,11 +28,14 @@ Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd 
 - ✓ Nieudane utworzenie wątku skanu zostawia silnik w STOP i pozwala spróbować ponownie — Phase 1
 - ✓ `cargo audit` i `npm audit` bez podatności; pozostałe ostrzeżenia przyjęte z powodem, CI blokuje nowe — Phase 01.1
 
+- ✓ Wyjścia Q są zerowane przy każdym przejściu w FAULT i STOP, a okno pokazuje rzeczywisty stan silnika — Phase 2
+- ✓ Program z adresem bitowym jako operandem słownym albo z powtórzonym numerem timera lub licznika nie kompiluje się — Phase 2
+- ✓ Niezapisany program, tagi, mapa i alokacja nie giną bez pytania — zadanie 261225-2q7
+
 ### Active
 
 - [ ] Błędy zapisu i odczytu dziennika audytu są widoczne dla użytkownika i nie zatrzymują symulacji
 - [ ] Uszkodzony lub nieczytelny dziennik audytu jest zgłaszany przy starcie
-- [ ] Wyjścia Q są zerowane przy przejściu w FAULT i w STOP
 - [ ] Komendy Tauri zmieniające stan mają testy: sukces, błędne dane, wpis w audycie
 
 ### Out of Scope
@@ -48,10 +51,8 @@ Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd 
 - Potwierdzone w kodzie:
   - `src-tauri/src/audit.rs`: błąd otwarcia lub zapisu pliku jest ignorowany; błąd odczytu przy starcie jest traktowany jak pierwsze uruchomienie.
   - `src-tauri/src/lib.rs`: ostrzeżenie o łańcuchu powstaje tylko, gdy `restored > 0`, więc plik z samymi nieparsowalnymi liniami nie daje ostrzeżenia.
-  - `src-tauri/src/plc/memory.rs` (`raise_fault`, `set_run_state`): wyjścia Q nie są zerowane przy FAULT ani STOP.
   - `src-tauri/src/commands.rs`: brak testów. `set_coil`, `set_holding_register`, `set_memory_bit`, `set_memory_word`, `upsert_symbol`, `remove_symbol` i `clear_logs` nie tworzą wpisów audytu.
 - Naprawione 2026-12-24 (zadanie 261224-b3u): interfejs nie włącza już zapisu Modbus ani nie uruchamia serwera przy starcie i przy ładowaniu Water Tank; robi to tylko świadoma akcja użytkownika.
-- Do rozstrzygnięcia przy planowaniu: zerowanie Q musi uwzględniać trwający skan w osobnym wątku oraz zapisy Q z UI i Modbus, gdy silnik nie pracuje.
 - Zależności frontendu są zainstalowane, a pełna weryfikacja z `AGENTS.md` jest uruchamiana lokalnie od 2026-12-24; stan wyjściowy opisuje `.planning/phases/01-punkt-odniesienia-i-awarie-silnika/01-BASELINE.md`.
 
 ## Constraints
@@ -69,11 +70,12 @@ Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd 
 | Tylko utwardzenie, bez nowych funkcji | Najpierw solidność tego, co jest | — Pending |
 | Błąd zapisu audytu: ostrzegaj i działaj dalej | Narzędzie szkoleniowe nie powinno stawać z powodu dziennika | — Pending |
 | Bez HMAC dla audytu | Celem jest niezawodność, nie ochrona przed atakującym z dostępem do pliku | — Pending |
-| Zerowanie Q przy FAULT i STOP | Bezpieczny stan typowy dla PLC; zmienia obecne zachowanie | — Pending |
+| Zerowanie Q przy FAULT i STOP | Bezpieczny stan typowy dla PLC; zmienia obecne zachowanie | ✓ Phase 2 |
 | Testy obejmują komendy zmieniające stan | Komendy tylko do odczytu dają małą wartość testową | — Pending |
 | Zapisy Modbus w audycie jako wpisy zbiorcze | Pełny ślad każdego zapisu rozdąłby dziennik czytany w całości przy starcie | — Pending |
 | Wymuszenia z aplikacji i zmiany symboli trafiają do audytu | Każda zmiana stanu ma być odnotowana | — Pending |
-| Po zerowaniu Q wolno je wymusić przy stojącym silniku | Testowanie wyjść na postoju ma nadal działać | — Pending |
+| Po zerowaniu Q wolno je wymusić przy stojącym silniku | Testowanie wyjść na postoju ma nadal działać | ✓ Phase 2 |
+| Stan timera i licznika należy do bloku (id i numer), nie do samego numeru | Nowy blok nie może załączyć wyjścia stanem usuniętego | ✓ Phase 2 |
 | 10 ostrzeżeń `cargo audit` przyjętych w `src-tauri/.cargo/audit.toml` zamiast aktualizacji do Tauri 2.13 | Wąska zmiana usuwa wszystkie podatności; aktualizacja Tauri wymaga sprawdzenia na Linuksie i Windows | ✓ Phase 01.1 |
 
 ## Evolution
@@ -94,4 +96,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-24 after Phase 01.1*
+*Last updated: 2026-12-25 after Phase 2*
