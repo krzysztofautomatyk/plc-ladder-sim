@@ -206,7 +206,7 @@ describe.each([
     act: (plc: Store["plc"]) => plc.importJsonFile(new File(["{ not json"], "program.json")),
     // The program from before the import stays.
     program: "Water_Tank_Dual_Pump",
-    message: /^import refused$/,
+    message: /^Program not imported\. Choose a valid program JSON file\. \(import refused\)$/,
   },
 ])("$path", ({ arrange, act, program, message }) => {
   it.each(modbusStates)(

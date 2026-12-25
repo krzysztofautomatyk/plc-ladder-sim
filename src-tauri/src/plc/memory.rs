@@ -176,6 +176,19 @@ impl PlcMemory {
         Ok(())
     }
 
+    /// Set every output Q to 0 under one lock, so no snapshot has half of them.
+    /// Modbus reads coils one at a time, so a read that overlaps the clearing
+    /// can still mix both.
+    pub fn clear_coils(&self) {
+        self.coils.write().fill(false);
+    }
+
+    /// Holds the coil area, so a test can stall `clear_coils`.
+    #[cfg(test)]
+    pub(crate) fn hold_coils(&self) -> parking_lot::RwLockReadGuard<'_, Vec<bool>> {
+        self.coils.read()
+    }
+
     // -------------------------------------------------------------------------
     // Discrete inputs
     // -------------------------------------------------------------------------
@@ -572,6 +585,28 @@ mod tests {
         m.set_coil(10, true).unwrap();
         assert!(m.get_coil(10).unwrap());
         assert!(!m.get_coil(11).unwrap());
+    }
+
+    #[test]
+    fn clear_coils_resets_only_outputs() {
+        let m = PlcMemory::new();
+        let last = (COIL_COUNT - 1) as u16;
+        m.set_coil(0, true).unwrap();
+        m.set_coil(last, true).unwrap();
+        m.set_discrete(1, true).unwrap();
+        m.set_memory_bit(2, true).unwrap();
+        m.set_holding(3, 33).unwrap();
+        m.set_memory_word(4, 44).unwrap();
+        m.set_input_reg(10, 55).unwrap();
+
+        m.clear_coils();
+
+        assert!(m.snapshot().coils.iter().all(|c| !c));
+        assert!(m.get_discrete(1).unwrap());
+        assert!(m.get_memory_bit(2).unwrap());
+        assert_eq!(m.get_holding(3).unwrap(), 33);
+        assert_eq!(m.get_memory_word(4).unwrap(), 44);
+        assert_eq!(m.get_input_reg(10).unwrap(), 55);
     }
 
     #[test]

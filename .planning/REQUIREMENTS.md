@@ -22,29 +22,29 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 
 ### Audyt
 
-- [ ] **AUDIT-01**: Nieudany zapis wpisu do pliku daje widoczne ostrzeżenie w UI i w logach, a operacja i symulacja działają dalej
-- [ ] **AUDIT-02**: Nieczytelny plik audytu przy starcie nie jest traktowany jak pierwsze uruchomienie i użytkownik widzi ostrzeżenie
-- [ ] **AUDIT-03**: Uszkodzony łańcuch zawsze daje ostrzeżenie, także gdy żadnej linii nie da się sparsować
-- [ ] **AUDIT-04**: Każda zmiana stanu z aplikacji tworzy wpis audytu, w tym wymuszenia Q/M/R/MR, dodanie i usunięcie symbolu oraz czyszczenie logów
-- [ ] **AUDIT-05**: Zapisy Modbus są odnotowane zbiorczo: pierwszy zapis i odmowy tworzą wpisy, a kolejne zapisy są zliczane
-- [ ] **AUDIT-06**: Dokumentacja opisuje, przed czym łańcuch audytu chroni, a przed czym nie
+- [x] **AUDIT-01**: Nieudany zapis wpisu do pliku daje widoczne ostrzeżenie w UI i w logach, a operacja i symulacja działają dalej
+- [x] **AUDIT-02**: Nieczytelny plik audytu przy starcie nie jest traktowany jak pierwsze uruchomienie i użytkownik widzi ostrzeżenie
+- [x] **AUDIT-03**: Uszkodzony łańcuch zawsze daje ostrzeżenie, także gdy żadnej linii nie da się sparsować
+- [x] **AUDIT-04**: Każda zmiana stanu z aplikacji tworzy wpis audytu, w tym wymuszenia Q/M/R/MR, dodanie i usunięcie symbolu oraz czyszczenie logów
+- [x] **AUDIT-05**: Zapisy Modbus są odnotowane zbiorczo: pierwszy zapis i odmowy tworzą wpisy, a kolejne zapisy są zliczane
+- [x] **AUDIT-06**: Dokumentacja opisuje, przed czym łańcuch audytu chroni, a przed czym nie
 
 ### Bezpieczny stan
 
-- [ ] **SAFE-01**: Przejście w FAULT zeruje wszystkie wyjścia Q
-- [ ] **SAFE-02**: Przejście w STOP zeruje wszystkie wyjścia Q, bez nadpisania ich przez trwający skan
-- [ ] **SAFE-03**: Po zerowaniu przy stojącym silniku można ręcznie wymusić Q z aplikacji (kliknięciem w widoku Memory) i przez Modbus, jeśli zapis jest włączony i aktywna mapa pozwala pisać Q; mapa Water Tank udostępnia Q tylko do odczytu
-- [ ] **SAFE-04**: Dokumentacja opisuje zachowanie wyjść przy FAULT i STOP
-- [ ] **SAFE-05**: RUN wciśnięty zaraz po STOP uruchamia symulację zamiast zwracać „simulation already running”, co potwierdza test
-- [ ] **SAFE-06**: Po STOP aplikacja pokazuje stan zatrzymany: status nie zgłasza `running`, a RUN jest dostępny bez drugiego kliknięcia STOP; po stronie silnika potwierdza to test (CR-01 z przeglądu fazy 1)
-- [ ] **SAFE-07**: Gdy wątek skanu nie może zbudować runtime, aplikacja dostaje informację o FAULT i nie pokazuje symulacji jako działającej, co potwierdza test (WR-02 z przeglądu fazy 1)
-- [ ] **SAFE-08**: Aplikacja pokazuje rzeczywisty obraz wyjść i stan silnika po FAULT i przy STOP, także po zapisie z klienta Modbus (CR-05 z przeglądu fazy 1)
-- [ ] **SAFE-09**: Gdy kompilacja przed RUN się nie powiedzie, symulacja nie startuje, poprzedni program nie jest uruchamiany, a błąd kompilacji zostaje widoczny
+- [x] **SAFE-01**: Przejście w FAULT zeruje wszystkie wyjścia Q
+- [x] **SAFE-02**: Przejście w STOP zeruje wszystkie wyjścia Q, bez nadpisania ich przez trwający skan
+- [x] **SAFE-03**: Po zerowaniu przy stojącym silniku można ręcznie wymusić Q z aplikacji (kliknięciem w widoku Process image) i przez Modbus, jeśli zapis jest włączony i aktywna mapa pozwala pisać Q; mapa Water Tank udostępnia Q tylko do odczytu
+- [x] **SAFE-04**: Dokumentacja opisuje zachowanie wyjść przy FAULT i STOP
+- [x] **SAFE-05**: RUN wciśnięty zaraz po STOP uruchamia symulację zamiast zwracać „simulation already running”, co potwierdza test
+- [x] **SAFE-06**: Po STOP aplikacja pokazuje stan zatrzymany: status nie zgłasza `running`, a RUN jest dostępny bez drugiego kliknięcia STOP; po stronie silnika potwierdza to test (CR-01 z przeglądu fazy 1)
+- [x] **SAFE-07**: Gdy wątek skanu nie może zbudować runtime, aplikacja dostaje informację o FAULT i nie pokazuje symulacji jako działającej, co potwierdza test (WR-02 z przeglądu fazy 1)
+- [x] **SAFE-08**: Aplikacja pokazuje rzeczywisty obraz wyjść i stan silnika po FAULT i przy STOP, także po zapisie z klienta Modbus (CR-05 z przeglądu fazy 1)
+- [x] **SAFE-09**: Gdy kompilacja przed RUN się nie powiedzie, symulacja nie startuje, poprzedni program nie jest uruchamiany, a błąd kompilacji zostaje widoczny
 
 ### Wykonanie programu
 
-- [ ] **EXEC-01**: Adres z bitem jako operand słowny MOVE, MATH lub CMP jest błędem kompilacji i nie nadpisuje całego słowa (CR-03 z przeglądu fazy 1)
-- [ ] **EXEC-02**: Dwa timery albo dwa liczniki nie mogą dzielić numeru: kompilator odrzuca powtórkę, a paleta nadaje nowemu blokowi wolny numer (CR-04 z przeglądu fazy 1)
+- [x] **EXEC-01**: Adres z bitem jako operand słowny MOVE, MATH lub CMP jest błędem kompilacji i nie nadpisuje całego słowa (CR-03 z przeglądu fazy 1)
+- [x] **EXEC-02**: Dwa timery albo dwa liczniki nie mogą dzielić numeru: kompilator odrzuca powtórkę, a paleta nadaje nowemu blokowi wolny numer (CR-04 z przeglądu fazy 1)
 
 ### Błędy silnika
 
@@ -55,9 +55,9 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 
 ### Testy komend
 
-- [ ] **TEST-01**: Każda komenda Tauri zmieniająca stan ma test udanego wywołania
-- [ ] **TEST-02**: Każda komenda zmieniająca stan, która może odrzucić dane, ma test błędnych danych: zwraca błąd i nie zmienia stanu
-- [ ] **TEST-03**: Każda komenda zmieniająca stan ma test wpisu w audycie
+- [x] **TEST-01**: Każda komenda Tauri zmieniająca stan ma test udanego wywołania
+- [x] **TEST-02**: Każda komenda zmieniająca stan, która może odrzucić dane, ma test błędnych danych: zwraca błąd i nie zmienia stanu
+- [x] **TEST-03**: Każda komenda zmieniająca stan ma test wpisu w audycie
 
 ## v2 Requirements
 
@@ -86,30 +86,30 @@ Odłożone.
 | DEP-04 | Phase 01.1 | Complete |
 | DEP-05 | Phase 01.1 | Complete |
 | DEP-06 | Phase 01.1 | Complete |
-| AUDIT-01 | Phase 3 | Pending |
-| AUDIT-02 | Phase 3 | Pending |
-| AUDIT-03 | Phase 3 | Pending |
-| AUDIT-04 | Phase 4 | Pending |
-| AUDIT-05 | Phase 4 | Pending |
-| AUDIT-06 | Phase 3 | Pending |
-| SAFE-01 | Phase 2 | Pending |
-| SAFE-02 | Phase 2 | Pending |
-| SAFE-03 | Phase 2 | Pending |
-| SAFE-04 | Phase 2 | Pending |
-| SAFE-05 | Phase 2 | Pending |
-| SAFE-06 | Phase 2 | Pending |
-| SAFE-07 | Phase 2 | Pending |
-| SAFE-08 | Phase 2 | Pending |
-| SAFE-09 | Phase 2 | Pending |
-| EXEC-01 | Phase 2 | Pending |
-| EXEC-02 | Phase 2 | Pending |
+| AUDIT-01 | Phase 3 | Complete |
+| AUDIT-02 | Phase 3 | Complete |
+| AUDIT-03 | Phase 3 | Complete |
+| AUDIT-04 | Phase 4 | Complete |
+| AUDIT-05 | Phase 4 | Complete |
+| AUDIT-06 | Phase 3 | Complete |
+| SAFE-01 | Phase 2 | Complete |
+| SAFE-02 | Phase 2 | Complete |
+| SAFE-03 | Phase 2 | Complete |
+| SAFE-04 | Phase 2 | Complete |
+| SAFE-05 | Phase 2 | Complete |
+| SAFE-06 | Phase 2 | Complete |
+| SAFE-07 | Phase 2 | Complete |
+| SAFE-08 | Phase 2 | Complete |
+| SAFE-09 | Phase 2 | Complete |
+| EXEC-01 | Phase 2 | Complete |
+| EXEC-02 | Phase 2 | Complete |
 | ERR-01 | Phase 1 | Complete |
 | ERR-02 | Phase 1 | Complete |
 | ERR-03 | Phase 1 | Complete |
 | ERR-04 | Phase 1 | Complete |
-| TEST-01 | Phase 4 | Pending |
-| TEST-02 | Phase 4 | Pending |
-| TEST-03 | Phase 4 | Pending |
+| TEST-01 | Phase 4 | Complete |
+| TEST-02 | Phase 4 | Complete |
+| TEST-03 | Phase 4 | Complete |
 
 **Coverage:**
 - v1 requirements: 31 total

@@ -4,6 +4,7 @@
 import type {
   AuditEntry,
   AuditReport,
+  AuditStatus,
   CommandResult,
   LadderProgram,
   LogEntry,
@@ -31,6 +32,32 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<C
 }
 
 function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandResult<T> {
+  // No process image in the browser, and an error keeps hand-toggled values.
+  // Not logged: the store asks twice a second.
+  if (cmd === "get_memory_snapshot") {
+    return { ok: false, error: "no process image in the browser" };
+  }
+  // The browser writes no log file. Not logged: the store asks every second.
+  if (cmd === "get_audit_status") {
+    return {
+      ok: true,
+      data: { path: null, problem: null, checked: false, break_line: null, unsaved: 0, outage: 0 } as T,
+    };
+  }
+  // No server in the browser. Not logged: the store asks every second.
+  if (cmd === "get_modbus_status") {
+    return {
+      ok: true,
+      data: {
+        enabled: false,
+        running: false,
+        port: 5020,
+        bind: "127.0.0.1",
+        write_enabled: false,
+        last_error: "",
+      } as T,
+    };
+  }
   console.warn(`[mock] ${cmd}`, _args);
   if (cmd === "get_status") {
     return {
@@ -49,19 +76,6 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
         modbus_error: "",
         fault_code: 0,
         fault_message: "",
-      } as T,
-    };
-  }
-  if (cmd === "get_modbus_status") {
-    return {
-      ok: true,
-      data: {
-        enabled: false,
-        running: false,
-        port: 5020,
-        bind: "127.0.0.1",
-        write_enabled: false,
-        last_error: "",
       } as T,
     };
   }
@@ -93,44 +107,21 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
     const config = (cmd === "set_memory_config" && _args?.config) || def;
     return { ok: true, data: { config, limits: lim, register_pool: 4096 } as T };
   }
-  if (cmd === "get_memory_snapshot") {
-    return {
-      ok: true,
-      data: {
-        coils: Array(256).fill(false),
-        discrete_inputs: Array(256).fill(false),
-        holding_registers: Array(256).fill(0),
-        input_registers: Array(32).fill(0),
-        memory_bits: Array(256).fill(false),
-        memory_words: Array(256).fill(0),
-        timer_et: Array(256).fill(0),
-        timer_q: Array(256).fill(false),
-        counter_cv: Array(256).fill(0),
-        counter_q: Array(256).fill(false),
-        run_state: "stop",
-        scan_count: 0,
-        last_scan_us: 0,
-        cycle_ms: 20,
-        program_hash: "mock",
-        program_version: "0.0.0",
-        fault_code: 0,
-        fault_message: "",
-      } as T,
-    };
-  }
   return { ok: true, data: null as T };
 }
 
 export const api = {
   updateProgram: (program: LadderProgram) =>
     invoke<ProgramInfo>("update_program", { program }),
+  checkProgram: (program: LadderProgram) => invoke<null>("check_program", { program }),
   loadDemo: () => invoke<ProgramInfo>("load_demo_program"),
   start: () => invoke<SimStatus>("start_simulation"),
   stop: () => invoke<SimStatus>("stop_simulation"),
   getMemory: (compact = true) =>
     invoke<MemorySnapshot>("get_memory_snapshot", { compact }),
   getStatus: () => invoke<SimStatus>("get_status"),
-  setCycleMs: (cycle_ms: number) => invoke<number>("set_cycle_ms", { cycle_ms }),
+  // Tauri expects camelCase keys for snake_case command arguments.
+  setCycleMs: (cycleMs: number) => invoke<number>("set_cycle_ms", { cycleMs }),
   setDiscrete: (address: number, value: boolean) =>
     invoke<boolean>("set_discrete_input", { address, value }),
   setCoil: (address: number, value: boolean) =>
@@ -144,13 +135,13 @@ export const api = {
   exportJson: () => invoke<string>("export_program_json"),
   importJson: (json: string) => invoke<ProgramInfo>("import_program_json", { json }),
   exportBytecode: () => invoke<string>("export_program_bytecode"),
-  importBytecode: (hex_data: string) =>
-    invoke<ProgramInfo>("import_program_bytecode", { hex_data }),
+  importBytecode: (hexData: string) =>
+    invoke<ProgramInfo>("import_program_bytecode", { hexData }),
   resetMemory: () => invoke<MemorySnapshot>("reset_memory"),
   getProgram: () => invoke<LadderProgram | null>("get_program"),
   getAudit: (limit = 50) => invoke<AuditEntry[]>("get_audit_entries", { limit }),
-  verifyAudit: () => invoke<boolean>("verify_audit_chain"),
   exportAudit: () => invoke<AuditReport>("export_audit_report"),
+  getAuditStatus: () => invoke<AuditStatus>("get_audit_status"),
   getSymbols: () => invoke<SymbolTableSnapshot>("get_symbols"),
   setSymbols: (symbols: PlcSymbol[]) => invoke<SymbolTableSnapshot>("set_symbols", { symbols }),
   upsertSymbol: (symbol: PlcSymbol) =>
@@ -171,6 +162,9 @@ export const api = {
   getMemoryConfig: () => invoke<MemoryConfigInfo>("get_memory_config"),
   setMemoryConfig: (config: MemoryConfig) =>
     invoke<MemoryConfigInfo>("set_memory_config", { config }),
+  setUnsavedChanges: (unsaved: boolean) =>
+    invoke<null>("set_unsaved_changes", { unsaved }),
+  discardAndClose: () => invoke<null>("discard_and_close"),
 };
 
 export async function listenScanTick(
@@ -203,6 +197,17 @@ export async function listenFault(
   try {
     const { listen } = await import("@tauri-apps/api/event");
     const un = await listen("plc://fault", (e) => handler(e.payload));
+    return () => un();
+  } catch {
+    return () => {};
+  }
+}
+
+/** The window was asked to close while Rust knows of unsaved edits. */
+export async function listenCloseRequested(handler: () => void): Promise<() => void> {
+  try {
+    const { listen } = await import("@tauri-apps/api/event");
+    const un = await listen("app://close-requested", () => handler());
     return () => un();
   } catch {
     return () => {};

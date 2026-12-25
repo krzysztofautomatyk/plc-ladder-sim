@@ -10,7 +10,7 @@ use super::compiler::{CmpOp, CompiledProgram, Instruction, MathOp, MemArea};
 use super::memory::{MemorySnapshot, PlcMemory, PlcRunState};
 #[cfg(test)]
 use super::memory::{COUNTER_HR_BASE, TIMER_HR_BASE};
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,7 +38,8 @@ pub struct ScanTickEvent {
 /// trait, and tests plug in a stub instead of a running application.
 ///
 /// Implementations are called on the scan thread and must not call
-/// `PlcEngine::is_running`: after a fault it waits for that very thread to exit.
+/// `PlcEngine::is_running`: after STOP and after a fault it waits for that very
+/// thread to exit.
 pub trait ScanEvents: Send + Sync + 'static {
     fn scan_tick(&self, tick: &ScanTickEvent);
     fn memory(&self, snapshot: &MemorySnapshot);
@@ -59,8 +60,8 @@ impl<R: tauri::Runtime> ScanEvents for AppHandle<R> {
     }
 }
 
-/// How long a caller waits after a fault for the faulted scan thread to exit.
-const FAULT_EXIT_LIMIT: Duration = Duration::from_millis(500);
+/// How long a caller waits, after STOP or a fault, for the scan thread to exit.
+const THREAD_EXIT_LIMIT: Duration = Duration::from_millis(500);
 
 /// Body of the scan thread, handed to whatever creates the thread.
 type ScanJob = Box<dyn FnOnce() + Send + 'static>;
@@ -68,6 +69,8 @@ type ScanJob = Box<dyn FnOnce() + Send + 'static>;
 /// Internal timer instance state (ET in ms, previous IN, Q).
 #[derive(Debug, Clone, Default)]
 struct TimerState {
+    /// Element id of the block this state belongs to.
+    owner: String,
     et_ms: u32,
     prev_in: bool,
     q: bool,
@@ -76,11 +79,59 @@ struct TimerState {
 /// Counter state: CV + edge detect on CU/CD.
 #[derive(Debug, Clone, Default)]
 struct CounterState {
+    /// Element id of the block this state belongs to.
+    owner: String,
     cv: u16,
     prev_cu: bool,
     q: bool,
     /// CTD: true after first load so we don't treat 0 as done incorrectly
     loaded: bool,
+}
+
+type BitOperand = (MemArea, u16, Option<u8>);
+
+/// Number, element id and done address of a timer instruction.
+fn timer_block(instr: &Instruction) -> Option<(u16, &str, Option<BitOperand>)> {
+    match instr {
+        Instruction::Ton {
+            timer_index: index,
+            element_id,
+            done,
+            ..
+        }
+        | Instruction::Tof {
+            timer_index: index,
+            element_id,
+            done,
+            ..
+        }
+        | Instruction::Rto {
+            timer_index: index,
+            element_id,
+            done,
+            ..
+        } => Some((*index, element_id, *done)),
+        _ => None,
+    }
+}
+
+/// Number, element id and done address of a counter instruction.
+fn counter_block(instr: &Instruction) -> Option<(u16, &str, Option<BitOperand>)> {
+    match instr {
+        Instruction::Ctu {
+            counter_index: index,
+            element_id,
+            done,
+            ..
+        }
+        | Instruction::Ctd {
+            counter_index: index,
+            element_id,
+            done,
+            ..
+        } => Some((*index, element_id, *done)),
+        _ => None,
+    }
 }
 
 /// Process-image inputs captured once at the beginning of a scan.
@@ -118,12 +169,24 @@ impl ScanInputImage {
     }
 }
 
+/// Outcome of one turn of the scan loop.
+enum ScanStep {
+    Scanned(ScanTickEvent),
+    Faulted(ScanError),
+    /// RUN is over; the loop ends.
+    Stopped,
+}
+
 /// Shared engine handle used by Tauri commands.
 pub struct PlcEngine {
     memory: Arc<PlcMemory>,
     program: RwLock<Option<CompiledProgram>>,
     running: AtomicBool,
     stop_flag: AtomicBool,
+    /// Held for the whole of a scan and for every exit from RUN, so that no
+    /// scan writes coils after they were cleared. Lock order: `scan_gate`, then
+    /// `program`, then the memory areas. No event is sent while it is held.
+    scan_gate: Mutex<()>,
     /// Live active element set (last scan)
     last_active: RwLock<HashSet<String>>,
 }
@@ -135,28 +198,31 @@ impl PlcEngine {
             program: RwLock::new(None),
             running: AtomicBool::new(false),
             stop_flag: AtomicBool::new(false),
+            scan_gate: Mutex::new(()),
             last_active: RwLock::new(HashSet::new()),
         })
     }
 
-    /// Whether the scan thread is alive. After a fault it first waits (bounded
-    /// by `FAULT_EXIT_LIMIT`) for the thread to exit.
+    /// Whether the scan thread is alive. After STOP or a fault it first waits
+    /// (bounded by `THREAD_EXIT_LIMIT`) for the thread to exit.
     pub fn is_running(&self) -> bool {
-        self.wait_for_faulted_thread();
+        self.wait_for_exiting_thread();
         self.running.load(Ordering::SeqCst)
     }
 
-    /// A faulted scan thread only delivers its events and exits, but `running`
-    /// stays set until then. Waiting closes the window in which RUN pressed
-    /// right after FAULT would be rejected. Only FAULT is waited for: after STOP
-    /// the thread may still be scanning. The limit matters because synchronous
-    /// commands run on the application's main thread, which a hung scan thread
-    /// must not freeze. `ScanEvents` implementations must not call `is_running`
-    /// from the scan thread.
-    fn wait_for_faulted_thread(&self) {
-        let deadline = Instant::now() + FAULT_EXIT_LIMIT;
+    /// A scan thread that was told to stop, or has faulted, only finishes its
+    /// cycle, delivers its events and exits, but `running` stays set until
+    /// then. Waiting closes the window in which RUN pressed right after STOP or
+    /// FAULT would be rejected, and in which the status would still say
+    /// running. The limit matters because synchronous commands run on the
+    /// application's main thread, which a hung scan thread must not freeze.
+    /// `ScanEvents` implementations must not call `is_running` from the scan
+    /// thread.
+    fn wait_for_exiting_thread(&self) {
+        let deadline = Instant::now() + THREAD_EXIT_LIMIT;
         while self.running.load(Ordering::SeqCst)
-            && self.memory.run_state() == PlcRunState::Fault
+            && (self.stop_flag.load(Ordering::SeqCst)
+                || self.memory.run_state() == PlcRunState::Fault)
             && Instant::now() < deadline
         {
             std::thread::sleep(Duration::from_millis(1));
@@ -197,7 +263,7 @@ impl PlcEngine {
         events: impl ScanEvents,
         spawn: impl FnOnce(ScanJob) -> std::io::Result<()>,
     ) -> Result<(), EngineError> {
-        self.wait_for_faulted_thread();
+        self.wait_for_exiting_thread();
         if self.running.swap(true, Ordering::SeqCst) {
             return Err(EngineError::AlreadyRunning);
         }
@@ -212,25 +278,15 @@ impl PlcEngine {
                 warn!(error = %e, "could not set high thread priority");
             }
 
-            let rt = match tokio::runtime::Builder::new_current_thread()
+            let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
-                .build()
-            {
-                Ok(rt) => rt,
-                Err(e) => {
-                    error!(error = %e, "failed to build engine runtime");
-                    engine.memory.raise_fault(100, format!("runtime: {e}"));
-                    engine.running.store(false, Ordering::SeqCst);
-                    return;
-                }
-            };
-
-            rt.block_on(Arc::clone(&engine).scan_loop(events));
-            engine.finish_scan_thread(|| engine.running.store(false, Ordering::SeqCst));
-            info!("PLC scan engine stopped");
+                .build();
+            engine.run_scan_thread(events, runtime);
         });
         if let Err(e) = spawn(job) {
             error!(error = %e, "failed to spawn engine thread");
+            // No scan ran, so Q is left alone: clearing it would drop an output
+            // forced while the engine was stopped.
             self.memory.set_run_state(PlcRunState::Stop);
             self.running.store(false, Ordering::SeqCst);
             return Err(EngineError::Spawn(e.to_string()));
@@ -240,21 +296,112 @@ impl PlcEngine {
         Ok(())
     }
 
+    /// Body of the scan thread. The runtime is passed in as built, so that a
+    /// test can hand over a failure.
+    fn run_scan_thread(
+        self: Arc<Self>,
+        events: impl ScanEvents,
+        runtime: std::io::Result<tokio::runtime::Runtime>,
+    ) {
+        match runtime {
+            Ok(rt) => rt.block_on(Arc::clone(&self).scan_loop(events)),
+            Err(e) => {
+                error!(error = %e, "failed to build engine runtime");
+                {
+                    // Through `leave_run`, so an earlier STOP stays a STOP.
+                    let _gate = self.scan_gate.lock();
+                    self.leave_run(Some((100, format!("runtime: {e}"))));
+                }
+                self.send_final_events(&events);
+            }
+        }
+        self.finish_scan_thread(|| self.running.store(false, Ordering::SeqCst));
+        info!("PLC scan engine stopped");
+    }
+
     /// Last step of the scan thread. `release` frees `running`, here and on a
     /// failed spawn always last: from then on another start may set RUN, which
     /// must not be overwritten. It is passed in so that a test can start the
     /// engine again at exactly that moment.
     fn finish_scan_thread(&self, release: impl FnOnce()) {
-        if self.memory.run_state() == PlcRunState::Run {
-            self.memory.set_run_state(PlcRunState::Stop);
+        {
+            let _gate = self.scan_gate.lock();
+            self.leave_run(None);
         }
         release();
     }
 
+    /// Stop scanning. On return all outputs Q are cleared, unless the engine
+    /// was not in RUN, in which case nothing changes.
     pub fn stop(&self) {
+        // Set before taking the gate: a loop that overruns its cycle takes the
+        // gate again at once and would starve STOP if it could not see this.
         self.stop_flag.store(true, Ordering::SeqCst);
-        if self.memory.run_state() == PlcRunState::Run {
-            self.memory.set_run_state(PlcRunState::Stop);
+        let _gate = self.scan_gate.lock();
+        self.leave_run(None);
+    }
+
+    /// Leave RUN, at most once per run: to FAULT with the `fault` code and
+    /// message, else to STOP. The caller holds `scan_gate`.
+    ///
+    /// Q is cleared before the new state is published: a Modbus client that
+    /// reads IR0 = STOP and then forces an output must not lose it to a late
+    /// clear.
+    fn leave_run(&self, fault: Option<(u16, String)>) {
+        if self.memory.run_state() != PlcRunState::Run {
+            return;
+        }
+        self.memory.clear_coils();
+        match fault {
+            Some((code, message)) => self.memory.raise_fault(code, message),
+            None => self.memory.set_run_state(PlcRunState::Stop),
+        }
+    }
+
+    /// One scan, or the end of the loop. The stop request and the run state are
+    /// checked in the same critical section as the scan itself.
+    fn scan_step(
+        &self,
+        cycle_ms: u32,
+        timers: &mut HashMap<u16, TimerState>,
+        counters: &mut HashMap<u16, CounterState>,
+        edges: &mut HashMap<String, bool>,
+    ) -> ScanStep {
+        let _gate = self.scan_gate.lock();
+        if self.stop_flag.load(Ordering::SeqCst) || self.memory.run_state() != PlcRunState::Run {
+            // `stop` may still be waiting for the gate.
+            self.leave_run(None);
+            return ScanStep::Stopped;
+        }
+        match self.execute_scan(cycle_ms, timers, counters, edges) {
+            Ok(tick) => ScanStep::Scanned(tick),
+            Err(e) => {
+                self.leave_run(Some((e.code(), e.to_string())));
+                ScanStep::Faulted(e)
+            }
+        }
+    }
+
+    /// Tell the listener how the run ended: the state, the process image and,
+    /// after a fault, the fault.
+    /// Sent by the scan thread, so they arrive after the events of every scan;
+    /// events sent by the thread that called `stop` could overtake those.
+    fn send_final_events(&self, events: &impl ScanEvents) {
+        let snapshot = self.memory.snapshot_ui();
+        let tick = ScanTickEvent {
+            scan_count: snapshot.scan_count,
+            last_scan_us: snapshot.last_scan_us,
+            cycle_ms: snapshot.cycle_ms,
+            run_state: snapshot.run_state,
+            active_elements: Vec::new(),
+            active_rungs: Vec::new(),
+            fault_code: snapshot.fault_code,
+            fault_message: snapshot.fault_message.clone(),
+        };
+        events.scan_tick(&tick);
+        events.memory(&snapshot);
+        if snapshot.run_state == PlcRunState::Fault {
+            events.fault(&tick);
         }
     }
 
@@ -265,43 +412,22 @@ impl PlcEngine {
         let mut edges: HashMap<String, bool> = HashMap::new();
 
         loop {
-            if self.stop_flag.load(Ordering::SeqCst) {
-                break;
-            }
-            if self.memory.run_state() == PlcRunState::Fault {
-                break;
-            }
-
             let cycle_ms = self.memory.cycle_ms().clamp(5, 100);
             let period = Duration::from_millis(cycle_ms as u64);
             let tick_start = Instant::now();
 
-            let result = self.execute_scan(cycle_ms, &mut timers, &mut counters, &mut edges);
-
-            match result {
-                Ok(tick) => {
+            match self.scan_step(cycle_ms, &mut timers, &mut counters, &mut edges) {
+                ScanStep::Scanned(tick) => {
                     events.scan_tick(&tick);
                     // Canonical UI compact image (covers R40–R42 demo, I/Q 0–127, M/MR head)
                     let snap = self.memory.snapshot_ui();
                     events.memory(&snap);
                 }
-                Err(e) => {
+                ScanStep::Faulted(e) => {
                     error!(error = %e, "scan fault — entering STOP");
-                    self.memory.raise_fault(e.code(), e.to_string());
-                    let tick = ScanTickEvent {
-                        scan_count: self.memory.scan_count(),
-                        last_scan_us: self.memory.last_scan_us(),
-                        cycle_ms,
-                        run_state: PlcRunState::Fault,
-                        active_elements: Vec::new(),
-                        active_rungs: Vec::new(),
-                        fault_code: e.code(),
-                        fault_message: e.to_string(),
-                    };
-                    events.scan_tick(&tick);
-                    events.fault(&tick);
                     break;
                 }
+                ScanStep::Stopped => break,
             }
 
             let elapsed = tick_start.elapsed();
@@ -315,6 +441,8 @@ impl PlcEngine {
                 );
             }
         }
+
+        self.send_final_events(&events);
     }
 
     fn execute_scan(
@@ -341,6 +469,8 @@ impl PlcEngine {
                 fault_message: String::new(),
             });
         };
+
+        self.claim_block_states(prog, timers, counters)?;
 
         let mut power = true; // each rung starts with left power rail TRUE
         let mut or_accum = false;
@@ -714,6 +844,63 @@ impl PlcEngine {
         })
     }
 
+    /// Start every timer and counter that has no state of its own from zero: all
+    /// of them in the first scan of a run, and in RUN those of a newly loaded
+    /// program. Editing a block keeps its id, and so its state; a block that was
+    /// removed or got another number loses it. Done before the first instruction,
+    /// because a contact ahead of the block would still read the old done bit,
+    /// in the T/C image or at the done address.
+    fn claim_block_states(
+        &self,
+        program: &CompiledProgram,
+        timers: &mut HashMap<u16, TimerState>,
+        counters: &mut HashMap<u16, CounterState>,
+    ) -> Result<(), ScanError> {
+        let (mut timers_used, mut counters_used) = (0, 0);
+        for instr in &program.instructions {
+            if let Some((index, element_id, done)) = timer_block(instr) {
+                timers_used += 1;
+                if timers.get(&index).is_none_or(|st| st.owner != element_id) {
+                    let st = TimerState {
+                        owner: element_id.to_owned(),
+                        ..Default::default()
+                    };
+                    self.write_timer_regs(index, &st)?;
+                    self.clear_done(done)?;
+                    timers.insert(index, st);
+                }
+            } else if let Some((index, element_id, done)) = counter_block(instr) {
+                counters_used += 1;
+                if counters.get(&index).is_none_or(|st| st.owner != element_id) {
+                    let st = CounterState {
+                        owner: element_id.to_owned(),
+                        ..Default::default()
+                    };
+                    self.write_counter_regs(index, &st)?;
+                    self.clear_done(done)?;
+                    counters.insert(index, st);
+                }
+            }
+        }
+        // Every number in use has an entry now, so more entries means leftovers.
+        if timers.len() > timers_used {
+            let blocks = || program.instructions.iter().filter_map(timer_block);
+            timers.retain(|number, _| blocks().any(|(index, ..)| index == *number));
+        }
+        if counters.len() > counters_used {
+            let blocks = || program.instructions.iter().filter_map(counter_block);
+            counters.retain(|number, _| blocks().any(|(index, ..)| index == *number));
+        }
+        Ok(())
+    }
+
+    fn clear_done(&self, done: Option<BitOperand>) -> Result<(), ScanError> {
+        match done {
+            Some((area, index, bit)) => self.write_bit(area, index, bit, false),
+            None => Ok(()),
+        }
+    }
+
     fn write_timer_regs(&self, timer_index: u16, st: &TimerState) -> Result<(), ScanError> {
         // UI image + holding bank R2048+ (TV / T done bit for MOVE/contacts).
         self.memory
@@ -994,7 +1181,7 @@ mod tests {
 
     enum Ev {
         Tick(ScanTickEvent),
-        Memory,
+        Memory(Box<MemorySnapshot>),
         Fault(ScanTickEvent),
     }
 
@@ -1005,8 +1192,8 @@ mod tests {
             let _ = self.0.send(Ev::Tick(tick.clone()));
         }
 
-        fn memory(&self, _snapshot: &MemorySnapshot) {
-            let _ = self.0.send(Ev::Memory);
+        fn memory(&self, snapshot: &MemorySnapshot) {
+            let _ = self.0.send(Ev::Memory(Box::new(snapshot.clone())));
         }
 
         fn fault(&self, tick: &ScanTickEvent) {
@@ -1073,19 +1260,20 @@ mod tests {
         eng.start(Sink(tx)).unwrap();
 
         assert_eq!(next_tick(&rx).run_state, PlcRunState::Run);
-        assert!(matches!(rx.recv_timeout(WAIT), Ok(Ev::Memory)));
+        assert!(matches!(rx.recv_timeout(WAIT), Ok(Ev::Memory(_))));
 
         mem.set_discrete(0, true).unwrap();
-        let mut before_fault = None;
+        let mut before_fault = Vec::new();
         let fault = loop {
             match rx.recv_timeout(WAIT).expect("fault event") {
                 Ev::Fault(tick) => break tick,
-                other => before_fault = Some(other),
+                other => before_fault.push(other),
             }
         };
-        let Some(Ev::Tick(tick)) = before_fault else {
-            panic!("fault event must follow a scan tick");
+        let [.., Ev::Tick(tick), Ev::Memory(snapshot)] = before_fault.as_slice() else {
+            panic!("fault event must follow a scan tick and the memory image");
         };
+        assert_eq!(snapshot.run_state, PlcRunState::Fault);
         assert_eq!(tick.run_state, PlcRunState::Fault);
         assert_eq!(tick.fault_code, fault.fault_code);
         assert_eq!(fault.fault_code, 3);
@@ -1194,8 +1382,8 @@ mod tests {
             let _ = self.events.send(Ev::Tick(tick.clone()));
         }
 
-        fn memory(&self, _snapshot: &MemorySnapshot) {
-            let _ = self.events.send(Ev::Memory);
+        fn memory(&self, snapshot: &MemorySnapshot) {
+            let _ = self.events.send(Ev::Memory(Box::new(snapshot.clone())));
         }
 
         fn fault(&self, tick: &ScanTickEvent) {
@@ -1438,6 +1626,556 @@ mod tests {
         assert_eq!(mem.fault_code(), 3);
         assert!(!eng.is_running());
         assert_eq!(mem.scan_count(), scans_at_fault);
+    }
+
+    /// Poll `ready` until it holds, at most `WAIT`.
+    fn wait_until(ready: impl Fn() -> bool) {
+        let end = Instant::now() + WAIT;
+        while !ready() {
+            assert!(Instant::now() < end, "condition not reached");
+            std::thread::yield_now();
+        }
+    }
+
+    /// One rung: an always powered coil Q0.
+    fn coil_q0_engine() -> (Arc<PlcMemory>, Arc<PlcEngine>) {
+        let (mem, eng) = loaded(vec![LadderElement::Coil {
+            id: "q0".into(),
+            address: Address::coil(0),
+        }]);
+        mem.set_cycle_ms(5);
+        (mem, eng)
+    }
+
+    #[test]
+    fn stop_during_scan_clears_outputs() {
+        let (mem, eng) = coil_q0_engine();
+        let (tx, _rx) = channel();
+        // The scan blocks on the program lock: inside the scan, before Q0.
+        let program = eng.program.write();
+        eng.start(Sink(tx)).unwrap();
+        wait_until(|| eng.scan_gate.is_locked());
+
+        let stopper = {
+            let eng = Arc::clone(&eng);
+            std::thread::spawn(move || eng.stop())
+        };
+        wait_until(|| eng.stop_flag.load(Ordering::SeqCst));
+        // Only holds the window open; no result is awaited with it.
+        std::thread::sleep(Duration::from_millis(50));
+        drop(program);
+        stopper.join().unwrap();
+        // Before looking at Q0: a scan running past `stop` must have finished.
+        wait_idle(&eng);
+
+        assert_eq!(mem.scan_count(), 1, "the held scan ran to its end");
+        assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.run_state(), PlcRunState::Stop);
+    }
+
+    #[test]
+    fn stop_before_scan_takes_the_gate_writes_no_output() {
+        let (mem, eng) = coil_q0_engine();
+        let (tx, _rx) = channel();
+        let gate = eng.scan_gate.lock();
+        eng.start(Sink(tx)).unwrap();
+        // Lets the scan thread reach the gate; no result is awaited with it.
+        std::thread::sleep(Duration::from_millis(50));
+
+        // What `stop` does, with the gate already held by the test.
+        eng.stop_flag.store(true, Ordering::SeqCst);
+        eng.leave_run(None);
+        drop(gate);
+        wait_idle(&eng);
+
+        assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.scan_count(), 0);
+    }
+
+    #[test]
+    fn stop_request_alone_prevents_the_next_scan() {
+        let (mem, eng) = coil_q0_engine();
+        let (tx, _rx) = channel();
+        let gate = eng.scan_gate.lock();
+        eng.start(Sink(tx)).unwrap();
+
+        // `stop` has set the flag and is still waiting for the gate.
+        eng.stop_flag.store(true, Ordering::SeqCst);
+        drop(gate);
+        wait_idle(&eng);
+
+        assert_eq!(mem.scan_count(), 0);
+        assert_eq!(mem.run_state(), PlcRunState::Stop);
+        assert!(!mem.get_coil(0).unwrap());
+    }
+
+    /// Stalls the clearing of Q while the engine leaves RUN, and checks that
+    /// neither the run state nor IR0 shows the new state yet.
+    fn assert_clears_before_publishing(fault: Option<(u16, String)>, expected: PlcRunState) {
+        let (mem, eng) = coil_q0_engine();
+        mem.set_run_state(PlcRunState::Run);
+        mem.set_coil(0, true).unwrap();
+        let coils = mem.hold_coils();
+
+        let leaver = {
+            let eng = Arc::clone(&eng);
+            std::thread::spawn(move || {
+                let _gate = eng.scan_gate.lock();
+                eng.leave_run(fault);
+            })
+        };
+        wait_until(|| eng.scan_gate.is_locked());
+        // Only gives a wrong order time to publish; no result is awaited with it.
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(mem.run_state(), PlcRunState::Run);
+        assert_eq!(mem.get_input_reg(0).unwrap(), 1, "IR0 still says RUN");
+        drop(coils);
+        leaver.join().unwrap();
+
+        assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.run_state(), expected);
+    }
+
+    #[test]
+    fn stop_clears_outputs_before_publishing_the_state() {
+        assert_clears_before_publishing(None, PlcRunState::Stop);
+    }
+
+    #[test]
+    fn fault_clears_outputs_before_publishing_the_state() {
+        assert_clears_before_publishing(Some((3, "divide by zero".into())), PlcRunState::Fault);
+    }
+
+    /// Like `Sink`, but keeps the scan thread inside the first `scan_tick`
+    /// until released.
+    struct HoldOnTick {
+        events: Sender<Ev>,
+        release: parking_lot::Mutex<Option<Receiver<()>>>,
+    }
+
+    impl HoldOnTick {
+        fn new() -> (Self, Receiver<Ev>, Sender<()>) {
+            let (events, rx) = channel();
+            let (release_tx, release) = channel();
+            let stub = Self {
+                events,
+                release: parking_lot::Mutex::new(Some(release)),
+            };
+            (stub, rx, release_tx)
+        }
+    }
+
+    impl ScanEvents for HoldOnTick {
+        fn scan_tick(&self, tick: &ScanTickEvent) {
+            let _ = self.events.send(Ev::Tick(tick.clone()));
+            let held = self.release.lock().take();
+            if let Some(release) = held {
+                let _ = release.recv_timeout(WAIT);
+            }
+        }
+
+        fn memory(&self, snapshot: &MemorySnapshot) {
+            let _ = self.events.send(Ev::Memory(Box::new(snapshot.clone())));
+        }
+
+        fn fault(&self, tick: &ScanTickEvent) {
+            let _ = self.events.send(Ev::Fault(tick.clone()));
+        }
+    }
+
+    #[test]
+    fn late_scan_thread_keeps_output_forced_after_stop() {
+        let (mem, eng) = coil_q0_engine();
+        let (stub, rx, release) = HoldOnTick::new();
+        eng.start(stub).unwrap();
+        next_tick(&rx);
+
+        eng.stop();
+        mem.set_coil(5, true).unwrap();
+        release.send(()).unwrap();
+        wait_idle(&eng);
+
+        assert!(mem.get_coil(5).unwrap());
+    }
+
+    /// Every event still to come, until the scan thread drops its stub.
+    fn drain(rx: &Receiver<Ev>) -> Vec<Ev> {
+        let mut events = Vec::new();
+        loop {
+            match rx.recv_timeout(WAIT) {
+                Ok(event) => events.push(event),
+                Err(RecvTimeoutError::Disconnected) => return events,
+                Err(RecvTimeoutError::Timeout) => panic!("event channel did not close"),
+            }
+        }
+    }
+
+    #[test]
+    fn stop_sends_final_tick_and_memory() {
+        let (mem, eng) = coil_q0_engine();
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        next_tick(&rx);
+        wait_until(|| mem.get_coil(0).unwrap());
+
+        eng.stop();
+        let events = drain(&rx);
+
+        let [.., Ev::Tick(tick), Ev::Memory(snapshot)] = events.as_slice() else {
+            panic!("the last events must be a scan tick and the memory image");
+        };
+        assert_eq!(tick.run_state, PlcRunState::Stop);
+        assert!(tick.active_elements.is_empty());
+        assert!(tick.active_rungs.is_empty());
+        assert_eq!(tick.fault_code, 0);
+        assert_eq!(snapshot.run_state, PlcRunState::Stop);
+        assert!(snapshot.coils.iter().all(|c| !c));
+    }
+
+    /// Rungs that are all powered from the left rail unless they hold a gate.
+    fn program_of(rungs: Vec<Vec<LadderElement>>) -> LadderProgram {
+        let mut program = single_rung_program("rungs", Vec::new());
+        program.rungs = rungs
+            .into_iter()
+            .enumerate()
+            .map(|(i, elements)| Rung {
+                id: format!("r{i}"),
+                comment: String::new(),
+                enabled: true,
+                or_branches: vec![],
+                elements,
+            })
+            .collect();
+        program
+    }
+
+    /// I0 AND (R2 := R0 / R1) with R1 = 0: faults once the test sets I0.
+    fn gated_division() -> Vec<LadderElement> {
+        vec![
+            LadderElement::ContactNo {
+                id: "gate".into(),
+                address: Address::discrete(0),
+            },
+            LadderElement::Math {
+                id: "div".into(),
+                op: crate::plc::compiler::MathOp::Div,
+                a: Address::holding(0),
+                b: Address::holding(1),
+                dest: Address::holding(2),
+            },
+        ]
+    }
+
+    #[test]
+    fn fault_clears_every_output_and_keeps_other_areas() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        // The division comes first, so the faulting scan reaches nothing else.
+        let program = program_of(vec![
+            gated_division(),
+            vec![LadderElement::CoilSet {
+                id: "set".into(),
+                address: Address::coil(1),
+            }],
+            vec![LadderElement::Ton {
+                id: "ton".into(),
+                preset_ms: 10,
+                timer_index: 0,
+                done_address: None,
+            }],
+            vec![LadderElement::Ctu {
+                id: "ctu".into(),
+                preset: 1,
+                counter_index: 0,
+                done_address: None,
+                reset_address: None,
+            }],
+        ]);
+        eng.load_program(compile(program).unwrap());
+        mem.set_discrete(3, true).unwrap();
+        mem.set_memory_bit(4, true).unwrap();
+        mem.set_holding(20, 2020).unwrap();
+        mem.set_memory_word(5, 505).unwrap();
+        mem.set_run_state(PlcRunState::Run);
+
+        let mut state = ScanState::default();
+        let mut step =
+            || eng.scan_step(5, &mut state.timers, &mut state.counters, &mut state.edges);
+        for _ in 0..3 {
+            assert!(matches!(step(), ScanStep::Scanned(_)));
+        }
+        let last = (COIL_COUNT - 1) as u16;
+        mem.set_coil(200, true).unwrap();
+        mem.set_coil(last, true).unwrap();
+        assert!(mem.get_coil(1).unwrap());
+        mem.set_discrete(0, true).unwrap();
+        let before = mem.snapshot();
+        assert_eq!((before.timer_et[0], before.timer_q[0]), (10, true));
+        assert_eq!((before.counter_cv[0], before.counter_q[0]), (1, true));
+
+        assert!(matches!(step(), ScanStep::Faulted(ScanError::DivideByZero)));
+
+        let after = mem.snapshot();
+        assert!(after.coils.iter().all(|c| !c));
+        assert_eq!(after.discrete_inputs, before.discrete_inputs);
+        assert_eq!(after.memory_bits, before.memory_bits);
+        assert_eq!(after.holding_registers, before.holding_registers);
+        assert_eq!(after.memory_words, before.memory_words);
+        assert_eq!(after.timer_et, before.timer_et);
+        assert_eq!(after.timer_q, before.timer_q);
+        assert_eq!(after.counter_cv, before.counter_cv);
+        assert_eq!(after.counter_q, before.counter_q);
+        let timer_hr = TIMER_HR_BASE as usize;
+        let counter_hr = COUNTER_HR_BASE as usize;
+        assert_eq!(after.holding_registers[timer_hr..timer_hr + 2], [10, 1]);
+        assert_eq!(after.holding_registers[counter_hr..counter_hr + 2], [1, 1]);
+    }
+
+    #[test]
+    fn fault_events_carry_cleared_outputs() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let coil = LadderElement::Coil {
+            id: "q0".into(),
+            address: Address::coil(0),
+        };
+        let program = program_of(vec![vec![coil], gated_division()]);
+        mem.set_cycle_ms(5);
+        eng.load_program(compile(program).unwrap());
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        wait_until(|| mem.get_coil(0).unwrap());
+
+        mem.set_discrete(0, true).unwrap();
+        let events = drain(&rx);
+
+        let [.., Ev::Tick(tick), Ev::Memory(snapshot), Ev::Fault(fault)] = events.as_slice() else {
+            panic!("the last events must be a scan tick, the memory image and the fault");
+        };
+        for event in [tick, fault] {
+            assert_eq!(event.run_state, PlcRunState::Fault);
+            assert!(event.active_elements.is_empty());
+            assert!(event.active_rungs.is_empty());
+            assert_eq!(event.fault_code, 3);
+            assert_eq!(event.fault_message, "divide by zero");
+        }
+        assert_eq!(snapshot.run_state, PlcRunState::Fault);
+        assert_eq!(snapshot.fault_code, 3);
+        assert!(snapshot.coils.iter().all(|c| !c));
+    }
+
+    #[test]
+    fn output_forced_after_stop_survives_second_stop_and_run() {
+        let (mem, eng) = coil_q0_engine();
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        next_tick(&rx);
+        eng.stop();
+        wait_idle(&eng);
+
+        mem.set_coil(5, true).unwrap();
+        eng.stop();
+        assert!(mem.get_coil(5).unwrap(), "STOP while stopped");
+
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        let first = next_tick(&rx).scan_count;
+        while next_tick(&rx).scan_count < first + 3 {}
+        let Ok(Ev::Memory(snapshot)) = rx.recv_timeout(WAIT) else {
+            panic!("a scan tick is followed by the memory image");
+        };
+        assert!(snapshot.coils[5], "forced output in the image sent in RUN");
+        assert!(mem.get_coil(5).unwrap(), "forced output in RUN");
+
+        eng.stop();
+        assert!(
+            !mem.get_coil(5).unwrap(),
+            "the next exit from RUN clears it"
+        );
+        wait_idle(&eng);
+    }
+
+    #[test]
+    fn stop_after_fault_keeps_fault_and_forced_output() {
+        let (mem, eng) = divide_by_zero_engine();
+        fault_and_wait(&mem, &eng, 3);
+        mem.set_coil(5, true).unwrap();
+
+        eng.stop();
+
+        assert_eq!(mem.run_state(), PlcRunState::Fault);
+        assert_eq!(mem.fault_code(), 3);
+        assert_eq!(mem.snapshot().fault_message, "divide by zero");
+        assert!(mem.get_coil(5).unwrap());
+    }
+
+    #[test]
+    fn stop_without_program_clears_outputs() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let empty = compile(program_of(Vec::new())).unwrap();
+        for program in [None, Some(empty)] {
+            if let Some(program) = program {
+                eng.load_program(program);
+            }
+            let (tx, rx) = channel();
+            eng.start(Sink(tx)).unwrap();
+            next_tick(&rx);
+            mem.set_coil(7, true).unwrap();
+
+            eng.stop();
+
+            assert!(!mem.get_coil(7).unwrap());
+            assert_eq!(mem.run_state(), PlcRunState::Stop);
+            wait_idle(&eng);
+        }
+    }
+
+    #[test]
+    fn is_running_is_false_right_after_stop() {
+        let (mem, eng) = coil_q0_engine();
+        mem.set_cycle_ms(100);
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        next_tick(&rx);
+
+        eng.stop();
+
+        assert!(!eng.is_running());
+    }
+
+    #[test]
+    fn start_right_after_stop_returns_to_run() {
+        let (mem, eng) = coil_q0_engine();
+        let (stub, rx, release) = HoldOnTick::new();
+        eng.start(stub).unwrap();
+        next_tick(&rx);
+        eng.stop();
+
+        let (tx, rx) = channel();
+        let (entered_tx, entered) = channel();
+        let restart = {
+            let eng = Arc::clone(&eng);
+            // The same sequence as the `start_simulation` command.
+            std::thread::spawn(move || {
+                entered_tx.send(()).unwrap();
+                if eng.is_running() {
+                    Err(EngineError::AlreadyRunning)
+                } else {
+                    eng.start(Sink(tx))
+                }
+            })
+        };
+        // As after a fault: the delay only holds the window open.
+        entered.recv_timeout(WAIT).expect("restart thread");
+        std::thread::sleep(Duration::from_millis(50));
+        release.send(()).unwrap();
+
+        let result = restart.join().unwrap();
+        assert!(result.is_ok(), "restart rejected: {result:?}");
+        assert_eq!(next_tick(&rx).run_state, PlcRunState::Run);
+        assert_eq!(mem.run_state(), PlcRunState::Run);
+
+        eng.stop();
+        wait_idle(&eng);
+    }
+
+    #[test]
+    fn start_after_stop_is_rejected_when_thread_hangs() {
+        let (mem, eng) = coil_q0_engine();
+        let (stub, rx, release) = HoldOnTick::new();
+        eng.start(stub).unwrap();
+        next_tick(&rx);
+        eng.stop();
+
+        let (tx, rx) = channel();
+        let asked = Instant::now();
+        let result = eng.start(Sink(tx));
+
+        assert!(matches!(result, Err(EngineError::AlreadyRunning)));
+        assert!(
+            asked.elapsed() >= Duration::from_millis(500),
+            "the start must wait for the exiting thread first"
+        );
+        assert_eq!(mem.run_state(), PlcRunState::Stop);
+        assert!(rx.try_recv().is_err(), "no event for a rejected start");
+
+        release.send(()).unwrap();
+        wait_idle(&eng);
+    }
+
+    /// Engine that is in RUN with Q0 set, on behalf of a scan thread that the
+    /// test has to play itself.
+    fn run_without_thread() -> (Arc<PlcMemory>, Arc<PlcEngine>) {
+        let (mem, eng) = coil_q0_engine();
+        let (tx, _rx) = channel();
+        eng.start_with(Sink(tx), |_job| Ok(())).unwrap();
+        mem.set_coil(0, true).unwrap();
+        (mem, eng)
+    }
+
+    fn no_runtime() -> std::io::Result<tokio::runtime::Runtime> {
+        Err(std::io::Error::other("boom"))
+    }
+
+    #[test]
+    fn runtime_build_failure_faults_and_clears_outputs() {
+        let (mem, eng) = run_without_thread();
+        let (tx, rx) = channel();
+
+        Arc::clone(&eng).run_scan_thread(Sink(tx), no_runtime());
+
+        let events = drain(&rx);
+        let [Ev::Tick(tick), Ev::Memory(snapshot), Ev::Fault(fault)] = events.as_slice() else {
+            panic!("expected a scan tick, the memory image and the fault");
+        };
+        for event in [tick, fault] {
+            assert_eq!(event.run_state, PlcRunState::Fault);
+            assert_eq!(event.fault_code, 100);
+            assert_eq!(event.fault_message, "runtime: boom");
+        }
+        assert_eq!(snapshot.run_state, PlcRunState::Fault);
+        assert!(snapshot.coils.iter().all(|c| !c));
+        assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.get_input_reg(5).unwrap(), 100);
+
+        assert!(!eng.is_running());
+        let (tx, rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        assert_eq!(next_tick(&rx).run_state, PlcRunState::Run);
+        eng.stop();
+        wait_idle(&eng);
+    }
+
+    #[test]
+    fn stop_before_runtime_build_failure_keeps_stop() {
+        let (mem, eng) = run_without_thread();
+        eng.stop();
+        let (tx, rx) = channel();
+
+        Arc::clone(&eng).run_scan_thread(Sink(tx), no_runtime());
+
+        let events = drain(&rx);
+        let [Ev::Tick(tick), Ev::Memory(snapshot)] = events.as_slice() else {
+            panic!("expected a scan tick and the memory image, without a fault");
+        };
+        assert_eq!(tick.run_state, PlcRunState::Stop);
+        assert_eq!(snapshot.run_state, PlcRunState::Stop);
+        assert_eq!(mem.run_state(), PlcRunState::Stop);
+        assert_eq!(mem.fault_code(), 0);
+        assert!(!eng.is_running());
+    }
+
+    #[test]
+    fn spawn_failure_keeps_forced_output() {
+        let (mem, eng) = coil_q0_engine();
+        mem.set_coil(5, true).unwrap();
+        let (tx, _rx) = channel();
+
+        let result = eng.start_with(Sink(tx), refuse_spawn);
+
+        assert!(matches!(result, Err(EngineError::Spawn(_))));
+        assert!(mem.get_coil(5).unwrap());
     }
 
     fn run_n(engine: &PlcEngine, n: u32, cycle_ms: u32) {
@@ -1875,6 +2613,311 @@ mod tests {
         scan.scan(&eng, 20);
         assert!(!mem.get_coil(2).unwrap());
         assert_eq!(mem.get_holding(COUNTER_HR_BASE).unwrap(), 0);
+    }
+
+    fn pulse_counter(id: &str, preset: u16) -> LadderProgram {
+        single_rung_program(
+            "ctu",
+            vec![
+                LadderElement::ContactNo {
+                    id: "pulse".into(),
+                    address: Address::discrete(0),
+                },
+                LadderElement::Ctu {
+                    id: id.into(),
+                    preset,
+                    counter_index: 0,
+                    done_address: Some(Address::coil(0)),
+                    reset_address: None,
+                },
+            ],
+        )
+    }
+
+    #[test]
+    fn new_block_does_not_inherit_the_state_of_the_one_it_replaced() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let mut scan = ScanState::default();
+        eng.load_program(compile(pulse_counter("old", 1)).unwrap());
+        mem.set_discrete(0, true).unwrap();
+        scan.scan(&eng, 20);
+        assert!(mem.get_coil(0).unwrap());
+
+        // Loaded in RUN: another counter that took the freed number.
+        mem.set_discrete(0, false).unwrap();
+        eng.load_program(compile(pulse_counter("new", 1000)).unwrap());
+        scan.scan(&eng, 20);
+        assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.get_holding(COUNTER_HR_BASE).unwrap(), 0);
+    }
+
+    #[test]
+    fn edited_block_keeps_its_state_when_reloaded_in_run() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let mut scan = ScanState::default();
+        eng.load_program(compile(pulse_counter("c", 5)).unwrap());
+        mem.set_discrete(0, true).unwrap();
+        scan.scan(&eng, 20);
+        mem.set_discrete(0, false).unwrap();
+        eng.load_program(compile(pulse_counter("c", 7)).unwrap());
+        scan.scan(&eng, 20);
+        assert_eq!(mem.get_holding(COUNTER_HR_BASE).unwrap(), 1);
+    }
+
+    const M0: Address = Address {
+        area: MemArea::MemoryBit,
+        index: 0,
+        bit: None,
+    };
+
+    /// Contact on the done bit latching Q0, then the block that writes that bit.
+    fn latch_from_done_bit(done: Address, block: LadderElement) -> LadderProgram {
+        let mut prog = single_rung_program(
+            "latch",
+            vec![
+                LadderElement::ContactNo {
+                    id: "done".into(),
+                    address: done,
+                },
+                LadderElement::CoilSet {
+                    id: "latch".into(),
+                    address: Address::coil(0),
+                },
+            ],
+        );
+        prog.rungs.push(Rung {
+            id: "r1".into(),
+            comment: String::new(),
+            enabled: true,
+            or_branches: vec![],
+            elements: vec![
+                LadderElement::ContactNo {
+                    id: "in".into(),
+                    address: Address::discrete(0),
+                },
+                block,
+            ],
+        });
+        prog
+    }
+
+    #[test]
+    fn done_address_of_an_earlier_run_is_not_seen_by_the_first_scan() {
+        let done = Some(M0);
+        let blocks = [
+            LadderElement::Ton {
+                id: "b".into(),
+                preset_ms: 1000,
+                timer_index: 0,
+                done_address: done.clone(),
+            },
+            LadderElement::Tof {
+                id: "b".into(),
+                preset_ms: 1000,
+                timer_index: 0,
+                done_address: done.clone(),
+            },
+            LadderElement::Rto {
+                id: "b".into(),
+                preset_ms: 1000,
+                timer_index: 0,
+                done_address: done.clone(),
+                reset_address: None,
+            },
+            LadderElement::Ctu {
+                id: "b".into(),
+                preset: 5,
+                counter_index: 0,
+                done_address: done.clone(),
+                reset_address: None,
+            },
+            LadderElement::Ctd {
+                id: "b".into(),
+                preset: 5,
+                counter_index: 0,
+                done_address: done,
+                load_address: None,
+            },
+        ];
+        for block in blocks {
+            let name = format!("{block:?}");
+            let mem = PlcMemory::new().into_arc();
+            let eng = PlcEngine::new(Arc::clone(&mem));
+            eng.load_program(compile(latch_from_done_bit(M0, block)).unwrap());
+            mem.set_memory_bit(0, true).unwrap(); // left by the previous run
+            ScanState::default().scan(&eng, 20);
+            assert!(!mem.get_coil(0).unwrap(), "{name}");
+        }
+    }
+
+    #[test]
+    fn removed_or_renumbered_block_does_not_come_back_with_its_old_state() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let mut scan = ScanState::default();
+        let counter = || compile(pulse_counter("c", 1)).unwrap();
+        eng.load_program(counter());
+        mem.set_discrete(0, true).unwrap();
+        scan.scan(&eng, 20);
+        assert!(mem.get_coil(0).unwrap());
+        mem.set_discrete(0, false).unwrap();
+
+        // Loaded in RUN: first without the counter, then with it again.
+        let other = vec![LadderElement::Coil {
+            id: "q9".into(),
+            address: Address::coil(9),
+        }];
+        eng.load_program(compile(single_rung_program("other", other)).unwrap());
+        scan.scan(&eng, 20);
+        eng.load_program(counter());
+        scan.scan(&eng, 20);
+        assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.get_holding(COUNTER_HR_BASE).unwrap(), 0);
+
+        let timer = |number: u16| {
+            compile(single_rung_program(
+                "ton",
+                vec![LadderElement::Ton {
+                    id: "t".into(),
+                    preset_ms: 40,
+                    timer_index: number,
+                    done_address: None,
+                }],
+            ))
+            .unwrap()
+        };
+        eng.load_program(timer(0));
+        scan.scan_n(&eng, 2, 20);
+        assert_eq!(mem.get_holding(TIMER_HR_BASE).unwrap(), 40);
+        eng.load_program(timer(1));
+        scan.scan(&eng, 20);
+        eng.load_program(timer(0));
+        scan.scan(&eng, 20);
+        assert_eq!(mem.get_holding(TIMER_HR_BASE).unwrap(), 20);
+    }
+
+    /// A contact ahead of the block sees its done bit in every scan after the
+    /// first one, and removing another block in RUN does not touch it.
+    #[test]
+    fn kept_block_holds_its_state_and_done_bit_when_another_is_removed() {
+        let contact = |id: &str, address: Address| LadderElement::ContactNo {
+            id: id.into(),
+            address,
+        };
+        let ton = |id: &str, number: u16, done: Option<Address>| LadderElement::Ton {
+            id: id.into(),
+            preset_ms: 40,
+            timer_index: number,
+            done_address: done,
+        };
+        let ctu = |id: &str, number: u16, done: Option<Address>| LadderElement::Ctu {
+            id: id.into(),
+            preset: 1,
+            counter_index: number,
+            done_address: done,
+            reset_address: None,
+        };
+        let cases = [
+            (ton("a", 0, Some(M0)), ton("b", 1, None), TIMER_HR_BASE, 40),
+            (ctu("a", 0, Some(M0)), ctu("b", 1, None), COUNTER_HR_BASE, 1),
+        ];
+        for (kept, removed, register, value) in cases {
+            let mem = PlcMemory::new().into_arc();
+            let eng = PlcEngine::new(Arc::clone(&mem));
+            let mut scan = ScanState::default();
+            let program = |blocks: Vec<LadderElement>| {
+                let mut prog = single_rung_program(
+                    "kept",
+                    vec![
+                        contact("done", M0),
+                        LadderElement::Coil {
+                            id: "q".into(),
+                            address: Address::coil(0),
+                        },
+                    ],
+                );
+                for (i, block) in blocks.into_iter().enumerate() {
+                    prog.rungs.push(Rung {
+                        id: format!("block{i}"),
+                        comment: String::new(),
+                        enabled: true,
+                        or_branches: vec![],
+                        elements: vec![contact(&format!("in{i}"), Address::discrete(0)), block],
+                    });
+                }
+                compile(prog).unwrap()
+            };
+            eng.load_program(program(vec![kept.clone(), removed]));
+            mem.set_discrete(0, true).unwrap();
+            scan.scan_n(&eng, 3, 20);
+            assert!(mem.get_coil(0).unwrap(), "{kept:?}");
+
+            eng.load_program(program(vec![kept.clone()]));
+            scan.scan_n(&eng, 2, 20);
+            assert!(mem.get_coil(0).unwrap(), "{kept:?}");
+            assert_eq!(mem.get_holding(register).unwrap(), value, "{kept:?}");
+        }
+    }
+
+    /// A contact ahead of the block reads the done bit before the block runs.
+    #[test]
+    fn done_bit_of_an_earlier_run_is_not_seen_by_the_first_scan() {
+        let timer = LadderElement::Ton {
+            id: "ton".into(),
+            preset_ms: 1000,
+            timer_index: 0,
+            done_address: None,
+        };
+        let counter = LadderElement::Ctu {
+            id: "ctu".into(),
+            preset: 5,
+            counter_index: 0,
+            done_address: None,
+            reset_address: None,
+        };
+        for (done, block) in [(TIMER_HR_BASE + 1, timer), (COUNTER_HR_BASE + 1, counter)] {
+            let name = format!("{block:?}");
+            let mem = PlcMemory::new().into_arc();
+            let eng = PlcEngine::new(Arc::clone(&mem));
+            let prog = latch_from_done_bit(Address::holding(done), block);
+            eng.load_program(compile(prog).unwrap());
+            mem.set_timer_image(0, 1000, true).unwrap();
+            mem.set_counter_image(0, 5, true).unwrap();
+            assert_eq!(mem.get_holding(done).unwrap(), 1, "{name}");
+
+            // A new run: the block states start empty.
+            ScanState::default().scan(&eng, 20);
+            assert!(!mem.get_coil(0).unwrap(), "{name}");
+        }
+    }
+
+    #[test]
+    fn new_timer_does_not_inherit_the_state_of_the_one_it_replaced() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let mut scan = ScanState::default();
+        let timer = |id: &str| {
+            compile(single_rung_program(
+                "ton",
+                vec![LadderElement::Ton {
+                    id: id.into(),
+                    preset_ms: 40,
+                    timer_index: 0,
+                    done_address: Some(Address::coil(0)),
+                }],
+            ))
+            .unwrap()
+        };
+        eng.load_program(timer("old"));
+        scan.scan_n(&eng, 2, 20);
+        assert!(mem.get_coil(0).unwrap());
+
+        eng.load_program(timer("new"));
+        scan.scan(&eng, 20);
+        assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.get_holding(TIMER_HR_BASE).unwrap(), 20);
     }
 
     #[test]
@@ -2459,6 +3502,18 @@ mod tests {
         kinds: HashMap<String, usize>,
         /// A parallel group sits inside another one.
         nested_group: bool,
+        /// Instance numbers taken by timers and by counters.
+        timers: HashSet<u16>,
+        counters: HashSet<u16>,
+    }
+
+    /// `number`, or the next one that no element of the program has taken.
+    /// Wraps, because edge programs draw `u16::MAX`.
+    fn free_number(used: &mut HashSet<u16>, mut number: u16) -> u16 {
+        while !used.insert(number) {
+            number = number.wrapping_add(1);
+        }
+        number
     }
 
     impl Fuzz {
@@ -2481,6 +3536,16 @@ mod tests {
             }
         }
 
+        fn timer_index(&mut self) -> u16 {
+            let number = self.index(TIMER_INSTANCE_COUNT as u16);
+            free_number(&mut self.timers, number)
+        }
+
+        fn counter_index(&mut self) -> u16 {
+            let number = self.index(COUNTER_INSTANCE_COUNT as u16);
+            free_number(&mut self.counters, number)
+        }
+
         fn address(&mut self) -> Address {
             let (area, count, _) = AREAS[self.pick(AREAS.len() as u64) as usize];
             let index = self.index(count);
@@ -2491,6 +3556,14 @@ mod tests {
                 None
             };
             Address { area, index, bit }
+        }
+
+        /// Operand of MOVE, MATH or CMP, where a bit number is a compile error.
+        fn word_address(&mut self) -> Address {
+            Address {
+                bit: None,
+                ..self.address()
+            }
         }
 
         fn optional_address(&mut self) -> Option<Address> {
@@ -2576,33 +3649,33 @@ mod tests {
                 8 => LadderElement::Ton {
                     id: id.clone(),
                     preset_ms: self.preset_ms(),
-                    timer_index: self.index(TIMER_INSTANCE_COUNT as u16),
+                    timer_index: self.timer_index(),
                     done_address: self.optional_address(),
                 },
                 9 => LadderElement::Tof {
                     id: id.clone(),
                     preset_ms: self.preset_ms(),
-                    timer_index: self.index(TIMER_INSTANCE_COUNT as u16),
+                    timer_index: self.timer_index(),
                     done_address: self.optional_address(),
                 },
                 10 => LadderElement::Rto {
                     id: id.clone(),
                     preset_ms: self.preset_ms(),
-                    timer_index: self.index(TIMER_INSTANCE_COUNT as u16),
+                    timer_index: self.timer_index(),
                     done_address: self.optional_address(),
                     reset_address: self.optional_address(),
                 },
                 11 => LadderElement::Ctu {
                     id: id.clone(),
                     preset: self.preset(),
-                    counter_index: self.index(COUNTER_INSTANCE_COUNT as u16),
+                    counter_index: self.counter_index(),
                     done_address: self.optional_address(),
                     reset_address: self.optional_address(),
                 },
                 12 => LadderElement::Ctd {
                     id: id.clone(),
                     preset: self.preset(),
-                    counter_index: self.index(COUNTER_INSTANCE_COUNT as u16),
+                    counter_index: self.counter_index(),
                     done_address: self.optional_address(),
                     load_address: self.optional_address(),
                 },
@@ -2614,14 +3687,14 @@ mod tests {
                         2 => MathOp::Mul,
                         _ => MathOp::Div,
                     },
-                    a: self.address(),
-                    b: self.address(),
-                    dest: self.address(),
+                    a: self.word_address(),
+                    b: self.word_address(),
+                    dest: self.word_address(),
                 },
                 14 => LadderElement::Move {
                     id: id.clone(),
-                    source: self.address(),
-                    dest: self.address(),
+                    source: self.word_address(),
+                    dest: self.word_address(),
                 },
                 15 => LadderElement::Compare {
                     id: id.clone(),
@@ -2633,8 +3706,8 @@ mod tests {
                         4 => CmpOp::Lt,
                         _ => CmpOp::Le,
                     },
-                    a: self.address(),
-                    b: self.address(),
+                    a: self.word_address(),
+                    b: self.word_address(),
                 },
                 16 => LadderElement::Wire { id: id.clone() },
                 _ => {
@@ -2662,6 +3735,8 @@ mod tests {
             self.edge = self.pick(4) == 0;
             self.kinds.clear();
             self.nested_group = false;
+            self.timers.clear();
+            self.counters.clear();
             let or_count = self.pick(4);
             let or_branches = (0..or_count).map(|_| self.series(3, 0)).collect();
             let mut program = single_rung_program("fuzz", self.series(6, 0));

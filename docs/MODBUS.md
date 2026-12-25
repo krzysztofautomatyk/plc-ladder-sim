@@ -29,11 +29,33 @@ Enable/port may be configured from the app UI (Modbus view).
   it only changes the number.
 - After a stop, a start on the same port may wait up to about 4 s for the system
   to release it (seen on Windows).
+- If the running server cannot accept a new connection, for example because too
+  many are open, it tries again every second. Connected clients are still served,
+  and the Modbus view shows the reason until accepting works again.
 - None of these changes **Allow SCADA writes**; it stays as the user set it.
 
 ## Function codes
 
 Typical support via `tokio-modbus` server path: **FC 01–06, 15, 16** (coils, discrete, holding, write single/multi).
+
+### Malformed frames
+
+Every frame is checked before it is decoded. A malformed one closes the
+connection it came on, with no Modbus exception in reply and no change in PLC
+memory; the reason goes to the log. The server and the other clients go on, and
+the same client may connect again. This holds with **Allow SCADA writes** on or
+off. A frame is malformed when:
+
+- its MBAP length field is not 2–254,
+- the byte count of a write does not match its quantity: one byte per started
+  group of 8 coils (FC15), two bytes per register (FC16 and FC23),
+- it is too short or too long for its function code; a function the server does
+  not know is not checked for this and gets exception `0x01`,
+- it has a wrong protocol identifier, a single coil value (FC05) other than
+  `0xFF00` or `0x0000`, or a function code above `0x7F`.
+
+Valid frames received ahead of the malformed one are still executed and answered;
+anything after it is ignored.
 
 ## Translation Matrix
 
@@ -49,6 +71,10 @@ Typical support via `tokio-modbus` server path: **FC 01–06, 15, 16** (coils, d
 Rules are compiled into an O(1) index on save. Overlapping Modbus addresses are
 rejected. **Internal markers (M) and memory registers (MR) are never exposed by
 identity fallback** — only by an explicit enabled rule.
+
+Modbus uses the **saved** map, not unsaved rules in the view. A saved map lives
+only until the app is closed. Loading the Water Tank map asks before it drops
+unsaved rules.
 
 ### Mapping types
 
@@ -82,6 +108,33 @@ an accepted request.
 
 Reads always succeed for mapped (or identity-fallback) addresses.
 
+### Forcing Q after STOP or FAULT
+
+Leaving RUN clears every output Q (see
+[Outputs on STOP and FAULT](ARCHITECTURE.md#outputs-on-stop-and-fault)). A client
+can then force an output only when **both** conditions hold:
+
+1. **Allow SCADA writes** is on. Otherwise every write returns `0x04` and Q does
+   not change.
+2. The active map lets the client write that output: the address resolves to Q and
+   its rule is not write-protected. A write-protected rule, or an unmapped address
+   with identity fallback off, returns `0x02`. In **Silent drop** mode a
+   write-protected target is acknowledged instead, although Q does not change.
+
+The write does not depend on the engine state: it is accepted in STOP, FAULT and
+RUN (in RUN the program overwrites the outputs it writes). A client that writes
+cyclically therefore switches an output on again right after STOP, and an FC15
+write that coincides with STOP can leave some of its outputs on. STOP is no
+protection against a client with write access.
+
+The app starts with the Water Tank map, where Q is read-only (coils 0–15 and
+HR101), and the Modbus view has no button that restores the default map. To make
+Q writable, clear **WProt** on the coil rule `wt_coil0_q` in the Modbus view (the
+table shows no rule id: symbol `DO_BITS`, PLC area Q, start 0), **Save map**, turn
+on **Allow SCADA writes** and **Enable Modbus**. Loading Water Tank again while
+writes are off, or restarting the app, brings the protection back; loading it with
+writes on keeps your map.
+
 ### Seed defaults (selected)
 
 | Rule | Type | PLC | Modbus | WProt |
@@ -101,6 +154,60 @@ The app installs the **Water Tank** map at start, which turns identity fallback
 off. With that map only its six R/W registers are writable, and the timer and
 counter banks below are not reachable over Modbus. See
 [WATER_TANK_MODBUS_MAP.md](WATER_TANK_MODBUS_MAP.md).
+
+## Writes in the audit log
+
+Write requests of clients go to the [audit log](ARCHITECTURE.md#audit-log) with
+the actor `modbus`: FC05, FC06, FC15 and FC16, and also FC21, FC22 and FC23, which
+the server refuses.
+
+**The first one is recorded at once.** The first accepted write leaves
+`MODBUS_WRITE` with the function, the Modbus address, the PLC address and the
+value, for example `FC06 addr=104 R100=888`. A request with several values also
+names their number and lists at most eight of them:
+`FC16 addr=104 qty=3 R100=1 R101=2 R102=3`. The first refusal for a reason leaves
+`MODBUS_WRITE_REFUSED`, for example `reason=write_disabled FC06 addr=0 qty=1`.
+
+**The following ones are only counted,** for the whole server and not for each
+connection, so a client that reconnects for every write adds no entries. The
+accepted writes are one series, and each reason of refusal is another. A count is
+recorded as `MODBUS_WRITE_COUNT` (`requests=118`) or `MODBUS_WRITE_REFUSED_COUNT`
+(`reason=write_disabled requests=240`). It does not include the request that has an
+entry of its own. A count is recorded:
+
+- every 60 s, if something was added;
+- before the entry of a server stop (`MODBUS_STOP`), a port change
+  (`MODBUS_SET_PORT`) and a switch of **Allow SCADA writes**
+  (`MODBUS_SET_WRITE_ENABLED`);
+- when the app is closed.
+
+A server stop, a port change of a running server and the switch end every series,
+so the next write or refusal is a first one again. A series also ends when 60 s
+have passed since its last entry with nothing to count.
+
+| Reason | The request was refused because | The client gets |
+|--------|---------------------------------|-----------------|
+| `write_disabled` | **Allow SCADA writes** is off | exception `0x04` |
+| `protected` | the rule is write-protected, **Strict** mode | exception `0x02` |
+| `unmapped` | the address has no rule, or is outside the PLC memory | exception `0x02` |
+| `unsupported` | FC21, FC22 or FC23 | exception `0x01` |
+| `silent_drop` | the rule is write-protected, **Silent drop** mode | no exception |
+
+The counts are numbers of requests, except for `silent_drop`, where they are the
+numbers of values left out (`values=3`). A request that is accepted in part counts
+both as a write and as `silent_drop`.
+
+**What is not recorded:**
+
+- reads;
+- a write request with no values, such as FC16 with quantity 0, while writes are
+  allowed;
+- other functions that the server does not support, such as diagnostics;
+- a [malformed frame](#malformed-frames), which the server cannot decode: the
+  connection closes and the reason goes to the **Logs** view only.
+
+A killed process, a crash or a power loss loses the numbers counted since the last
+entry of each series, so at most those of about the last minute.
 
 ## Address map sizes (process image)
 

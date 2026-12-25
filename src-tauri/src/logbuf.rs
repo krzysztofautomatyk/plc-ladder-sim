@@ -128,6 +128,13 @@ pub fn clear() -> usize {
     LOG_STORE.clear()
 }
 
+/// Test only: puts one line into the global buffer. No subscriber is set up in
+/// tests, so nothing else writes there.
+#[cfg(test)]
+pub(crate) fn push_for_test(message: &str) {
+    LOG_STORE.push("info", "test", message.to_string(), String::new());
+}
+
 /// Field visitor extracting the `message` and remaining fields separately.
 #[derive(Default)]
 struct FieldVisitor {

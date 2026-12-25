@@ -2,6 +2,12 @@
  * Reactive PLC application store (Svelte 5 runes).
  */
 import { api, listenFault, listenMemory, listenScanTick } from "../lib/api";
+import {
+  auditBannerNotice,
+  auditExportText,
+  auditProblemKeys,
+  type AuditNotice,
+} from "../lib/auditText";
 import { createDemoProgram, uid } from "../lib/demoProgram";
 import {
   createWaterTankProgram,
@@ -10,6 +16,7 @@ import {
 } from "../lib/waterTankProgram";
 import { createWaterTankModbusMap } from "../lib/waterTankModbusMap";
 import { createElement } from "../../features/ladder/elements";
+import { withFreeInstanceNumber } from "../../features/ladder/lib/instanceNumbers";
 import {
   addParallelBranch,
   addToParallelBranch,
@@ -27,6 +34,8 @@ import {
 } from "../../features/ladder/lib/ladderMove";
 import { SvelteSet } from "svelte/reactivity";
 import type {
+  AuditReport,
+  AuditStatus,
   Address,
   AppView,
   LadderElement,
@@ -43,6 +52,7 @@ import type {
   ScanTickEvent,
   SimStatus,
 } from "../lib/types";
+import { unsaved, type UnsavedId } from "./unsaved.svelte";
 
 function emptyMemory(): MemorySnapshot {
   // Match backend COMPACT_* sizes (R0…R255 for live MOVE/math/cmp on water-tank).
@@ -66,6 +76,36 @@ function emptyMemory(): MemorySnapshot {
     fault_code: 0,
     fault_message: "",
   };
+}
+
+/** The engine fields that command replies, scan events and memory images share. */
+type EngineState = Pick<
+  SimStatus,
+  "run_state" | "scan_count" | "last_scan_us" | "cycle_ms" | "fault_code" | "fault_message"
+>;
+
+/** The scan runtime could not be built. Other fault codes come from a scan. */
+const RUNTIME_FAULT_CODE = 100;
+
+/** How often the process image is read while the engine does not run. */
+const IDLE_REFRESH_MS = 500;
+
+/** How often the state of the audit log file is asked for. */
+const AUDIT_REFRESH_MS = 1000;
+/** How often the window asks about the Modbus server. */
+const MODBUS_REFRESH_MS = 1000;
+
+/** One text for a fault, whether a command reply or an event reported it. */
+function faultText(code: number, message: string): string {
+  const next =
+    code === RUNTIME_FAULT_CODE
+      ? "press RUN again or restart the app."
+      : "fix the cause and press RUN.";
+  return `FAULT ${code}: ${message}. Outputs Q cleared: ${next}`;
+}
+
+function errorDetail(error: string | null | undefined): string {
+  return error ? ` (${error})` : "";
 }
 
 function ensureOr(r: Rung): Rung {
@@ -93,6 +133,8 @@ class PlcStore {
   /** Insert target inside an inline parallel group (group id + branch index). */
   selectedParallel = $state<{ groupId: string; branch: number } | null>(null);
   message = $state<string>("");
+  /** Why the engine refused the editor program, shown on the networks it names. */
+  compileError = $state<{ text: string; rungIds: string[] } | null>(null);
   busy = $state(false);
   cycleMs = $state(20);
   view = $state<AppView>("ladder");
@@ -141,6 +183,21 @@ class PlcStore {
   dialogOpen = $state(false);
 
   private unsubs: Array<() => void> = [];
+  /** Fault that a scan event reported since `start()` sent its command. */
+  private faultSeen: EngineState | null = null;
+  private refreshInFlight = false;
+  /** The request for the audit state in flight; there is at most one. */
+  private auditRequest: Promise<void> | null = null;
+  /** State of the audit log file; `null` until the backend has answered. */
+  auditStatus = $state<AuditStatus | null>(null);
+  /** The last request failed, so `auditStatus` may be out of date. */
+  auditUnknown = $state(false);
+  /** Kinds of audit problems hidden with Hide; kept in memory only. */
+  private hiddenAudit = new SvelteSet<string>();
+  /** Content as last loaded or exported; `$state`, because Export changes it alone. */
+  private savedContent = $state(programContent(this.program));
+  /** Content that the backend last accepted, `null` when unknown. */
+  private acceptedContent: string | null = null;
 
   async init() {
     const st = await api.getStatus();
@@ -151,8 +208,8 @@ class PlcStore {
 
     // Always bring up the dual-pump wet-well as the working project so the
     // canvas is never left on the tiny Demo_Start_Stop after a cold start.
-    // (User can still switch via toolbar "Demo".)
-    await this.loadWaterTank();
+    // (User can still switch via toolbar "Demo".) Nothing to lose yet, so no question.
+    await this.installWaterTank();
 
     const mem = await api.getMemory(true);
     if (mem.ok && mem.data) this.memory = mem.data;
@@ -163,34 +220,105 @@ class PlcStore {
 
     this.unsubs.push(
       await listenScanTick((payload) => {
-        const t = payload as ScanTickEvent;
-        syncSet(this.activeElements, t.active_elements ?? []);
-        syncSet(this.activeRungs, t.active_rungs ?? []);
-        if (this.status) {
-          this.status = {
-            ...this.status,
-            running: t.run_state === "run",
-            run_state: t.run_state,
-            scan_count: t.scan_count,
-            last_scan_us: t.last_scan_us,
-            cycle_ms: t.cycle_ms,
-            fault_code: t.fault_code,
-            fault_message: t.fault_message,
-          };
-        }
+        this.applyScanEvent(payload as ScanTickEvent);
       })
     );
     this.unsubs.push(
       await listenMemory((payload) => {
-        this.memory = payload as MemorySnapshot;
+        const image = payload as MemorySnapshot;
+        if (!this.isLateRunEvent(image)) this.memory = image;
       })
     );
     this.unsubs.push(
       await listenFault((payload) => {
         const t = payload as ScanTickEvent;
-        this.message = `FAULT ${t.fault_code}: ${t.fault_message}`;
+        this.applyScanEvent(t);
+        this.message = faultText(t.fault_code, t.fault_message);
       })
     );
+
+    // No scan events arrive outside RUN, but a Modbus client can still write.
+    const refresh = setInterval(() => void this.refreshIdleMemory(), IDLE_REFRESH_MS);
+    this.unsubs.push(() => clearInterval(refresh));
+  }
+
+  /**
+   * Asks about the audit log now and every second, in every engine state: a
+   * failed write makes no event, and the check at start-up ends before the
+   * window exists. Not part of `init()`, which the shell does not wait for.
+   */
+  watchAudit() {
+    this.pollAuditStatus();
+    const timer = setInterval(() => this.pollAuditStatus(), AUDIT_REFRESH_MS);
+    this.unsubs.push(() => clearInterval(timer));
+  }
+
+  /** Skips its turn while a request is in flight. */
+  private pollAuditStatus() {
+    if (!this.auditRequest) void this.askAuditStatus();
+  }
+
+  /**
+   * Brings a state asked for after this call: a request already in flight may
+   * have been answered before what the caller has just done.
+   */
+  async refreshAudit() {
+    while (this.auditRequest) await this.auditRequest;
+    await this.askAuditStatus();
+  }
+
+  /** Silent: a failed request keeps the last answer and writes no `message`. */
+  private askAuditStatus(): Promise<void> {
+    const request = api
+      .getAuditStatus()
+      .then((res) => {
+        if (res.ok && res.data) this.auditStatus = res.data;
+        this.auditUnknown = !(res.ok && res.data);
+      })
+      .finally(() => {
+        this.auditRequest = null;
+      });
+    this.auditRequest = request;
+    return request;
+  }
+
+  /**
+   * Asks about the Modbus server every second: it makes no event when it cannot
+   * accept connections. Like `watchAudit()`, not part of `init()`.
+   */
+  watchModbus() {
+    let asking = false;
+    const timer = setInterval(async () => {
+      if (asking) return;
+      asking = true;
+      await this.askModbusStatus();
+      asking = false;
+    }, MODBUS_REFRESH_MS);
+    this.unsubs.push(() => clearInterval(timer));
+  }
+
+  /** Silent, except that a problem of the server and its end get a message. */
+  private async askModbusStatus() {
+    const before = this.modbus;
+    const res = await api.getModbusStatus();
+    // A command that finished meanwhile knows better than this answer.
+    if (!res.ok || !res.data || this.modbus !== before) return;
+    const problem = res.data.last_error;
+    if (problem && problem !== before.last_error) {
+      this.message = `Modbus: ${problem}`;
+    } else if (!problem && this.message === `Modbus: ${before.last_error}`) {
+      this.message = "Modbus: accepting connections again";
+    }
+    this.modbus = res.data;
+  }
+
+  /** Exports the report; the message comes from a state asked for afterwards. */
+  async exportAudit(): Promise<{ report?: AuditReport; message: string }> {
+    const res = await api.exportAudit();
+    if (!res.ok || !res.data) return { message: auditExportText(res, null) };
+    await this.refreshAudit();
+    const status = this.auditUnknown ? null : this.auditStatus;
+    return { report: res.data, message: auditExportText(res, status) };
   }
 
   destroy() {
@@ -198,21 +326,128 @@ class PlcStore {
     this.unsubs = [];
   }
 
+  private inRun(): boolean {
+    return this.status?.run_state === "run";
+  }
+
+  /** `running` follows `run_state`: a stopped or faulted engine never reads as running. */
+  private applyEngineState(s: EngineState) {
+    if (!this.status) return;
+    this.status = {
+      ...this.status,
+      running: s.run_state === "run",
+      run_state: s.run_state,
+      scan_count: s.scan_count,
+      last_scan_us: s.last_scan_us,
+      cycle_ms: s.cycle_ms,
+      fault_code: s.fault_code,
+      fault_message: s.fault_message,
+    };
+  }
+
+  /**
+   * A `run` event can arrive after the STOP or FAULT that ended its run. The
+   * engine raises `scan_count` after every good scan and RUN does not clear it,
+   * so only a larger count belongs to a new run, whoever started it.
+   */
+  private isLateRunEvent(s: EngineState): boolean {
+    const shown = this.status;
+    return (
+      !!shown &&
+      shown.run_state !== "run" &&
+      s.run_state === "run" &&
+      s.scan_count <= shown.scan_count
+    );
+  }
+
+  private applyScanEvent(t: ScanTickEvent) {
+    if (t.run_state === "fault") this.faultSeen = t;
+    if (this.isLateRunEvent(t)) return;
+    syncSet(this.activeElements, t.active_elements ?? []);
+    syncSet(this.activeRungs, t.active_rungs ?? []);
+    this.applyEngineState(t);
+  }
+
+  /**
+   * Silent: it never writes `message`. A reply is used only if nothing replaced
+   * the image or the status since the request, because that data is newer.
+   */
+  private async refreshIdleMemory() {
+    if (this.inRun() || this.refreshInFlight) return;
+    const { memory, status } = this;
+    this.refreshInFlight = true;
+    try {
+      const res = await api.getMemory(true);
+      if (!res.ok || !res.data || this.inRun()) return;
+      if (this.memory !== memory || this.status !== status) return;
+      this.memory = res.data;
+      // A `run` image here is a new run: the request left after STOP or FAULT.
+      this.applyEngineState(res.data);
+    } finally {
+      this.refreshInFlight = false;
+    }
+  }
+
+  /** A refused load leaves the engine on its program, which in RUN keeps scanning. */
+  private loadErrorText(error: string | null | undefined): string {
+    if (this.inRun()) {
+      return error
+        ? `${error}. Not loaded, previous program still running: fix it and apply again.`
+        : "Program not loaded, previous program still running. Apply again or restart the app.";
+    }
+    return error
+      ? `${error}. Not loaded: fix the program and press RUN.`
+      : "Program not loaded. Press RUN again or restart the app.";
+  }
+
   /** Every load goes through here, or the footer keeps the previous program's hash. */
   private applyProgramInfo(info: ProgramInfo | null | undefined) {
+    this.compileError = null;
     if (!info || !this.status) return;
     this.status = { ...this.status, program_hash: info.hash, program_version: info.version };
   }
 
+  /** The compiler names networks by their position in the program it was given. */
+  private markCompileError(sent: LadderProgram, error: string, text: string) {
+    const rungIds = [...error.matchAll(/\bnetwork (\d+)\b/g)]
+      .map((m) => sent.rungs[Number(m[1])]?.id)
+      .filter((id): id is string => !!id);
+    this.compileError = { text, rungIds };
+  }
+
+  /** An edit is unsaved until it is exported: RUN and "load" do not keep the program. */
+  get programDirty(): boolean {
+    return programContent(this.program) !== this.savedContent;
+  }
+
+  /** A program that arrived from outside the editor: nothing in it is unsaved. */
+  private showLoadedProgram(program: LadderProgram) {
+    // A network of the previous program would take the next instruction unseen.
+    if (!program.rungs.some((r) => r.id === this.selectedRungId)) {
+      this.selectedRungId = null;
+    }
+    // The network may have kept its id and lost the branch.
+    this.selectedBranch = null;
+    this.selectedParallel = null;
+    this.program = program;
+    this.savedContent = programContent(program);
+    this.acceptedContent = this.savedContent;
+  }
+
   async pushProgram() {
     this.busy = true;
-    const res = await api.updateProgram(normalizeProgram(this.program));
+    const sent = this.program;
+    // Taken before the await: an edit made meanwhile was not sent.
+    const content = programContent(sent);
+    const res = await api.updateProgram(normalizeProgram(sent));
     this.busy = false;
+    if (res.ok) this.acceptedContent = content;
     if (res.ok && res.data) {
       this.message = `Program loaded · ${res.data.instruction_count} instr · ${res.data.hash.slice(0, 12)}…`;
       this.applyProgramInfo(res.data);
-    } else {
-      this.message = res.error ?? "update_program failed";
+    } else if (!res.ok) {
+      this.message = this.loadErrorText(res.error);
+      this.markCompileError(sent, res.error ?? "", this.message);
     }
     return res;
   }
@@ -224,20 +459,32 @@ class PlcStore {
     const res = await api.updateProgram(next);
     this.busy = false;
     if (res.ok) {
-      this.program = next;
+      this.showLoadedProgram(next);
       this.applyProgramInfo(res.data);
     }
     return res;
   }
 
   async start() {
-    await this.pushProgram();
+    const pushed = await this.pushProgram();
+    // The engine still holds the previous program, which the editor no longer shows.
+    if (!pushed.ok) return;
+
+    this.faultSeen = null;
     const res = await api.start();
-    if (res.ok && res.data) {
-      this.status = res.data;
-      this.message = "Simulation RUN";
+    if (!res.ok || !res.data) {
+      this.message = `Simulation not started. Press RUN again or restart the app.${errorDetail(res.error)}`;
+      return;
+    }
+    this.status = res.data;
+    // The first scan can fault before the reply arrives, and the reply may still say `run`.
+    const fault: EngineState | null =
+      this.faultSeen ?? (res.data.run_state === "fault" ? res.data : null);
+    if (fault) {
+      this.applyEngineState(fault);
+      this.message = faultText(fault.fault_code, fault.fault_message);
     } else {
-      this.message = res.error ?? "start failed";
+      this.message = "Simulation RUN";
     }
   }
 
@@ -245,18 +492,26 @@ class PlcStore {
     const res = await api.stop();
     if (res.ok && res.data) {
       this.status = res.data;
+      this.applyEngineState(res.data);
       this.activeElements.clear();
       this.activeRungs.clear();
-      this.message = "Simulation STOP";
+      this.message =
+        res.data.run_state === "fault"
+          ? faultText(res.data.fault_code, res.data.fault_message)
+          : "Simulation STOP";
     } else {
-      this.message = res.error ?? "stop failed";
+      this.message = `Simulation not stopped. Press STOP again or close the app.${errorDetail(res.error)}`;
     }
   }
 
   async setCycle(ms: number) {
+    const previous = this.cycleMs;
     this.cycleMs = ms;
     const res = await api.setCycleMs(ms);
-    if (res.ok && res.data != null) this.cycleMs = res.data;
+    if (!res.ok) {
+      this.cycleMs = previous;
+      this.message = `Cycle time not changed, still ${previous} ms.${errorDetail(res.error)}`;
+    } else if (res.data != null) this.cycleMs = res.data;
   }
 
   async toggleDiscrete(addr: number) {
@@ -290,6 +545,21 @@ class PlcStore {
     }
   }
 
+  /** Force an output by hand. Not in RUN, where the program owns Q. */
+  async toggleCoil(addr: number) {
+    if (this.status?.run_state === "run") return;
+    const cur = this.memory.coils[addr] ?? false;
+    const res = await api.setCoil(addr, !cur);
+    if (res.ok) {
+      const next = [...this.memory.coils];
+      while (next.length <= addr) next.push(false);
+      next[addr] = !cur;
+      this.memory = { ...this.memory, coils: next };
+    } else {
+      this.message = `Q${addr} not changed. Click the bit again or restart the app.${errorDetail(res.error)}`;
+    }
+  }
+
   async setMemoryWord(addr: number, value: number) {
     const res = await api.setMemoryWord(addr, value);
     if (res.ok) {
@@ -309,14 +579,15 @@ class PlcStore {
     if (res.ok && res.data) this.symbols = res.data.symbols;
   }
 
-  async saveSymbols(symbols: PlcSymbol[]) {
+  async saveSymbols(symbols: PlcSymbol[]): Promise<string | null> {
     const res = await api.setSymbols(symbols);
     if (res.ok && res.data) {
       this.symbols = res.data.symbols;
       this.message = `PLC tags saved (${this.symbols.length})`;
-    } else {
-      this.message = res.error ?? "save symbols failed";
+      return null;
     }
+    this.message = res.error ?? "save symbols failed";
+    return res.error ?? "save symbols failed";
   }
 
   async refreshModbus() {
@@ -423,11 +694,13 @@ class PlcStore {
    * must not open the write gate or start the server on the previous map.
    */
   async applyWaterTankMap() {
+    if (!(await unsaved.confirmDiscard(["modbusMap"]))) return;
     const mapErr = await this.saveModbusMap(createWaterTankModbusMap());
     if (mapErr) {
       this.message = `Błąd mapy Modbus (zapis i serwer bez zmian): ${mapErr}`;
       return;
     }
+    unsaved.reload("modbusMap");
     const writeErr = await this.setModbusWriteEnabled(true);
     const startErr = this.modbus.running ? null : await this.startModbus();
 
@@ -441,10 +714,13 @@ class PlcStore {
   }
 
   async loadDemo() {
+    if (!(await unsaved.confirmDiscard(["program"]))) return;
     const res = await api.loadDemo();
     if (res.ok) {
       this.applyProgramInfo(res.data);
-      this.program = createDemoProgram();
+      this.showLoadedProgram(createDemoProgram());
+      // The TypeScript copy is not the backend's program until it is read back.
+      this.acceptedContent = null;
       this.message = "Demo program loaded";
       await this.refreshProgramFromBackend();
     } else {
@@ -461,6 +737,16 @@ class PlcStore {
    * See docs/WATER_TANK_PUMP_STATION.md
    */
   async loadWaterTank() {
+    const lost: UnsavedId[] = ["program", "tags"];
+    // The map is replaced only while SCADA writes are off, and the gate changes
+    // only through this store.
+    if (!this.modbus.write_enabled) lost.push("modbusMap");
+    if (!(await unsaved.confirmDiscard(lost))) return;
+    await this.installWaterTank();
+  }
+
+  /** The load itself, without a question. */
+  private async installWaterTank() {
     this.busy = true;
     this.view = "ladder";
     this.message = "Loading Water_Tank_Dual_Pump…";
@@ -470,26 +756,31 @@ class PlcStore {
       }
       // Fresh object so Svelte 5 always re-renders the canvas (38 networks).
       const prog = normalizeProgram(createWaterTankProgram());
-      this.program = prog;
-      this.selectedRungId = prog.rungs[0]?.id ?? null;
-      this.selectedBranch = null;
-      this.selectedParallel = null;
-      this.activeElements.clear();
-      this.activeRungs.clear();
-
       const res = await api.updateProgram(prog);
       if (!res.ok) {
         this.message = `Water tank COMPILE ERROR: ${res.error ?? "update_program failed"}`;
         this.busy = false;
         return;
       }
+      this.showLoadedProgram(prog);
+      this.selectedRungId = prog.rungs[0]?.id ?? null;
+      this.selectedBranch = null;
+      this.selectedParallel = null;
+      this.activeElements.clear();
+      this.activeRungs.clear();
       this.applyProgramInfo(res.data);
 
       await this.seedWaterTankMemory();
       const tags = createWaterTankSymbols();
       const symRes = await api.setSymbols(tags);
-      if (symRes.ok && symRes.data) this.symbols = symRes.data.symbols;
-      else this.symbols = tags;
+      let tagError: string | null = null;
+      if (symRes.ok) {
+        // No data in browser mock mode.
+        this.symbols = symRes.data?.symbols ?? tags;
+        unsaved.reload("tags");
+      } else {
+        tagError = `PLC tags not replaced: ${symRes.error ?? "set_symbols failed"}`;
+      }
 
       // Dedicated SCADA map (HR100–150). The server and the write gate need the
       // user's explicit consent, so loading a project never changes them. An
@@ -509,18 +800,18 @@ class PlcStore {
           mapOutcome = "Modbus map kept (writes ON) → Mapa rejestrów";
         } else {
           mapErr = await this.saveModbusMap(createWaterTankModbusMap());
+          if (!mapErr) unsaved.reload("modbusMap");
           mapOutcome = "Modbus map replaced: HR100–150";
         }
       } else {
         mapOutcome = `Modbus map kept · Modbus status unavailable: ${st.error ?? "get_modbus_status failed"}`;
       }
-      if (mapErr) {
-        this.message = `Water tank loaded · Modbus map error: ${mapErr}`;
-      } else {
-        this.message = [mapOutcome, prog.name, `${prog.rungs.length} nets`, mbState, "200/700/800 cm"]
-          .filter(Boolean)
-          .join(" · ");
-      }
+      const outcome = mapErr
+        ? `Water tank loaded · Modbus map error: ${mapErr}`
+        : [mapOutcome, prog.name, `${prog.rungs.length} nets`, mbState, "200/700/800 cm"]
+            .filter(Boolean)
+            .join(" · ");
+      this.message = tagError ? `${tagError} · ${outcome}` : outcome;
     } catch (e) {
       this.message = `Water tank load failed: ${e instanceof Error ? e.message : String(e)}`;
     } finally {
@@ -547,33 +838,53 @@ class PlcStore {
 
   async refreshProgramFromBackend() {
     const prog = await api.getProgram();
-    if (prog.ok && prog.data) this.program = normalizeProgram(prog.data);
+    if (prog.ok && prog.data) this.showLoadedProgram(normalizeProgram(prog.data));
   }
 
+  /**
+   * The file holds what the editor shows. The backend writes it only when it has
+   * the same program, so that its audit entry carries the hash of this file.
+   */
   async exportJson() {
-    const res = await api.exportJson();
-    if (res.ok && res.data) {
-      downloadText(`${this.program.name}.json`, res.data);
-      this.message = "Exported program JSON";
+    const filename = `${this.program.name}.json`;
+    const content = programContent(this.program);
+    const editorText = JSON.stringify(this.program, null, 2);
+    if (content === this.acceptedContent) {
+      const res = await api.exportJson();
+      if (res.ok && res.data) {
+        downloadText(filename, res.data);
+        this.message = "Exported program JSON";
+      } else {
+        downloadText(filename, editorText);
+        this.message = "Exported program JSON (client)";
+      }
     } else {
-      downloadText(`${this.program.name}.json`, JSON.stringify(this.program, null, 2));
-      this.message = "Exported program JSON (client)";
+      // A file that Import would refuse is no way back to this program.
+      const check = await api.checkProgram(normalizeProgram(this.program));
+      downloadText(filename, editorText);
+      if (!check.ok) {
+        this.message = `Exported editor program · Import refuses this file until the program is fixed${errorDetail(check.error)}`;
+        return;
+      }
+      this.message = "Exported editor program · not loaded into the PLC";
     }
+    this.savedContent = content;
   }
 
   async importJsonFile(file: File) {
+    if (!(await unsaved.confirmDiscard(["program"]))) return;
     const text = await file.text();
     const res = await api.importJson(text);
     if (res.ok) {
       this.applyProgramInfo(res.data);
-      this.program = normalizeProgram(JSON.parse(text) as LadderProgram);
+      this.showLoadedProgram(normalizeProgram(JSON.parse(text) as LadderProgram));
       this.message = "Imported program";
     } else {
       let parsed: LadderProgram;
       try {
         parsed = normalizeProgram(JSON.parse(text) as LadderProgram);
       } catch {
-        this.message = res.error ?? "import failed";
+        this.message = `Program not imported. Choose a valid program JSON file.${errorDetail(res.error)}`;
         return;
       }
       const retry = await this.replaceProgram(parsed);
@@ -597,6 +908,8 @@ class PlcStore {
     const res = await api.resetMemory();
     if (res.ok && res.data) {
       this.memory = res.data;
+      // Reset also clears the fault and the scan counter that `isLateRunEvent` reads.
+      this.applyEngineState(res.data);
       this.message = "Process image reset";
     } else {
       this.message = res.error ?? "reset failed";
@@ -646,7 +959,7 @@ class PlcStore {
       this.addOrBranch(rungId);
       return;
     }
-    const el = createElement(kind);
+    const el = withFreeInstanceNumber(createElement(kind), this.program);
     this.program = {
       ...this.program,
       rungs: this.program.rungs.map((r) => {
@@ -700,7 +1013,7 @@ class PlcStore {
   addToOrBranch(rungId: string, branchIdx: number, kind: PaletteKind) {
     // Coils and OR-branch tokens never belong inside a parallel contact branch.
     if (kind === "or_branch" || isCoilKind(kind)) return;
-    const el = createElement(kind);
+    const el = withFreeInstanceNumber(createElement(kind), this.program);
     this.program = {
       ...this.program,
       rungs: this.program.rungs.map((r) => {
@@ -969,7 +1282,25 @@ class PlcStore {
     this.selectedParallel = { groupId, branch };
   }
 
+  /** Hides the warning until a kind of problem that is not hidden appears. */
+  hideAuditBanner() {
+    for (const key of auditProblemKeys(this.auditStatus)) this.hiddenAudit.add(key);
+  }
+
+  /** The audit log warning to keep on screen, else null. */
+  get auditBanner(): AuditNotice | null {
+    const keys = auditProblemKeys(this.auditStatus);
+    if (keys.every((key) => this.hiddenAudit.has(key))) return null;
+    return auditBannerNotice(this.auditStatus);
+  }
+
   /** Currently selected network index, or -1. */
+  /** The fault text to keep on screen while the engine is in FAULT, else null. */
+  get faultBanner(): string | null {
+    const s = this.status;
+    return s?.run_state === "fault" ? faultText(s.fault_code, s.fault_message) : null;
+  }
+
   get selectedRungIndex(): number {
     return this.program.rungs.findIndex((r) => r.id === this.selectedRungId);
   }
@@ -1023,7 +1354,7 @@ class PlcStore {
 
     if (this.selectedParallel) {
       const { groupId, branch } = this.selectedParallel;
-      const el = createElement(kind);
+      const el = withFreeInstanceNumber(createElement(kind), this.program);
       this.program = {
         ...this.program,
         rungs: this.program.rungs.map((r) =>
@@ -1145,6 +1476,23 @@ function normalizeProgram(p: LadderProgram): LadderProgram {
   };
 }
 
+/**
+ * Equal text for equal programs: keys are sorted, and `null` reads like a
+ * missing key, which is how Rust writes an empty field.
+ */
+function programContent(program: LadderProgram): string {
+  return JSON.stringify(normalizeProgram(program), (_key, value: unknown) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+    const fields = value as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.keys(fields)
+        .sort()
+        .filter((key) => fields[key] != null)
+        .map((key) => [key, fields[key]])
+    );
+  });
+}
+
 const COIL_TYPES = new Set(["coil", "coil_negated", "coil_set", "coil_reset"]);
 
 function isCoilKind(kind: string): boolean {
@@ -1162,3 +1510,8 @@ function downloadText(filename: string, content: string) {
 }
 
 export const plc = new PlcStore();
+
+unsaved.register("program", {
+  label: "Ladder program (not exported)",
+  isDirty: () => plc.programDirty,
+});

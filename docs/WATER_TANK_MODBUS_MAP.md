@@ -62,6 +62,8 @@ Przycisk **Water tank** i start aplikacji ładują program i seed. Mapę HR100�
 
 Każdy inny adres zwraca 0x02 przy odczycie i przy zapisie.
 
+**Wymuszenie Q:** przy tej mapie nie jest możliwe przez Modbus, także przy STOP i FAULT. Przy włączonym zapisie klient dostaje 0x02 (przy wyłączonym 0x04 z globalnej bramki), a Q się nie zmienia. Q można wymusić w widoku Process image przy STOP lub FAULT albo przez Modbus po zmianie mapy: [MODBUS.md](MODBUS.md#forcing-q-after-stop-or-fault).
+
 ### Bity HR100 (DI_PACK)
 
 | Bit | Tag | Znaczenie |

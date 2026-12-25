@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod audit;
+mod close_guard;
 mod commands;
 #[cfg(all(feature = "dev-mcp", debug_assertions))]
 mod dev_mcp;
@@ -11,6 +12,7 @@ mod logbuf;
 mod plc;
 
 use audit::AuditTrail;
+use close_guard::{CloseDecision, CloseGuard, CLOSE_REQUESTED_EVENT};
 use commands::AppState;
 use plc::compiler::{compile, demo_program};
 use plc::engine::PlcEngine;
@@ -19,9 +21,18 @@ use plc::modbus::ModbusController;
 use plc::modbus_map::ModbusMap;
 use plc::symbols::SymbolTable;
 use std::sync::Arc;
-use tauri::Manager;
-use tracing::info;
+use std::time::Instant;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WindowEvent};
+use tracing::{error, info};
 use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+
+/// The application is closing. The process ends right after this, without any
+/// `Drop`, so what still waits for the audit trail is recorded here.
+fn on_exit<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(state) = app.try_state::<AppState>() {
+        state.modbus.shut_down();
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -37,32 +48,48 @@ pub fn run() {
     info!("PLC Ladder Simulator Pro starting");
 
     tauri::Builder::default()
+        // On the builder, so the state exists before the first window does.
+        .manage(CloseGuard::default())
+        .on_window_event(|window, event| {
+            let WindowEvent::CloseRequested { api, .. } = event else {
+                return;
+            };
+            let guard = window.state::<CloseGuard>();
+            if guard.on_close_requested(Instant::now()) == CloseDecision::Close {
+                return;
+            }
+            api.prevent_close();
+            // A minimized window would ask where nobody can see it.
+            if let Err(e) = window.unminimize().and_then(|()| window.set_focus()) {
+                error!(error = %e, "window not brought forward for the close question");
+            }
+            if let Err(e) = window.emit(CLOSE_REQUESTED_EVENT, ()) {
+                error!(error = %e, "close request not sent to the window");
+            }
+        })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            if let Err(e) = close_guard::replace_quit_item(app) {
+                error!(error = %e, "default Quit kept: it does not ask about unsaved edits");
+            }
+
             let memory = PlcMemory::new().into_arc();
             memory.set_cycle_ms(20);
 
             let engine = PlcEngine::new(Arc::clone(&memory));
             let audit = AuditTrail::new();
             let map = ModbusMap::new();
-            let modbus = ModbusController::new(Arc::clone(&memory), Arc::clone(&map));
+            let modbus =
+                ModbusController::new(Arc::clone(&memory), Arc::clone(&map), Arc::clone(&audit));
             let symbols = SymbolTable::new();
             let mem_config = plc::memconfig::MemoryConfigStore::new();
 
-            if let Ok(dir) = app.path().app_data_dir() {
-                let _ = std::fs::create_dir_all(&dir);
-                audit.set_log_path(dir.join("audit_trail.jsonl"));
-            }
-
-            // Restore the persisted hash chain so tamper-evidence spans restarts.
-            let (restored, chain_intact) = audit.load_persisted();
-            if restored > 0 && !chain_intact {
-                audit.record(
-                    "system",
-                    "AUDIT_CHAIN_WARNING",
-                    "restored audit trail failed integrity verification",
-                    memory.program_hash(),
-                );
-            }
+            // Reads the log of earlier sessions, so that the hash chain
+            // continues across restarts, and records a break it finds there.
+            let (restored, log_state) = audit.open(
+                app.path().app_data_dir().map_err(|e| e.to_string()),
+                memory.program_hash(),
+            );
 
             if let Ok(compiled) = compile(demo_program()) {
                 engine.load_program(compiled);
@@ -71,7 +98,7 @@ pub fn run() {
             audit.record(
                 "system",
                 "APPLICATION_START",
-                format!("PLC Ladder Simulator Pro boot (restored={restored}, chain_intact={chain_intact})"),
+                format!("PLC Ladder Simulator Pro boot (restored={restored}, log={log_state})"),
                 memory.program_hash(),
             );
 
@@ -98,6 +125,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::update_program,
+            commands::check_program,
             commands::load_demo_program,
             commands::start_simulation,
             commands::stop_simulation,
@@ -117,6 +145,7 @@ pub fn run() {
             commands::export_audit_report,
             commands::get_audit_entries,
             commands::verify_audit_chain,
+            commands::get_audit_status,
             commands::get_program,
             commands::get_active_elements,
             commands::get_symbols,
@@ -134,7 +163,15 @@ pub fn run() {
             commands::clear_logs,
             commands::get_memory_config,
             commands::set_memory_config,
+            commands::set_unsaved_changes,
+            commands::discard_and_close,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running PLC Ladder Simulator Pro");
+        .build(tauri::generate_context!())
+        .expect("error while running PLC Ladder Simulator Pro")
+        // `Exit`, not `ExitRequested`: Quit from the Dock of macOS skips that one.
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                on_exit(app);
+            }
+        });
 }

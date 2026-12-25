@@ -94,9 +94,15 @@ claude mcp add --transport http plc-sim http://127.0.0.1:5030/mcp \
   --header "Authorization: Bearer $PLC_MCP_TOKEN"
 ```
 
-The single tool is `ui_eval`. Its `js` argument is the body of a synchronous
-function run in the main window; `return` gives the result, which must be
-JSON-serializable. Promises are not awaited. For example:
+| Tool | Arguments | What it does |
+|------|-----------|--------------|
+| `ui_eval` | `js` | Runs the body of a synchronous function in the main window; `return` gives the result, which must be JSON-serializable. Promises are not awaited |
+| `window` | `action`: `state`, `close`, `minimize`, `restore`, `focus`, `resize` (with `width`, `height`) | Reads or controls the main window. `close` is a close request, as from the close button, so the app asks about unsaved edits |
+| `menu` | `action`: `list`, `quit` | Lists the native menu, or runs what the app's own Quit item runs. It does not press the item or its shortcut |
+| `logs` | `limit` (50), `level` (`info`) | The latest lines of the in-app log |
+| `plc_state` | — | Run state, fault, scan count, program hash, outputs Q that are on and the Modbus status, read from the backend and not from the window |
+
+For example, `ui_eval` with this `js` returns the text of the window:
 
 ```js
 return document.body.innerText;
@@ -135,6 +141,33 @@ npm run check   # Svelte/TS check
 | Linux | `~/.local/share/com.plc-ladder-sim.pro/audit_trail.jsonl` |
 | Windows | `%APPDATA%\com.plc-ladder-sim.pro\audit_trail.jsonl` |
 
+Run **one copy** of the app per user account. Two copies write to the same file,
+and the copy that finds the other one's entry there stops saving and warns.
+
+**To start a new log:** Close the app, move `audit_trail.jsonl` to another place
+(keep it, it is the record of the earlier sessions) and start the app again.
+
+`NEW LOG` in the Audit trail view means that no file was there when the app started.
+That is normal at the first start and after you moved the file; otherwise look for
+the old file.
+
+A warning bar above the views starts with `Audit log`. Entries that wait are
+written only together with a new entry, so after a fix do any action, for example
+toggle an input, before you close the app.
+
+| Warning | What to do |
+|---------|------------|
+| `Audit log is not being saved.` with an `Error:` line | Free disk space or allow writing to the file, then do any action |
+| `Audit log is not being saved.` The log file is missing | Put the file back and do any action. A restart starts a new log, and the entries not saved yet are lost |
+| `Audit log is not being saved.` The log file was changed | Put the original file back and do any action. A restart continues the current file, and the entries not saved yet are lost |
+| `Audit log file cannot be read.` | Close the app, fix access to the file and start it again. If the `Error:` line says that the file appeared after the start, a restart is enough |
+| `Audit log: the hash chain breaks at line …` | New entries are still saved. To start a new log, see above. A break does not by itself mean that someone changed the file |
+| `Audit log: the data folder cannot be created.` | Check that you can write to the location in the `Folder:` line, then do any action |
+| `Audit log: no data folder.` | Check your user account, then restart the app. This session's entries are not saved |
+
+What the check of the file finds, what it does not find and the usual causes of a
+break: [Audit log](./ARCHITECTURE.md#audit-log).
+
 ## 7. Troubleshooting
 
 | Symptom | Action |
@@ -142,6 +175,7 @@ npm run check   # Svelte/TS check
 | Port 5020 in use | Free the local port or change default in `src-tauri/src/plc/modbus.rs` |
 | UI shows mock / no live scan | Use `npm run tauri:dev`, not Vite alone |
 | Blank window | Check Vite port **1500** conflicts |
+| A warning bar that starts with `Audit log` | See [Audit log location](#6-audit-log-location) |
 | macOS Gatekeeper on downloaded app | Unsigned OSS builds — see [RELEASES.md](./RELEASES.md) |
 
 ## Version matrix

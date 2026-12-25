@@ -5,33 +5,17 @@
   import { plc } from "../../shared/stores/plc.svelte";
   import type { DataType, MemArea, PlcSymbol } from "../../shared/lib/types";
   import { uid } from "../../shared/lib/demoProgram";
+  import { displayFor, symbolDraft as draft } from "./symbolDraft.svelte";
 
-  let rows = $state<PlcSymbol[]>([]);
+  const dirty = $derived(draft.isDirty());
 
   $effect(() => {
-    rows = plc.symbols.map((s) => ({ ...s }));
+    draft.sync(plc.symbols);
   });
 
-  function displayFor(area: MemArea, index: number) {
-    switch (area) {
-      case "discrete":
-        return `I${index}`;
-      case "coil":
-        return `Q${index}`;
-      case "holding":
-        return `R${index}`;
-      case "input_reg":
-        return `IW${index}`;
-      case "memory_bit":
-        return `M${index}`;
-      case "memory_word":
-        return `MR${index}`;
-    }
-  }
-
   function addRow() {
-    rows = [
-      ...rows,
+    draft.rows = [
+      ...draft.rows,
       {
         id: uid("tag"),
         name: "New_Tag",
@@ -45,7 +29,7 @@
   }
 
   function removeRow(id: string) {
-    rows = rows.filter((r) => r.id !== id);
+    draft.rows = draft.rows.filter((r) => r.id !== id);
   }
 
   function onAreaChange(r: PlcSymbol, area: MemArea) {
@@ -53,22 +37,13 @@
     r.address_display = displayFor(area, r.index);
     r.data_type =
       area === "holding" || area === "input_reg" || area === "memory_word" ? "word" : "bool";
-    rows = [...rows];
+    draft.rows = [...draft.rows];
   }
 
   function onIndexChange(r: PlcSymbol, index: number) {
     r.index = Math.max(0, index);
     r.address_display = displayFor(r.area, r.index);
-    rows = [...rows];
-  }
-
-  async function save() {
-    const cleaned = rows.map((r) => ({
-      ...r,
-      address_display: displayFor(r.area, r.index),
-      name: r.name.trim() || "Unnamed",
-    }));
-    await plc.saveSymbols(cleaned);
+    draft.rows = [...draft.rows];
   }
 </script>
 
@@ -80,9 +55,18 @@
     </div>
     <div class="tia-actions">
       <button type="button" class="tia-btn" onclick={addRow}>+ Tag</button>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={save}>Save table</button>
+      <button type="button" class="tia-btn tia-btn-primary" onclick={() => draft.save()}>Save table</button>
     </div>
   </div>
+
+  {#if dirty}
+    <p
+      role="status"
+      style="margin:0;padding:8px 12px;background:#fff8e1;font-size:12px;border:1px solid var(--tia-border);border-top:none"
+    >
+      Unsaved changes: the ladder keeps using the saved tags until you press Save table.
+    </p>
+  {/if}
 
   <div class="tia-table-wrap">
     <table class="tia-table">
@@ -98,7 +82,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each rows as r (r.id)}
+        {#each draft.rows as r (r.id)}
           <tr>
             <td>
               <input
@@ -113,7 +97,7 @@
                 value={r.data_type}
                 onchange={(e) => {
                   r.data_type = e.currentTarget.value as DataType;
-                  rows = [...rows];
+                  draft.rows = [...draft.rows];
                 }}
               >
                 <option value="bool">Bool</option>
@@ -140,6 +124,10 @@
                 type="number"
                 min="0"
                 value={r.index}
+                oninput={(e) => {
+                  // An edit counts as unsaved while it is typed; an emptied field waits for the next digit.
+                  if (e.currentTarget.value !== "") onIndexChange(r, Number(e.currentTarget.value));
+                }}
                 onchange={(e) => onIndexChange(r, Number(e.currentTarget.value))}
               />
             </td>

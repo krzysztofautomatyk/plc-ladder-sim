@@ -16,9 +16,9 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Punkt odniesienia i awarie silnika** - Zielone kontrole przed zmianami oraz testy każdego błędu silnika i wyjścia z FAULT (completed 2026-12-24)
 - [x] **Phase 01.1: Naprawa podatności zależności** (completed 2026-12-24)
-- [ ] **Phase 2: Zerowanie Q przy FAULT i STOP** - Zatrzymany silnik zawsze zostawia wyjścia Q wyzerowane, a ręczne wymuszenie nadal działa
-- [ ] **Phase 3: Widoczne awarie dziennika audytu** - Błąd zapisu, odczytu lub łańcucha audytu zawsze daje ostrzeżenie i nie zatrzymuje symulacji
-- [ ] **Phase 4: Audyt i testy zmian stanu** - Każda zmiana stanu z aplikacji i z Modbus zostawia ślad, a komendy zmieniające stan mają testy
+- [x] **Phase 2: Zerowanie Q przy FAULT i STOP** - Zatrzymany silnik zawsze zostawia wyjścia Q wyzerowane, a ręczne wymuszenie nadal działa (completed 2026-12-25)
+- [x] **Phase 3: Widoczne awarie dziennika audytu** - Błąd zapisu, odczytu lub łańcucha audytu zawsze daje ostrzeżenie i nie zatrzymuje symulacji (completed 2026-12-25)
+- [x] **Phase 4: Audyt i testy zmian stanu** - Każda zmiana stanu z aplikacji i z Modbus zostawia ślad, a komendy zmieniające stan mają testy (completed 2026-12-25)
 
 ## Phase Details
 
@@ -68,7 +68,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. Gdy program z załączonymi wyjściami wpada w FAULT, wszystkie Q mają wartość 0 zarówno w aplikacji, jak i w odczycie przez Modbus.
   2. Po STOP wszystkie Q mają wartość 0 w aplikacji i przez Modbus i tak zostają, także gdy STOP trafi w środek trwającego skanu; potwierdza to test tego wyścigu.
-  3. Przy silniku w STOP lub FAULT użytkownik może wymusić Q kliknięciem w widoku Memory, a klient Modbus może to zrobić przy włączonym zapisie i mapie pozwalającej pisać Q. Wymuszona wartość utrzymuje się do kolejnej zmiany, także po RUN, jeśli program nie steruje tym wyjściem, a ponowne STOP przy stojącym silniku jej nie kasuje. Przy wyłączonym zapisie albo mapie z Q tylko do odczytu (Water Tank) Modbus dostaje odmowę i Q się nie zmienia.
+  3. Przy silniku w STOP lub FAULT użytkownik może wymusić Q kliknięciem w widoku Process image, a klient Modbus może to zrobić przy włączonym zapisie i mapie pozwalającej pisać Q. Wymuszona wartość utrzymuje się do kolejnej zmiany, także po RUN, jeśli program nie steruje tym wyjściem, a ponowne STOP przy stojącym silniku jej nie kasuje. Przy wyłączonym zapisie albo mapie z Q tylko do odczytu (Water Tank) Modbus dostaje odmowę i Q się nie zmienia.
   4. Dokumentacja mówi, co dzieje się z Q przy FAULT i STOP, które obszary pamięci zachowują wartości i kiedy można ręcznie wymusić wyjście.
   5. RUN wciśnięty zaraz po STOP, zanim wątek skanu skończy cykl, uruchamia symulację i nie zwraca „simulation already running”; potwierdza to test.
   6. Po STOP status nie zgłasza `running`, przycisk RUN jest aktywny, a STOP nie wymaga drugiego kliknięcia; po stronie silnika potwierdza to test (CR-01, `01-REVIEW.md` fazy 1).
@@ -77,18 +77,18 @@ Plans:
   9. Gdy kompilacja przed RUN się nie powiedzie, symulacja nie startuje i użytkownik widzi błąd kompilacji, nie „Simulation RUN”; potwierdza to test.
   10. Program z adresem bitowym jako operandem słownym MOVE, MATH lub CMP nie kompiluje się i komunikat wskazuje element; potwierdza to test (CR-03).
   11. Program z dwoma timerami albo dwoma licznikami o tym samym numerze nie kompiluje się, a blok wstawiony z palety dostaje wolny numer; potwierdzają to testy. Programy Demo i Water Tank kompilują się nadal (CR-04).
-**Plans**: 4 plans
+**Plans**: 4/4 plans complete
 
 Plans:
 **Wave 1**
-- [ ] 02-01-PLAN.md — Zerowanie Q przy każdym wyjściu z RUN, odporne na trwający skan; końcowe zdarzenia z wątku skanu i klikalny bit Q w widoku Memory (SAFE-01, SAFE-02, SAFE-03, SAFE-05, SAFE-06, SAFE-07, SAFE-08)
+- [x] 02-01-PLAN.md — Zerowanie Q przy każdym wyjściu z RUN, odporne na trwający skan; końcowe zdarzenia z wątku skanu i klikalny bit Q w widoku Memory (SAFE-01, SAFE-02, SAFE-03, SAFE-05, SAFE-06, SAFE-07, SAFE-08)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 02-02-PLAN.md — Okno: stan i komunikaty niezależne od kolejności zdarzeń, odświeżanie Q przy zatrzymanym silniku, RUN zatrzymany przez błąd kompilacji, wolny numer timera i licznika (SAFE-06, SAFE-08, SAFE-09, EXEC-02)
-- [ ] 02-03-PLAN.md — Kompilator: adres z bitem jako operand słowny i powtórzony numer timera lub licznika są błędami (EXEC-01, EXEC-02)
+- [x] 02-02-PLAN.md — Okno: stan i komunikaty niezależne od kolejności zdarzeń, odświeżanie Q przy zatrzymanym silniku, RUN zatrzymany przez błąd kompilacji, wolny numer timera i licznika (SAFE-06, SAFE-08, SAFE-09, EXEC-02)
+- [x] 02-03-PLAN.md — Kompilator: adres z bitem jako operand słowny i powtórzony numer timera lub licznika są błędami (EXEC-01, EXEC-02)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 02-04-PLAN.md — Dokumentacja Q przy STOP i FAULT, komplet kontroli fazy i test dymny w prawdziwym oknie (SAFE-03, SAFE-04, SAFE-06, SAFE-08)
+- [x] 02-04-PLAN.md — Dokumentacja Q przy STOP i FAULT, komplet kontroli fazy i test dymny w prawdziwym oknie (SAFE-03, SAFE-04, SAFE-06, SAFE-08)
 **UI hint**: yes
 
 ### Phase 3: Widoczne awarie dziennika audytu
@@ -100,20 +100,46 @@ Plans:
   2. Gdy plik audytu istnieje, ale nie da się go odczytać (brak uprawnień, niepoprawne kodowanie), po starcie widać ostrzeżenie. Prawdziwe pierwsze uruchomienie, bez pliku, ostrzeżenia nie daje.
   3. Uszkodzony łańcuch daje ostrzeżenie po każdym starcie, także gdy w pliku nie ma ani jednej linii, którą da się sparsować.
   4. Dokumentacja mówi, że łańcuch wykrywa zmianę lub usunięcie wpisów w środku pliku, a nie wykrywa przepisania całego pliku ani obcięcia jego końca.
-**Plans**: TBD
+**Plans**: 4/4 plans complete
+
+Plans:
+**Wave 1**
+- [x] 03-01-PLAN.md — Nieudany zapis widoczny w pasku okna; wpisy czekają w pamięci, a aplikacja dopisuje tylko do pliku w stanie, w jakim go zostawiła (AUDIT-01, AUDIT-02)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 03-02-PLAN.md — Start: brak katalogu danych, numer linii pierwszej przerwy, ostrzeżenie także bez czytelnych linii, wynik sprawdzenia zgodny ze stanem pliku (AUDIT-01, AUDIT-02, AUDIT-03)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 03-03-PLAN.md — Okno: teksty wszystkich stanów, ukrywanie paska, widok Audit trail i eksport bez fałszywie zielonego wyniku (AUDIT-01, AUDIT-02, AUDIT-03)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 03-04-PLAN.md — Dokumentacja granic dziennika, komplet kontroli fazy i test w prawdziwym oknie na zepsutych plikach (AUDIT-01, AUDIT-02, AUDIT-03, AUDIT-06)
 **UI hint**: yes
 
 ### Phase 4: Audyt i testy zmian stanu
 **Goal**: Każda zmiana stanu zostawia ślad w audycie, niezależnie od tego, czy pochodzi z aplikacji, czy z klienta Modbus, a komendy zmieniające stan są chronione testami.
 **Depends on**: Phase 2, Phase 3
 **Requirements**: AUDIT-04, AUDIT-05, TEST-01, TEST-02, TEST-03
-**Zakres komend**: 23 z 37 komend zarejestrowanych w `src-tauri/src/lib.rs`: `update_program`, `load_demo_program`, `import_program_json`, `import_program_bytecode`, `start_simulation`, `stop_simulation`, `reset_memory`, `set_cycle_ms`, `set_discrete_input`, `set_coil`, `set_holding_register`, `set_memory_bit`, `set_memory_word`, `set_symbols`, `upsert_symbol`, `remove_symbol`, `start_modbus`, `stop_modbus`, `set_modbus_port`, `set_modbus_write_enabled`, `set_modbus_map`, `set_memory_config`, `clear_logs`. Pozostałe 14 (`get_*`, `export_*`, `verify_audit_chain`) nie zmienia stanu symulatora.
+**Zakres komend**: 23 z 41 komend zarejestrowanych w `src-tauri/src/lib.rs`: `update_program`, `load_demo_program`, `import_program_json`, `import_program_bytecode`, `start_simulation`, `stop_simulation`, `reset_memory`, `set_cycle_ms`, `set_discrete_input`, `set_coil`, `set_holding_register`, `set_memory_bit`, `set_memory_word`, `set_symbols`, `upsert_symbol`, `remove_symbol`, `start_modbus`, `stop_modbus`, `set_modbus_port`, `set_modbus_write_enabled`, `set_modbus_map`, `set_memory_config`, `clear_logs`. Pozostałe 18 (`get_*`, `export_*`, `check_program`, `verify_audit_chain`, `set_unsaved_changes`, `discard_and_close`) nie zmienia stanu symulatora.
 **Success Criteria** (what must be TRUE):
   1. Po wymuszeniu Q, M, R lub MR, dodaniu albo usunięciu symbolu i wyczyszczeniu logów użytkownik widzi w widoku Audit trail wpis z autorem, adresem lub nazwą oraz nową wartością, jeśli operacja ją ma.
   2. Pierwszy zapis z klienta Modbus i odmowa zapisu tworzą wpisy oznaczone jako pochodzące z Modbus, a kolejne zapisy są widoczne jako liczba. Klient piszący wiele razy na sekundę nie dodaje wpisu na każdy zapis.
   3. Każda z 23 komend ma test, w którym udane wywołanie zmienia stan i tworzy właściwy wpis w audycie.
   4. Każda z tych komend, która może odrzucić dane, ma test, w którym błędne dane dają błąd, a stan pozostaje bez zmian.
-**Plans**: TBD
+**Plans**: 4/4 plans complete
+
+Plans:
+**Wave 1**
+- [x] 04-01-PLAN.md — Wpisy z aplikacji (wymuszenia, tagi, wyczyszczenie logów), kolumna Actor i aplikacja testowa dla komend (AUDIT-04, TEST-01, TEST-02, TEST-03)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 04-02-PLAN.md — Zapisy i odmowy Modbus w dzienniku: pierwszy wpis, liczniki co 60 s, osobne powody odmowy, opróżnienie przy zamknięciu (AUDIT-05, TEST-01, TEST-03)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 04-03-PLAN.md — Testy wszystkich 23 komend zmieniających stan i strażnik listy komend (TEST-01, TEST-02, TEST-03)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 04-04-PLAN.md — Dokumentacja dziennika, komplet kontroli i próba w prawdziwym oknie z klientem Modbus (AUDIT-04, AUDIT-05, TEST-01, TEST-02, TEST-03)
 
 ## Progress
 
@@ -124,6 +150,6 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4
 |-------|----------------|--------|-----------|
 | 1. Punkt odniesienia i awarie silnika | 3/3 | Complete    | 2026-12-24 |
 | 1.1. Naprawa podatności zależności | 3/3 | Complete    | 2026-12-24 |
-| 2. Zerowanie Q przy FAULT i STOP | 0/4 | Not started | - |
-| 3. Widoczne awarie dziennika audytu | 0/TBD | Not started | - |
-| 4. Audyt i testy zmian stanu | 0/TBD | Not started | - |
+| 2. Zerowanie Q przy FAULT i STOP | 4/4 | Complete    | 2026-12-25 |
+| 3. Widoczne awarie dziennika audytu | 4/4 | Complete    | 2026-12-25 |
+| 4. Audyt i testy zmian stanu | 4/4 | Complete    | 2026-12-25 |

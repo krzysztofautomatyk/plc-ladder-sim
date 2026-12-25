@@ -52,7 +52,7 @@ v1 builds are **unsigned** (expect Gatekeeper / SmartScreen prompts). Details: [
 - **Modbus TCP slave** — coils, discrete, holding & input registers
 - **Symbol table** + Modbus map UI
 - **Export / import** — program JSON + bytecode
-- **Audit trail** — append-only SHA-256 hash chain, **restored & re-verified on startup**, with report export
+- **Audit trail** — SHA-256 hash chain kept in a file, with report export; the check at every start finds entries changed or removed inside the file, not a rewritten file or a cut-off end ([details](./docs/ARCHITECTURE.md#audit-log))
 
 ---
 

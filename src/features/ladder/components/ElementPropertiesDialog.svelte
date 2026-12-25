@@ -11,7 +11,9 @@
     formatAddress,
     parseVarString,
     type VarPrefix,
+    wordOperandError,
   } from "../lib/addressFormat";
+  import { instanceNumberError } from "../lib/instanceNumbers";
   import {
     isBitElement,
     isCounterType,
@@ -198,6 +200,17 @@
     return p.address;
   }
 
+  /** An operand of MATH, MOVE or CMP, which work on whole words. */
+  function mustParseWord(s: string, label: string): Address | null {
+    const address = mustParse(s, label);
+    const e = address && wordOperandError(address);
+    if (e) {
+      parseError = `${label}: ${e}`;
+      return null;
+    }
+    return address;
+  }
+
   function apply() {
     parseError = "";
     let next: LadderElement = { ...element } as LadderElement;
@@ -219,6 +232,11 @@
         parseError = `Timer T${timerIndex} exceeds allocation (0–${Math.max(0, plc.memoryConfig.timers - 1)}). Raise Timers in Memory allocation.`;
         return;
       }
+      const taken = instanceNumberError(element, Math.max(0, timerIndex), plc.program);
+      if (taken) {
+        parseError = taken;
+        return;
+      }
       const done = mustParse(addrDone, "done");
       if (!done) return;
       next = {
@@ -237,6 +255,11 @@
         parseError = `Counter C${counterIndex} exceeds allocation (0–${Math.max(0, plc.memoryConfig.counters - 1)}). Raise Counters in Memory allocation.`;
         return;
       }
+      const taken = instanceNumberError(element, Math.max(0, counterIndex), plc.program);
+      if (taken) {
+        parseError = taken;
+        return;
+      }
       const done = mustParse(addrDone, "done");
       const rst = mustParse(addrReset, "reset");
       if (!done || !rst) return;
@@ -252,6 +275,11 @@
         parseError = `Counter C${counterIndex} exceeds allocation (0–${Math.max(0, plc.memoryConfig.counters - 1)}). Raise Counters in Memory allocation.`;
         return;
       }
+      const taken = instanceNumberError(element, Math.max(0, counterIndex), plc.program);
+      if (taken) {
+        parseError = taken;
+        return;
+      }
       const done = mustParse(addrDone, "done");
       const ld = mustParse(addrReset, "load");
       if (!done || !ld) return;
@@ -263,19 +291,19 @@
         load_address: ld,
       };
     } else if (next.type === "math") {
-      const a = mustParse(addrA, "A");
-      const b = mustParse(addrB, "B");
-      const d = mustParse(addrDest, "dest");
+      const a = mustParseWord(addrA, "A");
+      const b = mustParseWord(addrB, "B");
+      const d = mustParseWord(addrDest, "dest");
       if (!a || !b || !d) return;
       next = { ...next, op: mathOp, a, b, dest: d };
     } else if (next.type === "move") {
-      const s = mustParse(addrA, "source");
-      const d = mustParse(addrDest, "dest");
+      const s = mustParseWord(addrA, "source");
+      const d = mustParseWord(addrDest, "dest");
       if (!s || !d) return;
       next = { ...next, source: s, dest: d };
     } else if (next.type === "compare") {
-      const a = mustParse(addrA, "A");
-      const b = mustParse(addrB, "B");
+      const a = mustParseWord(addrA, "A");
+      const b = mustParseWord(addrB, "B");
       if (!a || !b) return;
       next = { ...next, op: cmpOp, a, b };
     } else if (isWire) {
@@ -520,7 +548,7 @@
           {/if}
 
           {#if parseError}
-            <p class="err">{parseError}</p>
+            <p class="err" role="alert">{parseError}</p>
           {/if}
         </div>
 

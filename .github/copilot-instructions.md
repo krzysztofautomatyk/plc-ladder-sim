@@ -11,7 +11,7 @@ Desktop **PLC Ladder Diagram (LAD) editor + real-time simulator** with a built-i
 | Core engine | **Rust** (Tokio scan cycle, bytecode, `#![forbid(unsafe_code)]`) |
 | UI | **Svelte 5** (runes) + **TypeScript** |
 | Fieldbus | **Modbus TCP** slave (`tokio-modbus`, default `127.0.0.1:5020`) |
-| Audit | SHA-256 **hash-chained** trail, restored + verified on startup |
+| Audit | SHA-256 **hash-chained** trail without a key, checked on startup |
 
 ## Repository layout
 
@@ -82,7 +82,9 @@ Full desktop app: `npm run tauri:dev` / `npm run tauri:build` (needs Rust + Taur
   all four process-image locks together for a coherent image. A deterministic fuzz test guards no-panic.
 - **Security defaults:** Modbus binds to localhost and writes are **disabled** until explicitly enabled
   (`allow_modbus_write`); minimal Tauri capabilities (`src-tauri/capabilities/default.json`); CSP set in
-  `tauri.conf.json`; audit trail is an append-only SHA-256 chain restored & re-verified on startup.
+  `tauri.conf.json`; audit trail is a SHA-256 chain checked on startup (limits:
+  `docs/ARCHITECTURE.md#audit-log`). Add only to the session's own end of the log file and never
+  change the hash format.
 - **Frontend reactivity:** Svelte 5 runes. Use `SvelteSet`/reassignment correctly; the store is a class
   with `$state` fields. `api.ts` falls back to a mock when not running under Tauri (browser dev).
 

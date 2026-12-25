@@ -3,15 +3,19 @@
 //! update_program, start/stop_simulation, get_memory_snapshot, Modbus/IO helpers.
 //! =============================================================================
 
-use crate::audit::{AuditEntry, AuditReport, AuditTrail};
+use crate::audit::{AuditEntry, AuditReport, AuditStatus, AuditTrail};
+use crate::close_guard::CloseGuard;
 use crate::plc::compiler::{
-    compile, demo_program, export_bytecode, import_bytecode, LadderProgram,
+    compile, demo_program, export_bytecode, import_bytecode, LadderProgram, MemArea,
 };
 use crate::plc::engine::PlcEngine;
 use crate::plc::memory::{MemorySnapshot, PlcMemory, PlcRunState};
 use crate::plc::modbus::{ModbusController, ModbusStatus};
 use crate::plc::modbus_map::ModbusMapSnapshot;
-use crate::plc::symbols::{PlcSymbol, SymbolTable, SymbolTableSnapshot};
+use crate::plc::symbols::{
+    address_text, describe_changes, describe_tag, describe_tags, PlcSymbol, SymbolTable,
+    SymbolTableSnapshot,
+};
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::State;
@@ -114,6 +118,16 @@ pub fn update_program(
     }
 }
 
+/// Whether the program compiles, without loading it. Changes nothing, so there is
+/// no audit entry.
+#[tauri::command]
+pub fn check_program(program: LadderProgram) -> CommandResult<()> {
+    match compile(program) {
+        Ok(_) => CommandResult::ok(()),
+        Err(e) => CommandResult::err(e.to_string()),
+    }
+}
+
 /// Load built-in demo program.
 #[tauri::command]
 pub fn load_demo_program(state: State<'_, AppState>) -> CommandResult<ProgramInfo> {
@@ -123,8 +137,8 @@ pub fn load_demo_program(state: State<'_, AppState>) -> CommandResult<ProgramInf
 
 /// Start PLC scan cycle simulation.
 #[tauri::command]
-pub fn start_simulation(
-    app: tauri::AppHandle,
+pub fn start_simulation<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     state: State<'_, AppState>,
 ) -> CommandResult<SimStatus> {
     if state.engine.is_running() {
@@ -213,7 +227,7 @@ pub fn set_discrete_input(
             state.audit.record(
                 "operator",
                 "SET_DISCRETE",
-                format!("I{address}={value}"),
+                format!("{}={value}", address_text(MemArea::Discrete, address)),
                 state.memory.program_hash(),
             );
             CommandResult::ok(value)
@@ -226,7 +240,15 @@ pub fn set_discrete_input(
 #[tauri::command]
 pub fn set_coil(state: State<'_, AppState>, address: u16, value: bool) -> CommandResult<bool> {
     match state.memory.set_coil(address, value) {
-        Ok(()) => CommandResult::ok(value),
+        Ok(()) => {
+            state.audit.record(
+                "operator",
+                "SET_COIL",
+                format!("{}={value}", address_text(MemArea::Coil, address)),
+                state.memory.program_hash(),
+            );
+            CommandResult::ok(value)
+        }
         Err(e) => CommandResult::err(e.to_string()),
     }
 }
@@ -239,7 +261,15 @@ pub fn set_holding_register(
     value: u16,
 ) -> CommandResult<u16> {
     match state.memory.set_holding(address, value) {
-        Ok(()) => CommandResult::ok(value),
+        Ok(()) => {
+            state.audit.record(
+                "operator",
+                "SET_HOLDING",
+                format!("{}={value}", address_text(MemArea::Holding, address)),
+                state.memory.program_hash(),
+            );
+            CommandResult::ok(value)
+        }
         Err(e) => CommandResult::err(e.to_string()),
     }
 }
@@ -252,7 +282,15 @@ pub fn set_memory_bit(
     value: bool,
 ) -> CommandResult<bool> {
     match state.memory.set_memory_bit(address, value) {
-        Ok(()) => CommandResult::ok(value),
+        Ok(()) => {
+            state.audit.record(
+                "operator",
+                "SET_MEMORY_BIT",
+                format!("{}={value}", address_text(MemArea::MemoryBit, address)),
+                state.memory.program_hash(),
+            );
+            CommandResult::ok(value)
+        }
         Err(e) => CommandResult::err(e.to_string()),
     }
 }
@@ -261,7 +299,15 @@ pub fn set_memory_bit(
 #[tauri::command]
 pub fn set_memory_word(state: State<'_, AppState>, address: u16, value: u16) -> CommandResult<u16> {
     match state.memory.set_memory_word(address, value) {
-        Ok(()) => CommandResult::ok(value),
+        Ok(()) => {
+            state.audit.record(
+                "operator",
+                "SET_MEMORY_WORD",
+                format!("{}={value}", address_text(MemArea::MemoryWord, address)),
+                state.memory.program_hash(),
+            );
+            CommandResult::ok(value)
+        }
         Err(e) => CommandResult::err(e.to_string()),
     }
 }
@@ -406,6 +452,13 @@ pub fn verify_audit_chain(state: State<'_, AppState>) -> CommandResult<bool> {
     CommandResult::ok(state.audit.verify_chain())
 }
 
+/// State of the audit log file. Read only and not logged: the window asks every
+/// second.
+#[tauri::command]
+pub fn get_audit_status(state: State<'_, AppState>) -> CommandResult<AuditStatus> {
+    CommandResult::ok(state.audit.status())
+}
+
 /// Return currently loaded compiled program (source AST for editor).
 #[tauri::command]
 pub fn get_program(state: State<'_, AppState>) -> CommandResult<Option<LadderProgram>> {
@@ -430,11 +483,11 @@ pub fn set_symbols(
     state: State<'_, AppState>,
     symbols: Vec<PlcSymbol>,
 ) -> CommandResult<SymbolTableSnapshot> {
-    state.symbols.set_all(symbols);
+    let old = state.symbols.replace(symbols.clone());
     state.audit.record(
         "operator",
         "SET_SYMBOLS",
-        format!("count={}", state.symbols.list().len()),
+        describe_changes(&old, &symbols),
         state.memory.program_hash(),
     );
     CommandResult::ok(state.symbols.snapshot())
@@ -445,13 +498,29 @@ pub fn upsert_symbol(
     state: State<'_, AppState>,
     symbol: PlcSymbol,
 ) -> CommandResult<SymbolTableSnapshot> {
+    let detail = describe_tag(&symbol);
     state.symbols.upsert(symbol);
+    state.audit.record(
+        "operator",
+        "UPSERT_SYMBOL",
+        detail,
+        state.memory.program_hash(),
+    );
     CommandResult::ok(state.symbols.snapshot())
 }
 
 #[tauri::command]
 pub fn remove_symbol(state: State<'_, AppState>, id: String) -> CommandResult<SymbolTableSnapshot> {
-    state.symbols.remove(&id);
+    let removed = state.symbols.remove(&id);
+    if removed.is_empty() {
+        return CommandResult::err(format!("no tag with id \"{id}\""));
+    }
+    state.audit.record(
+        "operator",
+        "REMOVE_SYMBOL",
+        describe_tags(&removed),
+        state.memory.program_hash(),
+    );
     CommandResult::ok(state.symbols.snapshot())
 }
 
@@ -466,16 +535,17 @@ pub fn get_modbus_status(state: State<'_, AppState>) -> CommandResult<ModbusStat
 // main thread (`async`) and never freeze the window.
 #[tauri::command(async)]
 pub fn start_modbus(state: State<'_, AppState>) -> CommandResult<ModbusStatus> {
-    match state.modbus.start() {
-        Ok(st) => {
-            state.audit.record(
-                "operator",
-                "MODBUS_START",
-                format!("port={}", st.port),
-                state.memory.program_hash(),
-            );
-            CommandResult::ok(st)
-        }
+    // Inside, not after: the entry has to stand before the first write of a client.
+    let started = state.modbus.start_and_record(|port| {
+        state.audit.record(
+            "operator",
+            "MODBUS_START",
+            format!("port={port}"),
+            state.memory.program_hash(),
+        );
+    });
+    match started {
+        Ok(st) => CommandResult::ok(st),
         Err(e) => {
             state.audit.record(
                 "operator",
@@ -502,16 +572,17 @@ pub fn stop_modbus(state: State<'_, AppState>) -> CommandResult<ModbusStatus> {
 
 #[tauri::command(async)]
 pub fn set_modbus_port(state: State<'_, AppState>, port: u16) -> CommandResult<ModbusStatus> {
-    match state.modbus.set_port(port) {
-        Ok(()) => {
-            state.audit.record(
-                "operator",
-                "MODBUS_SET_PORT",
-                format!("{port}"),
-                state.memory.program_hash(),
-            );
-            CommandResult::ok(state.modbus.status())
-        }
+    // Inside, not after, as in `start_modbus`.
+    let changed = state.modbus.set_port_and_record(port, || {
+        state.audit.record(
+            "operator",
+            "MODBUS_SET_PORT",
+            format!("{port}"),
+            state.memory.program_hash(),
+        );
+    });
+    match changed {
+        Ok(()) => CommandResult::ok(state.modbus.status()),
         Err(e) => {
             state.audit.record(
                 "operator",
@@ -529,13 +600,14 @@ pub fn set_modbus_write_enabled(
     state: State<'_, AppState>,
     allow: bool,
 ) -> CommandResult<ModbusStatus> {
-    state.memory.set_allow_modbus_write(allow);
-    state.audit.record(
-        "operator",
-        "MODBUS_SET_WRITE_ENABLED",
-        format!("{allow}"),
-        state.memory.program_hash(),
-    );
+    state.modbus.set_write_enabled(allow, || {
+        state.audit.record(
+            "operator",
+            "MODBUS_SET_WRITE_ENABLED",
+            format!("{allow}"),
+            state.memory.program_hash(),
+        );
+    });
     CommandResult::ok(state.modbus.status())
 }
 
@@ -576,8 +648,17 @@ pub fn get_logs(
 }
 
 #[tauri::command]
-pub fn clear_logs() -> CommandResult<usize> {
-    CommandResult::ok(crate::logbuf::clear())
+pub fn clear_logs(state: State<'_, AppState>) -> CommandResult<usize> {
+    let removed = crate::logbuf::clear();
+    // After the clearing: `record` logs the entry, so the emptied log says
+    // that it was cleared.
+    state.audit.record(
+        "operator",
+        "CLEAR_LOGS",
+        format!("removed={removed}"),
+        state.memory.program_hash(),
+    );
+    CommandResult::ok(removed)
 }
 
 // ─── Memory allocation ──────────────────────────────────────────────────────
@@ -618,6 +699,24 @@ pub fn set_memory_config(
     }
 }
 
+/// Whether the window holds unsaved edits. Changes nothing in the simulator, so
+/// there is no audit entry.
+#[tauri::command]
+pub fn set_unsaved_changes(guard: State<'_, CloseGuard>, unsaved: bool) -> CommandResult<()> {
+    guard.set_unsaved(unsaved);
+    CommandResult::ok(())
+}
+
+/// The user agreed to lose the unsaved edits: close without asking again.
+#[tauri::command]
+pub fn discard_and_close(window: tauri::Window, guard: State<'_, CloseGuard>) -> CommandResult<()> {
+    guard.set_unsaved(false);
+    match window.close() {
+        Ok(()) => CommandResult::ok(()),
+        Err(e) => CommandResult::err(e.to_string()),
+    }
+}
+
 fn current_status(state: &AppState) -> SimStatus {
     let mb = state.modbus.status();
     SimStatus {
@@ -636,3 +735,6 @@ fn current_status(state: &AppState) -> SimStatus {
         fault_message: state.memory.snapshot().fault_message,
     }
 }
+
+#[cfg(test)]
+mod tests;

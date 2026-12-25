@@ -1,0 +1,85 @@
+/**
+ * Unsaved rows of the PLC tags view. They live outside the component, so that
+ * they are still there after a visit to another view. Same rules as the Modbus
+ * draft: a sync replaces the rows only when the backend content differs from
+ * the one seen last.
+ */
+import { plc } from "../../shared/stores/plc.svelte";
+import { unsaved } from "../../shared/stores/unsaved.svelte";
+import type { MemArea, PlcSymbol } from "../../shared/lib/types";
+
+export function displayFor(area: MemArea, index: number) {
+  switch (area) {
+    case "discrete":
+      return `I${index}`;
+    case "coil":
+      return `Q${index}`;
+    case "holding":
+      return `R${index}`;
+    case "input_reg":
+      return `IW${index}`;
+    case "memory_bit":
+      return `M${index}`;
+    case "memory_word":
+      return `MR${index}`;
+  }
+}
+
+/** The rows as Save table sends them, with a fixed key order. */
+function cleaned(rows: PlcSymbol[]): PlcSymbol[] {
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name.trim() || "Unnamed",
+    area: r.area,
+    index: r.index,
+    data_type: r.data_type,
+    comment: r.comment,
+    address_display: displayFor(r.area, r.index),
+  }));
+}
+
+const content = (rows: PlcSymbol[]) => JSON.stringify(cleaned(rows));
+
+export class SymbolDraft {
+  rows = $state<PlcSymbol[]>([]);
+
+  private seen: string | null = null;
+
+  // No sync or load method may read a $state field: the calling effect would depend on the draft and undo edits.
+  sync(symbols: PlcSymbol[]) {
+    if (content(symbols) !== this.seen) this.load(symbols);
+  }
+
+  load(symbols: PlcSymbol[]) {
+    this.seen = content(symbols);
+    this.rows = symbols.map((s) => ({ ...s }));
+  }
+
+  toSave(): PlcSymbol[] {
+    return cleaned(this.rows);
+  }
+
+  /** True when Save table would send something else than was loaded. */
+  isDirty(): boolean {
+    // The rows are read first: an early return on `seen` would cut the dependency on them.
+    const current = content(this.rows);
+    return this.seen !== null && current !== this.seen;
+  }
+
+  /** Saves the rows; after a refusal they stay as the user left them. */
+  async save(): Promise<string | null> {
+    const error = await plc.saveSymbols(this.toSave());
+    // Load here too: the backend may answer with the content seen last.
+    if (error === null) this.load(plc.symbols);
+    return error;
+  }
+}
+
+/** The draft of the view; one for the whole session of the app. */
+export const symbolDraft = new SymbolDraft();
+
+unsaved.register("tags", {
+  label: "PLC tags (not saved)",
+  isDirty: () => symbolDraft.isDirty(),
+  reload: () => symbolDraft.load(plc.symbols),
+});

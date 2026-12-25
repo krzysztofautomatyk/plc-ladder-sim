@@ -18,8 +18,10 @@ determinism matter more than cleverness.
   locks together for a coherent image — keep it that way.
 - Modbus stays **localhost-bound** and **write-gated** (`allow_modbus_write`).
   Don't widen the bind address or remove the write gate.
-- The audit trail is an append-only SHA-256 chain restored + verified on startup.
-  Don't break `verify_chain`; new audited actions call `AuditTrail::record`.
+- The audit trail is a SHA-256 chain without a key, restored and checked on startup
+  (limits: `docs/ARCHITECTURE.md#audit-log`). Add only to the session's own end of
+  the log file and never change the hash format (`compute_hash` and the fields it
+  covers). Don't break `verify_chain`; new audited actions call `AuditTrail::record`.
 
 ## Conventions
 

@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::btree_map::{BTreeMap, Entry};
 
 /// Memory area addressing (IEC-like).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -237,6 +237,81 @@ fn bit_ref(a: &Address) -> BitRef {
     (a.area, a.index, a.bit)
 }
 
+/// A bit address written the way the editor shows it: R1.3, MR1.3, IW4.2.
+fn bit_address_label(area: MemArea, index: u16, bit: u8) -> String {
+    let prefix = match area {
+        MemArea::Coil => "Q",
+        MemArea::Discrete => "I",
+        MemArea::Holding => "R",
+        MemArea::InputReg => "IW",
+        MemArea::MemoryBit => "M",
+        MemArea::MemoryWord => "MR",
+    };
+    format!("{prefix}{index}.{bit}")
+}
+
+/// Operand of MOVE, MATH or CMP. These work on whole words, so a bit number is
+/// an error: dropping it would overwrite or compare the other fifteen bits.
+fn word_ref(
+    network: usize,
+    element: &str,
+    operand: &'static str,
+    a: &Address,
+) -> Result<(MemArea, u16), CompileError> {
+    match a.bit {
+        None => Ok((a.area, a.index)),
+        Some(bit) => Err(CompileError::BitAddressAsWord {
+            address: bit_address_label(a.area, a.index, bit),
+            network,
+            element: element.to_string(),
+            operand,
+        }),
+    }
+}
+
+/// What `compile_elements` needs beyond the elements it is given. One value
+/// covers the whole program, including OR branches and parallel groups.
+#[derive(Default)]
+struct CompileContext {
+    /// Network being compiled, numbered from 0 as in the diagram header.
+    network: usize,
+    /// Instance numbers taken so far. The engine keys the state by number:
+    /// TON, TOF and RTO share one pool, CTU and CTD the other.
+    timers: InstancePool,
+    counters: InstancePool,
+}
+
+/// Instance number to the network and ID of the element that took it.
+type InstancePool = BTreeMap<u16, (usize, String)>;
+
+/// Take `number` for `element`, unless an earlier element already has it.
+/// `pool` starts the error message: "timer T" or "counter C".
+fn claim_instance(
+    used: &mut InstancePool,
+    pool: &'static str,
+    number: u16,
+    network: usize,
+    element: &str,
+) -> Result<(), CompileError> {
+    match used.entry(number) {
+        Entry::Vacant(slot) => {
+            slot.insert((network, element.to_string()));
+            Ok(())
+        }
+        Entry::Occupied(first) => {
+            let (first_network, first_element) = first.get();
+            Err(CompileError::DuplicateInstance {
+                pool,
+                number,
+                network,
+                element: element.to_string(),
+                first_network: *first_network,
+                first_element: first_element.clone(),
+            })
+        }
+    }
+}
+
 /// Bytecode instruction executed by the scan engine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Instruction {
@@ -366,6 +441,29 @@ pub enum CompileError {
     EmptyRung(String),
     #[error("rung {0}: invalid element: {1}")]
     InvalidElement(String, String),
+    // The messages below start with the fault itself, because the message bar
+    // shows only the beginning. `network` is the number in the diagram header.
+    #[error(
+        "bit address {address} used as word: network {network}, element {element} ({operand})"
+    )]
+    BitAddressAsWord {
+        address: String,
+        network: usize,
+        element: String,
+        operand: &'static str,
+    },
+    #[error(
+        "{pool}{number} used twice: network {network}, element {element} \
+         (first: network {first_network}, element {first_element})"
+    )]
+    DuplicateInstance {
+        pool: &'static str,
+        number: u16,
+        network: usize,
+        element: String,
+        first_network: usize,
+        first_element: String,
+    },
     #[error("serialization failed: {0}")]
     Serialize(String),
 }
@@ -386,11 +484,14 @@ pub fn compile(program: LadderProgram) -> Result<CompiledProgram, CompileError> 
 
     let mut instructions = Vec::new();
     let mut debug_map = BTreeMap::new();
+    let mut context = CompileContext::default();
 
-    for rung in &program.rungs {
+    // Counted before the disabled networks are skipped, as the diagram does.
+    for (network, rung) in program.rungs.iter().enumerate() {
         if !rung.enabled {
             continue;
         }
+        context.network = network;
         let has_or = !rung.or_branches.is_empty();
         if !has_or && rung.elements.is_empty() {
             return Err(CompileError::EmptyRung(rung.id.clone()));
@@ -408,12 +509,17 @@ pub fn compile(program: LadderProgram) -> Result<CompiledProgram, CompileError> 
                         format!("empty OR branch {bi}"),
                     ));
                 }
-                compile_elements(branch, &mut instructions, &mut debug_map)?;
+                compile_elements(branch, &mut context, &mut instructions, &mut debug_map)?;
             }
             instructions.push(Instruction::OrEnd);
         }
 
-        compile_elements(&rung.elements, &mut instructions, &mut debug_map)?;
+        compile_elements(
+            &rung.elements,
+            &mut context,
+            &mut instructions,
+            &mut debug_map,
+        )?;
 
         instructions.push(Instruction::EndRung {
             rung_id: rung.id.clone(),
@@ -434,6 +540,7 @@ pub fn compile(program: LadderProgram) -> Result<CompiledProgram, CompileError> 
 
 fn compile_elements(
     elements: &[LadderElement],
+    context: &mut CompileContext,
     instructions: &mut Vec<Instruction>,
     debug_map: &mut BTreeMap<String, usize>,
 ) -> Result<(), CompileError> {
@@ -513,6 +620,13 @@ fn compile_elements(
                 done_address,
             } => {
                 debug_map.insert(id.clone(), idx);
+                claim_instance(
+                    &mut context.timers,
+                    "timer T",
+                    *timer_index,
+                    context.network,
+                    id,
+                )?;
                 instructions.push(Instruction::Ton {
                     preset_ms: *preset_ms,
                     timer_index: *timer_index,
@@ -527,6 +641,13 @@ fn compile_elements(
                 done_address,
             } => {
                 debug_map.insert(id.clone(), idx);
+                claim_instance(
+                    &mut context.timers,
+                    "timer T",
+                    *timer_index,
+                    context.network,
+                    id,
+                )?;
                 instructions.push(Instruction::Tof {
                     preset_ms: *preset_ms,
                     timer_index: *timer_index,
@@ -542,6 +663,13 @@ fn compile_elements(
                 reset_address,
             } => {
                 debug_map.insert(id.clone(), idx);
+                claim_instance(
+                    &mut context.timers,
+                    "timer T",
+                    *timer_index,
+                    context.network,
+                    id,
+                )?;
                 instructions.push(Instruction::Rto {
                     preset_ms: *preset_ms,
                     timer_index: *timer_index,
@@ -558,6 +686,13 @@ fn compile_elements(
                 reset_address,
             } => {
                 debug_map.insert(id.clone(), idx);
+                claim_instance(
+                    &mut context.counters,
+                    "counter C",
+                    *counter_index,
+                    context.network,
+                    id,
+                )?;
                 instructions.push(Instruction::Ctu {
                     preset: *preset,
                     counter_index: *counter_index,
@@ -574,6 +709,13 @@ fn compile_elements(
                 load_address,
             } => {
                 debug_map.insert(id.clone(), idx);
+                claim_instance(
+                    &mut context.counters,
+                    "counter C",
+                    *counter_index,
+                    context.network,
+                    id,
+                )?;
                 instructions.push(Instruction::Ctd {
                     preset: *preset,
                     counter_index: *counter_index,
@@ -586,17 +728,17 @@ fn compile_elements(
                 debug_map.insert(id.clone(), idx);
                 instructions.push(Instruction::Math {
                     op: *op,
-                    a: (a.area, a.index),
-                    b: (b.area, b.index),
-                    dest: (dest.area, dest.index),
+                    a: word_ref(context.network, id, "MATH a", a)?,
+                    b: word_ref(context.network, id, "MATH b", b)?,
+                    dest: word_ref(context.network, id, "MATH dest", dest)?,
                     element_id: id.clone(),
                 });
             }
             LadderElement::Move { id, source, dest } => {
                 debug_map.insert(id.clone(), idx);
                 instructions.push(Instruction::Move {
-                    source: (source.area, source.index),
-                    dest: (dest.area, dest.index),
+                    source: word_ref(context.network, id, "MOVE source", source)?,
+                    dest: word_ref(context.network, id, "MOVE dest", dest)?,
                     element_id: id.clone(),
                 });
             }
@@ -604,8 +746,8 @@ fn compile_elements(
                 debug_map.insert(id.clone(), idx);
                 instructions.push(Instruction::Compare {
                     op: *op,
-                    a: (a.area, a.index),
-                    b: (b.area, b.index),
+                    a: word_ref(context.network, id, "CMP a", a)?,
+                    b: word_ref(context.network, id, "CMP b", b)?,
                     element_id: id.clone(),
                 });
             }
@@ -626,7 +768,7 @@ fn compile_elements(
                             format!("empty parallel branch {bi}"),
                         ));
                     }
-                    compile_elements(branch, instructions, debug_map)?;
+                    compile_elements(branch, context, instructions, debug_map)?;
                 }
                 instructions.push(Instruction::OrEnd);
             }
@@ -812,6 +954,7 @@ mod tests {
     }
 
     use super::*;
+    use std::collections::BTreeSet;
 
     #[test]
     fn compile_demo() {
@@ -921,6 +1064,407 @@ mod tests {
         assert_eq!(c.instructions, c2.instructions);
     }
 
+    // --- Programs that would run differently from what the diagram shows ---
+
+    /// An enabled network with no OR branches.
+    fn network(id: &str, elements: Vec<LadderElement>) -> Rung {
+        Rung {
+            id: id.into(),
+            comment: String::new(),
+            enabled: true,
+            or_branches: vec![],
+            elements,
+        }
+    }
+
+    fn networks(rungs: Vec<Rung>) -> LadderProgram {
+        LadderProgram {
+            rungs,
+            ..LadderProgram::default()
+        }
+    }
+
+    /// Full text of the compile error, as the message bar receives it.
+    fn compile_error(program: LadderProgram) -> String {
+        match compile(program) {
+            Ok(c) => panic!("program compiled: {:?}", c.instructions),
+            Err(e) => e.to_string(),
+        }
+    }
+
+    fn word(area: MemArea, index: u16) -> Address {
+        Address {
+            area,
+            index,
+            bit: None,
+        }
+    }
+
+    fn bit_of(area: MemArea, index: u16, bit: u8) -> Address {
+        Address {
+            area,
+            index,
+            bit: Some(bit),
+        }
+    }
+
+    fn move_to(id: &str, dest: Address) -> LadderElement {
+        LadderElement::Move {
+            id: id.into(),
+            source: word(MemArea::Holding, 0),
+            dest,
+        }
+    }
+
+    #[test]
+    fn word_operand_with_bit_is_rejected() {
+        let plain = || word(MemArea::Holding, 0);
+        let math = |a, b, dest| LadderElement::Math {
+            id: "math".into(),
+            op: MathOp::Add,
+            a,
+            b,
+            dest,
+        };
+        let mv = |source, dest| LadderElement::Move {
+            id: "mv".into(),
+            source,
+            dest,
+        };
+        let cmp = |a, b| LadderElement::Compare {
+            id: "cmp".into(),
+            op: CmpOp::Eq,
+            a,
+            b,
+        };
+        // Where a case has more than one bit address, the first operand is named.
+        let cases = [
+            (
+                math(
+                    bit_of(MemArea::MemoryWord, 1, 3),
+                    bit_of(MemArea::Holding, 5, 0),
+                    bit_of(MemArea::Holding, 6, 0),
+                ),
+                "bit address MR1.3 used as word: network 0, element math (MATH a)",
+            ),
+            (
+                math(
+                    plain(),
+                    bit_of(MemArea::InputReg, 4, 2),
+                    bit_of(MemArea::Holding, 6, 0),
+                ),
+                "bit address IW4.2 used as word: network 0, element math (MATH b)",
+            ),
+            (
+                math(plain(), plain(), bit_of(MemArea::Coil, 0, 1)),
+                "bit address Q0.1 used as word: network 0, element math (MATH dest)",
+            ),
+            (
+                mv(
+                    bit_of(MemArea::Discrete, 2, 0),
+                    bit_of(MemArea::Holding, 1, 3),
+                ),
+                "bit address I2.0 used as word: network 0, element mv (MOVE source)",
+            ),
+            (
+                mv(plain(), bit_of(MemArea::Holding, 1, 3)),
+                "bit address R1.3 used as word: network 0, element mv (MOVE dest)",
+            ),
+            (
+                cmp(
+                    bit_of(MemArea::MemoryBit, 3, 15),
+                    bit_of(MemArea::Holding, 1, 3),
+                ),
+                "bit address M3.15 used as word: network 0, element cmp (CMP a)",
+            ),
+            // A register of the timer bank keeps the R form when it has a bit.
+            (
+                cmp(plain(), bit_of(MemArea::Holding, 2048, 0)),
+                "bit address R2048.0 used as word: network 0, element cmp (CMP b)",
+            ),
+        ];
+
+        for (element, expected) in cases {
+            assert_eq!(compile_error(single_rung(vec![element])), expected);
+        }
+    }
+
+    #[test]
+    fn word_operand_with_bit_in_branches_is_rejected() {
+        let bad = || move_to("mv", bit_of(MemArea::Holding, 1, 3));
+        let contact = |id: &str| LadderElement::ContactNo {
+            id: id.into(),
+            address: Address::discrete(0),
+        };
+        let group = |id: &str, branches| LadderElement::ParallelGroup {
+            id: id.into(),
+            branches,
+        };
+        let expected = "bit address R1.3 used as word: network 1, element mv (MOVE dest)";
+
+        let mut in_or_branch = network("r1", vec![contact("c")]);
+        in_or_branch.or_branches = vec![vec![contact("a")], vec![bad()]];
+        let in_nested_group = network(
+            "r1",
+            vec![group(
+                "outer",
+                vec![
+                    vec![contact("a")],
+                    vec![group("inner", vec![vec![contact("b")], vec![bad()]])],
+                ],
+            )],
+        );
+
+        for second in [in_or_branch, in_nested_group] {
+            let program = networks(vec![network("r0", vec![contact("first")]), second]);
+            assert_eq!(compile_error(program), expected);
+        }
+    }
+
+    #[test]
+    fn word_operand_error_counts_disabled_networks() {
+        let mut off = network("r0", vec![move_to("off", bit_of(MemArea::Holding, 1, 3))]);
+        off.enabled = false;
+        let program = networks(vec![
+            off,
+            network("r1", vec![move_to("mv", bit_of(MemArea::Holding, 1, 3))]),
+        ]);
+
+        assert_eq!(
+            compile_error(program),
+            "bit address R1.3 used as word: network 1, element mv (MOVE dest)"
+        );
+    }
+
+    #[test]
+    fn bit_addresses_outside_word_operands_still_compile() {
+        let r1_3 = || bit_of(MemArea::Holding, 1, 3);
+        let c = compile(single_rung(vec![
+            LadderElement::ContactNo {
+                id: "c".into(),
+                address: r1_3(),
+            },
+            LadderElement::Rto {
+                id: "rto".into(),
+                preset_ms: 100,
+                timer_index: 1,
+                done_address: Some(r1_3()),
+                reset_address: Some(r1_3()),
+            },
+            LadderElement::Ctu {
+                id: "ctu".into(),
+                preset: 1,
+                counter_index: 1,
+                done_address: Some(r1_3()),
+                reset_address: Some(r1_3()),
+            },
+            LadderElement::Ctd {
+                id: "ctd".into(),
+                preset: 1,
+                counter_index: 2,
+                done_address: Some(r1_3()),
+                load_address: Some(r1_3()),
+            },
+            LadderElement::Coil {
+                id: "q".into(),
+                address: r1_3(),
+            },
+        ]))
+        .unwrap();
+
+        assert!(c.instructions.iter().any(|i| matches!(
+            i,
+            Instruction::Rto {
+                done: Some((MemArea::Holding, 1, Some(3))),
+                reset: Some((MemArea::Holding, 1, Some(3))),
+                ..
+            }
+        )));
+        assert!(c.instructions.iter().any(|i| matches!(
+            i,
+            Instruction::StoreCoil {
+                area: MemArea::Holding,
+                index: 1,
+                bit: Some(3)
+            }
+        )));
+    }
+
+    fn input(id: &str) -> LadderElement {
+        LadderElement::ContactNo {
+            id: id.into(),
+            address: Address::discrete(0),
+        }
+    }
+
+    fn timer(kind: &str, id: &str, timer_index: u16) -> LadderElement {
+        let id = id.to_string();
+        let preset_ms = 100;
+        match kind {
+            "ton" => LadderElement::Ton {
+                id,
+                preset_ms,
+                timer_index,
+                done_address: None,
+            },
+            "tof" => LadderElement::Tof {
+                id,
+                preset_ms,
+                timer_index,
+                done_address: None,
+            },
+            "rto" => LadderElement::Rto {
+                id,
+                preset_ms,
+                timer_index,
+                done_address: None,
+                reset_address: None,
+            },
+            _ => panic!("not a timer: {kind}"),
+        }
+    }
+
+    fn counter(kind: &str, id: &str, counter_index: u16) -> LadderElement {
+        let id = id.to_string();
+        let preset = 5;
+        match kind {
+            "ctu" => LadderElement::Ctu {
+                id,
+                preset,
+                counter_index,
+                done_address: None,
+                reset_address: None,
+            },
+            "ctd" => LadderElement::Ctd {
+                id,
+                preset,
+                counter_index,
+                done_address: None,
+                load_address: None,
+            },
+            _ => panic!("not a counter: {kind}"),
+        }
+    }
+
+    /// Programs with both elements, one for every place the pair can be in.
+    /// Each comes with the network numbers of the first and second element.
+    /// Network 1 is always disabled.
+    fn placements(a: LadderElement, b: LadderElement) -> Vec<(LadderProgram, usize, usize)> {
+        let group = |id: &str, branches| LadderElement::ParallelGroup {
+            id: id.into(),
+            branches,
+        };
+        let program = |first: Vec<LadderElement>, last: Rung| {
+            let mut off = network("off", vec![input("off")]);
+            off.enabled = false;
+            networks(vec![
+                network("r0", first),
+                off,
+                network("r2", vec![input("plain")]),
+                last,
+            ])
+        };
+
+        let same_network = program(vec![input("x")], network("r3", vec![a.clone(), b.clone()]));
+        let two_networks = program(vec![a.clone()], network("r3", vec![b.clone()]));
+        let mut or_branch = network("r3", vec![input("y")]);
+        or_branch.or_branches = vec![vec![input("z")], vec![b.clone()]];
+        let nested_group = network(
+            "r3",
+            vec![group(
+                "outer",
+                vec![
+                    vec![input("u")],
+                    vec![group("inner", vec![vec![input("v")], vec![b]])],
+                ],
+            )],
+        );
+
+        vec![
+            (same_network, 3, 3),
+            (two_networks, 0, 3),
+            (program(vec![a.clone()], or_branch), 0, 3),
+            (program(vec![a], nested_group), 0, 3),
+        ]
+    }
+
+    #[test]
+    fn duplicate_timer_instance_is_rejected() {
+        for (first, second) in [("ton", "ton"), ("ton", "tof"), ("tof", "rto")] {
+            let a = timer(first, "ton_a", 0);
+            let b = timer(second, "ton_b", 0);
+            for (program, first_network, network) in placements(a, b) {
+                assert_eq!(
+                    compile_error(program),
+                    format!(
+                        "timer T0 used twice: network {network}, element ton_b \
+                         (first: network {first_network}, element ton_a)"
+                    ),
+                    "{first} then {second}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn duplicate_counter_instance_is_rejected() {
+        for (first, second) in [("ctu", "ctu"), ("ctu", "ctd")] {
+            let a = counter(first, "ctu_a", 10);
+            let b = counter(second, "ctu_b", 10);
+            for (program, first_network, network) in placements(a, b) {
+                assert_eq!(
+                    compile_error(program),
+                    format!(
+                        "counter C10 used twice: network {network}, element ctu_b \
+                         (first: network {first_network}, element ctu_a)"
+                    ),
+                    "{first} then {second}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn same_instance_number_for_timer_and_counter_compiles() {
+        let program = single_rung(vec![timer("ton", "t", 0), counter("ctu", "c", 0)]);
+        assert!(compile(program).is_ok());
+    }
+
+    #[test]
+    fn instance_in_disabled_network_is_ignored() {
+        // Disabled before and after the enabled timer: neither takes T0.
+        let mut before = network("r0", vec![timer("ton", "before", 0)]);
+        before.enabled = false;
+        let mut after = network("r2", vec![timer("ton", "after", 0)]);
+        after.enabled = false;
+        let program = networks(vec![
+            before,
+            network("r1", vec![timer("ton", "on", 0)]),
+            after,
+        ]);
+        assert!(compile(program).is_ok());
+    }
+
+    /// The compiler does not check the range: a number past the pool is still
+    /// reported by the scan.
+    #[test]
+    fn instance_numbers_at_the_limit() {
+        let twice = single_rung(vec![timer("ton", "a", 255), timer("ton", "b", 255)]);
+        assert_eq!(
+            compile_error(twice),
+            "timer T255 used twice: network 0, element b (first: network 0, element a)"
+        );
+
+        let past = compile(single_rung(vec![timer("ton", "a", 256)])).unwrap();
+        assert!(past.instructions.iter().any(|i| matches!(
+            i,
+            Instruction::Ton {
+                timer_index: 256,
+                ..
+            }
+        )));
+    }
+
     // --- Deterministic property/fuzz sweep ---------------------------------
     // The compiler must NEVER panic on any well-typed AST and every successful
     // compile must produce a 64-hex hash and survive a bytecode round-trip.
@@ -950,6 +1494,14 @@ mod tests {
         Address { area, index, bit }
     }
 
+    /// Operand of MOVE, MATH or CMP, where a bit number is a compile error.
+    fn rand_word_addr(r: &mut u64) -> Address {
+        Address {
+            bit: None,
+            ..rand_addr(r)
+        }
+    }
+
     fn maybe_addr(r: &mut u64) -> Option<Address> {
         if lcg(r).is_multiple_of(2) {
             Some(rand_addr(r))
@@ -958,7 +1510,20 @@ mod tests {
         }
     }
 
-    fn rand_element(r: &mut u64) -> LadderElement {
+    /// `number`, or the next one that no element of the program has taken.
+    fn free_number(used: &mut BTreeSet<u16>, mut number: u16) -> u16 {
+        while !used.insert(number) {
+            number = number.wrapping_add(1);
+        }
+        number
+    }
+
+    /// `timers` and `counters` hold the instance numbers of the program.
+    fn rand_element(
+        r: &mut u64,
+        timers: &mut BTreeSet<u16>,
+        counters: &mut BTreeSet<u16>,
+    ) -> LadderElement {
         let id = format!("e{}", lcg(r) % 100_000);
         match lcg(r) % 13 {
             0 => LadderElement::ContactNo {
@@ -988,13 +1553,13 @@ mod tests {
             6 => LadderElement::Ton {
                 id,
                 preset_ms: (lcg(r) % 5000) as u32,
-                timer_index: (lcg(r) % 60) as u16,
+                timer_index: free_number(timers, (lcg(r) % 60) as u16),
                 done_address: maybe_addr(r),
             },
             7 => LadderElement::Ctu {
                 id,
                 preset: (lcg(r) % 100) as u16,
-                counter_index: (lcg(r) % 60) as u16,
+                counter_index: free_number(counters, (lcg(r) % 60) as u16),
                 done_address: maybe_addr(r),
                 reset_address: maybe_addr(r),
             },
@@ -1006,20 +1571,20 @@ mod tests {
                     2 => MathOp::Mul,
                     _ => MathOp::Div,
                 },
-                a: rand_addr(r),
-                b: rand_addr(r),
-                dest: rand_addr(r),
+                a: rand_word_addr(r),
+                b: rand_word_addr(r),
+                dest: rand_word_addr(r),
             },
             9 => LadderElement::Move {
                 id,
-                source: rand_addr(r),
-                dest: rand_addr(r),
+                source: rand_word_addr(r),
+                dest: rand_word_addr(r),
             },
             10 => LadderElement::Compare {
                 id,
                 op: CmpOp::Ge,
-                a: rand_addr(r),
-                b: rand_addr(r),
+                a: rand_word_addr(r),
+                b: rand_word_addr(r),
             },
             11 => LadderElement::Wire { id },
             _ => LadderElement::CoilReset {
@@ -1032,16 +1597,20 @@ mod tests {
     #[test]
     fn fuzz_random_programs_never_panic_and_roundtrip() {
         let mut r: u64 = 0x9E3779B97F4A7C15;
-        for _ in 0..500 {
+        for i in 0..500 {
             let n = 1 + (lcg(&mut r) % 6) as usize;
-            let elements: Vec<LadderElement> = (0..n).map(|_| rand_element(&mut r)).collect();
-            // Compilation must be total: Ok or a typed Err, never a panic.
-            if let Ok(c) = compile(single_rung(elements)) {
-                assert_eq!(c.hash.len(), 64);
-                let bytes = export_bytecode(&c).unwrap();
-                let c2 = import_bytecode(&bytes).unwrap();
-                assert_eq!(c.instructions, c2.instructions);
-            }
+            let (mut timers, mut counters) = (BTreeSet::new(), BTreeSet::new());
+            let elements: Vec<LadderElement> = (0..n)
+                .map(|_| rand_element(&mut r, &mut timers, &mut counters))
+                .collect();
+            // The generator builds only valid programs, so a rejected one is
+            // a bug and must not be skipped. Rejections have their own tests.
+            let c = compile(single_rung(elements))
+                .unwrap_or_else(|e| panic!("program {i} rejected: {e}"));
+            assert_eq!(c.hash.len(), 64);
+            let bytes = export_bytecode(&c).unwrap();
+            let c2 = import_bytecode(&bytes).unwrap();
+            assert_eq!(c.instructions, c2.instructions);
         }
     }
 

@@ -42,6 +42,9 @@
   const markers = $derived(Array.from({ length: mCount }, (_, i) => i));
   const inputs = $derived(Array.from({ length: iCount }, (_, i) => i));
   const outputs = $derived(Array.from({ length: qCount }, (_, i) => i));
+  /** In RUN the program owns Q; otherwise a click forces it. */
+  const qForce = $derived(plc.status?.run_state !== "run");
+
   const registers = $derived(Array.from({ length: rCount }, (_, i) => i));
   const internalRegs = $derived(Array.from({ length: mrCount }, (_, i) => i));
 
@@ -125,7 +128,7 @@
 
     <section>
       <div class="sec-title">
-        Outputs Q <span>({rangeNote("Q", plc.memoryConfig.outputs, qCount)})</span>
+        Outputs Q <span>({rangeNote("Q", plc.memoryConfig.outputs, qCount)}{qForce ? " · click = force" : ""})</span>
       </div>
       <div class="tia-table-wrap">
         <table class="tia-table">
@@ -144,9 +147,23 @@
                 <td class="c-addr mono">Q{i}</td>
                 <td class="c-name">{sym?.name ?? ""}</td>
                 <td class="c-val">
-                  <span class="bit" class:on={plc.memory.coils?.[i]}>
-                    {plc.memory.coils?.[i] ? "1" : "0"}
-                  </span>
+                  {#if qForce}
+                    <button
+                      type="button"
+                      class="bit"
+                      class:on={plc.memory.coils?.[i]}
+                      onclick={() => plc.toggleCoil(i)}
+                      title="Click to force"
+                      aria-label="Q{i}"
+                      aria-pressed={plc.memory.coils?.[i] ?? false}
+                    >
+                      {plc.memory.coils?.[i] ? "1" : "0"}
+                    </button>
+                  {:else}
+                    <span class="bit" class:on={plc.memory.coils?.[i]}>
+                      {plc.memory.coils?.[i] ? "1" : "0"}
+                    </span>
+                  {/if}
                 </td>
                 <td class="comment">{sym?.comment ?? ""}</td>
               </tr>
@@ -332,6 +349,7 @@
     border-radius: 3px;
     background: #eef2f5;
     font-family: var(--font-mono);
+    font-size: inherit;
     font-weight: 700;
     cursor: default;
     text-align: center;

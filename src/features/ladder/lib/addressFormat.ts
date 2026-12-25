@@ -117,6 +117,17 @@ export function formatAddress(addr: Address | null | undefined): string {
 }
 
 /**
+ * Why `address` cannot be an operand of MATH, MOVE or CMP: it names one bit of a
+ * word. The compiler would refuse such a program. Null for a whole address.
+ */
+export function wordOperandError(address: Address): string | null {
+  if (address.bit == null) return null;
+  const bit = formatAddress(address);
+  const word = formatAddress({ area: address.area, index: address.index });
+  return `${bit} is a single bit. MATH, MOVE and CMP need a whole word, e.g. ${word}.`;
+}
+
+/**
  * Parse: I0, Q1, M2, MR5, R10, R1.5, IW4, MW20, TV0, CV3, T0, C1, %I0
  */
 export function parseVarString(raw: string): ParsedVar | null {
