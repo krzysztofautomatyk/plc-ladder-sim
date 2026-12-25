@@ -115,6 +115,16 @@ pub fn update_program(
     }
 }
 
+/// Whether the program compiles, without loading it. Changes nothing, so there is
+/// no audit entry.
+#[tauri::command]
+pub fn check_program(program: LadderProgram) -> CommandResult<()> {
+    match compile(program) {
+        Ok(_) => CommandResult::ok(()),
+        Err(e) => CommandResult::err(e.to_string()),
+    }
+}
+
 /// Load built-in demo program.
 #[tauri::command]
 pub fn load_demo_program(state: State<'_, AppState>) -> CommandResult<ProgramInfo> {
@@ -653,5 +663,28 @@ fn current_status(state: &AppState) -> SimStatus {
         modbus_error: mb.last_error,
         fault_code: state.memory.fault_code(),
         fault_message: state.memory.snapshot().fault_message,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_program_answers_as_a_load_would() {
+        let mut program = demo_program();
+        let accepted = check_program(program.clone());
+        assert!(accepted.ok, "{:?}", accepted.error);
+
+        if let Some(rung) = program.rungs.first_mut() {
+            rung.elements.clear();
+            rung.or_branches.clear();
+        }
+        let loaded = compile(program.clone())
+            .map(drop)
+            .map_err(|e| e.to_string());
+        let refused = check_program(program);
+        assert!(!refused.ok);
+        assert_eq!(refused.error, loaded.err());
     }
 }

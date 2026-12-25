@@ -104,6 +104,7 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
 export const api = {
   updateProgram: (program: LadderProgram) =>
     invoke<ProgramInfo>("update_program", { program }),
+  checkProgram: (program: LadderProgram) => invoke<null>("check_program", { program }),
   loadDemo: () => invoke<ProgramInfo>("load_demo_program"),
   start: () => invoke<SimStatus>("start_simulation"),
   stop: () => invoke<SimStatus>("stop_simulation"),

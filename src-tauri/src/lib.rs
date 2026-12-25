@@ -125,6 +125,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::update_program,
+            commands::check_program,
             commands::load_demo_program,
             commands::start_simulation,
             commands::stop_simulation,

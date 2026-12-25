@@ -103,6 +103,7 @@ src-tauri/src/
 | Command | Purpose |
 |---------|---------|
 | `update_program` | Compile ladder JSON → bytecode |
+| `check_program` | Compile without loading; Export uses it |
 | `start_simulation` / `stop_simulation` | Scan control |
 | `get_memory_snapshot` | Process image |
 | `set_cycle_ms` | 5–100 ms scan period |
@@ -136,7 +137,8 @@ Water Tank (program, tags, and the map only while SCADA writes are off), Demo an
 Import (program) and **Mapa rejestrów** (map) ask before they replace unsaved
 edits. Closing the window and ⌘Q ask about all four.
 
-Only an exported file keeps the program. A saved map, tags and allocation live
+Only an exported file keeps the program. One that does not compile is exported too,
+but stays unsaved, because Import refuses such a file. A saved map, tags and allocation live
 until the app is closed.
 
 For the close question the UI reports to `close_guard.rs` whether anything is

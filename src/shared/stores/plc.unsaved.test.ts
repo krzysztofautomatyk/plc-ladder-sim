@@ -52,6 +52,7 @@ vi.mock("../lib/api", async () => {
       getStatus: vi.fn(async () => ok(status())),
       stop: vi.fn(async () => ok(status())),
       updateProgram: vi.fn(async (program: LadderProgram) => accept(program)),
+      checkProgram: vi.fn(async () => ok(null)),
       loadDemo: vi.fn(async () => accept(createDemoProgram())),
       importJson: vi.fn(async (json: string) => accept(JSON.parse(json))),
       getProgram: vi.fn(async () => ok(copy(backend.state.program))),
@@ -192,7 +193,7 @@ describe("Export", () => {
     const { plc, api } = await freshStore();
     const loaded = networks(plc);
     plc.addRung();
-    api.updateProgram.mockResolvedValueOnce(refused("compile error"));
+    api.updateProgram.mockResolvedValueOnce(refused("audit log is full"));
 
     await plc.pushProgram();
     await plc.exportJson();
@@ -200,6 +201,36 @@ describe("Export", () => {
     expect(api.exportJson).not.toHaveBeenCalled();
     expect((await exported()).rungs.length).toBe(loaded + 1);
     expect(plc.programDirty).toBe(false);
+  });
+
+  it("does not count as saved when Import would refuse the file", async () => {
+    const { plc, api } = await freshStore();
+    plc.addRung();
+    api.checkProgram.mockResolvedValueOnce(refused("rung rung_1 has no elements"));
+
+    await plc.exportJson();
+
+    expect(snapshot(api.checkProgram.mock.calls[0]?.[0])).toEqual(snapshot(plc.program));
+    expect(await exported()).toEqual(snapshot(plc.program));
+    expect(plc.programDirty).toBe(true);
+    expect(plc.message).toBe(
+      "Exported editor program · Import refuses this file until the program is fixed (rung rung_1 has no elements)"
+    );
+  });
+
+  it("takes the edit made while the program was being loaded", async () => {
+    const { plc, api } = await freshStore();
+    let reply!: (value: Awaited<ReturnType<typeof api.updateProgram>>) => void;
+    api.updateProgram.mockReturnValueOnce(new Promise((resolve) => (reply = resolve)));
+
+    const pushed = plc.pushProgram();
+    plc.addRung();
+    reply({ ok: true, data: { name: "p", version: "1", hash: "hash", instruction_count: 1 } });
+    await pushed;
+    await plc.exportJson();
+
+    expect(api.exportJson).not.toHaveBeenCalled();
+    expect((await exported()).rungs.length).toBe(networks(plc));
   });
 
   it("takes the editor program after Demo when the program cannot be read back", async () => {
@@ -315,6 +346,32 @@ describe.each(projectLoads)("$action with an edited program", ({ act, call, name
 
     expect(snapshot(plc.program)).toEqual(program);
     expect(plc.programDirty).toBe(true);
+  });
+});
+
+describe("the selected network after a load", () => {
+  it.each(projectLoads)("is one of the new program: $action", async ({ act }) => {
+    const { plc, unsaved } = await freshStore();
+    plc.addRung();
+    plc.selectedBranch = 0;
+
+    const done = act(plc);
+    unsaved.answer(true);
+    await done;
+
+    const ids = plc.program.rungs.map((rung) => rung.id);
+    expect(plc.selectedRungId === null || ids.includes(plc.selectedRungId)).toBe(true);
+    expect(plc.selectedBranch).toBeNull();
+  });
+
+  it("stays when the same program is read back", async () => {
+    const { plc } = await freshStore();
+    const second = plc.program.rungs[1].id;
+    plc.selectedRungId = second;
+
+    await plc.refreshProgramFromBackend();
+
+    expect(plc.selectedRungId).toBe(second);
   });
 });
 

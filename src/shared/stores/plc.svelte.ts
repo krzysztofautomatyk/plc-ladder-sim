@@ -322,6 +322,12 @@ class PlcStore {
 
   /** A program that arrived from outside the editor: nothing in it is unsaved. */
   private showLoadedProgram(program: LadderProgram) {
+    // A network of the previous program would take the next instruction unseen.
+    if (!program.rungs.some((r) => r.id === this.selectedRungId)) {
+      this.selectedRungId = null;
+      this.selectedBranch = null;
+      this.selectedParallel = null;
+    }
     this.program = program;
     this.savedContent = programContent(program);
     this.acceptedContent = this.savedContent;
@@ -752,7 +758,13 @@ class PlcStore {
         this.message = "Exported program JSON (client)";
       }
     } else {
+      // A file that Import would refuse is no way back to this program.
+      const check = await api.checkProgram(normalizeProgram(this.program));
       downloadText(filename, editorText);
+      if (!check.ok) {
+        this.message = `Exported editor program · Import refuses this file until the program is fixed${errorDetail(check.error)}`;
+        return;
+      }
       this.message = "Exported editor program · not loaded into the PLC";
     }
     this.savedContent = content;
