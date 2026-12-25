@@ -159,6 +159,31 @@ function errorDetail(error: string | null | undefined): string {
   return error ? ` (${error})` : "";
 }
 
+/** Set when the file is no longer the one read at startup. */
+function goneText(problem: AuditProblem | null): string | null {
+  if (problem?.type !== "not_saving") return null;
+  switch (problem.cause.type) {
+    case "missing":
+      return "The log file is missing now, so it is not checked.";
+    case "changed":
+      return "The log file was changed while the app was running, so its current content is not checked.";
+    case "io":
+      return null;
+  }
+}
+
+/** The check was made at startup; it says nothing about a file that is gone. */
+function exportCheckText({ problem, break_line: line, checked }: AuditStatus): string {
+  const gone = goneText(problem);
+  if (gone) {
+    return line === null
+      ? gone
+      : `At startup the chain check failed at line ${line} of the log file. ${gone}`;
+  }
+  if (line !== null) return `Chain check failed at line ${line} of the log file.`;
+  return checked ? "Chain check passed." : "No log file was found at startup to check.";
+}
+
 /** What an export says; `status` is `null` when the state of the file is unknown. */
 export function auditExportText(
   result: CommandResult<AuditReport>,
@@ -181,11 +206,8 @@ export function auditExportText(
   // A report that fails beside a state without a break cannot be explained.
   if (line === null && !result.data.chain_valid) return unknown;
 
-  let check = "No log file was found at startup to check.";
-  if (line !== null) check = `Chain check failed at line ${line} of the log file.`;
-  else if (status.checked) check = "Chain check passed.";
   const waiting = writeFails(problem) ? ` Entries not saved to the log file: ${unsaved}.` : "";
-  return `${exported}. ${check}${waiting}`;
+  return `${exported}. ${exportCheckText(status)}${waiting}`;
 }
 
 export function auditLoadErrorText(error: string | null | undefined): string {

@@ -123,7 +123,7 @@ Układ: tytuł (700) w osobnej linii, pod nim treść, potem `File:` lub `Folder
 Reguły:
 
 - **D nie orzeka o przyczynie.** Nie używa słów `tampered`, `modified`, `corrupted`, `evidence`, `attack`. Prawdziwy plik użytkownika jest przerwany, bo dawne wersje zaczynały nowy łańcuch przy każdym starcie.
-- "W, plik zniknął" i "W, plik zmieniony" to ten sam rodzaj problemu co W (badge, ukrywanie, eksport i logi bez różnic), tylko z inną treścią. Backend oznacza przyczynę osobnym polem; okno nie rozpoznaje go po tekście błędu, bo ten zależy od systemu i języka.
+- "W, plik zniknął" i "W, plik zmieniony" to ten sam rodzaj problemu co W (badge, ukrywanie i logi bez różnic), tylko z inną treścią, także po eksporcie (D-27). Backend oznacza przyczynę osobnym polem; okno nie rozpoznaje go po tekście błędu, bo ten zależy od systemu i języka.
 - D nie ma linii `Error:`, bo przerwa nie jest błędem systemu.
 - `{line}` to numer linii w pliku liczony od 1, razem z pustymi (tak jak w edytorze tekstu). Jest to pierwsza linia, której nie da się odczytać albo która nie pasuje do poprzedniej (`prev_hash`, `entry_hash` lub `sequence`). Ten sam numer pojawia się w pasku, w widoku, w logu i w komunikacie po eksporcie. Gdy żadna linia nie jest czytelna, `{line}` to pierwsza niepusta.
 - `{path}` i `{folder}` to pełna ścieżka bezwzględna, bez skracania i bez `~`, możliwa do zaznaczenia i skopiowania.
@@ -179,6 +179,9 @@ Istniejący akapit pod nagłówkiem, z dodanym `role="status"`. Store najpierw o
 | Brak problemów | `Report exported. Entries: {n}. Chain check passed.` |
 | Brak pliku przy starcie (D-26) | `No log file was found at startup to check.` w miejscu `Chain check passed.`, także przy W i F |
 | W, F | `Report exported. Entries: {n}. Chain check passed. Entries not saved to the log file: {k}.` |
+| W, plik zniknął (D-27) | `Report exported. Entries: {n}. The log file is missing now, so it is not checked. Entries not saved to the log file: {k}.` |
+| W, plik zmieniony (D-27) | `Report exported. Entries: {n}. The log file was changed while the app was running, so its current content is not checked. Entries not saved to the log file: {k}.` |
+| D razem z plikiem, który zniknął lub się zmienił (D-27) | jak wyżej, z `At startup the chain check failed at line {line} of the log file.` przed zdaniem o pliku |
 | D | `Report exported. Entries: {n}. Chain check failed at line {line} of the log file.` |
 | W + D | `Report exported. Entries: {n}. Chain check failed at line {line} of the log file. Entries not saved to the log file: {k}.` |
 | U | `Report exported. Entries: {n}, this session only. The log file could not be read.` |
