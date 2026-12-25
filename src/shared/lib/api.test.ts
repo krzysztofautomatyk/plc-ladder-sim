@@ -49,6 +49,14 @@ describe("in a browser", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it("answers get_modbus_status with a stopped server", async () => {
+    const res = await api.getModbusStatus();
+
+    expect(res.data).toMatchObject({ enabled: false, running: false, last_error: "" });
+    // The store asks every second, so this answer is not logged.
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it("answers get_audit_status with a log that has no problem", async () => {
     const res = await api.getAuditStatus();
 

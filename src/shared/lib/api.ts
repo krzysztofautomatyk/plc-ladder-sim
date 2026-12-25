@@ -44,6 +44,20 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
       data: { path: null, problem: null, checked: false, break_line: null, unsaved: 0, outage: 0 } as T,
     };
   }
+  // No server in the browser. Not logged: the store asks every second.
+  if (cmd === "get_modbus_status") {
+    return {
+      ok: true,
+      data: {
+        enabled: false,
+        running: false,
+        port: 5020,
+        bind: "127.0.0.1",
+        write_enabled: false,
+        last_error: "",
+      } as T,
+    };
+  }
   console.warn(`[mock] ${cmd}`, _args);
   if (cmd === "get_status") {
     return {
@@ -62,19 +76,6 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
         modbus_error: "",
         fault_code: 0,
         fault_message: "",
-      } as T,
-    };
-  }
-  if (cmd === "get_modbus_status") {
-    return {
-      ok: true,
-      data: {
-        enabled: false,
-        running: false,
-        port: 5020,
-        bind: "127.0.0.1",
-        write_enabled: false,
-        last_error: "",
       } as T,
     };
   }

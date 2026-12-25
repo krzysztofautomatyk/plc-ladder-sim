@@ -907,7 +907,7 @@ impl ServerThread {
 
     /// Close the port and every connection; returns once both are gone.
     fn stop(self) {
-        // Fails only if the server has already ended by itself.
+        // Fails only if the server thread has panicked.
         let _ = self.shutdown.send(());
         if self.thread.join().is_err() {
             error!(target: "modbus", "Modbus server thread panicked");
@@ -1059,7 +1059,7 @@ impl ModbusController {
             record();
             return Ok(());
         }
-        // A server that ended by itself still has a thread to join.
+        // A server thread that panicked still has to be joined.
         if let Some(server) = lifecycle.server.take() {
             server.stop();
         }
@@ -2625,6 +2625,22 @@ pub(crate) mod tests {
         write_r0(&mut new, 3).unwrap();
         assert_eq!(memory.get_holding(0).unwrap(), 3);
         controller.stop();
+    }
+
+    #[test]
+    fn running_server_reports_its_problem_in_the_status() {
+        let (controller, _memory, _port) = running_server();
+        // A real accept failure needs a process without free descriptors, so this
+        // only checks that the server writes to what `status` reads.
+        assert_eq!(Arc::strong_count(&controller.last_error), 2);
+
+        *controller.last_error.lock() = "cannot accept new connections".into();
+        let status = controller.status();
+        assert!(status.running);
+        assert_eq!(status.last_error, "cannot accept new connections");
+
+        assert_eq!(controller.stop().last_error, "");
+        assert_eq!(Arc::strong_count(&controller.last_error), 1);
     }
 
     #[test]
