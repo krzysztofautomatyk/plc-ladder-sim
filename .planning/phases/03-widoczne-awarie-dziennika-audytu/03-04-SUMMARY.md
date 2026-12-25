@@ -210,7 +210,7 @@ Jedna linia inna niż `PASS` w `results.jsonl`:
 
 Szczegóły w `deferred-items.md`.
 
-- `Export report` w aplikacji prawdopodobnie nie zapisuje żadnego pliku, choć komunikat mówi `Report exported.` (brak `on_download`; tak było przed fazą). Wynika ze źródeł wry, w oknie nie sprawdzone.
+- `Export report`: ze źródeł wry wynikało, że plik może się nie zapisywać. **Sprawdzone później w oknie (2026-12-25, macOS): plik raportu powstaje**, więc to podejrzenie jest nieaktualne.
 - Przy 1024x700, obu paskach i ścieżce o 244 znakach paski mają razem 275.6 px (UI-SPEC szacował najwyżej ok. 220), a obszar LAD 71 px. Ze ścieżką długości zwykłej instalacji (85 znaków, podstawioną w stronie) pasek dziennika ma 147.7 px, razem z FAULT 206.9 px, a LAD 140.1 px.
 
 ## User Setup Required
