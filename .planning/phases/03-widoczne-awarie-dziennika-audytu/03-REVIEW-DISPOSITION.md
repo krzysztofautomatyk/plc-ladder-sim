@@ -17,7 +17,7 @@ findings:
     title: "Log będący wiszącym symlinkiem daje stały, błędny komunikat"
   - id: IN-02
     severity: info
-    disposition: skipped
+    disposition: fixed
     title: "Po wykryciu zmienionego lub brakującego pliku eksport nadal mówi \"Chain check passed.\""
   - id: IN-03
     severity: info
@@ -37,7 +37,7 @@ findings:
     title: "Obsługa kliknięć w oknie jest sprawdzana tylko skryptem spoza repozytorium, a `Refresh` praktycznie wcale"
 open: 1
 total: 8
-recorded: 2026-12-25T09:12:40Z
+recorded: 2026-12-25T13:11:10Z
 ---
 
-IN-02 zostaje bez zmian, bo tekst eksportu ustala zatwierdzony UI-SPEC. IN-06 jest otwarte: przycisk `Refresh` sprawdzono po przeglądzie osobną próbą w oknie (krok 13 w `03-04-SUMMARY.md`), ale kliknięcia nadal nie mają testu w repozytorium, a `cut_back` nie był uruchamiany na Windows.
+IN-02 poprawiono w `eec9641` po decyzji użytkownika przy UAT (D-27). `chain_valid` w raporcie JSON zostaje bez zmian, bo opisuje wpisy zawarte w raporcie. IN-06 jest otwarte: przycisk `Refresh` sprawdzono po przeglądzie osobną próbą w oknie (krok 13 w `03-04-SUMMARY.md`), ale kliknięcia nadal nie mają testu w repozytorium, a `cut_back` nie był uruchamiany na Windows.

@@ -165,8 +165,11 @@ Osobna kopia (`com.plc-ladder-sim.verify`, debug, `--features dev-mcp`, port 503
 | 11 Powtórzona ostatnia linia (dodatkowy) | Pasek i badge z linią kopii, tabela pokazuje oba egzemplarze | `line=25`, `badges=["BREAK AT LINE 25"]`, `rows=31`, `copies=2` | PASS |
 | 12 Brak pliku, który był (dodatkowy) | Dziennik usunięty między startami: `NEW LOG`, bez paska. Dowiązanie do brakującego pliku: pasek U, cel nie powstaje | `badges=["NEW LOG"]`, `linkError=No such file or directory (os error 2)` | PASS |
 | 13 Przycisk `Refresh` (dodatkowy) | Wpis dodany tuż po samoczynnym odczycie: bez kliknięcia tabela zostaje stara, po kliknięciu ma nowy wpis | dwie próby bez kliknięcia: 5 na 5 i 7 na 7 wierszy, 0 odczytów; dwie z kliknięciem: 6 na 7 i 8 na 9, obie komendy w 20 ms | PASS |
+| 14 Eksport, gdy plik zniknął lub się zmienił (dodatkowy, `eec9641`) | Bez `Chain check passed.`, obca treść nietknięta, po odłożeniu oryginału znów zdane sprawdzenie | brak pliku: `The log file is missing now, so it is not checked.`; zmieniony: `The log file was changed while the app was running, so its current content is not checked.`; po powrocie `Chain check passed.` | PASS |
 
 Krok 13 dodano po ponownym przeglądzie. Recenzent słusznie zauważył, że kroki 7b, 9, 11 i 12 przeszłyby także z martwym przyciskiem, bo widok sam czyta wpisy co 5 s, a stan co 1 s. Skrypt to `smoke-refresh.mjs`, wynik jest w `results-refresh.jsonl`.
+
+Krok 14 sprawdza poprawkę po UAT (D-27) na nowo zbudowanej kopii. Skrypt to `smoke-export.mjs`, wynik jest w `results-export.jsonl`. Po poprawce pełny zestaw: 465 testów Vitest, 208 testów Rust, reszta bez uwag. Kroków 1-13 nie powtarzano, bo zmienił się tylko tekst po eksporcie. Próba sprawdza komunikat, a nie zapis pliku raportu: testowy katalog domowy nie miał folderu `Downloads`.
 
 Stanu bez katalogu danych (N) i systemu Windows w oknie nie sprawdzono. Linuksa też nie.
 
