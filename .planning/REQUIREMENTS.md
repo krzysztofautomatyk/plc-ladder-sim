@@ -22,12 +22,12 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 
 ### Audyt
 
-- [ ] **AUDIT-01**: Nieudany zapis wpisu do pliku daje widoczne ostrzeżenie w UI i w logach, a operacja i symulacja działają dalej
-- [ ] **AUDIT-02**: Nieczytelny plik audytu przy starcie nie jest traktowany jak pierwsze uruchomienie i użytkownik widzi ostrzeżenie
-- [ ] **AUDIT-03**: Uszkodzony łańcuch zawsze daje ostrzeżenie, także gdy żadnej linii nie da się sparsować
+- [x] **AUDIT-01**: Nieudany zapis wpisu do pliku daje widoczne ostrzeżenie w UI i w logach, a operacja i symulacja działają dalej
+- [x] **AUDIT-02**: Nieczytelny plik audytu przy starcie nie jest traktowany jak pierwsze uruchomienie i użytkownik widzi ostrzeżenie
+- [x] **AUDIT-03**: Uszkodzony łańcuch zawsze daje ostrzeżenie, także gdy żadnej linii nie da się sparsować
 - [ ] **AUDIT-04**: Każda zmiana stanu z aplikacji tworzy wpis audytu, w tym wymuszenia Q/M/R/MR, dodanie i usunięcie symbolu oraz czyszczenie logów
 - [ ] **AUDIT-05**: Zapisy Modbus są odnotowane zbiorczo: pierwszy zapis i odmowy tworzą wpisy, a kolejne zapisy są zliczane
-- [ ] **AUDIT-06**: Dokumentacja opisuje, przed czym łańcuch audytu chroni, a przed czym nie
+- [x] **AUDIT-06**: Dokumentacja opisuje, przed czym łańcuch audytu chroni, a przed czym nie
 
 ### Bezpieczny stan
 
@@ -86,12 +86,12 @@ Odłożone.
 | DEP-04 | Phase 01.1 | Complete |
 | DEP-05 | Phase 01.1 | Complete |
 | DEP-06 | Phase 01.1 | Complete |
-| AUDIT-01 | Phase 3 | Pending |
-| AUDIT-02 | Phase 3 | Pending |
-| AUDIT-03 | Phase 3 | Pending |
+| AUDIT-01 | Phase 3 | Complete |
+| AUDIT-02 | Phase 3 | Complete |
+| AUDIT-03 | Phase 3 | Complete |
 | AUDIT-04 | Phase 4 | Pending |
 | AUDIT-05 | Phase 4 | Pending |
-| AUDIT-06 | Phase 3 | Pending |
+| AUDIT-06 | Phase 3 | Complete |
 | SAFE-01 | Phase 2 | Complete |
 | SAFE-02 | Phase 2 | Complete |
 | SAFE-03 | Phase 2 | Complete |
