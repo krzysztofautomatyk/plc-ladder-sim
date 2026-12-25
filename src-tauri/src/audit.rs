@@ -56,7 +56,7 @@ pub struct AuditReport {
 /// State of the log file, as the window reads it.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct AuditStatus {
-    /// Full path of the log file; `None` while no path is set.
+    /// Full path of the log file; `None` without a data folder.
     pub path: Option<String>,
     pub problem: Option<AuditProblem>,
     /// First break of the chain, as a line number of the file.
@@ -108,6 +108,8 @@ enum FileUse {
 
 /// Why a line did not reach the file.
 enum WriteFail {
+    /// The data folder cannot be created.
+    Folder(PathBuf, io::Error),
     Missing,
     Changed,
     /// A file that this session has not read is where it wanted to create one.
@@ -118,6 +120,12 @@ enum WriteFail {
 impl WriteFail {
     fn into_problem(self) -> AuditProblem {
         let cause = match self {
+            Self::Folder(folder, e) => {
+                return AuditProblem::Folder {
+                    folder: folder.display().to_string(),
+                    error: e.to_string(),
+                }
+            }
             Self::Missing => WriteCause::Missing,
             Self::Changed => WriteCause::Changed,
             Self::Io(e) => WriteCause::Io {
@@ -222,11 +230,19 @@ impl Inner {
 
     /// Opens the log for appending, and is the one place that can create it:
     /// when it was not there at start-up and nothing has been written to it. A
-    /// file that vanished is not started anew, in the middle of the chain.
+    /// file that vanished is not started anew, in the middle of the chain. The
+    /// data folder is created here too, so that a later entry can still do it.
     fn open_for_append(&mut self, path: &Path) -> Result<File, WriteFail> {
         let mut options = OpenOptions::new();
         options.read(true).append(true);
-        if self.usage != FileUse::ToCreate {
+        if self.usage == FileUse::ToCreate {
+            // Told apart from the file by the step that failed: both steps can
+            // answer `AlreadyExists`.
+            if let Some(folder) = path.parent() {
+                std::fs::create_dir_all(folder)
+                    .map_err(|e| WriteFail::Folder(folder.to_path_buf(), e))?;
+            }
+        } else {
             match options.open(path) {
                 Ok(file) => return Ok(file),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -271,11 +287,23 @@ impl Inner {
             .as_ref()
             .map(|p| p.display().to_string())
             .unwrap_or_default();
+        // The folder and the file are one kind of failure: writing. Its path is
+        // the one the window shows, so the folder for a folder.
+        let writing_fails = matches!(
+            next,
+            Some(AuditProblem::Folder { .. } | AuditProblem::NotSaving { .. })
+        );
+        if writing_fails && self.problem.is_none() {
+            self.outage = self.outage.saturating_add(1);
+        }
         match &next {
+            Some(AuditProblem::NoFolder { error }) => {
+                warn!(error = %error, "audit log has no data folder")
+            }
+            Some(AuditProblem::Folder { folder, error }) => {
+                warn!(path = %folder, error = %error, "audit log not saved")
+            }
             Some(AuditProblem::NotSaving { cause }) => {
-                if self.problem.is_none() {
-                    self.outage = self.outage.saturating_add(1);
-                }
                 let error = match cause {
                     WriteCause::Io { error } => error,
                     WriteCause::Missing => MISSING_TEXT,
@@ -283,7 +311,6 @@ impl Inner {
                 };
                 warn!(path = %path, error = %error, "audit log not saved");
             }
-            Some(AuditProblem::NoFolder { .. } | AuditProblem::Folder { .. }) => {}
             Some(AuditProblem::Unreadable { error }) => warn!(
                 path = %path,
                 error = %error,
@@ -307,18 +334,31 @@ impl AuditTrail {
         })
     }
 
-    /// Reads the log of earlier sessions, so that the hash chain **continues
-    /// across application restarts**. Call once, before the first `record`.
+    /// Takes the data folder, or why the system gave none, and reads the log
+    /// of earlier sessions in it, so that the hash chain **continues across
+    /// application restarts**. Call once, before the first `record`.
     ///
     /// Returns `(loaded_count, chain_intact)`. `chain_intact` is `false` when a
     /// line is not a readable entry, when the chain does not validate and when
     /// the file could not be read at all. Only a missing file is a first run.
     pub fn open(&self, data_dir: Result<PathBuf, String>) -> (usize, bool) {
-        let Ok(dir) = data_dir else {
-            return (0, true);
+        let dir = match data_dir {
+            Ok(dir) => dir,
+            Err(error) => {
+                let problem = AuditProblem::NoFolder { error };
+                self.inner.write().set_problem(Some(problem), 0);
+                return (0, true);
+            }
         };
-        let _ = std::fs::create_dir_all(&dir);
         let path = dir.join(LOG_FILE);
+        // A folder that cannot be created is not read either: the error of that
+        // read differs between systems. The first entry reports the folder.
+        if std::fs::create_dir_all(&dir).is_err() {
+            let mut inner = self.inner.write();
+            inner.path = Some(path);
+            inner.usage = FileUse::ToCreate;
+            return (0, true);
+        }
         let read = std::fs::read(&path);
         let mut inner = self.inner.write();
         inner.path = Some(path);
