@@ -100,11 +100,11 @@ Plans:
   2. Gdy plik audytu istnieje, ale nie da się go odczytać (brak uprawnień, niepoprawne kodowanie), po starcie widać ostrzeżenie. Prawdziwe pierwsze uruchomienie, bez pliku, ostrzeżenia nie daje.
   3. Uszkodzony łańcuch daje ostrzeżenie po każdym starcie, także gdy w pliku nie ma ani jednej linii, którą da się sparsować.
   4. Dokumentacja mówi, że łańcuch wykrywa zmianę lub usunięcie wpisów w środku pliku, a nie wykrywa przepisania całego pliku ani obcięcia jego końca.
-**Plans**: 4 plans
+**Plans**: 1/4 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 03-01-PLAN.md — Nieudany zapis widoczny w pasku okna; wpisy czekają w pamięci, a aplikacja dopisuje tylko do pliku w stanie, w jakim go zostawiła (AUDIT-01, AUDIT-02)
+- [x] 03-01-PLAN.md — Nieudany zapis widoczny w pasku okna; wpisy czekają w pamięci, a aplikacja dopisuje tylko do pliku w stanie, w jakim go zostawiła (AUDIT-01, AUDIT-02)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 03-02-PLAN.md — Start: brak katalogu danych, numer linii pierwszej przerwy, ostrzeżenie także bez czytelnych linii, wynik sprawdzenia zgodny ze stanem pliku (AUDIT-01, AUDIT-02, AUDIT-03)
@@ -138,5 +138,5 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4
 | 1. Punkt odniesienia i awarie silnika | 3/3 | Complete    | 2026-12-24 |
 | 1.1. Naprawa podatności zależności | 3/3 | Complete    | 2026-12-24 |
 | 2. Zerowanie Q przy FAULT i STOP | 4/4 | Complete    | 2026-12-25 |
-| 3. Widoczne awarie dziennika audytu | 0/4 | Not started | - |
+| 3. Widoczne awarie dziennika audytu | 1/4 | In Progress | - |
 | 4. Audyt i testy zmian stanu | 0/TBD | Not started | - |
