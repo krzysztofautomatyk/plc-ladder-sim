@@ -69,6 +69,8 @@ type ScanJob = Box<dyn FnOnce() + Send + 'static>;
 /// Internal timer instance state (ET in ms, previous IN, Q).
 #[derive(Debug, Clone, Default)]
 struct TimerState {
+    /// Element id of the block this state belongs to.
+    owner: String,
     et_ms: u32,
     prev_in: bool,
     q: bool,
@@ -77,6 +79,8 @@ struct TimerState {
 /// Counter state: CV + edge detect on CU/CD.
 #[derive(Debug, Clone, Default)]
 struct CounterState {
+    /// Element id of the block this state belongs to.
+    owner: String,
     cv: u16,
     prev_cu: bool,
     q: bool,
@@ -419,6 +423,8 @@ impl PlcEngine {
                 fault_message: String::new(),
             });
         };
+
+        self.claim_block_states(prog, timers, counters)?;
 
         let mut power = true; // each rung starts with left power rail TRUE
         let mut or_accum = false;
@@ -790,6 +796,64 @@ impl PlcEngine {
             fault_code: 0,
             fault_message: String::new(),
         })
+    }
+
+    /// Start every timer and counter that has no state of its own from zero: all
+    /// of them in the first scan of a run, and in RUN those of a newly loaded
+    /// program that took the number of a removed block. Editing a block keeps
+    /// its id, and so its state. Done before the first instruction, because a
+    /// contact ahead of the block would still read the old done bit.
+    fn claim_block_states(
+        &self,
+        program: &CompiledProgram,
+        timers: &mut HashMap<u16, TimerState>,
+        counters: &mut HashMap<u16, CounterState>,
+    ) -> Result<(), ScanError> {
+        for instr in &program.instructions {
+            match instr {
+                Instruction::Ton {
+                    timer_index: index,
+                    element_id,
+                    ..
+                }
+                | Instruction::Tof {
+                    timer_index: index,
+                    element_id,
+                    ..
+                }
+                | Instruction::Rto {
+                    timer_index: index,
+                    element_id,
+                    ..
+                } if timers.get(index).is_none_or(|st| st.owner != *element_id) => {
+                    let st = TimerState {
+                        owner: element_id.clone(),
+                        ..Default::default()
+                    };
+                    self.write_timer_regs(*index, &st)?;
+                    timers.insert(*index, st);
+                }
+                Instruction::Ctu {
+                    counter_index: index,
+                    element_id,
+                    ..
+                }
+                | Instruction::Ctd {
+                    counter_index: index,
+                    element_id,
+                    ..
+                } if counters.get(index).is_none_or(|st| st.owner != *element_id) => {
+                    let st = CounterState {
+                        owner: element_id.clone(),
+                        ..Default::default()
+                    };
+                    self.write_counter_regs(*index, &st)?;
+                    counters.insert(*index, st);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     fn write_timer_regs(&self, timer_index: u16, st: &TimerState) -> Result<(), ScanError> {
@@ -1581,6 +1645,23 @@ mod tests {
 
         assert!(!mem.get_coil(0).unwrap());
         assert_eq!(mem.scan_count(), 0);
+    }
+
+    #[test]
+    fn stop_request_alone_prevents_the_next_scan() {
+        let (mem, eng) = coil_q0_engine();
+        let (tx, _rx) = channel();
+        let gate = eng.scan_gate.lock();
+        eng.start(Sink(tx)).unwrap();
+
+        // `stop` has set the flag and is still waiting for the gate.
+        eng.stop_flag.store(true, Ordering::SeqCst);
+        drop(gate);
+        wait_idle(&eng);
+
+        assert_eq!(mem.scan_count(), 0);
+        assert_eq!(mem.run_state(), PlcRunState::Stop);
+        assert!(!mem.get_coil(0).unwrap());
     }
 
     /// Stalls the clearing of Q while the engine leaves RUN, and checks that
@@ -2487,6 +2568,101 @@ mod tests {
         scan.scan(&eng, 20);
         assert!(!mem.get_coil(2).unwrap());
         assert_eq!(mem.get_holding(COUNTER_HR_BASE).unwrap(), 0);
+    }
+
+    fn pulse_counter(id: &str, preset: u16) -> LadderProgram {
+        single_rung_program(
+            "ctu",
+            vec![
+                LadderElement::ContactNo {
+                    id: "pulse".into(),
+                    address: Address::discrete(0),
+                },
+                LadderElement::Ctu {
+                    id: id.into(),
+                    preset,
+                    counter_index: 0,
+                    done_address: Some(Address::coil(0)),
+                    reset_address: None,
+                },
+            ],
+        )
+    }
+
+    #[test]
+    fn new_block_does_not_inherit_the_state_of_the_one_it_replaced() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let mut scan = ScanState::default();
+        eng.load_program(compile(pulse_counter("old", 1)).unwrap());
+        mem.set_discrete(0, true).unwrap();
+        scan.scan(&eng, 20);
+        assert!(mem.get_coil(0).unwrap());
+
+        // Loaded in RUN: another counter that took the freed number.
+        mem.set_discrete(0, false).unwrap();
+        eng.load_program(compile(pulse_counter("new", 1000)).unwrap());
+        scan.scan(&eng, 20);
+        assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.get_holding(COUNTER_HR_BASE).unwrap(), 0);
+    }
+
+    #[test]
+    fn edited_block_keeps_its_state_when_reloaded_in_run() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let mut scan = ScanState::default();
+        eng.load_program(compile(pulse_counter("c", 5)).unwrap());
+        mem.set_discrete(0, true).unwrap();
+        scan.scan(&eng, 20);
+        mem.set_discrete(0, false).unwrap();
+        eng.load_program(compile(pulse_counter("c", 7)).unwrap());
+        scan.scan(&eng, 20);
+        assert_eq!(mem.get_holding(COUNTER_HR_BASE).unwrap(), 1);
+    }
+
+    /// A contact ahead of the timer reads the done bit before the timer runs.
+    #[test]
+    fn done_bit_of_an_earlier_run_is_not_seen_by_the_first_scan() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let mut prog = single_rung_program(
+            "stale",
+            vec![
+                LadderElement::ContactNo {
+                    id: "t0_done".into(),
+                    address: Address::holding(TIMER_HR_BASE + 1),
+                },
+                LadderElement::CoilSet {
+                    id: "latch".into(),
+                    address: Address::coil(0),
+                },
+            ],
+        );
+        prog.rungs.push(Rung {
+            id: "r1".into(),
+            comment: String::new(),
+            enabled: true,
+            or_branches: vec![],
+            elements: vec![
+                LadderElement::ContactNo {
+                    id: "in".into(),
+                    address: Address::discrete(0),
+                },
+                LadderElement::Ton {
+                    id: "ton".into(),
+                    preset_ms: 1000,
+                    timer_index: 0,
+                    done_address: None,
+                },
+            ],
+        });
+        eng.load_program(compile(prog).unwrap());
+        mem.set_timer_image(0, 1000, true).unwrap();
+
+        // A new run: the timer states start empty.
+        ScanState::default().scan(&eng, 20);
+        assert!(!mem.get_coil(0).unwrap());
     }
 
     #[test]

@@ -146,6 +146,11 @@ refinement:
 - **Retained:** I, M, R, MR and the timer and counter image in holding registers
   keep their values. The internal state of the blocks does not: the next RUN
   counts every timer and counter from zero, RTO included.
+  Their image (ET/CV and the done bit) is reset before the first scan, so a contact
+  ahead of the block does not see the old done bit.
+- **Loading a program in RUN:** a block keeps its state while its element id stays,
+  so editing a preset does not restart it. A new block starts from zero, also when
+  it takes the number of a removed one.
 - **Only on leaving RUN:** STOP while the engine is already stopped or faulted
   changes nothing. RUN does not clear Q either, so a forced output keeps its value
   in RUN until the program writes it. One the program never writes stays until the

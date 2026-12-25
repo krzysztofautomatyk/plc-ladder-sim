@@ -176,7 +176,9 @@ impl PlcMemory {
         Ok(())
     }
 
-    /// Set every output Q to 0 under one lock, so no reader sees half of them.
+    /// Set every output Q to 0 under one lock, so no snapshot has half of them.
+    /// Modbus reads coils one at a time, so a read that overlaps the clearing
+    /// can still mix both.
     pub fn clear_coils(&self) {
         self.coils.write().fill(false);
     }
