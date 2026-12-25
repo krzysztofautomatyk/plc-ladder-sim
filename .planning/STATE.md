@@ -3,7 +3,7 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Zerowanie Q przy FAULT i STOP
 status: verifying
-stopped_at: Completed 02-04-PLAN.md
+stopped_at: Phase 02 verified 39/39, waiting for UAT test 12
 last_updated: "2026-12-25T03:19:02.145Z"
 last_activity: 2026-12-25
 last_activity_desc: Completed quick tasks 261225-2q7 and 261225-5sq
@@ -27,9 +27,9 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 
 ## Current Position
 
-Phase: 02 (Zerowanie Q przy FAULT i STOP) — EXECUTING
+Phase: 02 (Zerowanie Q przy FAULT i STOP) — VERIFYING
 Plan: 4 of 4
-Status: Phase complete — ready for verification
+Status: Zweryfikowana 39/39 (human_needed), przegląd kodu GO; do zamknięcia brakuje potwierdzenia UAT 12 przez użytkownika
 Last activity: 2026-12-25 - Completed quick task 261225-5sq: Deweloperski serwer MCP: narzędzia window, menu, logs i plc_state
 
 Progress: [████░░░░░░] 40%
@@ -96,6 +96,8 @@ Recent decisions affecting current work:
 - [Phase 02]: Adres z bitem jako operand MOVE, MATH lub CMP jest błędem kompilacji (CompileError::BitAddressAsWord)
 - [Phase 02]: Powtórzony numer timera lub licznika jest błędem kompilacji; liczą się tylko włączone sieci, pule TON/TOF/RTO i CTU/CTD są osobne
 - [Phase 02]: Dokumentacja mówi wprost, że STOP nie chroni przed klientem Modbus z prawem zapisu i że timery i liczniki (także RTO) po RUN liczą od zera
+- [Phase 02]: Stan timera i licznika należy do bloku (id i numer): nowy, usunięty lub przenumerowany blok startuje od zera razem z adresem done
+- [Phase 02]: Zmiany w programie, tagach, mapie i alokacji są niezapisane, dopóki nie trafią do pliku lub zapisu; podmiana projektu i zamknięcie okna pytają
 - [Phase 02]: SAFE-06 i SAFE-08 potwierdzone w oknie Tauri: kroki 2-4, 6 i 7 testu dymnego 02-04 mają PASS; trzy human-checki czekają na człowieka
 
 ### Pending Todos

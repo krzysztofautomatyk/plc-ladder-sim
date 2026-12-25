@@ -103,7 +103,7 @@ Instalacja frameworka nie jest potrzebna.
 | Resolved | 5 |
 | Escalated | 0 |
 
-Luki wykryły przeglądy kodu, nie próbkowanie w trakcie fazy: flaga STOP w `scan_step` bez testu (`b4e4659`), adres done bez testu (`a05fc7b`) i powrót stanu usuniętego bloku bez testu (`a05fc7b`). Dwie ostatnie wskazał weryfikator fazy: dziedziczenie stanu przez nowy timer i stary bit done licznika były sprawdzone tylko dla drugiego rodzaju bloku. Każdy nowy test sprawdzono próbą kontrolną na kodzie bez poprawki.
+Próbkowanie w trakcie fazy nie wykryło tych luk. Trzy wskazały przeglądy kodu: flaga STOP w `scan_step` bez testu (`b4e4659`), adres done bez testu (`a05fc7b`) i powrót stanu usuniętego bloku bez testu (`a05fc7b`). Dwie kolejne wskazał weryfikator fazy (`c803222`): dziedziczenie stanu przez nowy blok sprawdzał tylko test licznika, a stary bit done tylko test timera. Każdy nowy test sprawdzono próbą kontrolną: na kodzie bez poprawki albo z celowo wprowadzonym błędem.
 
 Pozycje ręczne: klik Q, RUN i STOP oraz komunikaty potwierdził użytkownik (UAT 1 do 4). Zapis Q5 przez Modbus przy STOP sprawdził agent w prawdziwym oknie. Czytelność paska FAULT czeka na użytkownika (UAT 12).
 
