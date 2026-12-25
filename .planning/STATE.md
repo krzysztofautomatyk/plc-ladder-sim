@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Widoczne awarie dziennika audytu
 status: executing
-stopped_at: Completed 03-01-PLAN.md
-last_updated: "2026-12-25T08:17:51.010Z"
+stopped_at: Completed 03-02-PLAN.md
+last_updated: "2026-12-25T08:27:05.155Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 03 execution started
-state_head: 348dd5483cb9532d46ee880f2d33f1d1f4178565
+state_head: 4aad810595b69a25f5df6b536c2e2b0009860f38
 progress:
   total_phases: 5
   completed_phases: 3
   total_plans: 14
-  completed_plans: 11
+  completed_plans: 12
   percent: 60
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-25)
 ## Current Position
 
 Phase: 03 (Widoczne awarie dziennika audytu) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-12-25 — Phase 03 execution started
 
@@ -68,6 +68,7 @@ Progress: [██████░░░░] 60%
 | Phase 02 P03 | 3min | 2 tasks | 2 files |
 | Phase 02 P04 | 10min | 3 tasks | 6 files |
 | Phase 03 P01 | 10min | 2 tasks | 14 files |
+| Phase 03 P02 | 7min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -103,6 +104,8 @@ Recent decisions affecting current work:
 - [Phase 02]: SAFE-06 i SAFE-08 potwierdzone w oknie Tauri: kroki 2-4, 6 i 7 testu dymnego 02-04 mają PASS; trzy human-checki czekają na człowieka
 - [Phase 03]: Plik dziennika tworzy tylko create_new, gdy nie było go przy starcie; dopisywanie wyłącznie do końca, jaki zostawiła sesja, a skraca tylko cut_back przez własny uchwyt read+write
 - [Phase 03]: Okno pyta get_audit_status co 1 s z watchAudit(), poza init(); stany unreadable i break_line dostaną teksty w planach 03-02 i 03-03
+- [Phase 03]: Katalog i plik dziennika rozróżnia etap, na którym wystąpił błąd, a nie ErrorKind; zablokowany katalog nie jest czytany
+- [Phase 03]: break_line jest ustawiany raz przy starcie; verify_chain i raport są fałszem przy przerwie lub nieczytelnym pliku i niczego nie logują
 
 ### Pending Todos
 
@@ -153,6 +156,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-25T08:17:50.769Z
-Stopped at: Completed 03-01-PLAN.md
+Last session: 2026-12-25T08:27:04.879Z
+Stopped at: Completed 03-02-PLAN.md
 Resume file: None
