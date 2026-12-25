@@ -126,6 +126,8 @@ Wszystkie na commicie `07d0d0cf702679dab5441ab7406a22a377c04cd3`, po kolei. Czas
 | `cargo test --all-features` | 0 | 206 testów (przed fazą 180) | 2 s |
 | `GRANICE-OK` | 0 | zmienione tylko pliki fazy, `compute_hash` jak w `14ab77e` | 0 s |
 
+Po poprawkach z przeglądu kodu pełny zestaw powtórzono na `1c29244`: 459 testów Vitest w 31 plikach, 208 testów Rust, svelte-check 437 plików bez błędów i ostrzeżeń, build, fmt i clippy bez uwag. Kontrole tekstu i granic z tego planu powtórzono na `a9b50bd`, wszystkie przeszły.
+
 Dodatkowo na tym samym kodzie przeszły `DOCS-OK`, `OBIETNICE-OK`, `KOMENDY-OK` (41 komend) oraz kontrole z planów 03-01 do 03-03: trzy razy `TESTY-OK`, `OPISY-OK`, `HASH-OK`, `PASEK-OK`, `WIDOK-OK`.
 
 **Windows i Linux sprawdza dopiero CI. Tutaj ich nie uruchomiono.**
@@ -142,27 +144,33 @@ Dodatkowo na tym samym kodzie przeszły `DOCS-OK`, `OBIETNICE-OK`, `KOMENDY-OK` 
 
 ## Test w oknie
 
+Tabela pokazuje próby powtórzone na `a9b50bd`, czyli po poprawkach z przeglądu kodu (D-26). Pierwszy przebieg planu, na `07d0d0c`, dał te same wyniki w krokach 1-11 ze starym napisem `CHECK PASSED` przy pierwszym uruchomieniu; jego `results.jsonl` leży w `src-tauri/target/smoke-home-03-przed-przegladem/`, razem z linią `FAIL` kroku 10 opisaną niżej. W skrypcie zmieniły się oczekiwania kroków 1 i 9, doszły asercje eksportu w krokach 1 i 4 oraz krok 12.
+
 Osobna kopia (`com.plc-ladder-sim.verify`, debug, `--features dev-mcp`, port 5031, Modbus wyłączony), każdy start z bezwzględnym `HOME` pod `src-tauri/target/smoke-home-03/`. Ścieżka dziennika odczytana z okna przed pierwszym psuciem pliku:
 
 `/Users/krzysztof/Repo/plc-ladder-sim/.claude/worktrees/phase-02-integration/src-tauri/target/smoke-home-03/kroki1do6i10dlugisegmentbezspacjiimyslnikowdosprawdzeniazawijania/Library/Application Support/com.plc-ladder-sim.verify/audit_trail.jsonl`
 
 | Krok | Oczekiwanie | Obserwacja | Wynik |
 |------|-------------|------------|-------|
-| 1 Pierwsze uruchomienie | Bez paska, `CHECK PASSED`, pełna ścieżka, bez WARN | `badges=["CHECK PASSED"]`, `path` jak wyżej, 7 asercji | PASS |
-| 2 Plik przeniesiony w RUN | Pasek najpóźniej po 1100 ms, operacja udana, zaległości po powrocie | `clickToBannerMs=146`, `loadavg=35/45/60`, `scan` 98 na 165, dopisane `I0=false`, `I0=true`, jeden WARN i jeden INFO | PASS |
-| 3 Obca linia w pliku | Pasek o zmienionym pliku, zawartość nietknięta, powrót po odłożeniu oryginału | `entries=11`, jeden WARN i jeden INFO | PASS |
-| 4 Bez prawa zapisu | `Permission denied (os error 13)`, pięć przełączeń, jeden WARN i jeden INFO, po restarcie `CHECK PASSED` | `badgeAfterRestart=["CHECK PASSED"]`, `linesAtEnd=22`, dopisane 6 wpisów | PASS |
-| 5 Zmieniona linia 3 | Pasek i badge z linią 3, jeden WARN, 30 s ciszy, eksport mówi o linii 3 | `Report exported. Entries: 29. Chain check failed at line 3 of the log file.`, `quietSeconds=30` | PASS |
-| 6 `Hide` | Fokus na zakładce, pasek wraca przy awarii zapisu i po restarcie, stare linie bajt w bajt | `focus=Audit trail`, `bytesKept=9421` z `bytesAtEnd=15974` | PASS |
-| 7 Uszkodzona treść przy starcie | `7a`: linia 1 po obu startach; `7b`: linia 2 i czytelne wpisy w tabeli | `7a`: dwa razy `breaks at line 1`; `7b`: `breaks at line 2`, `rows=28`, w tym wszystkie 22 z kopii | PASS |
+| 1 Pierwsze uruchomienie | Bez paska, `NEW LOG`, pełna ścieżka, bez WARN, eksport nie mówi o zdanym sprawdzeniu | `badges=["NEW LOG"]`, `path` jak wyżej, `Report exported. Entries: 6. No log file was found at startup to check.` | PASS |
+| 2 Plik przeniesiony w RUN | Pasek najpóźniej po 1100 ms, operacja udana, zaległości po powrocie | `clickToBannerMs=134`, `loadavg=267/243/175`, `scan` 95 na 160, dopisane `I0=false`, `I0=true`, jeden WARN i jeden INFO | PASS |
+| 3 Obca linia w pliku | Pasek o zmienionym pliku, zawartość nietknięta, powrót po odłożeniu oryginału | `entries=12`, jeden WARN i jeden INFO | PASS |
+| 4 Bez prawa zapisu | `Permission denied (os error 13)`, pięć przełączeń, jeden WARN i jeden INFO, po restarcie `CHECK PASSED` | `badgeAfterRestart=["CHECK PASSED"]`, `linesAtEnd=24`, dopisane 6 wpisów | PASS |
+| 5 Zmieniona linia 3 | Pasek i badge z linią 3, jeden WARN, 30 s ciszy, eksport mówi o linii 3 | `Report exported. Entries: 31. Chain check failed at line 3 of the log file.`, `quietSeconds=30` | PASS |
+| 6 `Hide` | Fokus na zakładce, pasek wraca przy awarii zapisu i po restarcie, stare linie bajt w bajt | `focus=Audit trail`, `bytesKept=10258` z `bytesAtEnd=16811` | PASS |
+| 7 Uszkodzona treść przy starcie | `7a`: linia 1 po obu startach; `7b`: linia 2 i czytelne wpisy w tabeli | `7a`: dwa razy `breaks at line 1`; `7b`: `breaks at line 2`, `rows=30`, w tym wszystkie 24 z kopii | PASS |
 | 8 Plik nieczytelny | Pasek U, pięć przełączeń nic nie zmienia, jeden WARN U, żadnego o zapisie | `8a`: `Permission denied (os error 13)`; `8b`: `Is a directory (os error 21)` | PASS |
-| 9 Katalogu nie da się utworzyć | Pasek z `Folder:`, po usunięciu przeszkody plik z całą sesją | `error=File exists (os error 17)`, `entries=6`, jeden WARN z katalogiem i jeden INFO | PASS |
+| 9 Katalogu nie da się utworzyć | Pasek z `Folder:`, po usunięciu przeszkody plik z całą sesją i `NEW LOG` | `error=File exists (os error 17)`, `entries=6`, jeden WARN z katalogiem i jeden INFO | PASS |
 | 10 Oba paski przy 1024x700 | Oba teksty w całości, nic poza kolumną, bez poziomego przewijania, LAD wyższy od zera | `window=[1024,700]`, `viewport=[1024,668]`, FAULT 59.2, pasek dziennika 216.4, `Hide` 25, zakładki 31, obszar pod zakładkami 275.4, `ladCanvas=71.4` (px) | PASS |
-| 11 Powtórzona ostatnia linia (dodatkowy) | Pasek i badge z linią kopii, tabela pokazuje oba egzemplarze | `line=23`, `badges=["BREAK AT LINE 23"]`, `rows=29`, `copies=2` | PASS |
+| 11 Powtórzona ostatnia linia (dodatkowy) | Pasek i badge z linią kopii, tabela pokazuje oba egzemplarze | `line=25`, `badges=["BREAK AT LINE 25"]`, `rows=31`, `copies=2` | PASS |
+| 12 Brak pliku, który był (dodatkowy) | Dziennik usunięty między startami: `NEW LOG`, bez paska. Dowiązanie do brakującego pliku: pasek U, cel nie powstaje | `badges=["NEW LOG"]`, `linkError=No such file or directory (os error 2)` | PASS |
+| 13 Przycisk `Refresh` (dodatkowy) | Wpis dodany tuż po samoczynnym odczycie: bez kliknięcia tabela zostaje stara, po kliknięciu ma nowy wpis | dwie próby bez kliknięcia: 5 na 5 i 7 na 7 wierszy, 0 odczytów; dwie z kliknięciem: 6 na 7 i 8 na 9, obie komendy w 20 ms | PASS |
+
+Krok 13 dodano po ponownym przeglądzie. Recenzent słusznie zauważył, że kroki 7b, 9, 11 i 12 przeszłyby także z martwym przyciskiem, bo widok sam czyta wpisy co 5 s, a stan co 1 s. Skrypt to `smoke-refresh.mjs`, wynik jest w `results-refresh.jsonl`.
 
 Stanu bez katalogu danych (N) i systemu Windows w oknie nie sprawdzono. Linuksa też nie.
 
-Katalog `src-tauri/target/smoke-home-03/` zostaje: ma `results.jsonl`, skrypt `smoke.mjs`, jego pierwszą wersję `smoke-first-run.mjs` i dzienniki, z których czytają komendy `verify`. Po weryfikacji fazy można go usunąć.
+Katalog `src-tauri/target/smoke-home-03/` zostaje: ma `results.jsonl`, skrypt `smoke.mjs` i dzienniki, z których czytają komendy `verify`. Po weryfikacji fazy można go usunąć.
 
 Punkty `<human-check>` (czytelność obu pasków, `Hide` z klawiatury) czekają na UAT na końcu fazy.
 

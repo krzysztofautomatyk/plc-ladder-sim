@@ -2,9 +2,9 @@
 phase: "3"
 slug: "widoczne-awarie-dziennika-audytu"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-25"
 ---
 
@@ -82,11 +82,33 @@ Tylko z innym identyfikatorem aplikacji. Prawdziwego dziennika użytkownika (`co
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 60s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 60s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** zweryfikowane 2026-12-25 przez agenta, nie przez człowieka
+
+---
+
+## Validation Audit 2026-12-25
+
+| Metric | Count |
+|--------|-------|
+| Gaps found | 3 |
+| Resolved | 3 |
+| Escalated | 0 |
+
+Próbkowanie w trakcie fazy nie wykryło tych luk, wskazał je przegląd kodu (`03-REVIEW.md`):
+
+1. Żaden test nie zauważał usunięcia `plc.watchAudit()` ani rejestracji `get_audit_status`. Testy z `c80f917` uruchamiają `onMount` z `App.svelte` i porównują nazwy komend z listą w `lib.rs`.
+2. Testy utrwalały `CHECK PASSED` przy braku pliku, więc nie mogły wykryć błędu. Teraz `only_a_file_read_at_startup_counts_as_checked` i testy stanów w oknie oczekują `NEW LOG`.
+3. Żaden test nie sprawdzał, że przy nieczytelnym pliku aplikacja nie zakłada nowego.
+
+Trzy próby kontrolne: usunięcie `watchAudit`, usunięcie rejestracji komendy i usunięcie `usage = Never`. Każdą wykrywa test.
+
+Bez testu automatycznego w zestawie zostają kliknięcia `Export report`, `Refresh` i fokus po `Hide`, bo projekt nie ma DOM w testach. Sprawdziły je skrypty prawdziwego okna w `src-tauri/target/smoke-home-03/`: `smoke.mjs` (eksport w krokach 1, 4 i 5, `Hide` w kroku 6) i `smoke-refresh.mjs` (krok 13). To dowód dla `a9b50bd`, a nie ochrona przed przyszłymi zmianami: skrypty nie są w repozytorium ani w CI.
+
+Pozycje ręczne: układ, przeniesienie pliku, katalog w miejscu pliku, `Hide` i cisza w logach sprawdził agent w prawdziwym oknie (tabela w `03-04-SUMMARY.md`). Kliknięcia pochodziły ze skryptu. Prawdziwa klawiatura i ocena czytelności czekają na użytkownika.

@@ -1,6 +1,6 @@
 ---
 phase: 03-widoczne-awarie-dziennika-audytu
-reviewed: 2026-12-25T08:57:44Z
+reviewed: 2026-12-25T09:10:48Z
 depth: deep
 files_reviewed: 24
 files_reviewed_list:
@@ -30,18 +30,53 @@ files_reviewed_list:
   - .github/instructions/rust.instructions.md
 findings:
   critical: 0
-  warning: 2
-  info: 5
-  total: 7
+  warning: 0
+  info: 2
+  total: 2
   necessity: 0
 status: issues_found
 ---
 
 # Faza 3: raport z przeglądu kodu
 
-**Zakres:** `git diff 14ab77e..HEAD`, głębokość deep
+**Zakres:** `git diff 14ab77e..HEAD`, głębokość deep; ponowny przegląd poprawek `git diff ebc9861..a9b50bd`
 **Status:** issues_found
-**Werdykt:** NO-GO (dwa ostrzeżenia do poprawienia przed zamknięciem fazy; oba to małe zmiany)
+**Werdykt:** GO (po ponownym przeglądzie; otwarte tylko IN-02 i IN-06)
+
+## Ponowny przegląd (a9b50bd)
+
+| Id | Stan |
+|----|------|
+| WR-01 | naprawione |
+| WR-02 | naprawione; reszta opisana w IN-06 |
+| IN-01 | naprawione |
+| IN-02 | otwarte (świadomie, zgodnie z UI-SPEC) |
+| IN-03 | naprawione; uwaga o Windows przeniesiona do IN-06 |
+| IN-04 | naprawione |
+| IN-05 | naprawione |
+| IN-06 | nowe, otwarte |
+
+Liczby we frontmatter dotyczą tylko otwartych uwag. Poniższe "Summary" i opisy uwag pochodzą z pierwszego przeglądu (stan z `ebc9861`, numery linii też); przy każdej uwadze dopisany jest obecny stan.
+
+Uruchomione na `a9b50bd`, na kopii w scratchpadzie (usuniętej po pracy):
+
+- `vitest` 459/459, `svelte-check` 0 błędów i 0 ostrzeżeń;
+- `cargo test --all-features` 208/208, `clippy -D warnings` i `fmt --check` czyste;
+- mutacje łapane przez testy: usunięcie `plc.watchAudit()`, wyrejestrowanie `get_audit_status`, `checked: true` na stałe, `checked` liczone jako `!= ToCreate`, usunięcie warunku `symlink_metadata`, usunięcie `usage = FileUse::Never`;
+- mutacja nadal niełapana: usunięcie `plc.refreshAudit()` z `AuditPanel.svelte` (IN-06).
+
+Aplikacji nie uruchamiałem. `smoke.mjs` i `results.jsonl` (12/12 PASS na `a9b50bd`) tylko przeczytałem. Windows nie sprawdzono.
+
+Sprawdzone kombinacje nowego pola `checked` (czytane w kodzie, część pokryta testami), bez znalezionych błędnych tekstów:
+
+- `checked=false` z przerwą łańcucha: nie może wystąpić, bo `break_line` powstaje tylko po udanym odczycie;
+- `checked=false` z `not_saving`: badge `NOT SAVING`, linia o pliku ukryta, eksport mówi `No log file was found at startup to check.` i podaje liczbę niezapisanych wpisów;
+- po odzyskaniu z `folder`: `NEW LOG`; jeśli w odtworzonym katalogu leży już plik, stan przechodzi w `unreadable`;
+- tryb przeglądarkowy (`path: null`): bez badge'a i bez zdania o pliku;
+- mock `onMount` w `AuditBanner.test.ts`: serwerowe `onMount` w Svelte 5.56.6 to `noop`, więc podmiana niczego nie zasłania w pozostałych testach;
+- `symlink_metadata` na Windows: dla brakującego pliku zwraca błąd (nadal pierwsze uruchomienie), dla wiszącego dowiązania `Ok` (plik nieczytelny). Czytane, nie uruchomione.
+
+Pusty plik (0 bajtów) zastany przy starcie nadal daje `CHECK PASSED`. Plik faktycznie odczytano, a `docs/ARCHITECTURE.md` wymienia opróżnienie wśród rzeczy, których sprawdzenie nie wykrywa, więc nie zgłaszam tego jako uwagi.
 
 ## Summary
 
@@ -69,6 +104,8 @@ Odpowiedzi na główne pytania z zlecenia:
 
 ### WR-01: Okno twierdzi "File checked at startup" i "CHECK PASSED", gdy przy starcie nie było czego sprawdzić
 
+**Stan: NAPRAWIONE** (`1c29244`, `a9b50bd`). `AuditStatus.checked` jest prawdą tylko po udanym odczycie przy starcie; badge `NEW LOG`, osobne zdanie w widoku i w eksporcie, D-26 i wiersze w UI-SPEC. Potwierdzone testami i dwiema mutacjami.
+
 **File:** `src/shared/lib/auditText.ts:142`, `src/shared/lib/auditText.ts:181`, `src/shared/lib/auditText.ts:191-193`, `src-tauri/src/audit.rs:65-77`, `src-tauri/src/audit.rs:382-397`
 
 **Issue:** `AuditStatus` nie mówi, czy plik w ogóle został przeczytany. Stan "nie było pliku" wygląda dla okna identycznie jak "plik przeczytany i poprawny".
@@ -91,6 +128,8 @@ pub struct AuditStatus {
 
 ### WR-02: Żaden test nie zauważa, że okno w ogóle nie pyta o stan dziennika
 
+**Stan: NAPRAWIONE** (`c80f917`). Usunięcie `plc.watchAudit()` i wyrejestrowanie `get_audit_status` psują teraz testy (potwierdzone mutacjami). Obsługa kliknięć i `onHide` nie ma testu jednostkowego, zob. IN-06.
+
 **File:** `src/app/App.svelte:35`, `src/features/audit/AuditBanner.test.ts:46`, `src/features/audit/AuditPanel.svelte:36`, `src/features/audit/AuditPanel.svelte:40`, `src-tauri/src/lib.rs:139`
 
 **Issue:** Po usunięciu linii `plc.watchAudit();` z `App.svelte` przechodzi 450/450 testów, a cała funkcja fazy przestaje działać: nie ma paska, nie ma badge'y, awaria zapisu przechodzi po cichu. Test paska sam woła `plc.watchAudit()`, a render SSR nie uruchamia `onMount`. Tak samo przechodzą testy po odpięciu `plc.exportAudit()` i `plc.refreshAudit()` w `AuditPanel.svelte` (z eksportem zastąpionym stałym tekstem "Chain check passed.") i po podaniu pustego `onHide` w `App.svelte`. Rejestracji `get_audit_status` w `lib.rs` też nic nie sprawdza (czytałem).
@@ -103,6 +142,8 @@ pub struct AuditStatus {
 
 ### IN-01: Log będący wiszącym symlinkiem daje stały, błędny komunikat
 
+**Stan: NAPRAWIONE** (`1c29244`). Wiszące dowiązanie to `unreadable` z błędem systemu, cel nie powstaje. Potwierdzone testem i mutacją.
+
 **File:** `src-tauri/src/audit.rs:264-273`, `src-tauri/src/audit.rs:394-397`, `docs/SETUP.md:159`
 
 **Issue:** Gdy `audit_trail.jsonl` jest symlinkiem do nieistniejącego celu (np. dysk zewnętrzny niezamontowany albo nowy, pusty cel), `read` daje `NotFound`, a `create_new` daje `AlreadyExists`. Każde uruchomienie kończy się `Audit log file cannot be read` z `the file appeared after the app started, so it was not loaded`. SETUP mówi, że wystarczy restart, a restart nic nie zmienia. Przed fazą aplikacja tworzyła cel symlinku. Awaria nie jest cicha, a przypadek jest rzadki.
@@ -112,6 +153,8 @@ pub struct AuditStatus {
 **Fix:** w gałęzi `NotFound` w `open` sprawdzić `std::fs::symlink_metadata(&path)`; jeśli istnieje, ustawić `Unreadable` z błędem odczytu (bez tworzenia pliku).
 
 ### IN-02: Po wykryciu zmienionego lub brakującego pliku eksport nadal mówi "Chain check passed."
+
+**Stan: OTWARTE.** Bez zmian, zgodnie z decyzją w UI-SPEC. Nie blokuje zamknięcia fazy.
 
 **File:** `src/shared/lib/auditText.ts:179-183`, `src-tauri/src/audit.rs:289-293`
 
@@ -123,6 +166,8 @@ pub struct AuditStatus {
 
 ### IN-03: Test nie pilnuje, że po "pliku, który pojawił się później" sesja już nigdy nie pisze
 
+**Stan: NAPRAWIONE** (`c80f917`). Nowa asercja łapie usunięcie `usage = FileUse::Never` (potwierdzone mutacją). Uwaga o Windows jest w IN-06.
+
 **File:** `src-tauri/src/audit.rs:271`, test `file_that_appears_in_a_created_folder_is_left_alone` (`audit.rs:1319`)
 
 **Issue:** Po usunięciu `self.usage = FileUse::Never;` wszystkie 30 testów przechodzi. Wtedy po zniknięciu obcego pliku następny wpis założyłby nowy log, choć okno mówi "Nothing is written to it".
@@ -132,6 +177,8 @@ pub struct AuditStatus {
 **Fix:** w tym teście usunąć obcy plik, zapisać wpis i sprawdzić `!path.exists()`. Przy okazji: kod `cut_back` z osobnym uchwytem istnieje dla Windows, a `ci.yml` uruchamia `cargo test` tylko na Ubuntu, więc ta semantyka nie jest nigdzie testowana.
 
 ### IN-04: "version 1.0.3 or older" obejmuje też buildy z tą poprawką
+
+**Stan: NAPRAWIONE** (`a9b50bd`). "in the released versions up to 1.0.3".
 
 **File:** `docs/ARCHITECTURE.md:267`
 
@@ -143,6 +190,8 @@ pub struct AuditStatus {
 
 ### IN-05: `api.verifyAudit` nie ma już wywołań
 
+**Stan: NAPRAWIONE** (`1c29244`). Metoda usunięta z `api.ts`.
+
 **File:** `src/shared/lib/api.ts:142`
 
 **Issue:** Widok bierze stan z `get_audit_status`, więc metoda jest martwa (`git grep` znajduje tylko definicję).
@@ -151,10 +200,27 @@ pub struct AuditStatus {
 
 **Fix:** usunąć metodę z `api.ts`; komenda `verify_audit_chain` może zostać.
 
+### IN-06: Obsługa kliknięć w oknie jest sprawdzana tylko skryptem spoza repozytorium, a `Refresh` praktycznie wcale
+
+**Stan: OTWARTE** (nowe).
+
+**File:** `src/features/audit/AuditPanel.svelte:34-57`, `src/features/audit/AuditBanner.svelte:11-14`, `src-tauri/target/smoke-home-03/smoke.mjs:138-143`
+
+**Issue:** `smoke.mjs` wystarcza jako dowód, że kliknięcia działają na `a9b50bd`:
+
+- `Export report` (kroki 1, 4, 5): asercja na treść komunikatu nie przejdzie bez działającej obsługi;
+- `Hide` i fokus (krok 6): bez `onHide` fokus zostałby na `body`, więc asercja by nie przeszła.
+
+Nie wystarcza jako ochrona na przyszłość: leży w `src-tauri/target/` (ignorowany przez git), ma wpisane na sztywno ścieżki, działa tylko na macOS, nie ma go w CI, a SUMMARY pozwala go usunąć. `Refresh` (kroki 7b, 9, 11, 12) nie jest przez niego odróżniony od samoczynnego odświeżania: widok pobiera wpisy przy otwarciu i co 5 s, a stan co 1 s, więc kroki 7b, 11 i 12 przeszłyby także z martwym przyciskiem. Tylko krok 9 mógłby to zauważyć, i to zależnie od czasu. Skutek zepsutego `Refresh` to najwyżej 5 s opóźnienia. Osobno: `ci.yml` uruchamia `cargo test` tylko na Ubuntu, więc zachowanie `cut_back` i `symlink_metadata` na Windows nie jest nigdzie testowane.
+
+**Potwierdzenie:** mutacja (`plc.refreshAudit()` usunięte, 459/459); zachowanie skryptu czytałem, aplikacji nie uruchamiałem.
+
+**Fix:** nie blokuje fazy. Przy okazji wynieść obsługę eksportu i `Refresh` do funkcji testowalnych bez DOM i dodać Windows do macierzy testów.
+
 ---
 
-_Reviewed: 2026-12-25T08:57:44Z_
+_Reviewed: 2026-12-25T09:10:48Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: deep_
 
-**Werdykt: NO-GO** (WR-01 i WR-02 do poprawienia przed zamknięciem fazy)
+**Werdykt: GO** (WR-01 i WR-02 naprawione; otwarte IN-02 i IN-06 nie blokują zamknięcia fazy)
