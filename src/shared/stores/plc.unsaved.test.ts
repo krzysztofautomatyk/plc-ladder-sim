@@ -364,6 +364,18 @@ describe("the selected network after a load", () => {
     expect(plc.selectedBranch).toBeNull();
   });
 
+  it("forgets the branch also when the networks keep their ids", async () => {
+    const { plc } = await freshStore();
+    plc.selectedRungId = plc.program.rungs[1].id;
+    plc.selectedBranch = 0;
+    plc.selectedParallel = { groupId: "gone", branch: 1 };
+
+    await plc.refreshProgramFromBackend();
+
+    expect(plc.selectedBranch).toBeNull();
+    expect(plc.selectedParallel).toBeNull();
+  });
+
   it("stays when the same program is read back", async () => {
     const { plc } = await freshStore();
     const second = plc.program.rungs[1].id;

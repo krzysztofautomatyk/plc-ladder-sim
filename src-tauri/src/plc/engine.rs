@@ -2621,6 +2621,134 @@ mod tests {
         assert_eq!(mem.get_holding(COUNTER_HR_BASE).unwrap(), 1);
     }
 
+    const M0: Address = Address {
+        area: MemArea::MemoryBit,
+        index: 0,
+        bit: None,
+    };
+
+    /// Contact on M0 latching Q0, then the block that writes its done bit to M0.
+    fn latch_from_done_bit(block: LadderElement) -> LadderProgram {
+        let mut prog = single_rung_program(
+            "latch",
+            vec![
+                LadderElement::ContactNo {
+                    id: "done".into(),
+                    address: M0,
+                },
+                LadderElement::CoilSet {
+                    id: "latch".into(),
+                    address: Address::coil(0),
+                },
+            ],
+        );
+        prog.rungs.push(Rung {
+            id: "r1".into(),
+            comment: String::new(),
+            enabled: true,
+            or_branches: vec![],
+            elements: vec![
+                LadderElement::ContactNo {
+                    id: "in".into(),
+                    address: Address::discrete(0),
+                },
+                block,
+            ],
+        });
+        prog
+    }
+
+    #[test]
+    fn done_address_of_an_earlier_run_is_not_seen_by_the_first_scan() {
+        let done = Some(M0);
+        let blocks = [
+            LadderElement::Ton {
+                id: "b".into(),
+                preset_ms: 1000,
+                timer_index: 0,
+                done_address: done.clone(),
+            },
+            LadderElement::Tof {
+                id: "b".into(),
+                preset_ms: 1000,
+                timer_index: 0,
+                done_address: done.clone(),
+            },
+            LadderElement::Rto {
+                id: "b".into(),
+                preset_ms: 1000,
+                timer_index: 0,
+                done_address: done.clone(),
+                reset_address: None,
+            },
+            LadderElement::Ctu {
+                id: "b".into(),
+                preset: 5,
+                counter_index: 0,
+                done_address: done.clone(),
+                reset_address: None,
+            },
+            LadderElement::Ctd {
+                id: "b".into(),
+                preset: 5,
+                counter_index: 0,
+                done_address: done,
+                load_address: None,
+            },
+        ];
+        for block in blocks {
+            let name = format!("{block:?}");
+            let mem = PlcMemory::new().into_arc();
+            let eng = PlcEngine::new(Arc::clone(&mem));
+            eng.load_program(compile(latch_from_done_bit(block)).unwrap());
+            mem.set_memory_bit(0, true).unwrap(); // left by the previous run
+            ScanState::default().scan(&eng, 20);
+            assert!(!mem.get_coil(0).unwrap(), "{name}");
+        }
+    }
+
+    #[test]
+    fn removed_or_renumbered_block_does_not_come_back_with_its_old_state() {
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let mut scan = ScanState::default();
+        let counter = || compile(pulse_counter("c", 1)).unwrap();
+        eng.load_program(counter());
+        mem.set_discrete(0, true).unwrap();
+        scan.scan(&eng, 20);
+        assert!(mem.get_coil(0).unwrap());
+        mem.set_discrete(0, false).unwrap();
+
+        // Loaded in RUN: first without the counter, then with it again.
+        eng.load_program(compile(single_rung_program("none", vec![])).unwrap());
+        scan.scan(&eng, 20);
+        eng.load_program(counter());
+        scan.scan(&eng, 20);
+        assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.get_holding(COUNTER_HR_BASE).unwrap(), 0);
+
+        let timer = |number: u16| {
+            compile(single_rung_program(
+                "ton",
+                vec![LadderElement::Ton {
+                    id: "t".into(),
+                    preset_ms: 40,
+                    timer_index: number,
+                    done_address: None,
+                }],
+            ))
+            .unwrap()
+        };
+        eng.load_program(timer(0));
+        scan.scan_n(&eng, 2, 20);
+        assert_eq!(mem.get_holding(TIMER_HR_BASE).unwrap(), 40);
+        eng.load_program(timer(1));
+        scan.scan(&eng, 20);
+        eng.load_program(timer(0));
+        scan.scan(&eng, 20);
+        assert_eq!(mem.get_holding(TIMER_HR_BASE).unwrap(), 20);
+    }
+
     /// A contact ahead of the timer reads the done bit before the timer runs.
     #[test]
     fn done_bit_of_an_earlier_run_is_not_seen_by_the_first_scan() {
