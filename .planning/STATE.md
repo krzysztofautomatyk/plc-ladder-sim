@@ -117,7 +117,7 @@ Recent decisions affecting current work:
 - [Phase 03]: Okno 1024x700 daje na macOS stronę 1024x668; układ w najmniejszym oknie sprawdza się przy 668 px
 - [Phase 04]: Wpisy z aplikacji mają autora operator; lista tagów w szczegółach ma najwyżej 10 pozycji i nazwy do 40 znaków, a REMOVE_SYMBOL używa jej bez nawiasów
 - [Phase 04]: Testy komend wołają commands.rs na AppState w tauri::test::mock_app() bez pliku dziennika; cecha test pakietu tauri jest tylko w dev-dependencies
-- [Phase 04]: Przedrostki adresów I, Q, R, IW, M, MR zna address_text w plc/symbols.rs
+- [Phase 04]: Przedrostki adresów I, Q, R, IW, M, MR zna address_text w plc/symbols.rs; kompilator ma własne mapowanie, bo faza go nie zmienia
 
 ### Pending Todos
 

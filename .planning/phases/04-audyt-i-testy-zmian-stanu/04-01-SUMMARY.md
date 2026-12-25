@@ -35,14 +35,13 @@ key-files:
     - src-tauri/Cargo.toml
     - src-tauri/src/commands.rs
     - src-tauri/src/plc/symbols.rs
-    - src-tauri/src/plc/compiler.rs
     - src-tauri/src/logbuf.rs
     - src/features/audit/AuditPanel.svelte
     - src/features/audit/AuditPanel.test.ts
 
 key-decisions:
   - "REMOVE_SYMBOL ma ograniczoną listę bez nawiasów, więc dla jednego tagu wygląda jak UPSERT_SYMBOL: Motor_Run Q0"
-  - "Wpisy wymuszeń, SET_DISCRETE i komunikat kompilatora o adresie bitowym biorą przedrostki z address_text; teksty się nie zmieniły"
+  - "Wpisy wymuszeń i SET_DISCRETE biorą przedrostki z address_text; teksty się nie zmieniły. Kompilator zostaje przy własnym mapowaniu, bo faza nie zmienia compiler.rs"
   - "Opis różnicy powstaje z tabeli zwróconej przez replace i tabeli przekazanej, więc dwa zapisy nie opiszą tej samej różnicy"
 
 patterns-established:
@@ -156,6 +155,7 @@ Na `commands.rs` przed commitem zadania 1, przywrócone z zapisanej kopii (`cmp`
 - **Fix:** oba miejsca używają `address_text`. `compiler.rs` nie był na liście `files_modified`.
 - **Verification:** testy kompilatora zielone; tekst `SET_DISCRETE` `I7=true` sprawdzony tymczasowym testem, który potem usunąłem (stały test daje plan 04-03).
 - **Committed in:** `36ebb4f`
+- **Cofnięte w `compiler.rs` po przeglądzie:** zakres fazy (`GRANICE-OK` w planie 04-04) nie obejmuje kompilatora, a zmiana dawała zależność w kółko między `compiler.rs` i `symbols.rs`. Kryterium planu "przedrostki w jednym miejscu" jest więc spełnione poza kompilatorem: `bit_address_label` ma nadal własne mapowanie, takie jak przed fazą. Po cofnięciu fmt i clippy są czyste, a `cargo test` daje 227 zaliczonych.
 
 **2. [Rule 1 - Bug] Poprawki testów pod clippy**
 - **Found during:** Task 1
