@@ -1,5 +1,6 @@
 /**
- * Unsaved form values of the Modbus TCP view.
+ * Unsaved form values of the Modbus TCP view. They live outside the component,
+ * so that they are still there after a visit to another view.
  *
  * A sync replaces the draft only when the backend value differs from the one
  * seen last. Contents are compared, not objects: a refused server action makes
@@ -58,7 +59,7 @@ export class ModbusDraft {
   private seenPort: number | null = null;
   private seenMap: string | null = null;
 
-  // No method may read a $state field: the calling effect would depend on the draft and undo edits.
+  // No sync or load method may read a $state field: the calling effect would depend on the draft and undo edits.
   syncPort(port: number) {
     if (port !== this.seenPort) this.loadPort(port);
   }
@@ -80,4 +81,17 @@ export class ModbusDraft {
     this.writeMode = values.writeMode;
     this.entries = values.entries;
   }
+
+  /** True when Save map would send something else than the backend holds. */
+  isMapDirty(map: ModbusMapSnapshot): boolean {
+    const draft = formValues({
+      identity_fallback: this.identity,
+      write_protect_mode: this.writeMode,
+      entries: this.entries,
+    });
+    return JSON.stringify(draft) !== JSON.stringify(formValues(map));
+  }
 }
+
+/** The draft of the view; one for the whole session of the app. */
+export const modbusDraft = new ModbusDraft();

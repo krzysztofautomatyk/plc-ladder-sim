@@ -264,3 +264,71 @@ describe("after a successful action", () => {
     expect(draft.port).toBe(5021);
   });
 });
+
+describe("leaving the view", () => {
+  /** A mount of the view: the shared draft gets the current backend values. */
+  async function mountShared() {
+    const { plc } = await import("../../shared/stores/plc.svelte");
+    const { modbusDraft: draft } = await import("./modbusDraft.svelte");
+    const mount = () => {
+      draft.syncPort(plc.modbus.port);
+      draft.syncMap(plc.modbusMap);
+    };
+    await plc.refreshModbus();
+    mount();
+    return { plc, draft, mount };
+  }
+
+  it("keeps the edits for the next visit", async () => {
+    const { plc, draft, mount } = await mountShared();
+    editEverything(draft);
+    const edited = shown(draft);
+
+    plc.setView("ladder");
+    await plc.refreshModbus();
+    plc.setView("modbus");
+    mount();
+
+    expect(shown(draft)).toEqual(edited);
+    expect(draft.isMapDirty(plc.modbusMap)).toBe(true);
+  });
+
+  it("shows a map that changed in the meantime", async () => {
+    const { plc, draft, mount } = await mountShared();
+    editEverything(draft);
+    backend.state.map = createWaterTankModbusMap();
+
+    await plc.refreshModbus();
+    mount();
+
+    expect(draft.entries.length).toBe(createWaterTankModbusMap().entries.length);
+    expect(draft.isMapDirty(plc.modbusMap)).toBe(false);
+  });
+});
+
+describe("unsaved map marker", () => {
+  it.each([
+    { part: "a rule", edit: (d: ModbusDraft) => (d.entries[0].is_write_protected = false) },
+    { part: "the write mode", edit: (d: ModbusDraft) => (d.writeMode = "silent_drop") },
+    { part: "identity fallback", edit: (d: ModbusDraft) => (d.identity = false) },
+  ])("is set by editing $part and cleared by saving", async ({ edit }) => {
+    const view = await openView();
+    const { plc, draft } = view;
+    expect(draft.isMapDirty(plc.modbusMap)).toBe(false);
+
+    edit(draft);
+    expect(draft.isMapDirty(plc.modbusMap)).toBe(true);
+
+    await plc.saveModbusMap(toSave(view));
+    draft.loadMap(plc.modbusMap);
+    expect(draft.isMapDirty(plc.modbusMap)).toBe(false);
+  });
+
+  it("ignores the port, which has its own Apply button", async () => {
+    const { plc, draft } = await openView();
+
+    draft.port = 1502;
+
+    expect(draft.isMapDirty(plc.modbusMap)).toBe(false);
+  });
+});

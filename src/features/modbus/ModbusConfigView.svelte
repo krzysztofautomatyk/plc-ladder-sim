@@ -8,9 +8,9 @@
   import type { MappingType, MemArea, ModbusMapEntry, ModbusTable } from "../../shared/lib/types";
   import { uid } from "../../shared/lib/demoProgram";
   import { copyToClipboard } from "../../shared/lib/copyToClipboard";
-  import { ModbusDraft, defaultLength, normalizeEntry } from "./modbusDraft.svelte";
+  import { defaultLength, modbusDraft as draft, normalizeEntry } from "./modbusDraft.svelte";
 
-  const draft = new ModbusDraft();
+  const mapDirty = $derived(draft.isMapDirty(plc.modbusMap));
   let saveError = $state<string | null>(null);
   let copySuccess = $state(false);
 
@@ -299,6 +299,15 @@
           style="margin:0;padding:8px 12px;background:#fdecea;color:var(--tia-fault);font-size:12px;border:1px solid var(--tia-border);border-top:none"
         >
           Validation: {saveError}
+        </p>
+      {/if}
+
+      {#if mapDirty}
+        <p
+          role="status"
+          style="margin:0;padding:8px 12px;background:#fff8e1;font-size:12px;border:1px solid var(--tia-border);border-top:none"
+        >
+          Unsaved changes: Modbus keeps using the saved map until you press Save map.
         </p>
       {/if}
 
