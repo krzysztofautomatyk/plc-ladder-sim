@@ -33,9 +33,11 @@ const LOG_FILE: &str = "audit_trail.jsonl";
 /// `entry_hash`, so this tells one log from another.
 const TAIL: usize = 128;
 
-/// Texts for the logs of the two causes that have no system error.
+/// Texts for the failures that have no system error to show. The first two are
+/// for the logs only, the window has its own.
 const MISSING_TEXT: &str = "the log file is missing";
 const CHANGED_TEXT: &str = "the log file was changed while the app was running";
+const NOT_READ_TEXT: &str = "the file appeared after the app started, so it was not loaded";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditEntry {
@@ -119,7 +121,7 @@ enum WriteFail {
     Missing,
     Changed,
     /// A file that this session has not read is where it wanted to create one.
-    NotRead(io::Error),
+    NotRead,
     Io(io::Error),
 }
 
@@ -137,9 +139,9 @@ impl WriteFail {
             Self::Io(e) => WriteCause::Io {
                 error: e.to_string(),
             },
-            Self::NotRead(e) => {
+            Self::NotRead => {
                 return AuditProblem::Unreadable {
-                    error: e.to_string(),
+                    error: NOT_READ_TEXT.to_string(),
                 }
             }
         };
@@ -267,7 +269,7 @@ impl Inner {
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 self.usage = FileUse::Never;
-                Err(WriteFail::NotRead(e))
+                Err(WriteFail::NotRead)
             }
             Err(e) => Err(WriteFail::Io(e)),
         }
@@ -1331,7 +1333,9 @@ mod tests {
         note(&trail, "SECOND");
 
         assert_eq!(read(&path), content);
-        assert!(is_unreadable(&trail), "{:?}", trail.status());
+        // Not the system's "File exists", which does not say why it is not read.
+        let error = "the file appeared after the app started, so it was not loaded".to_string();
+        assert_eq!(problem(&trail), Some(AuditProblem::Unreadable { error }));
         note(&trail, "THIRD");
         assert_eq!(read(&path), content);
         assert!(is_unreadable(&trail), "{:?}", trail.status());
