@@ -4,9 +4,9 @@ current_phase: 02
 current_phase_name: Zerowanie Q przy FAULT i STOP
 status: verifying
 stopped_at: Completed 02-04-PLAN.md
-last_updated: "2026-12-24T17:51:50.547Z"
-last_activity: 2026-12-24
-last_activity_desc: Phase 02 execution started
+last_updated: "2026-12-25T00:46:37.886Z"
+last_activity: 2026-12-25
+last_activity_desc: Merged quick task 261225-1sr into phase 02
 state_head: d7a5dc686a27eeead44fbc2088e126b44d92db2b
 progress:
   total_phases: 5
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 Phase: 02 (Zerowanie Q przy FAULT i STOP) — EXECUTING
 Plan: 4 of 4
 Status: Phase complete — ready for verification
-Last activity: 2026-12-24 — Phase 02 execution started
+Last activity: 2026-12-25 — Merged quick task 261225-1sr: widok Modbus TCP zachowuje niezapisane zmiany
 
 Progress: [████░░░░░░] 40%
 
@@ -126,6 +126,8 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 | 261224-jg6 | Modbus: Disable i zmiana portu rozłączają klientów, zajęty port zwraca błąd, test bramki zapisu FC15 | 2026-12-24 | 3a27c35 | [261224-jg6-modbus-server-disable-and-port-change-di](./quick/261224-jg6-modbus-server-disable-and-port-change-di/) |
 | 261224-kh5 | Bloki i styki w gałęzi równoległej nie działają bez zasilania grupy (CR-02) | 2026-12-24 | 741f343 | [261224-kh5-bloki-w-galezi-rownoleglej-nie-wykonuja-](./quick/261224-kh5-bloki-w-galezi-rownoleglej-nie-wykonuja-/) |
 | 261224-mfq | Odrzucony import JSON lub Demo nie podmienia programu w edytorze i nie ukrywa błędu | 2026-12-24 | ba9814e | [261224-mfq-importjsonfile-loaddemo-replace-the-edit](./quick/261224-mfq-importjsonfile-loaddemo-replace-the-edit/) |
+| 261225-1sr | Widok Modbus TCP zachowuje niezapisane zmiany po akcjach na serwerze | 2026-12-25 | 8f3490d | [261225-1sr-widok-modbus-zachowuje-niezapisane-zmian](./quick/261225-1sr-widok-modbus-zachowuje-niezapisane-zmian/) |
+| 10 | Widok Modbus TCP zachowuje niezapisane zmiany po przejściu do innego widoku i oznacza je jako niezapisane | 2026-12-25 | 7416db9 | — |
 
 ### Roadmap Evolution
 
