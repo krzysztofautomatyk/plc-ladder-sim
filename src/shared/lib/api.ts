@@ -152,6 +152,9 @@ export const api = {
   getMemoryConfig: () => invoke<MemoryConfigInfo>("get_memory_config"),
   setMemoryConfig: (config: MemoryConfig) =>
     invoke<MemoryConfigInfo>("set_memory_config", { config }),
+  setUnsavedChanges: (unsaved: boolean) =>
+    invoke<null>("set_unsaved_changes", { unsaved }),
+  discardAndClose: () => invoke<null>("discard_and_close"),
 };
 
 export async function listenScanTick(

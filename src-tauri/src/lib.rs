@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod audit;
+mod close_guard;
 mod commands;
 #[cfg(all(feature = "dev-mcp", debug_assertions))]
 mod dev_mcp;
