@@ -63,7 +63,6 @@ impl CloseGuard {
 #[cfg(target_os = "macos")]
 pub fn replace_quit_item(app: &tauri::App) -> Result<(), String> {
     use tauri::menu::MenuItem;
-    use tauri::Manager;
     use tracing::error;
 
     const QUIT_MENU_ID: &str = "quit-asking-first";
@@ -99,16 +98,25 @@ pub fn replace_quit_item(app: &tauri::App) -> Result<(), String> {
         if event.id() != QUIT_MENU_ID {
             return;
         }
-        match app.get_webview_window("main") {
-            Some(window) => {
-                if let Err(e) = window.close() {
-                    error!(error = %e, "Quit could not close the window");
-                }
-            }
-            None => app.exit(0),
+        if let Err(e) = request_quit(app) {
+            error!(error = %e, "Quit could not close the window");
         }
     });
     Ok(())
+}
+
+/// Quit as a close request, so that unsaved edits are asked about.
+#[cfg(any(target_os = "macos", all(feature = "dev-mcp", debug_assertions)))]
+pub fn request_quit(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::Manager;
+
+    match app.get_webview_window("main") {
+        Some(window) => window.close(),
+        None => {
+            app.exit(0);
+            Ok(())
+        }
+    }
 }
 
 #[cfg(test)]

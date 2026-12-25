@@ -1,5 +1,6 @@
-//! Dev-only MCP server with one tool, `ui_eval`, that runs JavaScript in the main
-//! window, so an agent can click and read the real app.
+//! Dev-only MCP server, so an agent can drive and read the real app: `ui_eval`
+//! runs JavaScript in the main window; `window`, `menu`, `logs` and `plc_state`
+//! reach what a page cannot.
 //!
 //! Security posture:
 //! - Compiled only with the `dev-mcp` feature and `debug_assertions`.
@@ -17,10 +18,14 @@ use sha2::{Digest, Sha256};
 use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
+use tauri::menu::MenuItemKind;
+use tauri::{AppHandle, LogicalSize, Manager, WebviewWindow, Wry};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tracing::{error, info, warn};
+
+use crate::commands::AppState;
+use crate::{close_guard, logbuf};
 
 const TOKEN_VAR: &str = "PLC_MCP_TOKEN";
 const PORT_VAR: &str = "PLC_MCP_PORT";
@@ -35,17 +40,46 @@ const EVAL_TIMEOUT: Duration = Duration::from_secs(10);
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(200);
 const PROTOCOL_VERSION: &str = "2025-06-18";
-const TOOL_NAME: &str = "ui_eval";
-const TOOL_DESCRIPTION: &str = "Run JavaScript in the main window of the running app. \
+const MAX_WINDOW_SIDE: u64 = 10_000;
+const DEFAULT_LOG_LINES: u64 = 50;
+const MAX_LOG_LINES: u64 = 500;
+const LOG_LEVELS: [&str; 5] = ["error", "warn", "info", "debug", "trace"];
+const EVAL_DESCRIPTION: &str = "Run JavaScript in the main window of the running app. \
 `js` is the body of a synchronous function: use `return` to give back a value, which must \
 be JSON-serializable. Promises are not awaited.";
+const WINDOW_DESCRIPTION: &str = "Read or control the main window. `close` is a close request, \
+the same as a click on the close button: with unsaved edits the app asks first, without them it \
+exits and this server with it. `resize` takes the inner size in logical pixels.";
+const MENU_DESCRIPTION: &str = "`list` returns the native menu. `quit` runs what the app's own \
+Quit item runs; it does not press the item or its shortcut.";
+const LOGS_DESCRIPTION: &str = "The latest lines of the in-app log, oldest first.";
+const STATE_DESCRIPTION: &str = "The engine and Modbus state read from the backend, whatever the \
+window shows: run state, fault, scan count, program hash, the outputs Q that are on.";
 
 type EvalCallback = Box<dyn Fn(String) + Send>;
 type EvalFn = Arc<dyn Fn(String, EvalCallback) -> Result<(), String> + Send + Sync>;
+/// Carries out one `AppCall`. It may block, so it never runs on an async worker.
+type AppFn = Arc<dyn Fn(AppCall) -> Result<Value, String> + Send + Sync>;
+
+/// A call that the app answers itself, without JavaScript.
+#[derive(Debug, Clone, PartialEq)]
+enum AppCall {
+    WindowState,
+    WindowClose,
+    WindowMinimize,
+    WindowRestore,
+    WindowFocus,
+    WindowResize { width: u32, height: u32 },
+    MenuList,
+    MenuQuit,
+    Logs { limit: usize, level: String },
+    PlcState,
+}
 
 struct Server {
     token: String,
     eval: EvalFn,
+    app: AppFn,
     read_timeout: Duration,
     eval_timeout: Duration,
 }
@@ -101,7 +135,8 @@ pub fn start_from_env(app: AppHandle) {
     };
     let server = Arc::new(Server {
         token: config.token,
-        eval: webview_eval(app),
+        eval: webview_eval(app.clone()),
+        app: app_control(app),
         read_timeout: READ_TIMEOUT,
         eval_timeout: EVAL_TIMEOUT,
     });
@@ -118,6 +153,95 @@ fn webview_eval(app: AppHandle) -> EvalFn {
             .eval_with_callback(script, callback)
             .map_err(|e| e.to_string())
     })
+}
+
+fn app_control(app: AppHandle) -> AppFn {
+    Arc::new(move |call| match call {
+        AppCall::MenuList => {
+            let menu = app.menu().ok_or("there is no menu")?;
+            menu_items(menu.items().map_err(|e| e.to_string())?)
+        }
+        AppCall::MenuQuit => close_guard::request_quit(&app)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_string()),
+        AppCall::Logs { limit, level } => {
+            serde_json::to_value(logbuf::snapshot(limit, &level)).map_err(|e| e.to_string())
+        }
+        AppCall::PlcState => plc_state(&app),
+        window_call => {
+            let window = app
+                .get_webview_window("main")
+                .ok_or("the main window is not available")?;
+            control_window(&window, &window_call).map_err(|e| e.to_string())
+        }
+    })
+}
+
+/// Every action answers with the state of the window after it, except `close`,
+/// after which there may be no window.
+fn control_window(window: &WebviewWindow, call: &AppCall) -> tauri::Result<Value> {
+    match call {
+        AppCall::WindowClose => return window.close().map(|()| Value::Null),
+        AppCall::WindowMinimize => window.minimize()?,
+        AppCall::WindowRestore => window.unminimize()?,
+        AppCall::WindowFocus => window.set_focus()?,
+        AppCall::WindowResize { width, height } => {
+            window.set_size(LogicalSize::new(*width, *height))?;
+        }
+        _ => {}
+    }
+    let size = window
+        .inner_size()?
+        .to_logical::<u32>(window.scale_factor()?);
+    Ok(json!({
+        "title": window.title()?,
+        "width": size.width,
+        "height": size.height,
+        "visible": window.is_visible()?,
+        "minimized": window.is_minimized()?,
+        "focused": window.is_focused()?,
+    }))
+}
+
+fn menu_items(items: Vec<MenuItemKind<Wry>>) -> Result<Value, String> {
+    let describe = |item: MenuItemKind<Wry>| {
+        let (kind, text) = match &item {
+            MenuItemKind::Submenu(menu) => {
+                let items = menu_items(menu.items().map_err(|e| e.to_string())?)?;
+                let text = menu.text().map_err(|e| e.to_string())?;
+                return Ok(json!({"text": text, "items": items}));
+            }
+            MenuItemKind::MenuItem(own) => ("own", own.text()),
+            MenuItemKind::Predefined(system) => ("system", system.text()),
+            MenuItemKind::Check(check) => ("check", check.text()),
+            MenuItemKind::Icon(icon) => ("icon", icon.text()),
+        };
+        Ok(json!({"text": text.map_err(|e| e.to_string())?, "kind": kind}))
+    };
+    items.into_iter().map(describe).collect()
+}
+
+fn plc_state(app: &AppHandle) -> Result<Value, String> {
+    let state = app
+        .try_state::<AppState>()
+        .ok_or("the app is still starting")?;
+    let snapshot = state.memory.snapshot();
+    let outputs_on: Vec<usize> = snapshot
+        .coils
+        .iter()
+        .enumerate()
+        .filter_map(|(index, on)| on.then_some(index))
+        .collect();
+    Ok(json!({
+        "run_state": snapshot.run_state,
+        "scan_count": snapshot.scan_count,
+        "cycle_ms": snapshot.cycle_ms,
+        "program_hash": snapshot.program_hash,
+        "fault_code": snapshot.fault_code,
+        "fault_message": snapshot.fault_message,
+        "outputs_on": outputs_on,
+        "modbus": state.modbus.status(),
+    }))
 }
 
 async fn serve(server: Arc<Server>, port: u16) {
@@ -397,15 +521,7 @@ async fn handle_rpc(server: &Server, body: &[u8]) -> Response {
             "serverInfo": {"name": "plc-ladder-sim-dev", "version": env!("CARGO_PKG_VERSION")},
         })),
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({"tools": [{
-            "name": TOOL_NAME,
-            "description": TOOL_DESCRIPTION,
-            "inputSchema": {
-                "type": "object",
-                "properties": {"js": {"type": "string", "description": "Function body"}},
-                "required": ["js"],
-            },
-        }]})),
+        "tools/list" => Ok(json!({"tools": tools()})),
         "tools/call" => call_tool(server, message.get("params")).await,
         _ => Err((-32601, "method not found")),
     };
@@ -418,20 +534,133 @@ async fn handle_rpc(server: &Server, body: &[u8]) -> Response {
     }
 }
 
+fn tools() -> Value {
+    let tool = |name: &str, description: &str, properties: Value, required: Value| {
+        json!({
+            "name": name,
+            "description": description,
+            "inputSchema": {"type": "object", "properties": properties, "required": required},
+        })
+    };
+    let side = json!({"type": "integer", "minimum": 1, "maximum": MAX_WINDOW_SIDE});
+    json!([
+        tool(
+            "ui_eval",
+            EVAL_DESCRIPTION,
+            json!({"js": {"type": "string", "description": "Function body"}}),
+            json!(["js"]),
+        ),
+        tool(
+            "window",
+            WINDOW_DESCRIPTION,
+            json!({
+                "action": {"enum": ["state", "close", "minimize", "restore", "focus", "resize"]},
+                "width": side,
+                "height": side,
+            }),
+            json!(["action"]),
+        ),
+        tool(
+            "menu",
+            MENU_DESCRIPTION,
+            json!({"action": {"enum": ["list", "quit"]}}),
+            json!(["action"]),
+        ),
+        tool(
+            "logs",
+            LOGS_DESCRIPTION,
+            json!({
+                "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LOG_LINES,
+                    "default": DEFAULT_LOG_LINES},
+                "level": {"enum": LOG_LEVELS, "default": "info"},
+            }),
+            json!([]),
+        ),
+        tool("plc_state", STATE_DESCRIPTION, json!({}), json!([])),
+    ])
+}
+
+/// `None` for a tool that is not an app tool.
+fn parse_app_call(name: &str, arguments: &Value) -> Option<Result<AppCall, (i32, &'static str)>> {
+    let action = arguments.get("action").and_then(Value::as_str);
+    let side = |key| {
+        arguments
+            .get(key)
+            .and_then(Value::as_u64)
+            .filter(|side| (1..=MAX_WINDOW_SIDE).contains(side))
+            .and_then(|side| u32::try_from(side).ok())
+    };
+    let call = match name {
+        "window" => match action {
+            Some("state") => Ok(AppCall::WindowState),
+            Some("close") => Ok(AppCall::WindowClose),
+            Some("minimize") => Ok(AppCall::WindowMinimize),
+            Some("restore") => Ok(AppCall::WindowRestore),
+            Some("focus") => Ok(AppCall::WindowFocus),
+            Some("resize") => match (side("width"), side("height")) {
+                (Some(width), Some(height)) => Ok(AppCall::WindowResize { width, height }),
+                _ => Err("`width` and `height` must be integers from 1 to 10000"),
+            },
+            _ => Err("unknown `action` of `window`"),
+        },
+        "menu" => match action {
+            Some("list") => Ok(AppCall::MenuList),
+            Some("quit") => Ok(AppCall::MenuQuit),
+            _ => Err("unknown `action` of `menu`"),
+        },
+        "logs" => parse_logs(arguments),
+        "plc_state" => Ok(AppCall::PlcState),
+        _ => return None,
+    };
+    Some(call.map_err(|message| (-32602, message)))
+}
+
+fn parse_logs(arguments: &Value) -> Result<AppCall, &'static str> {
+    let limit = arguments
+        .get("limit")
+        .map_or(Some(DEFAULT_LOG_LINES), Value::as_u64)
+        .filter(|limit| (1..=MAX_LOG_LINES).contains(limit))
+        .and_then(|limit| usize::try_from(limit).ok())
+        .ok_or("`limit` must be an integer from 1 to 500")?;
+    let level = arguments
+        .get("level")
+        .map_or(Some("info"), Value::as_str)
+        .filter(|level| LOG_LEVELS.contains(level))
+        .ok_or("`level` must be error, warn, info, debug or trace")?
+        .to_string();
+    Ok(AppCall::Logs { limit, level })
+}
+
 async fn call_tool(server: &Server, params: Option<&Value>) -> Result<Value, (i32, &'static str)> {
-    let param = |key| params.and_then(|p| p.get(key));
-    if param("name").and_then(Value::as_str) != Some(TOOL_NAME) {
-        return Err((-32602, "unknown tool"));
-    }
-    let js = param("arguments")
-        .and_then(|a| a.get("js"))
-        .and_then(Value::as_str)
-        .ok_or((-32602, "`js` must be a string"))?;
-    let (text, is_error) = match run_js(server, js).await {
+    let param = |key| params.and_then(|p| p.get(key)).unwrap_or(&Value::Null);
+    let name = param("name").as_str().unwrap_or_default();
+    let arguments = param("arguments");
+    let outcome = if name == "ui_eval" {
+        let js = arguments
+            .get("js")
+            .and_then(Value::as_str)
+            .ok_or((-32602, "`js` must be a string"))?;
+        run_js(server, js).await
+    } else {
+        let call = parse_app_call(name, arguments).ok_or((-32602, "unknown tool"))??;
+        run_app_call(server, call).await
+    };
+    let (text, is_error) = match outcome {
         Ok(value) => (value, false),
         Err(message) => (message, true),
     };
     Ok(json!({"content": [{"type": "text", "text": text}], "isError": is_error}))
+}
+
+/// Reading a window waits for the main thread, hence a blocking thread and a limit.
+async fn run_app_call(server: &Server, call: AppCall) -> Result<String, String> {
+    let app = Arc::clone(&server.app);
+    let work = tokio::task::spawn_blocking(move || app(call));
+    match tokio::time::timeout(server.eval_timeout, work).await {
+        Ok(Ok(result)) => result.map(|value| value.to_string()),
+        Ok(Err(e)) => Err(format!("the call failed: {e}")),
+        Err(_) => Err("timed out waiting for the app; the call may still be carried out".into()),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -529,6 +758,7 @@ mod tests {
         server: Server,
         calls: Arc<AtomicUsize>,
         scripts: Arc<Mutex<Vec<String>>>,
+        app_calls: Arc<Mutex<Vec<AppCall>>>,
     }
 
     fn fixture(behavior: Webview) -> Fixture {
@@ -548,15 +778,23 @@ mod tests {
             }
             Ok(())
         });
+        let app_calls = Arc::new(Mutex::new(Vec::new()));
+        let seen_app_calls = Arc::clone(&app_calls);
+        let app: AppFn = Arc::new(move |call| {
+            seen_app_calls.lock().unwrap().push(call);
+            Ok(json!({"done": true}))
+        });
         Fixture {
             server: Server {
                 token: TOKEN.to_string(),
                 eval,
+                app,
                 read_timeout: Duration::from_millis(200),
-                eval_timeout: Duration::from_millis(20),
+                eval_timeout: Duration::from_millis(200),
             },
             calls,
             scripts,
+            app_calls,
         }
     }
 
@@ -847,7 +1085,17 @@ mod tests {
 
         let list = r#"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#;
         let tools = send(&f.server, &post(list)).await.json()["result"]["tools"].clone();
-        assert_eq!(tools.as_array().map(Vec::len), Some(1));
+        let names: Vec<_> = tools
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| {
+                assert_eq!(tool["inputSchema"]["type"], "object");
+                assert!(tool["description"].is_string());
+                tool["name"].as_str().unwrap()
+            })
+            .collect();
+        assert_eq!(names, ["ui_eval", "window", "menu", "logs", "plc_state"]);
         assert_eq!(tools[0]["name"], "ui_eval");
         assert_eq!(tools[0]["inputSchema"]["required"], json!(["js"]));
         assert_eq!(
@@ -975,6 +1223,135 @@ mod tests {
             assert!(is_error, "{needle}: {text}");
             assert!(text.contains(needle), "{needle}: {text}");
         }
+    }
+
+    async fn call(f: &Fixture, name: &str, arguments: Value) -> Value {
+        let body = tool_call(json!({"name": name, "arguments": arguments}));
+        send(&f.server, &post(&body)).await.json()
+    }
+
+    #[tokio::test]
+    async fn app_tools_reach_the_app_and_run_no_javascript() {
+        let logs = |limit, level: &str| AppCall::Logs {
+            limit,
+            level: level.to_string(),
+        };
+        let cases = [
+            ("window", json!({"action": "state"}), AppCall::WindowState),
+            ("window", json!({"action": "close"}), AppCall::WindowClose),
+            (
+                "window",
+                json!({"action": "minimize"}),
+                AppCall::WindowMinimize,
+            ),
+            (
+                "window",
+                json!({"action": "restore"}),
+                AppCall::WindowRestore,
+            ),
+            ("window", json!({"action": "focus"}), AppCall::WindowFocus),
+            (
+                "window",
+                json!({"action": "resize", "width": 1024, "height": 700}),
+                AppCall::WindowResize {
+                    width: 1024,
+                    height: 700,
+                },
+            ),
+            ("menu", json!({"action": "list"}), AppCall::MenuList),
+            ("menu", json!({"action": "quit"}), AppCall::MenuQuit),
+            ("logs", json!({}), logs(50, "info")),
+            (
+                "logs",
+                json!({"limit": 5, "level": "error"}),
+                logs(5, "error"),
+            ),
+            ("plc_state", json!({}), AppCall::PlcState),
+        ];
+        for (name, arguments, expected) in cases {
+            let f = fixture(Webview::Envelope(r#"{"value":1}"#));
+            let answer = call(&f, name, arguments.clone()).await;
+            assert_eq!(answer["result"]["isError"], false, "{name} {arguments}");
+            assert_eq!(answer["result"]["content"][0]["text"], r#"{"done":true}"#);
+            assert_eq!(*f.app_calls.lock().unwrap(), [expected]);
+            assert_eq!(f.calls(), 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn tools_without_arguments_accept_none() {
+        let f = fixture(Webview::Silent);
+        let body = tool_call(json!({"name": "plc_state"}));
+        let answer = send(&f.server, &post(&body)).await.json();
+        assert_eq!(answer["result"]["isError"], false);
+    }
+
+    #[tokio::test]
+    async fn bad_app_tool_arguments_do_nothing() {
+        let f = fixture(Webview::Envelope(r#"{"value":1}"#));
+        let cases = [
+            ("window", json!({})),
+            ("window", json!({"action": "destroy"})),
+            ("window", json!({"action": 1})),
+            ("window", json!({"action": "resize"})),
+            (
+                "window",
+                json!({"action": "resize", "width": 0, "height": 700}),
+            ),
+            (
+                "window",
+                json!({"action": "resize", "width": 1024, "height": 100_000}),
+            ),
+            (
+                "window",
+                json!({"action": "resize", "width": "1024", "height": 700}),
+            ),
+            ("menu", json!({})),
+            ("menu", json!({"action": "File"})),
+            ("logs", json!({"limit": 0})),
+            ("logs", json!({"limit": -1})),
+            ("logs", json!({"limit": 1000})),
+            ("logs", json!({"level": "loud"})),
+        ];
+        for (name, arguments) in cases {
+            let answer = call(&f, name, arguments.clone()).await;
+            assert_eq!(answer["error"]["code"], -32602, "{name} {arguments}");
+        }
+        assert!(f.app_calls.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn app_failures_and_hangs_are_tool_errors() {
+        let mut f = fixture(Webview::Silent);
+        f.server.app = Arc::new(|_| Err("no window".to_string()));
+        let answer = call(&f, "window", json!({"action": "close"})).await;
+        assert_eq!(answer["result"]["isError"], true);
+        assert_eq!(answer["result"]["content"][0]["text"], "no window");
+
+        f.server.eval_timeout = Duration::from_millis(20);
+        f.server.app = Arc::new(|_| {
+            std::thread::sleep(Duration::from_millis(200));
+            Ok(Value::Null)
+        });
+        let answer = call(&f, "window", json!({"action": "state"})).await;
+        assert_eq!(answer["result"]["isError"], true);
+        let text = answer["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("timed out"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn a_bad_token_never_reaches_the_app() {
+        let f = fixture(Webview::Silent);
+        let body = tool_call(json!({"name": "window", "arguments": {"action": "close"}}));
+        let headers = [
+            ("Host", "127.0.0.1:5030"),
+            ("Authorization", "Bearer wrong"),
+        ];
+        assert_eq!(
+            send(&f.server, &post_with(&headers, &body)).await.status,
+            401
+        );
+        assert!(f.app_calls.lock().unwrap().is_empty());
     }
 
     #[test]

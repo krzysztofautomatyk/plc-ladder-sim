@@ -94,9 +94,15 @@ claude mcp add --transport http plc-sim http://127.0.0.1:5030/mcp \
   --header "Authorization: Bearer $PLC_MCP_TOKEN"
 ```
 
-The single tool is `ui_eval`. Its `js` argument is the body of a synchronous
-function run in the main window; `return` gives the result, which must be
-JSON-serializable. Promises are not awaited. For example:
+| Tool | Arguments | What it does |
+|------|-----------|--------------|
+| `ui_eval` | `js` | Runs the body of a synchronous function in the main window; `return` gives the result, which must be JSON-serializable. Promises are not awaited |
+| `window` | `action`: `state`, `close`, `minimize`, `restore`, `focus`, `resize` (with `width`, `height`) | Reads or controls the main window. `close` is a close request, as from the close button, so the app asks about unsaved edits |
+| `menu` | `action`: `list`, `quit` | Lists the native menu, or runs what the app's own Quit item runs. It does not press the item or its shortcut |
+| `logs` | `limit` (50), `level` (`info`) | The latest lines of the in-app log |
+| `plc_state` | — | Run state, fault, scan count, program hash, outputs Q that are on and the Modbus status, read from the backend and not from the window |
+
+For example, `ui_eval` with this `js` returns the text of the window:
 
 ```js
 return document.body.innerText;
