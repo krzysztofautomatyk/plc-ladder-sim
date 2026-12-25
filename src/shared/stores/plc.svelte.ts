@@ -2,7 +2,12 @@
  * Reactive PLC application store (Svelte 5 runes).
  */
 import { api, listenFault, listenMemory, listenScanTick } from "../lib/api";
-import { auditBannerNotice, auditProblemKeys, type AuditNotice } from "../lib/auditText";
+import {
+  auditBannerNotice,
+  auditExportText,
+  auditProblemKeys,
+  type AuditNotice,
+} from "../lib/auditText";
 import { createDemoProgram, uid } from "../lib/demoProgram";
 import {
   createWaterTankProgram,
@@ -179,9 +184,11 @@ class PlcStore {
   /** Fault that a scan event reported since `start()` sent its command. */
   private faultSeen: EngineState | null = null;
   private refreshInFlight = false;
-  private auditInFlight = false;
+  /** The request for the audit state in flight; there is at most one. */
+  private auditRequest: Promise<void> | null = null;
   /** State of the audit log file; `null` until the backend has answered. */
   auditStatus = $state<AuditStatus | null>(null);
+  /** The last request failed, so `auditStatus` may be out of date. */
   auditUnknown = $state(false);
   /** Kinds of audit problems hidden with Hide; kept in memory only. */
   private hiddenAudit = new SvelteSet<string>();
@@ -239,27 +246,47 @@ class PlcStore {
    * window exists. Not part of `init()`, which the shell does not wait for.
    */
   watchAudit() {
-    void this.refreshAuditStatus();
-    const timer = setInterval(() => void this.refreshAuditStatus(), AUDIT_REFRESH_MS);
+    this.pollAuditStatus();
+    const timer = setInterval(() => this.pollAuditStatus(), AUDIT_REFRESH_MS);
     this.unsubs.push(() => clearInterval(timer));
   }
 
-  /** Silent: a failed request keeps the last answer and writes no `message`. */
-  private async refreshAuditStatus() {
-    if (this.auditInFlight) return;
-    this.auditInFlight = true;
-    try {
-      const res = await api.getAuditStatus();
-      if (res.ok && res.data) this.auditStatus = res.data;
-    } finally {
-      this.auditInFlight = false;
-    }
+  /** Skips its turn while a request is in flight. */
+  private pollAuditStatus() {
+    if (!this.auditRequest) void this.askAuditStatus();
   }
 
-  async refreshAudit(): Promise<void> {}
+  /**
+   * Brings a state asked for after this call: a request already in flight may
+   * have been answered before what the caller has just done.
+   */
+  async refreshAudit() {
+    while (this.auditRequest) await this.auditRequest;
+    await this.askAuditStatus();
+  }
 
+  /** Silent: a failed request keeps the last answer and writes no `message`. */
+  private askAuditStatus(): Promise<void> {
+    const request = api
+      .getAuditStatus()
+      .then((res) => {
+        if (res.ok && res.data) this.auditStatus = res.data;
+        this.auditUnknown = !(res.ok && res.data);
+      })
+      .finally(() => {
+        this.auditRequest = null;
+      });
+    this.auditRequest = request;
+    return request;
+  }
+
+  /** Exports the report; the message comes from a state asked for afterwards. */
   async exportAudit(): Promise<{ report?: AuditReport; message: string }> {
-    return { message: "" };
+    const res = await api.exportAudit();
+    if (!res.ok || !res.data) return { message: auditExportText(res, null) };
+    await this.refreshAudit();
+    const status = this.auditUnknown ? null : this.auditStatus;
+    return { report: res.data, message: auditExportText(res, status) };
   }
 
   destroy() {

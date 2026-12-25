@@ -46,7 +46,13 @@ function writeFails(problem: AuditProblem | null): boolean {
   return problem?.type === "folder" || problem?.type === "not_saving";
 }
 
-function problemNotice(problem: AuditProblem, path: string | null): AuditNotice {
+/** For the view: how many entries the file does not have. */
+function waitingLines(unsaved: number): string[] {
+  return [`Entries not saved yet: ${unsaved}.`];
+}
+
+function problemNotice(problem: AuditProblem, status: AuditStatus): AuditNotice {
+  const { path, unsaved } = status;
   switch (problem.type) {
     case "no_folder":
       return {
@@ -59,6 +65,7 @@ function problemNotice(problem: AuditProblem, path: string | null): AuditNotice 
         title: "Audit log: the data folder cannot be created.",
         body: `${RETRY} Check that you can write to this location.`,
         details: [...detail("Folder", problem.folder), ...detail("Error", problem.error)],
+        viewLines: waitingLines(unsaved),
       };
     case "unreadable":
       return {
@@ -74,6 +81,7 @@ function problemNotice(problem: AuditProblem, path: string | null): AuditNotice 
           ...detail("File", path),
           ...detail("Error", problem.cause.type === "io" ? problem.cause.error : null),
         ],
+        viewLines: waitingLines(unsaved),
       };
   }
 }
@@ -84,6 +92,9 @@ function breakNotice(line: number, path: string | null): AuditNotice {
     title: `Audit log: the hash chain breaks at line ${line}.`,
     body: "New entries are still saved, but the file no longer passes the check. To start a new log, close the app and move the file.",
     details: detail("File", path),
+    viewLines: [
+      "A break does not show who or what caused it. Older app versions started a new chain at every launch.",
+    ],
   };
 }
 
@@ -91,7 +102,7 @@ function breakNotice(line: number, path: string | null): AuditNotice {
 export function auditNotices(status: AuditStatus | null): AuditNotice[] {
   if (!status) return [];
   const notices: AuditNotice[] = [];
-  if (status.problem) notices.push(problemNotice(status.problem, status.path));
+  if (status.problem) notices.push(problemNotice(status.problem, status));
   if (status.break_line !== null) notices.push(breakNotice(status.break_line, status.path));
   return notices;
 }
@@ -120,21 +131,64 @@ export function auditProblemKeys(status: AuditStatus | null): string[] {
   return keys;
 }
 
-export function auditBadges(_status: AuditStatus | null, _unknown: boolean): AuditBadge[] {
-  return [];
+/**
+ * Badges of the Audit trail view. A passed check is claimed for a known state
+ * without a problem and without a break, and for nothing else.
+ */
+export function auditBadges(status: AuditStatus | null, unknown: boolean): AuditBadge[] {
+  if (unknown) return [{ text: "STATE UNKNOWN", kind: null }];
+  if (!status) return [];
+  const { problem, break_line } = status;
+  if (!problem && break_line === null) return [{ text: "CHECK PASSED", kind: "run" }];
+
+  const badges: AuditBadge[] = [];
+  if (break_line !== null) badges.push({ text: `BREAK AT LINE ${break_line}`, kind: "warn" });
+  if (problem) {
+    const text = problem.type === "unreadable" ? "FILE NOT READ" : "NOT SAVING";
+    badges.push({ text, kind: "warn" });
+  }
+  return badges;
 }
 
+/** The system's error, after the text that says what to do. */
+function errorDetail(error: string | null | undefined): string {
+  return error ? ` (${error})` : "";
+}
+
+/** What an export says; `status` is `null` when the state of the file is unknown. */
 export function auditExportText(
-  _result: CommandResult<AuditReport>,
-  _status: AuditStatus | null
+  result: CommandResult<AuditReport>,
+  status: AuditStatus | null
 ): string {
-  return "";
+  if (!result.ok || !result.data) {
+    return `Report not exported. Press Export report again.${errorDetail(result.error)}`;
+  }
+  const exported = `Report exported. Entries: ${result.data.entry_count}`;
+  const unknown = `${exported}. Log file state unknown.`;
+  if (!status) return unknown;
+
+  const { problem, break_line: line, unsaved } = status;
+  if (problem?.type === "unreadable") {
+    return `${exported}, this session only. The log file could not be read.`;
+  }
+  if (problem?.type === "no_folder") {
+    return `${exported}, this session only. They are not saved to a log file.`;
+  }
+  // A report that fails beside a state without a break cannot be explained.
+  if (line === null && !result.data.chain_valid) return unknown;
+
+  const check =
+    line === null ? "Chain check passed." : `Chain check failed at line ${line} of the log file.`;
+  const waiting = writeFails(problem) ? ` Entries not saved to the log file: ${unsaved}.` : "";
+  return `${exported}. ${check}${waiting}`;
 }
 
-export function auditLoadErrorText(_error: string | null | undefined): string {
-  return "";
+export function auditLoadErrorText(error: string | null | undefined): string {
+  return `Audit entries not loaded. Press Refresh.${errorDetail(error)}`;
 }
 
-export function auditCheckedText(_status: AuditStatus | null, _unknown: boolean): string | null {
-  return null;
+/** The line about a file without a problem, else `null`. */
+export function auditCheckedText(status: AuditStatus | null, unknown: boolean): string | null {
+  if (unknown || !status?.path || status.problem || status.break_line !== null) return null;
+  return `File checked at startup: ${status.path}. The check finds entries changed or removed inside the file, not a rewritten file or a cut-off end.`;
 }

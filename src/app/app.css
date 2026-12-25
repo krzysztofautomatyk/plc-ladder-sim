@@ -221,6 +221,13 @@ textarea:focus {
   font-weight: 700;
 }
 
+.tia-badge.warn {
+  background: #fff8e1;
+  border-color: var(--tia-warn);
+  color: var(--tia-text);
+  font-weight: 700;
+}
+
 .tia-badge.modbus-on {
   background: #e0f4f4;
   border-color: var(--tia-teal);
@@ -355,6 +362,16 @@ textarea:focus {
 
 .audit-value {
   font-family: var(--font-mono);
+}
+
+/* A line of the Audit trail view: what was checked, what an action answered. */
+.audit-line {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--tia-muted);
+  overflow-wrap: anywhere;
 }
 
 .audit-hide {
