@@ -160,6 +160,10 @@ Po próbie nie działał żaden jej proces (`pgrep` i `lsof` na 5031-5033 puste)
 
 `SMOKE-LOG-OK` i `SMOKE-PASS` są wypisane przez komendy `verify` zadania 3.
 
+**Powtórka po przeglądzie kodu.** Poprawka WR-01 (`7f938b2`) zmieniła uruchamianie serwera, więc orkiestrator zbudował kopię od nowa i powtórzył całą próbę: 10/10 `PASS` (drugie dziesięć wierszy w `04-04-window-trial.jsonl`). 1300 zapisów potwierdzonych, liczba po 60,0 s (`requests=1199`), zamknięcie w 90 ms.
+
+**Wolniejsze skany w pierwszej próbie** wynikały z obciążenia komputera, a nie z zapisów Modbus. W powtórce przy load 4 na początku kroku 5 `scan_count` rósł o 205-230 na 5 s przy tych samych zapisach. Osobny pomiar w kopii dał około 46 skanów na sekundę bez ruchu, przy 20 zapisach i przy 20 odczytach na sekundę. Podczas tych pomiarów kopia dwa razy zastygła (raz ponad 20 s, raz prawie 8 s) przy load 88-179. Zrzut wątków z drugiego zastoju pokazał same wątki czekające na zdarzenia i żadnego na blokadzie aplikacji, a aplikacja sama ruszyła dalej.
+
 ## Do oceny przez użytkownika (UAT na końcu fazy)
 
 Te dwa punkty `<human-check>` nie są oznaczone jako zaliczone.
