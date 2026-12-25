@@ -4,10 +4,10 @@ current_phase: 4
 current_phase_name: Audyt i testy zmian stanu
 status: executing
 stopped_at: Phase 4 planned (4 plans), ready to execute
-last_updated: "2026-12-25T14:02:22.448Z"
+last_updated: "2026-12-25T14:15:30.910Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 3 complete, transitioned to Phase 4
-state_head: 21b7fb7ef36b34f5810f9da519dddb52d7aa88d2
+state_head: 1090f70fd349e85b963b5907a51885a52cedd643
 progress:
   total_phases: 5
   completed_phases: 4
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-25)
 Phase: 4 (Audyt i testy zmian stanu) — READY TO EXECUTE
 Plan: Not started
 Status: Ready to execute
-Last activity: 2026-12-25 — Phase 3 complete, transitioned to Phase 4
+Last activity: 2026-12-25 - Completed quick task 261225-l2l: wadliwa ramka Modbus zamyka tylko swoje połączenie
 
 Progress: [████████░░] 78%
 
@@ -131,7 +131,7 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 - [Phase 3]: Po nieudanym zapisie kolejne wpisy odwołują się do brakującego, więc następny start zgłosi przerwany łańcuch. Trzeba ustalić, czy to pożądane i co robić z trwale uszkodzonym plikiem
 - [Phase 3]: Weryfikacja audytu przy starcie działa, zanim powstanie okno; samo zdarzenie może nie dotrzeć do UI
 - [Phase 4]: Do ustalenia, kiedy zapisywać liczbę zapisów Modbus i czy powtarzające się odmowy też zliczać (klient przy wyłączonym zapisie może je wywoływać wiele razy na sekundę)
-- Zastany błąd poza zakresem fazy 4: ramka Modbus FC15 z liczbą cewek większą, niż niosą dane, wywołuje panikę w dekoderze `tokio-modbus` 0.16.1 (`codec/mod.rs`, `decode_packed_coils`). W wydaniu (`panic = "abort"`) zamyka to całą aplikację, także przy wyłączonym zapisie; wymaga włączonego serwera (domyślnie wyłączony, tylko localhost). Potwierdzone na osobnym małym programie, nie na samej aplikacji. Naprawa jako osobne zadanie, decyzja użytkownika (04-RESEARCH.md, Pułapka 1).
+- Zastany błąd poza zakresem fazy 4 (panika dekodera `tokio-modbus` na wadliwej ramce FC15): naprawiony w zadaniu 261225-l2l na gałęzi `fix/modbus-fc15-panic`, commit `09f9750`. Scalić po zakończeniu fazy 4; uwagi do scalania są w `261225-l2l-SUMMARY.md`.
 - Kontrole planów fazy 4 (`ASERCJE-OK`, `GRANICE-OK`) porównują kod z commitem `21b7fb7`. Zmiana w `modbus.rs` lub nowy plik spoza fazy, dodane przed jej końcem, wymagają poprawienia tych kontroli.
 
 ### Quick Tasks Completed
@@ -152,6 +152,7 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 | 12 | Zmiana Cycle dociera do silnika, a odmowa przywraca pokazywany czas i daje komunikat | 2026-12-25 | 5e4bddf | — |
 | 261225-2q7 | Niezapisany program, tagi, mapa i alokacja nie giną po cichu: pytanie przed utratą, także przy zamknięciu okna; Export zapisuje edytor | 2026-12-25 | 1861344 | [261225-2q7-ochrona-niezapisanych-edycji-przed-nieza](./quick/261225-2q7-ochrona-niezapisanych-edycji-przed-nieza/) |
 | 261225-5sq | Deweloperski serwer MCP: narzędzia window, menu, logs i plc_state | 2026-12-25 | 1861344 | [261225-5sq-rozbudowa-deweloperskiego-serwera-mcp](./quick/261225-5sq-rozbudowa-deweloperskiego-serwera-mcp/) |
+| 261225-l2l | Wadliwa ramka Modbus (FC15, FC16, FC23, długość MBAP) zamyka tylko swoje połączenie, a nie aplikację | 2026-12-25 | 1090f70 | [261225-l2l-wadliwa-ramka-modbus-fc15-nie-zamyka-apl](./quick/261225-l2l-wadliwa-ramka-modbus-fc15-nie-zamyka-apl/) |
 
 ### Roadmap Evolution
 
