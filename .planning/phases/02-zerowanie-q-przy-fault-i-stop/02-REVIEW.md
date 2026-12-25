@@ -24,8 +24,8 @@ files_reviewed_list:
 findings:
   critical: 0
   warning: 0
-  info: 2
-  total: 2
+  info: 3
+  total: 3
   necessity: 0
 status: issues_found
 ---
@@ -34,7 +34,7 @@ status: issues_found
 
 **Werdykt końcowy: GO** na `a05fc7b`. Po nim doszedł tylko test (`f3c13dc`), o który prosił recenzent.
 
-Przegląd wykonali agenci, którzy nie pisali kodu, w trzech częściach. Liczby we frontmatter dotyczą tego, co zostało otwarte.
+Przegląd wykonali agenci, którzy nie pisali kodu, w trzech częściach. Liczby we frontmatter dotyczą tego, co nie zostało naprawione. Numery nadano tu od nowa, wspólnie dla trzech części.
 
 | Część | Zakres | Werdykt | Wynik |
 |-------|--------|---------|-------|
@@ -47,27 +47,27 @@ Przegląd wykonali agenci, którzy nie pisali kodu, w trzech częściach. Liczby
 
 ### Część A
 
-- **A-WR-01, naprawione w `b4e4659`.** Nowy blok wstawiony w RUN dziedziczył ET, CV i Q usuniętego bloku o tym samym numerze.
-- **A-IN-01, naprawione w `b4e4659`.** Komentarz przy `clear_coils` obiecywał spójność także klientom Modbus, a FC01 czyta Q bit po bicie.
-- **A-IN-02, naprawione w `b4e4659`.** Żaden test nie wykrywał usunięcia kontroli `stop_flag` w `scan_step`.
+- **WR-01, naprawione w `b4e4659`.** Nowy blok wstawiony w RUN dziedziczył ET, CV i Q usuniętego bloku o tym samym numerze.
+- **IN-01, naprawione w `b4e4659`.** Komentarz przy `clear_coils` obiecywał spójność także klientom Modbus, a FC01 czyta Q bit po bicie.
+- **IN-02, naprawione w `b4e4659`.** Żaden test nie wykrywał usunięcia kontroli `stop_flag` w `scan_step`.
 
 ### Część B
 
-- **B-CR-01, obalone.** Zarzut: na macOS Export nie zapisuje pliku, a program jest uznany za zapisany. Pomiar w prawdziwym oknie Tauri (tryb dev i zbudowana aplikacja) pokazał, że plik powstaje i ma pełną treść. Klik był programowy, nie myszą.
-- **B-WR-01, naprawione w `1861344`.** Export programu, który się nie kompiluje, oznaczał go jako zapisany, choć Import tego pliku nie przyjmie.
-- **B-IN-01, przyjęte.** Zmiana wpisana w ciągu milisekund zapisu szkicu może zostać zastąpiona odpowiedzią backendu.
-- **B-IN-02, naprawione.** Brakujący test treści liczonej przed `await` w `pushProgram`.
+- **CR-01, obalone.** Zarzut: na macOS Export nie zapisuje pliku, a program jest uznany za zapisany. Pomiar w prawdziwym oknie Tauri (tryb dev i zbudowana aplikacja) pokazał, że plik powstaje i ma pełną treść. Klik był programowy, nie myszą.
+- **WR-02, naprawione w `1861344`.** Export programu, który się nie kompiluje, oznaczał go jako zapisany, choć Import tego pliku nie przyjmie.
+- **IN-03, przyjęte.** Zmiana wpisana w ciągu milisekund zapisu szkicu może zostać zastąpiona odpowiedzią backendu.
+- **IN-04, naprawione.** Brakujący test treści liczonej przed `await` w `pushProgram`.
 
 ### Część C
 
-- **C-WR-01, naprawione w `a05fc7b`.** Adres done w M lub R zachowywał wartość z poprzedniego uruchomienia i w pierwszym skanie mógł zatrzasnąć cewkę Set.
-- **C-WR-02, naprawione w `a05fc7b`.** Stan usuniętego lub przenumerowanego bloku wracał razem z dawnym wyjściem.
-- **C-IN-01, naprawione w `a05fc7b`.** Po wczytaniu programu zostawał wybór gałęzi, której już nie było.
-- **C-IN-02, opisane jako ograniczenie.** Otwarte okno właściwości i wpisany, ale niezastosowany port Modbus nie liczą się jako niezapisane. Adres tagu naprawiono w `8642bab`.
-- **C-IN-03, otwarte.** Podłączenia ochrony w `App.svelte` i `lib.rs` nie ma w testach automatycznych; działanie sprawdzono w prawdziwym oknie. To samo dotyczy `oninput` z `8642bab`.
-- **C-RR-01, naprawione w `f3c13dc`.** Testy nie wykrywały dwóch błędnych wersji poprawki; nowy test wykrywa je dla timerów i liczników.
+- **WR-03, naprawione w `a05fc7b`.** Adres done w M lub R zachowywał wartość z poprzedniego uruchomienia i w pierwszym skanie mógł zatrzasnąć cewkę Set.
+- **WR-04, naprawione w `a05fc7b`.** Stan usuniętego lub przenumerowanego bloku wracał razem z dawnym wyjściem.
+- **IN-05, naprawione w `a05fc7b`.** Po wczytaniu programu zostawał wybór gałęzi, której już nie było.
+- **IN-06, opisane jako ograniczenie.** Otwarte okno właściwości i wpisany, ale niezastosowany port Modbus nie liczą się jako niezapisane. Adres tagu naprawiono w `8642bab`.
+- **IN-07, otwarte.** Podłączenia ochrony w `App.svelte` i `lib.rs` nie ma w testach automatycznych; działanie sprawdzono w prawdziwym oknie. To samo dotyczy `oninput` z `8642bab`.
+- **IN-08, naprawione w `f3c13dc`.** Testy nie wykrywały dwóch błędnych wersji poprawki; nowy test wykrywa je dla timerów i liczników.
 
-A-WR-01, C-WR-01 i C-WR-02 obejmują styk czytający stary bit T lub C, opisany w WR-07 przeglądu fazy 1. Z WR-07 zostaje to, że obraz numeru usuniętego z programu nie jest zerowany.
+WR-01, WR-03 i WR-04 obejmują styk czytający stary bit T lub C, opisany w WR-07 przeglądu fazy 1. Z WR-07 zostaje to, że obraz numeru usuniętego z programu nie jest zerowany.
 
 ## Czego nie sprawdzono
 
