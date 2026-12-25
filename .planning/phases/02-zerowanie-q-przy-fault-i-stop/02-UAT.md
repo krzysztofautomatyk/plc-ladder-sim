@@ -1,5 +1,5 @@
 ---
-status: complete
+status: testing
 phase: 02-zerowanie-q-przy-fault-i-stop
 source: [02-VERIFICATION.md]
 started: 2026-12-24T18:02:21Z
@@ -8,7 +8,11 @@ updated: 2026-12-25T00:26:48.698Z
 
 ## Current Test
 
-[testing complete]
+number: 12
+name: Wywołaj FAULT (import programu z dzieleniem przez zero i RUN) przy oknie 1024x700.
+expected: |
+  Czerwony pasek z pełnym tekstem FAULT jest czytelny nad każdym widokiem i znika po udanym RUN.
+awaiting: user response
 
 ## Tests
 
@@ -65,12 +69,17 @@ result: pass
 expected: Potwierdzenie albo odrzucenie przez człowieka.
 result: pass
 
+### 12. Wywołaj FAULT (import programu z dzieleniem przez zero i RUN) przy oknie 1024x700.
+expected: Czerwony pasek z pełnym tekstem FAULT jest czytelny nad każdym widokiem i znika po udanym RUN.
+result: [pending]
+source_fix: 5145693
+
 ## Summary
 
-total: 11
+total: 12
 passed: 11
 issues: 0
-pending: 0
+pending: 1
 skipped: 0
 blocked: 0
 
