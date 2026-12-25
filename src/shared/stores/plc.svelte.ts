@@ -325,9 +325,10 @@ class PlcStore {
     // A network of the previous program would take the next instruction unseen.
     if (!program.rungs.some((r) => r.id === this.selectedRungId)) {
       this.selectedRungId = null;
-      this.selectedBranch = null;
-      this.selectedParallel = null;
     }
+    // The network may have kept its id and lost the branch.
+    this.selectedBranch = null;
+    this.selectedParallel = null;
     this.program = program;
     this.savedContent = programContent(program);
     this.acceptedContent = this.savedContent;

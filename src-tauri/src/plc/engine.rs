@@ -88,6 +88,52 @@ struct CounterState {
     loaded: bool,
 }
 
+type BitOperand = (MemArea, u16, Option<u8>);
+
+/// Number, element id and done address of a timer instruction.
+fn timer_block(instr: &Instruction) -> Option<(u16, &str, Option<BitOperand>)> {
+    match instr {
+        Instruction::Ton {
+            timer_index: index,
+            element_id,
+            done,
+            ..
+        }
+        | Instruction::Tof {
+            timer_index: index,
+            element_id,
+            done,
+            ..
+        }
+        | Instruction::Rto {
+            timer_index: index,
+            element_id,
+            done,
+            ..
+        } => Some((*index, element_id, *done)),
+        _ => None,
+    }
+}
+
+/// Number, element id and done address of a counter instruction.
+fn counter_block(instr: &Instruction) -> Option<(u16, &str, Option<BitOperand>)> {
+    match instr {
+        Instruction::Ctu {
+            counter_index: index,
+            element_id,
+            done,
+            ..
+        }
+        | Instruction::Ctd {
+            counter_index: index,
+            element_id,
+            done,
+            ..
+        } => Some((*index, element_id, *done)),
+        _ => None,
+    }
+}
+
 /// Process-image inputs captured once at the beginning of a scan.
 #[derive(Debug, Clone)]
 struct ScanInputImage {
@@ -800,60 +846,59 @@ impl PlcEngine {
 
     /// Start every timer and counter that has no state of its own from zero: all
     /// of them in the first scan of a run, and in RUN those of a newly loaded
-    /// program that took the number of a removed block. Editing a block keeps
-    /// its id, and so its state. Done before the first instruction, because a
-    /// contact ahead of the block would still read the old done bit.
+    /// program. Editing a block keeps its id, and so its state; a block that was
+    /// removed or got another number loses it. Done before the first instruction,
+    /// because a contact ahead of the block would still read the old done bit,
+    /// in the T/C image or at the done address.
     fn claim_block_states(
         &self,
         program: &CompiledProgram,
         timers: &mut HashMap<u16, TimerState>,
         counters: &mut HashMap<u16, CounterState>,
     ) -> Result<(), ScanError> {
+        let (mut timers_used, mut counters_used) = (0, 0);
         for instr in &program.instructions {
-            match instr {
-                Instruction::Ton {
-                    timer_index: index,
-                    element_id,
-                    ..
-                }
-                | Instruction::Tof {
-                    timer_index: index,
-                    element_id,
-                    ..
-                }
-                | Instruction::Rto {
-                    timer_index: index,
-                    element_id,
-                    ..
-                } if timers.get(index).is_none_or(|st| st.owner != *element_id) => {
+            if let Some((index, element_id, done)) = timer_block(instr) {
+                timers_used += 1;
+                if timers.get(&index).is_none_or(|st| st.owner != element_id) {
                     let st = TimerState {
-                        owner: element_id.clone(),
+                        owner: element_id.to_owned(),
                         ..Default::default()
                     };
-                    self.write_timer_regs(*index, &st)?;
-                    timers.insert(*index, st);
+                    self.write_timer_regs(index, &st)?;
+                    self.clear_done(done)?;
+                    timers.insert(index, st);
                 }
-                Instruction::Ctu {
-                    counter_index: index,
-                    element_id,
-                    ..
-                }
-                | Instruction::Ctd {
-                    counter_index: index,
-                    element_id,
-                    ..
-                } if counters.get(index).is_none_or(|st| st.owner != *element_id) => {
+            } else if let Some((index, element_id, done)) = counter_block(instr) {
+                counters_used += 1;
+                if counters.get(&index).is_none_or(|st| st.owner != element_id) {
                     let st = CounterState {
-                        owner: element_id.clone(),
+                        owner: element_id.to_owned(),
                         ..Default::default()
                     };
-                    self.write_counter_regs(*index, &st)?;
-                    counters.insert(*index, st);
+                    self.write_counter_regs(index, &st)?;
+                    self.clear_done(done)?;
+                    counters.insert(index, st);
                 }
-                _ => {}
             }
         }
+        // Every number in use has an entry now, so more entries means leftovers.
+        if timers.len() > timers_used {
+            let blocks = || program.instructions.iter().filter_map(timer_block);
+            timers.retain(|number, _| blocks().any(|(index, ..)| index == *number));
+        }
+        if counters.len() > counters_used {
+            let blocks = || program.instructions.iter().filter_map(counter_block);
+            counters.retain(|number, _| blocks().any(|(index, ..)| index == *number));
+        }
         Ok(())
+    }
+
+    fn clear_done(&self, done: Option<BitOperand>) -> Result<(), ScanError> {
+        match done {
+            Some((area, index, bit)) => self.write_bit(area, index, bit, false),
+            None => Ok(()),
+        }
     }
 
     fn write_timer_regs(&self, timer_index: u16, st: &TimerState) -> Result<(), ScanError> {
@@ -2720,7 +2765,11 @@ mod tests {
         mem.set_discrete(0, false).unwrap();
 
         // Loaded in RUN: first without the counter, then with it again.
-        eng.load_program(compile(single_rung_program("none", vec![])).unwrap());
+        let other = vec![LadderElement::Coil {
+            id: "q9".into(),
+            address: Address::coil(9),
+        }];
+        eng.load_program(compile(single_rung_program("other", other)).unwrap());
         scan.scan(&eng, 20);
         eng.load_program(counter());
         scan.scan(&eng, 20);
