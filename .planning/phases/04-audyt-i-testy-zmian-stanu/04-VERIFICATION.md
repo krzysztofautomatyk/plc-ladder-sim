@@ -1,6 +1,6 @@
 ---
 phase: 04-audyt-i-testy-zmian-stanu
-verified: 2026-12-25T15:52:17Z
+verified: 2026-12-25T16:07:17Z
 status: passed
 score: 31/31 must-haves verified
 covered_files:
@@ -27,7 +27,7 @@ covered_files:
   - "src-tauri/src/plc/write_log.rs"
   - "src/features/audit/AuditPanel.svelte"
   - "src/features/audit/AuditPanel.test.ts"
-covered_digest: "v4:sha256:d32b6cd8ac689b928b5f3c7791693f9a6a17066e63720f211dc2b8b461437670"
+covered_digest: "v4:sha256:0046bfc242cf9c9198ed577a929c61bf51abf751871b864a385cc5d74692180b"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -45,6 +45,7 @@ re_verification:
 **Status:** passed
 **Uzupełnienie:** 2026-12-25T15:43:17Z (kod `674deaf`), zrobione przez orkiestratora, nie przez weryfikatora. Pełnej weryfikacji nie powtarzano. Od `4dc8e17` zmieniło się w kodzie jedno zdanie, podtytuł `AuditPanel.svelte`, i jego test (D-24). Test najpierw nie przeszedł, potem 466/466 Vitest, svelte-check 0/0, build i `GRANICE-OK`. Kod Rust jest ten sam, więc jego testów nie uruchamiano ponownie. Nowego podtytułu nie oglądano w oknie.
 **Po scaleniu `fix/modbus-fc15-panic`:** 2026-12-25T15:52:17Z (`e9635dc`, `9862816`), także zrobione przez orkiestratora. Zmieniły się `modbus.rs`, `mod.rs` i `docs/MODBUS.md`. Testy fazy 4 przechodzą na scalonym kodzie (293/293 Rust, 466/466 Vitest), niezależny przegląd scalenia dał GO, a próba w oknie jest opisana w `261225-l2l-SUMMARY.md`. `GRANICE-OK` już nie obowiązuje, bo `frame_guard.rs` pochodzi spoza fazy.
+**Po zadaniu 261225-nlk:** 2026-12-25T16:07:17Z (`401f63b`, `e5f6ed5`), także zrobione przez orkiestratora. Zmieniły się `modbus.rs` i `docs/MODBUS.md`; testy fazy 4 przechodzą (297/297 Rust, 473/473 Vitest).
 
 Luk nie znaleziono. Cztery kryteria sukcesu i 27 prawd z planów są potwierdzone kodem i testami uruchomionymi w tym przebiegu na macOS. Pięć pozycji dla człowieka użytkownik zaliczył w `04-UAT.md` (status `complete`). Windows, Linux i CI nie były sprawdzane.
 

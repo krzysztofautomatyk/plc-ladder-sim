@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-25)
 Phase: 04
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-25 — Scalone zadanie 261225-l2l: wadliwa ramka Modbus zamyka tylko swoje połączenie
+Last activity: 2026-12-25 - Completed quick task 261225-nlk: serwer Modbus przeżywa błąd accept i pokazuje powód
 
 Progress: [██████████] 100%
 
@@ -135,7 +135,6 @@ Recent decisions affecting current work:
 Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 
 - [Phase 4] Bez testu zostają IN-02 (komórka autora w tabeli) i IN-03 (wpisy `MODBUS_START` i `MODBUS_SET_PORT` w domknięciu), opisane w `04-REVIEW-DISPOSITION.md`.
-- Błąd `accept` kończy serwer Modbus bez powodu w oknie (`last_error` zostaje pusty); istniało przed fazą 4, znalezione przy scalaniu 261225-l2l, nienaprawione.
 - Fazy 2-4 sprawdzano tylko na macOS. Windows, Linux i CI czekają na push.
 
 ### Quick Tasks Completed
@@ -157,6 +156,7 @@ Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 | 261225-2q7 | Niezapisany program, tagi, mapa i alokacja nie giną po cichu: pytanie przed utratą, także przy zamknięciu okna; Export zapisuje edytor | 2026-12-25 | 1861344 | [261225-2q7-ochrona-niezapisanych-edycji-przed-nieza](./quick/261225-2q7-ochrona-niezapisanych-edycji-przed-nieza/) |
 | 261225-5sq | Deweloperski serwer MCP: narzędzia window, menu, logs i plc_state | 2026-12-25 | 1861344 | [261225-5sq-rozbudowa-deweloperskiego-serwera-mcp](./quick/261225-5sq-rozbudowa-deweloperskiego-serwera-mcp/) |
 | 261225-l2l | Wadliwa ramka Modbus (FC15, FC16, FC23, długość MBAP) zamyka tylko swoje połączenie, a nie aplikację | 2026-12-25 | 1090f70 | [261225-l2l-wadliwa-ramka-modbus-fc15-nie-zamyka-apl](./quick/261225-l2l-wadliwa-ramka-modbus-fc15-nie-zamyka-apl/) |
+| 261225-nlk | Serwer Modbus przeżywa błąd accept, a okno samo pokazuje powód | 2026-12-25 | e5f6ed5 | [261225-nlk-serwer-modbus-przezywa-blad-accept](./quick/261225-nlk-serwer-modbus-przezywa-blad-accept/) |
 
 ### Roadmap Evolution
 

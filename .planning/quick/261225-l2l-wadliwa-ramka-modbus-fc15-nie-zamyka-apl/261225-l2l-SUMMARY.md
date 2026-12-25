@@ -78,4 +78,4 @@ Próba w aplikacji na macOS: osobna kopia (`com.plc-ladder-sim.verify`, własny 
 | Bez `FrameGuard` (porównanie) | Pierwsza ramka FC15 zamyka aplikację: SIGABRT, panika w `tokio-modbus` `codec/mod.rs:512` |
 | Scalona | 19/19: sześć wadliwych ramek przy zapisie wyłączonym i włączonym zamyka tylko swoje połączenie, serwer i okno działają, poprawny zapis FC06 trafia do dziennika, powód jest w logach |
 
-Znalezione przy przeglądzie, istniało wcześniej i nie jest naprawione: błąd `accept` (np. brak wolnych deskryptorów przy bardzo wielu połączeniach) kończy pętlę serwera. Port się zamyka, a stan pokazuje `enabled = true`, `running = false` i pusty `last_error`. Potwierdzone w kodzie, nie wywołane w próbie.
+Znalezione przy przeglądzie, istniało wcześniej, naprawione w zadaniu 261225-nlk: błąd `accept` (np. brak wolnych deskryptorów przy bardzo wielu połączeniach) kończy pętlę serwera. Port się zamyka, a stan pokazuje `enabled = true`, `running = false` i pusty `last_error`. Potwierdzone w kodzie, nie wywołane w próbie.
