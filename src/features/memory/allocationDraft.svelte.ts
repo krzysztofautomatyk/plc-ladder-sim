@@ -5,6 +5,7 @@
  * content differs from the one seen last.
  */
 import { plc } from "../../shared/stores/plc.svelte";
+import { unsaved } from "../../shared/stores/unsaved.svelte";
 import type { MemoryConfig } from "../../shared/lib/types";
 
 /** The fields as the form holds them: an emptied number input gives `null`. */
@@ -33,7 +34,7 @@ export class AllocationDraft {
 
   // No sync or load method may read a $state field: the calling effect would depend on the draft and undo edits.
   sync(config: MemoryConfig) {
-    this.load(config);
+    if (content(config) !== this.seen) this.load(config);
   }
 
   load(config: MemoryConfig) {
@@ -54,10 +55,16 @@ export class AllocationDraft {
    */
   async save(): Promise<string | null> {
     const error = await plc.saveMemoryConfig({ ...this.values } as MemoryConfig);
-    this.load(plc.memoryConfig);
+    // Load here too: the backend may answer with the content seen last.
+    if (error === null) this.load(plc.memoryConfig);
     return error;
   }
 }
 
 /** The draft of the view; one for the whole session of the app. */
 export const allocationDraft = new AllocationDraft();
+
+unsaved.register("allocation", {
+  label: "Memory allocation (not saved)",
+  isDirty: () => allocationDraft.isDirty(),
+});

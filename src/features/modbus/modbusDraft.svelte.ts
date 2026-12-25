@@ -6,6 +6,8 @@
  * seen last. Contents are compared, not objects: a refused server action makes
  * the store fetch a new, equal map, which must not undo unsaved edits.
  */
+import { plc } from "../../shared/stores/plc.svelte";
+import { unsaved } from "../../shared/stores/unsaved.svelte";
 import type {
   MappingType,
   ModbusMapEntry,
@@ -84,14 +86,36 @@ export class ModbusDraft {
 
   /** True when Save map would send something else than the backend holds. */
   isMapDirty(map: ModbusMapSnapshot): boolean {
-    const draft = formValues({
-      identity_fallback: this.identity,
-      write_protect_mode: this.writeMode,
-      entries: this.entries,
-    });
-    return JSON.stringify(draft) !== JSON.stringify(formValues(map));
+    return this.mapContent() !== JSON.stringify(formValues(map));
+  }
+
+  /**
+   * True when the form differs from the map loaded last. For the question before
+   * a loss: a view never opened, or a map replaced while the view is closed,
+   * would look changed to `isMapDirty`.
+   */
+  hasMapEdits(): boolean {
+    // The form is read first: an early return on `seenMap` would cut the dependency on it.
+    const current = this.mapContent();
+    return this.seenMap !== null && current !== this.seenMap;
+  }
+
+  private mapContent(): string {
+    return JSON.stringify(
+      formValues({
+        identity_fallback: this.identity,
+        write_protect_mode: this.writeMode,
+        entries: this.entries,
+      })
+    );
   }
 }
 
 /** The draft of the view; one for the whole session of the app. */
 export const modbusDraft = new ModbusDraft();
+
+unsaved.register("modbusMap", {
+  label: "Modbus map (not saved)",
+  isDirty: () => modbusDraft.hasMapEdits(),
+  reload: () => modbusDraft.loadMap(plc.modbusMap),
+});

@@ -5,6 +5,7 @@
  * the one seen last.
  */
 import { plc } from "../../shared/stores/plc.svelte";
+import { unsaved } from "../../shared/stores/unsaved.svelte";
 import type { MemArea, PlcSymbol } from "../../shared/lib/types";
 
 export function displayFor(area: MemArea, index: number) {
@@ -46,7 +47,7 @@ export class SymbolDraft {
 
   // No sync or load method may read a $state field: the calling effect would depend on the draft and undo edits.
   sync(symbols: PlcSymbol[]) {
-    this.load(symbols);
+    if (content(symbols) !== this.seen) this.load(symbols);
   }
 
   load(symbols: PlcSymbol[]) {
@@ -66,10 +67,19 @@ export class SymbolDraft {
   }
 
   /** Saves the rows; after a refusal they stay as the user left them. */
-  async save() {
-    return plc.saveSymbols(this.toSave());
+  async save(): Promise<string | null> {
+    const error = await plc.saveSymbols(this.toSave());
+    // Load here too: the backend may answer with the content seen last.
+    if (error === null) this.load(plc.symbols);
+    return error;
   }
 }
 
 /** The draft of the view; one for the whole session of the app. */
 export const symbolDraft = new SymbolDraft();
+
+unsaved.register("tags", {
+  label: "PLC tags (not saved)",
+  isDirty: () => symbolDraft.isDirty(),
+  reload: () => symbolDraft.load(plc.symbols),
+});

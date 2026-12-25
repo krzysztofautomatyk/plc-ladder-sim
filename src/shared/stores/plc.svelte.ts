@@ -472,14 +472,15 @@ class PlcStore {
     if (res.ok && res.data) this.symbols = res.data.symbols;
   }
 
-  async saveSymbols(symbols: PlcSymbol[]) {
+  async saveSymbols(symbols: PlcSymbol[]): Promise<string | null> {
     const res = await api.setSymbols(symbols);
     if (res.ok && res.data) {
       this.symbols = res.data.symbols;
       this.message = `PLC tags saved (${this.symbols.length})`;
-    } else {
-      this.message = res.error ?? "save symbols failed";
+      return null;
     }
+    this.message = res.error ?? "save symbols failed";
+    return res.error ?? "save symbols failed";
   }
 
   async refreshModbus() {

@@ -8,6 +8,7 @@
    */
   import { plc } from "../../shared/stores/plc.svelte";
   import type { MemoryConfig } from "../../shared/lib/types";
+  import { allocationDraft as draft, DEFAULT_ALLOCATION } from "./allocationDraft.svelte";
 
   type FieldKey = keyof MemoryConfig;
   type Kind = "bit" | "word" | "dword" | "instance";
@@ -32,34 +33,27 @@
     { key: "counters", label: "Counters", prefix: "C", kind: "instance", internal: true, note: "CTU/CTD instances → status at R3072+2n" },
   ];
 
-  const DEFAULTS: MemoryConfig = {
-    inputs: 128,
-    outputs: 128,
-    markers: 1024,
-    data16: 1024,
-    data32: 0,
-    internal16: 1024,
-    timers: 64,
-    counters: 64,
-  };
-
-  let cfg = $state<MemoryConfig>({ ...plc.memoryConfig });
+  $effect(() => {
+    draft.sync(plc.memoryConfig);
+  });
 
   const limits = $derived(plc.memoryLimits);
-  const poolWords = $derived(cfg.data16 + 2 * cfg.data32);
+  const poolWords = $derived((draft.values.data16 ?? 0) + 2 * (draft.values.data32 ?? 0));
   const poolOver = $derived(poolWords > plc.registerPool);
   const poolPct = $derived(Math.min(100, Math.round((poolWords / plc.registerPool) * 100)));
 
+  /** An emptied field is an error too: there is no count to save. */
   function overMax(key: FieldKey): boolean {
-    return cfg[key] > limits[key] || cfg[key] < 0;
+    const n = draft.values[key];
+    return n === null || n > limits[key] || n < 0;
   }
   const anyError = $derived(ROWS.some((r) => overMax(r.key)) || poolOver);
 
   function rangeText(r: Row): string {
-    const n = cfg[r.key];
+    const n = draft.values[r.key];
     if (!n || n < 1) return "— (none allocated)";
     if (r.kind === "dword") {
-      const base = cfg.data16;
+      const base = draft.values.data16 ?? 0;
       const lastWord = base + 2 * n - 1;
       return `RD0–RD${n - 1}   ·   words R${base}–R${lastWord}`;
     }
@@ -67,20 +61,19 @@
   }
 
   function reset() {
-    cfg = { ...DEFAULTS };
+    draft.values = { ...DEFAULT_ALLOCATION };
   }
 
-  function reload() {
-    cfg = { ...plc.memoryConfig };
+  function revert() {
+    draft.load(plc.memoryConfig);
   }
 
   async function save() {
     if (anyError) return;
-    await plc.saveMemoryConfig({ ...cfg });
-    cfg = { ...plc.memoryConfig };
+    await draft.save();
   }
 
-  const dirty = $derived(ROWS.some((r) => cfg[r.key] !== plc.memoryConfig[r.key]));
+  const dirty = $derived(draft.isDirty());
 </script>
 
 <div class="alloc-view">
@@ -91,12 +84,21 @@
     </div>
     <div class="tia-actions">
       <button type="button" class="tia-btn" onclick={reset}>Reset to default</button>
-      <button type="button" class="tia-btn" onclick={reload} disabled={!dirty}>Revert</button>
+      <button type="button" class="tia-btn" onclick={revert} disabled={!dirty}>Revert</button>
       <button type="button" class="tia-btn tia-btn-primary" onclick={save} disabled={anyError || !dirty}>
         Save
       </button>
     </div>
   </div>
+
+  {#if dirty}
+    <p
+      role="status"
+      style="margin:0;padding:8px 12px;background:#fff8e1;font-size:12px;border:1px solid var(--tia-border);border-top:none"
+    >
+      Unsaved changes: the saved allocation stays in use until you press Save.
+    </p>
+  {/if}
 
   <div class="alloc-body">
     <section class="alloc-table-wrap">
@@ -123,7 +125,7 @@
                   type="number"
                   min="0"
                   max={limits[r.key]}
-                  bind:value={cfg[r.key]}
+                  bind:value={draft.values[r.key]}
                 />
               </td>
               <td class="c-max mono">{limits[r.key]}</td>
