@@ -41,7 +41,16 @@ Vitest i kompilacja cargo nie mogą działać równocześnie: pod obciążeniem 
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| (uzupełniane z planów) | | | | | | | | | ⬜ pending |
+| 04-01-01 | 04-01 | 1 | AUDIT-04, TEST-01, TEST-02, TEST-03 | T-04-01, T-04-04, T-04-SC | Wymuszenie Q, R, M i MR zostawia wpis z autorem i wartością; odmowa nic nie zmienia; cecha `test` nie trafia do wydania | unit (Rust, SSR) | `cargo test --lib --all-features commands::` z listą nazw; `npx vitest run src/features/audit/AuditPanel.test.ts`; `CECHA-OK` | ❌ `commands/tests.rs` powstaje w zadaniu | ⬜ pending |
+| 04-01-02 | 04-01 | 1 | AUDIT-04, TEST-01, TEST-02, TEST-03 | T-04-02, T-04-03 | Zmiana tagów i wyczyszczenie logów mają ślad; długość wpisu nie zależy od danych z okna | unit (Rust) | `cargo test --lib --all-features` z listą nazw (`plc::symbols::`, `commands::`) | ❌ testy powstają w zadaniu | ⬜ pending |
+| 04-02-01 | 04-02 | 2 | AUDIT-05, TEST-01, TEST-03 | T-04-05, T-04-06, T-04-08 | Pierwszy zapis z sieci ma wpis od razu, następne są liczbą wspólną dla serwera; odczyty bez wpisu | unit i gniazdo (Rust) | `cargo test --lib --all-features` z listą nazw (`plc::write_log::`, `plc::modbus::`, `commands::`); `ASERCJE-OK` | ❌ `write_log.rs` powstaje w zadaniu | ⬜ pending |
+| 04-02-02 | 04-02 | 2 | AUDIT-05 | T-04-05, T-04-06, T-04-08, T-04-10 | Każdy powód odmowy ma osobną serię; kody wyjątków i ochrona adresów bez zmian | unit i gniazdo (Rust) | `cargo test --lib --all-features plc::` z listą nazw; `ASERCJE-OK` | ❌ testy powstają w zadaniu | ⬜ pending |
+| 04-02-03 | 04-02 | 2 | AUDIT-05, TEST-01, TEST-03 | T-04-07, T-04-09 | Liczba co 60 s, przed przełączeniem zgody i przy zamknięciu; zamknięcie nie czeka na zmianę portu | unit i gniazdo (Rust) | `cargo test --lib --all-features` z listą nazw (`plc::modbus::`, `commands::`); `WYJSCIE-OK` | ❌ testy powstają w zadaniu | ⬜ pending |
+| 04-03-01 | 04-03 | 3 | TEST-01, TEST-02, TEST-03 | T-04-11, T-04-12 | Nieprzypisana komenda psuje test; błędny program nie zmienia stanu | unit (Rust) | `cargo test --lib --all-features commands::` z listą nazw | ✅ po 04-01 | ⬜ pending |
+| 04-03-02 | 04-03 | 3 | TEST-01, TEST-02, TEST-03 | T-04-12 | 23 komendy z testem stanu i wpisu, 15 z testem odmowy; testy bez prawdziwego dziennika i stałych portów | unit (Rust) | `KOMENDY-TESTY-OK`; `POWTORZENIA-OK` | ✅ po 04-01 | ⬜ pending |
+| 04-04-01 | 04-04 | 4 | AUDIT-04, AUDIT-05 | T-04-15 | Dokumentacja mówi, czego dziennik nie widzi i co ginie przy zabiciu procesu | kontrola tekstu + przegląd | `DOCS-OK`; `KOMENDY-OK` | ❌ sekcje powstają w zadaniu | ⬜ pending |
+| 04-04-02 | 04-04 | 4 | AUDIT-04, AUDIT-05, TEST-01, TEST-02, TEST-03 | T-04-16, T-04-SC | Zależności wydania, uprawnienia Tauri, CSP, silnik i format dziennika bez zmian | pełny zestaw | pełny zestaw z "Full suite command"; `KOMENDY-TESTY-OK`; `GRANICE-OK`; `CECHA-OK` | ✅ | ⬜ pending |
+| 04-04-03 | 04-04 | 4 | AUDIT-04, AUDIT-05 | T-04-13, T-04-14, T-04-17 | Próba nie dotyka dziennika, portów ani procesu użytkownika; token poza repozytorium | prawdziwe okno (dev MCP) i klient Modbus, werdykty ze skryptu | `SMOKE-LOG-OK`; `SMOKE-PASS` (`04-04-window-trial.jsonl` i tabela w SUMMARY) | ❌ skrypt, wyniki i tabela powstają w zadaniu | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -50,7 +59,7 @@ Vitest i kompilacja cargo nie mogą działać równocześnie: pod obciążeniem 
 ## Wave 0 Requirements
 
 - [ ] `src-tauri/Cargo.toml` — `tauri` z cechą `test` w `[dev-dependencies]`, `Cargo.lock` bez zmian
-- [ ] `src-tauri/src/commands.rs` — `start_simulation` generyczne po `Runtime`, `State` w `clear_logs`
+- [ ] `src-tauri/src/commands.rs` — `State` w `clear_logs` (04-01), `start_simulation` generyczne po `Runtime` (04-03)
 - [ ] `src-tauri/src/commands/tests.rs` — aplikacja testowa z prawdziwym `AppState`, testy 23 komend, strażnik listy komend (TEST-01, TEST-02, TEST-03, AUDIT-04)
 - [ ] `src-tauri/src/plc/write_log.rs` — maszyna stanów licznika z testami bez czekania (AUDIT-05)
 - [ ] `src-tauri/src/logbuf.rs` — wstawianie linii testowej do globalnego bufora
@@ -62,7 +71,7 @@ Vitest i kompilacja cargo nie mogą działać równocześnie: pod obciążeniem 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
 | Wiersze tabeli Audit trail z autorem i układ przy 1024x700 | AUDIT-04 | testy komponentów renderują bez `onMount`, więc nie widzą wierszy | osobna kopia aplikacji, własny `HOME`: wymuszenie Q/M/R/MR, zmiana tagów, czyszczenie logów, odczyt tabeli |
-| Licznik zapisów w prawdziwej aplikacji i przy jej zamknięciu | AUDIT-05 | `RunEvent::Exit` działa tylko w prawdziwej pętli zdarzeń | ta sama kopia, port 5031, klient Modbus: seria zapisów, odmowa, zatrzymanie serwera, zamknięcie aplikacji, odczyt pliku dziennika kopii |
+| Licznik zapisów w prawdziwej aplikacji i przy jej zamknięciu | AUDIT-05 | `RunEvent::Exit` działa tylko w prawdziwej pętli zdarzeń | ta sama kopia, Modbus na porcie 5031 i 5033, dev MCP na 5032, klient Modbus: seria zapisów, odmowa, zatrzymanie serwera, zamknięcie aplikacji, odczyt pliku dziennika kopii |
 
 ---
 
