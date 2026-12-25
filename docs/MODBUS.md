@@ -46,7 +46,8 @@ off. A frame is malformed when:
 - its MBAP length field is not 2–254,
 - the byte count of a write does not match its quantity: one byte per started
   group of 8 coils (FC15), two bytes per register (FC16 and FC23),
-- it is too short or too long for its function code,
+- it is too short or too long for its function code; a function the server does
+  not know is not checked for this and gets exception `0x01`,
 - it has a wrong protocol identifier, a single coil value (FC05) other than
   `0xFF00` or `0x0000`, or a function code above `0x7F`.
 

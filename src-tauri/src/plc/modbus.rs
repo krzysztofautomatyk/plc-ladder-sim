@@ -1096,6 +1096,7 @@ pub(crate) mod tests {
     ) -> (
         SocketAddr,
         Arc<PlcMemory>,
+        Arc<WriteLog>,
         Arc<AuditTrail>,
         oneshot::Sender<()>,
     ) {
@@ -1115,14 +1116,15 @@ pub(crate) mod tests {
         let addr = listener.local_addr().unwrap();
         let (stop, shutdown) = oneshot::channel();
         let audit = AuditTrail::new();
+        let write_log = WriteLog::new(Arc::clone(&memory), Arc::clone(&audit));
         tokio::spawn(run_server(
             listener,
             Arc::clone(&memory),
             ModbusMap::new(),
-            WriteLog::new(Arc::clone(&memory), Arc::clone(&audit)),
+            Arc::clone(&write_log),
             shutdown,
         ));
-        (addr, memory, audit, stop)
+        (addr, memory, write_log, audit, stop)
     }
 
     /// MBAP header with the right length (txn=1, unit=1) and the PDU.
@@ -1213,7 +1215,7 @@ pub(crate) mod tests {
         ];
         let mut failures = Vec::new();
         for writes in [false, true] {
-            let (addr, memory, audit, _stop) = counted_server(writes).await;
+            let (addr, memory, write_log, audit, _stop) = counted_server(writes).await;
             memory.set_holding(41, 0x1234).unwrap();
             let before = serde_json::to_value(memory.snapshot()).unwrap();
             let mut bystander = open(addr).await;
@@ -1240,13 +1242,14 @@ pub(crate) mod tests {
             }
             assert!(failures.is_empty(), "{failures:#?}");
             assert_eq!(serde_json::to_value(memory.snapshot()).unwrap(), before);
+            write_log.flush();
             assert!(audit.entries().is_empty(), "the frames never became writes");
         }
     }
 
     #[tokio::test]
     async fn frames_ahead_of_a_malformed_one_are_answered() {
-        let (addr, memory, audit, _stop) = counted_server(true).await;
+        let (addr, memory, write_log, audit, _stop) = counted_server(true).await;
         let write_q0 = frame(&[5, 0, 0, 0xFF, 0]);
         let write_q1 = frame(&[5, 0, 1, 0xFF, 0]);
         let write_q9 = frame(&[5, 0, 9, 0xFF, 0]);
@@ -1269,10 +1272,14 @@ pub(crate) mod tests {
             !memory.get_coil(9).unwrap(),
             "frame after the malformed one"
         );
-        // Q1 is counted; neither the malformed frame nor Q9 adds an entry.
+        // One more write, Q1: neither the malformed frame nor Q9 is counted.
+        write_log.flush();
         assert_eq!(
             entries(&audit),
-            [from_client("MODBUS_WRITE", "FC05 addr=0 Q0=true")]
+            [
+                from_client("MODBUS_WRITE", "FC05 addr=0 Q0=true"),
+                from_client("MODBUS_WRITE_COUNT", "requests=1"),
+            ]
         );
     }
 
@@ -1309,7 +1316,7 @@ pub(crate) mod tests {
         let check = |writes: bool, size: usize| {
             let (requests, expected) = (&requests, &replies[usize::from(writes)]);
             async move {
-                let (addr, _memory, _audit, _stop) = counted_server(writes).await;
+                let (addr, _memory, _write_log, _audit, _stop) = counted_server(writes).await;
                 let mut client = open(addr).await;
                 send_in_pieces(&mut client, requests, size).await.unwrap();
                 let mut received = Vec::new();
