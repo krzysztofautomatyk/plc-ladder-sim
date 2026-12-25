@@ -35,6 +35,8 @@ Poza fazą: nowe wpisy audytu dla kolejnych komend i zapisów Modbus (AUDIT-04, 
 - **D-10:** Aplikacja nie naprawia, nie przenosi i nie kasuje uszkodzonego pliku, bo jest on dowodem. Nowe wpisy są dopisywane za ostatnim czytelnym. Dokumentacja mówi, jak zacząć od nowa: zamknąć aplikację i przenieść plik.
 - **D-11:** Widok Audit trail i eksport raportu nie mogą pokazać "CHAIN VALID", gdy plik na dysku był uszkodzony lub nieczytelny. Dziś pokazują, jeśli czytelne wpisy same do siebie pasują.
 
+- **D-19:** Ostrzeżenie w logach i widok Audit trail podają numer linii pierwszej przerwy. Sam `sequence` nie wystarcza: w prawdziwym pliku użytkownika wartość 1 występuje 14 razy.
+
 ### Ostrzeżenie w oknie
 - **D-12:** Pasek nad każdym widokiem, pod paskiem FAULT, w kolorze ostrzeżenia (nie czerwony), z tekstem: co się stało, jaki jest skutek i gdzie jest plik. Teksty po angielsku, jak reszta interfejsu.
 - **D-13:** Pasek można ukryć do końca sesji, bo trwałe uszkodzenie pokazywałoby go bez przerwy w małym oknie. Nowy rodzaj awarii pokazuje go ponownie. Widok Audit trail pokazuje stan zawsze, także po ukryciu paska.
@@ -104,6 +106,7 @@ Poza fazą: nowe wpisy audytu dla kolejnych komend i zapisów Modbus (AUDIT-04, 
 <specifics>
 ## Specific Ideas
 
+- Prawdziwy przypadek (odczyt 2026-12-25, bez zmian w pliku): dziennik użytkownika ma 1774 poprawne linie i 14 miejsc, w których `prev_hash` nie pasuje. 13 z nich to starty z 19-20 lipca 2026: ówczesna wersja nie wczytywała pliku i zaczynała łańcuch od zera przy każdym uruchomieniu. Ostatnie to `AUDIT_CHAIN_WARNING` w linii 526 z numerem liczonym od całego pliku. Od tej linii łańcuch jest ciągły. Po fazie 3 ten użytkownik zobaczy ostrzeżenie przy każdym starcie, dopóki nie przeniesie pliku, więc tekst nie może sugerować, że ktoś na pewno zmienił wpisy; dokumentacja wymienia tę przyczynę.
 - Użytkownik w fazie 2 uznał komunikat w dolnym pasku za nieczytelny i chciał pełnego tekstu w widocznym miejscu. To samo dotyczy tego ostrzeżenia.
 
 </specifics>
