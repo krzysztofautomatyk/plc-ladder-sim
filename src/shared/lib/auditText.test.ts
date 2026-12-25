@@ -296,6 +296,13 @@ const waiting = (over: Partial<AuditStatus> = {}) => ({
   ...over,
 });
 
+/** The file is no longer the one read at startup. */
+const gone = (type: "missing" | "changed", over: Partial<AuditStatus> = {}) => ({
+  ...notSaving({ type }),
+  unsaved: 3,
+  ...over,
+});
+
 const UNKNOWN_EXPORT = "Report exported. Entries: 7. Log file state unknown.";
 
 describe("auditExportText", () => {
@@ -337,6 +344,36 @@ describe("auditExportText", () => {
       text: "Report exported. Entries: 7. Chain check failed at line 526 of the log file. Entries not saved to the log file: 3.",
     },
     {
+      label: "for a missing file",
+      state: gone("missing"),
+      valid: true,
+      text: "Report exported. Entries: 7. The log file is missing now, so it is not checked. Entries not saved to the log file: 3.",
+    },
+    {
+      label: "for a changed file",
+      state: gone("changed"),
+      valid: true,
+      text: "Report exported. Entries: 7. The log file was changed while the app was running, so its current content is not checked. Entries not saved to the log file: 3.",
+    },
+    {
+      label: "for a missing file that was new",
+      state: gone("missing", { checked: false }),
+      valid: true,
+      text: "Report exported. Entries: 7. The log file is missing now, so it is not checked. Entries not saved to the log file: 3.",
+    },
+    {
+      label: "for a missing file with a broken chain",
+      state: gone("missing", { break_line: 526 }),
+      valid: false,
+      text: "Report exported. Entries: 7. At startup the chain check failed at line 526 of the log file. The log file is missing now, so it is not checked. Entries not saved to the log file: 3.",
+    },
+    {
+      label: "for a changed file with a broken chain",
+      state: gone("changed", { break_line: 526 }),
+      valid: false,
+      text: "Report exported. Entries: 7. At startup the chain check failed at line 526 of the log file. The log file was changed while the app was running, so its current content is not checked. Entries not saved to the log file: 3.",
+    },
+    {
       label: "for an unreadable file",
       state: unreadable(DENIED),
       valid: false,
@@ -357,6 +394,7 @@ describe("auditExportText", () => {
     { label: "a clean state", state: status() },
     { label: "entries that wait", state: waiting() },
     { label: "a new log", state: status({ checked: false }) },
+    { label: "a missing file", state: gone("missing") },
   ])("claims no passed check for a failed report beside $label", ({ state }) => {
     expect(auditExportText(report(false), state)).toBe(UNKNOWN_EXPORT);
   });
