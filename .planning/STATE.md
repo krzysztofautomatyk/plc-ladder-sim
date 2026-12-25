@@ -4,10 +4,10 @@ current_phase: 02
 current_phase_name: Zerowanie Q przy FAULT i STOP
 status: verifying
 stopped_at: Completed 02-04-PLAN.md
-last_updated: "2026-12-25T01:17:11.665Z"
+last_updated: "2026-12-25T03:19:02.145Z"
 last_activity: 2026-12-25
-last_activity_desc: Merged quick task 261225-1sr into phase 02
-state_head: 5e4bddf22bf428fd734a262493a69b0012b8907b
+last_activity_desc: Completed quick tasks 261225-2q7 and 261225-5sq
+state_head: 18613446896a542ec6031130761b55b8e6029e41
 progress:
   total_phases: 5
   completed_phases: 2
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 Phase: 02 (Zerowanie Q przy FAULT i STOP) — EXECUTING
 Plan: 4 of 4
 Status: Phase complete — ready for verification
-Last activity: 2026-12-25 — Merged quick task 261225-1sr: widok Modbus TCP zachowuje niezapisane zmiany
+Last activity: 2026-12-25 - Completed quick task 261225-5sq: Deweloperski serwer MCP: narzędzia window, menu, logs i plc_state
 
 Progress: [████░░░░░░] 40%
 
@@ -130,6 +130,8 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 | 10 | Widok Modbus TCP zachowuje niezapisane zmiany po przejściu do innego widoku i oznacza je jako niezapisane | 2026-12-25 | 7416db9 | — |
 | 11 | Panel Watch mieści się w oknie 1024 px także przy długim komunikacie FAULT | 2026-12-25 | 40e0122 | — |
 | 12 | Zmiana Cycle dociera do silnika, a odmowa przywraca pokazywany czas i daje komunikat | 2026-12-25 | 5e4bddf | — |
+| 261225-2q7 | Niezapisany program, tagi, mapa i alokacja nie giną po cichu: pytanie przed utratą, także przy zamknięciu okna; Export zapisuje edytor | 2026-12-25 | 1861344 | [261225-2q7-ochrona-niezapisanych-edycji-przed-nieza](./quick/261225-2q7-ochrona-niezapisanych-edycji-przed-nieza/) |
+| 261225-5sq | Deweloperski serwer MCP: narzędzia window, menu, logs i plc_state | 2026-12-25 | 1861344 | [261225-5sq-rozbudowa-deweloperskiego-serwera-mcp](./quick/261225-5sq-rozbudowa-deweloperskiego-serwera-mcp/) |
 
 ### Roadmap Evolution
 
