@@ -5,6 +5,7 @@
 use super::compiler::MemArea;
 use super::memory::PlcMemory;
 use super::modbus_map::{ModbusMap, ModbusTable, ResolvedBit, ResolvedReg, WriteProtectMode};
+use super::write_log::{Write, WriteLog, WriteReport};
 use crate::audit::AuditTrail;
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -36,6 +37,7 @@ pub struct ModbusStatus {
 struct PlcModbusService {
     memory: Arc<PlcMemory>,
     map: Arc<ModbusMap>,
+    write_log: Arc<WriteLog>,
 }
 
 impl Clone for PlcModbusService {
@@ -43,6 +45,7 @@ impl Clone for PlcModbusService {
         Self {
             memory: Arc::clone(&self.memory),
             map: Arc::clone(&self.map),
+            write_log: Arc::clone(&self.write_log),
         }
     }
 }
@@ -56,10 +59,16 @@ impl Service for PlcModbusService {
     fn call(&self, req: Self::Request) -> Self::Future {
         let memory = Arc::clone(&self.memory);
         let map = Arc::clone(&self.map);
+        let write_log = Arc::clone(&self.write_log);
         Box::pin(async move {
             let started = std::time::Instant::now();
             let summary = describe_request(&req);
-            let result = handle_request(&memory, &map, req);
+            // Only writes are counted; a read never waits for that lock.
+            let result = if is_write_request(&req) {
+                write_log.handle(|| answer_request(&memory, &map, req))
+            } else {
+                answer_request(&memory, &map, req).0
+            };
             let elapsed_us = started.elapsed().as_micros() as u64;
             match &result {
                 Ok(_) => {
@@ -325,13 +334,13 @@ fn write_address(start: u16, offset: usize) -> Result<u16, ExceptionCode> {
 /// A rejected request changes nothing: every address is resolved and checked
 /// before the first write. This is not a snapshot against the scan, which can
 /// run between two writes of an accepted request. In Silent drop mode,
-/// write-protected targets are skipped.
+/// write-protected targets are skipped. Returns what was written.
 fn write_coils(
     memory: &PlcMemory,
     map: &ModbusMap,
     start: u16,
     values: &[bool],
-) -> Result<(), ExceptionCode> {
+) -> Result<Vec<Write>, ExceptionCode> {
     let mut plan = Vec::with_capacity(values.len());
     for (offset, &value) in values.iter().enumerate() {
         let addr = write_address(start, offset)?;
@@ -344,10 +353,12 @@ fn write_coils(
         read_bit(memory, target)?;
         plan.push((target, value));
     }
+    let mut written = Vec::with_capacity(plan.len());
     for (target, value) in plan {
         write_bit(memory, target, value)?;
+        written.push(Write::Bit(target, value));
     }
-    Ok(())
+    Ok(written)
 }
 
 /// Write `values` to consecutive holding registers from `start` (FC06/16).
@@ -357,7 +368,7 @@ fn write_holdings(
     map: &ModbusMap,
     start: u16,
     values: &[u16],
-) -> Result<(), ExceptionCode> {
+) -> Result<Vec<Write>, ExceptionCode> {
     let mut plan = Vec::with_capacity(values.len());
     for (offset, &value) in values.iter().enumerate() {
         let addr = write_address(start, offset)?;
@@ -370,10 +381,12 @@ fn write_holdings(
         read_reg(memory, target)?;
         plan.push((target, value));
     }
+    let mut written = Vec::with_capacity(plan.len());
     for (target, value) in plan {
         write_reg(memory, target, value)?;
+        written.push(Write::Register(target, value));
     }
-    Ok(())
+    Ok(written)
 }
 
 /// Per-rule write protect handling. Global write-off is handled separately.
@@ -412,7 +425,105 @@ fn describe_request(req: &Request<'static>) -> String {
     }
 }
 
+/// Requests that go through the write log.
+fn is_write_request(req: &Request<'static>) -> bool {
+    matches!(
+        req,
+        Request::WriteSingleCoil(..)
+            | Request::WriteSingleRegister(..)
+            | Request::WriteMultipleCoils(..)
+            | Request::WriteMultipleRegisters(..)
+    )
+}
+
+/// The reply to a request and, for a write that went through, what it did.
+type Answer = (Result<Response, ExceptionCode>, Option<WriteReport>);
+
+/// The answer to a write request whose gate is open.
+fn written_answer(
+    function: &'static str,
+    address: u16,
+    quantity: usize,
+    written: Result<Vec<Write>, ExceptionCode>,
+    response: Response,
+) -> Answer {
+    match written {
+        Ok(written) => {
+            let report = WriteReport {
+                function,
+                address,
+                quantity,
+                written,
+            };
+            (Ok(response), Some(report))
+        }
+        Err(e) => (Err(e), None),
+    }
+}
+
+fn answer_request(memory: &PlcMemory, map: &ModbusMap, req: Request<'static>) -> Answer {
+    match req {
+        Request::WriteSingleCoil(addr, value) => {
+            if !memory.allow_modbus_write() {
+                return (Err(ExceptionCode::ServerDeviceFailure), None);
+            }
+            // SilentDrop skips the target; the response still acknowledges.
+            let written = write_coils(memory, map, addr, &[value]);
+            let response = Response::WriteSingleCoil(addr, value);
+            written_answer("FC05", addr, 1, written, response)
+        }
+        Request::WriteSingleRegister(addr, value) => {
+            if !memory.allow_modbus_write() {
+                // 0x04 — global gate off (UI: Modbus → Allow SCADA writes)
+                warn!(
+                    addr,
+                    value, "WriteSingleRegister denied: SCADA writes disabled (enable in app)"
+                );
+                return (Err(ExceptionCode::ServerDeviceFailure), None);
+            }
+            let written = write_holdings(memory, map, addr, &[value]);
+            let response = Response::WriteSingleRegister(addr, value);
+            written_answer("FC06", addr, 1, written, response)
+        }
+        Request::WriteMultipleCoils(addr, values) => {
+            if !memory.allow_modbus_write() {
+                return (Err(ExceptionCode::ServerDeviceFailure), None);
+            }
+            let qty = values.len() as u16;
+            let written = write_coils(memory, map, addr, &values);
+            let response = Response::WriteMultipleCoils(addr, qty);
+            written_answer("FC15", addr, values.len(), written, response)
+        }
+        Request::WriteMultipleRegisters(addr, values) => {
+            if !memory.allow_modbus_write() {
+                warn!(
+                    addr,
+                    qty = values.len(),
+                    "WriteMultipleRegisters denied: SCADA writes disabled (enable in app)"
+                );
+                return (Err(ExceptionCode::ServerDeviceFailure), None);
+            }
+            let qty = values.len() as u16;
+            let written = write_holdings(memory, map, addr, &values);
+            let response = Response::WriteMultipleRegisters(addr, qty);
+            written_answer("FC16", addr, values.len(), written, response)
+        }
+        other => (answer_other(memory, map, other), None),
+    }
+}
+
+/// `answer_request` without the report, for the tests of the protocol.
+#[cfg(test)]
 fn handle_request(
+    memory: &PlcMemory,
+    map: &ModbusMap,
+    req: Request<'static>,
+) -> Result<Response, ExceptionCode> {
+    answer_request(memory, map, req).0
+}
+
+/// Reads and the functions that the server does not support.
+fn answer_other(
     memory: &PlcMemory,
     map: &ModbusMap,
     req: Request<'static>,
@@ -478,47 +589,6 @@ fn handle_request(
             }
             Ok(Response::ReadInputRegisters(regs))
         }
-        Request::WriteSingleCoil(addr, value) => {
-            if !memory.allow_modbus_write() {
-                return Err(ExceptionCode::ServerDeviceFailure);
-            }
-            // SilentDrop skips the target; the response still acknowledges.
-            write_coils(memory, map, addr, &[value])?;
-            Ok(Response::WriteSingleCoil(addr, value))
-        }
-        Request::WriteSingleRegister(addr, value) => {
-            if !memory.allow_modbus_write() {
-                // 0x04 — global gate off (UI: Modbus → Allow SCADA writes)
-                warn!(
-                    addr,
-                    value, "WriteSingleRegister denied: SCADA writes disabled (enable in app)"
-                );
-                return Err(ExceptionCode::ServerDeviceFailure);
-            }
-            write_holdings(memory, map, addr, &[value])?;
-            Ok(Response::WriteSingleRegister(addr, value))
-        }
-        Request::WriteMultipleCoils(addr, values) => {
-            if !memory.allow_modbus_write() {
-                return Err(ExceptionCode::ServerDeviceFailure);
-            }
-            let qty = values.len() as u16;
-            write_coils(memory, map, addr, &values)?;
-            Ok(Response::WriteMultipleCoils(addr, qty))
-        }
-        Request::WriteMultipleRegisters(addr, values) => {
-            if !memory.allow_modbus_write() {
-                warn!(
-                    addr,
-                    qty = values.len(),
-                    "WriteMultipleRegisters denied: SCADA writes disabled (enable in app)"
-                );
-                return Err(ExceptionCode::ServerDeviceFailure);
-            }
-            let qty = values.len() as u16;
-            write_holdings(memory, map, addr, &values)?;
-            Ok(Response::WriteMultipleRegisters(addr, qty))
-        }
         other => {
             warn!(?other, "unsupported Modbus function");
             Err(ExceptionCode::IllegalFunction)
@@ -569,15 +639,21 @@ async fn run_server(
     listener: TcpListener,
     memory: Arc<PlcMemory>,
     map: Arc<ModbusMap>,
+    write_log: Arc<WriteLog>,
     shutdown: oneshot::Receiver<()>,
 ) {
     let server = Server::new(listener);
     let on_connected = move |stream, socket_addr| {
         let mem = Arc::clone(&memory);
         let map = Arc::clone(&map);
+        let write_log = Arc::clone(&write_log);
         async move {
             info!(target: "modbus", %socket_addr, "client connected");
-            let service = PlcModbusService { memory: mem, map };
+            let service = PlcModbusService {
+                memory: mem,
+                map,
+                write_log,
+            };
             accept_tcp_connection(stream, socket_addr, move |_addr| Ok(Some(service.clone())))
         }
     };
@@ -611,6 +687,7 @@ impl ServerThread {
         attempts: u32,
         memory: Arc<PlcMemory>,
         map: Arc<ModbusMap>,
+        write_log: Arc<WriteLog>,
         running: Arc<AtomicBool>,
     ) -> Result<Self, String> {
         let (shutdown, shutdown_rx) = oneshot::channel::<()>();
@@ -647,10 +724,19 @@ impl ServerThread {
                 info!(target: "modbus", %port, "Modbus TCP slave listening");
                 let _ = report.send(Ok(()));
 
-                runtime.block_on(run_server(listener, memory, map, shutdown_rx));
+                runtime.block_on(run_server(
+                    listener,
+                    memory,
+                    map,
+                    Arc::clone(&write_log),
+                    shutdown_rx,
+                ));
 
                 // Closes every client socket before the server counts as stopped.
                 drop(runtime);
+                // No client is left to write, and `stop` waits for this thread,
+                // so the count is recorded before what ended the server.
+                write_log.flush();
                 running.store(false, Ordering::SeqCst);
                 info!(target: "modbus", %port, "Modbus TCP slave stopped");
             })
@@ -698,11 +784,14 @@ pub struct ModbusController {
     running: Arc<AtomicBool>,
     last_error: Mutex<String>,
     lifecycle: Mutex<Lifecycle>,
+    write_log: Arc<WriteLog>,
 }
 
 impl ModbusController {
-    pub fn new(memory: Arc<PlcMemory>, map: Arc<ModbusMap>, _audit: Arc<AuditTrail>) -> Arc<Self> {
+    pub fn new(memory: Arc<PlcMemory>, map: Arc<ModbusMap>, audit: Arc<AuditTrail>) -> Arc<Self> {
+        let write_log = WriteLog::new(Arc::clone(&memory), audit);
         Arc::new(Self {
+            write_log,
             memory,
             map,
             port: AtomicU16::new(DEFAULT_MODBUS_PORT),
@@ -783,6 +872,7 @@ impl ModbusController {
             attempts,
             Arc::clone(&self.memory),
             Arc::clone(&self.map),
+            Arc::clone(&self.write_log),
             Arc::clone(&self.running),
         ) {
             Ok(server) => {
@@ -822,7 +912,8 @@ pub(crate) mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let (tx, rx) = oneshot::channel();
-        let handle = tokio::spawn(run_server(listener, memory, map, rx));
+        let write_log = WriteLog::new(Arc::clone(&memory), AuditTrail::new());
+        let handle = tokio::spawn(run_server(listener, memory, map, write_log, rx));
 
         let mut stream = TcpStream::connect(addr).await.unwrap();
         // MBAP: txn=1 proto=0 len=6 unit=1 | PDU: FC=0x03 addr=41(0x0029) qty=1
@@ -1214,6 +1305,7 @@ pub(crate) mod tests {
         let service = PlcModbusService {
             memory: Arc::clone(&memory),
             map: Arc::clone(&map),
+            write_log: WriteLog::new(Arc::clone(&memory), AuditTrail::new()),
         };
         let server = tokio::spawn(async move {
             let server = Server::new(listener);

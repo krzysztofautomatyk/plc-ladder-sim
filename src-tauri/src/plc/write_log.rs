@@ -10,12 +10,17 @@
 
 use super::memory::PlcMemory;
 use super::modbus_map::{ResolvedBit, ResolvedReg};
+use super::symbols::address_text;
 use crate::audit::AuditTrail;
+use parking_lot::Mutex;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The shortest time between two counts of one series.
 pub const REPORT_PERIOD: Duration = Duration::from_secs(60);
+
+/// Values listed in one entry; the others are only numbered.
+const LISTED_VALUES: usize = 8;
 
 /// What is counted. Each kind has at most one series.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,29 +38,80 @@ pub struct Noted {
     pub first: bool,
 }
 
-/// The series of all kinds.
+/// The events of one kind since its first one.
+struct Series {
+    kind: Kind,
+    /// When the next count is due.
+    due: Instant,
+    /// Events since the last entry of this series.
+    waiting: u64,
+}
+
+/// The series of all kinds. It reads no clock and knows no audit trail.
 pub struct Tally {
     period: Duration,
+    series: Vec<Series>,
 }
 
 impl Tally {
     pub fn new(period: Duration) -> Self {
-        Self { period }
+        Self {
+            period,
+            series: Vec::new(),
+        }
     }
 
-    /// Counts that are due at `now`.
-    pub fn tick(&mut self, _now: Instant) -> Vec<(Kind, u64)> {
-        Vec::new()
+    fn next_due(&self, now: Instant) -> Instant {
+        now.checked_add(self.period).unwrap_or(now)
+    }
+
+    /// Counts that are due at `now`. A series that is due and counted nothing
+    /// ends, so its next event is a first one again.
+    pub fn tick(&mut self, now: Instant) -> Vec<(Kind, u64)> {
+        let next = self.next_due(now);
+        let mut counts = Vec::new();
+        self.series.retain_mut(|series| {
+            if now < series.due {
+                return true;
+            }
+            if series.waiting == 0 {
+                return false;
+            }
+            counts.push((series.kind, std::mem::take(&mut series.waiting)));
+            series.due = next;
+            true
+        });
+        counts
     }
 
     /// Takes `amount` events of `kind`.
-    pub fn note(&mut self, _kind: Kind, _amount: u64, _now: Instant) -> Noted {
-        Noted::default()
+    pub fn note(&mut self, kind: Kind, amount: u64, now: Instant) -> Noted {
+        let counts = self.tick(now);
+        let due = self.next_due(now);
+        let first = match self.series.iter_mut().find(|s| s.kind == kind) {
+            Some(series) => {
+                series.waiting = series.waiting.saturating_add(amount);
+                false
+            }
+            None => {
+                self.series.push(Series {
+                    kind,
+                    due,
+                    waiting: 0,
+                });
+                true
+            }
+        };
+        Noted { counts, first }
     }
 
     /// Every count that waits; all series end.
     pub fn flush(&mut self) -> Vec<(Kind, u64)> {
-        Vec::new()
+        self.series
+            .drain(..)
+            .filter(|s| s.waiting > 0)
+            .map(|s| (s.kind, s.waiting))
+            .collect()
     }
 }
 
@@ -76,28 +132,123 @@ pub struct WriteReport {
     pub written: Vec<Write>,
 }
 
-fn written_detail(_report: &WriteReport) -> String {
-    String::new()
+fn bit_address(target: ResolvedBit) -> String {
+    match target {
+        ResolvedBit::Direct { area, index, .. } => address_text(area, index),
+        ResolvedBit::FromWord {
+            area,
+            word_index,
+            bit,
+            ..
+        } => format!("{}.{bit}", address_text(area, word_index)),
+    }
+}
+
+fn register_address(target: ResolvedReg) -> String {
+    match target {
+        ResolvedReg::Direct { area, index, .. } => address_text(area, index),
+        ResolvedReg::FromBits { area, start, .. } => format!(
+            "{}..{}",
+            address_text(area, start),
+            address_text(area, start.saturating_add(15))
+        ),
+    }
+}
+
+fn written_value(write: &Write) -> String {
+    match *write {
+        Write::Bit(target, value) => format!("{}={value}", bit_address(target)),
+        Write::Register(target, value) => format!("{}={value}", register_address(target)),
+    }
+}
+
+/// The first `LISTED_VALUES` items and then how many were left out.
+fn limited_list<T>(items: &[T], text: impl Fn(&T) -> String) -> String {
+    let mut parts: Vec<String> = items.iter().take(LISTED_VALUES).map(text).collect();
+    let left_out = items.len().saturating_sub(LISTED_VALUES);
+    if left_out > 0 {
+        parts.push(format!("+{left_out} more"));
+    }
+    parts.join(" ")
+}
+
+/// Detail of the entry for an accepted request.
+fn written_detail(report: &WriteReport) -> String {
+    let quantity = match report.quantity {
+        1 => String::new(),
+        n => format!(" qty={n}"),
+    };
+    format!(
+        "{} addr={}{quantity} {}",
+        report.function,
+        report.address,
+        limited_list(&report.written, written_value)
+    )
 }
 
 /// The `Tally` of the server in front of the audit trail.
+///
+/// One lock covers the work of a request, its count and its entries, so that a
+/// count never gets ahead of the first entry of its series. No lock of the
+/// process image is held while an entry is recorded, and nothing that holds the
+/// lock of the audit trail takes this one.
 pub struct WriteLog {
+    tally: Mutex<Tally>,
     audit: Arc<AuditTrail>,
     memory: Arc<PlcMemory>,
 }
 
 impl WriteLog {
     pub fn new(memory: Arc<PlcMemory>, audit: Arc<AuditTrail>) -> Arc<Self> {
-        Arc::new(Self { audit, memory })
+        Arc::new(Self {
+            tally: Mutex::new(Tally::new(REPORT_PERIOD)),
+            audit,
+            memory,
+        })
     }
 
     /// Runs `work`, which answers one write request, and records what it did.
     pub fn handle<T>(&self, work: impl FnOnce() -> (T, Option<WriteReport>)) -> T {
-        work().0
+        let mut tally = self.tally.lock();
+        let (answer, report) = work();
+        if let Some(report) = report {
+            self.count(&mut tally, &report, Instant::now());
+        }
+        answer
     }
 
     /// Records every count that waits and ends all series.
-    pub fn flush(&self) {}
+    pub fn flush(&self) {
+        let mut tally = self.tally.lock();
+        let counts = tally.flush();
+        self.record_counts(counts);
+    }
+
+    fn count(&self, tally: &mut Tally, report: &WriteReport, now: Instant) {
+        if report.written.is_empty() {
+            return;
+        }
+        let noted = tally.note(Kind::Written, 1, now);
+        self.record_counts(noted.counts);
+        if noted.first {
+            self.record("MODBUS_WRITE", written_detail(report));
+        }
+    }
+
+    fn record_counts(&self, counts: Vec<(Kind, u64)>) {
+        for (kind, amount) in counts {
+            match kind {
+                Kind::Written => {
+                    self.record("MODBUS_WRITE_COUNT", format!("requests={amount}"));
+                }
+            }
+        }
+    }
+
+    fn record(&self, action: &str, detail: String) {
+        let program_hash = self.memory.program_hash();
+        self.audit.record("modbus", action, detail, program_hash);
+    }
 }
 
 #[cfg(test)]
