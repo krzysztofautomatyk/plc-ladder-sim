@@ -535,6 +535,7 @@ pub fn get_modbus_status(state: State<'_, AppState>) -> CommandResult<ModbusStat
 // main thread (`async`) and never freeze the window.
 #[tauri::command(async)]
 pub fn start_modbus(state: State<'_, AppState>) -> CommandResult<ModbusStatus> {
+    // Inside, not after: the entry has to stand before the first write of a client.
     let started = state.modbus.start_and_record(|port| {
         state.audit.record(
             "operator",
@@ -571,6 +572,7 @@ pub fn stop_modbus(state: State<'_, AppState>) -> CommandResult<ModbusStatus> {
 
 #[tauri::command(async)]
 pub fn set_modbus_port(state: State<'_, AppState>, port: u16) -> CommandResult<ModbusStatus> {
+    // Inside, not after, as in `start_modbus`.
     let changed = state.modbus.set_port_and_record(port, || {
         state.audit.record(
             "operator",
