@@ -96,6 +96,7 @@
         <tr>
           <th>#</th>
           <th>Time</th>
+          <th>Actor</th>
           <th>Action</th>
           <th>Detail</th>
           <th>Hash</th>
@@ -110,6 +111,7 @@
             <td style="font-family:var(--font-mono);font-size:11px"
               >{new Date(e.timestamp).toLocaleString()}</td
             >
+            <td>{e.actor}</td>
             <td><strong style="color:var(--tia-blue)">{e.action}</strong></td>
             <td>{e.detail}</td>
             <td style="font-family:var(--font-mono);font-size:10px" title={e.entry_hash}

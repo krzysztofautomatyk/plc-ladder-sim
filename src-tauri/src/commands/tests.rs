@@ -80,7 +80,7 @@ fn set_coil_is_recorded() {
     assert_eq!(answer.data, Some(true));
     assert!(state.memory.get_coil(5).unwrap());
     let entry = operator("SET_COIL", "Q5=true");
-    assert_eq!(entries(&state), [entry.clone()]);
+    assert_eq!(entries(&state), std::slice::from_ref(&entry));
 
     // The same value again is a command of the operator too.
     assert!(set_coil(app.state(), 5, true).ok);
@@ -98,7 +98,7 @@ fn set_holding_register_is_recorded() {
     assert_eq!(answer.data, Some(888));
     assert_eq!(state.memory.get_holding(100).unwrap(), 888);
     let entry = operator("SET_HOLDING", "R100=888");
-    assert_eq!(entries(&state), [entry.clone()]);
+    assert_eq!(entries(&state), std::slice::from_ref(&entry));
 
     assert!(set_holding_register(app.state(), 100, 888).ok);
     assert_eq!(entries(&state), [entry.clone(), entry]);
@@ -115,7 +115,7 @@ fn set_memory_bit_is_recorded() {
     assert_eq!(answer.data, Some(true));
     assert!(state.memory.get_memory_bit(5).unwrap());
     let entry = operator("SET_MEMORY_BIT", "M5=true");
-    assert_eq!(entries(&state), [entry.clone()]);
+    assert_eq!(entries(&state), std::slice::from_ref(&entry));
 
     assert!(set_memory_bit(app.state(), 5, true).ok);
     assert_eq!(entries(&state), [entry.clone(), entry]);
@@ -132,7 +132,7 @@ fn set_memory_word_is_recorded() {
     assert_eq!(answer.data, Some(12));
     assert_eq!(state.memory.get_memory_word(5).unwrap(), 12);
     let entry = operator("SET_MEMORY_WORD", "MR5=12");
-    assert_eq!(entries(&state), [entry.clone()]);
+    assert_eq!(entries(&state), std::slice::from_ref(&entry));
 
     assert!(set_memory_word(app.state(), 5, 12).ok);
     assert_eq!(entries(&state), [entry.clone(), entry]);

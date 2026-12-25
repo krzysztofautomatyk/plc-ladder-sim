@@ -237,7 +237,15 @@ pub fn set_discrete_input(
 #[tauri::command]
 pub fn set_coil(state: State<'_, AppState>, address: u16, value: bool) -> CommandResult<bool> {
     match state.memory.set_coil(address, value) {
-        Ok(()) => CommandResult::ok(value),
+        Ok(()) => {
+            state.audit.record(
+                "operator",
+                "SET_COIL",
+                format!("Q{address}={value}"),
+                state.memory.program_hash(),
+            );
+            CommandResult::ok(value)
+        }
         Err(e) => CommandResult::err(e.to_string()),
     }
 }
@@ -250,7 +258,15 @@ pub fn set_holding_register(
     value: u16,
 ) -> CommandResult<u16> {
     match state.memory.set_holding(address, value) {
-        Ok(()) => CommandResult::ok(value),
+        Ok(()) => {
+            state.audit.record(
+                "operator",
+                "SET_HOLDING",
+                format!("R{address}={value}"),
+                state.memory.program_hash(),
+            );
+            CommandResult::ok(value)
+        }
         Err(e) => CommandResult::err(e.to_string()),
     }
 }
@@ -263,7 +279,15 @@ pub fn set_memory_bit(
     value: bool,
 ) -> CommandResult<bool> {
     match state.memory.set_memory_bit(address, value) {
-        Ok(()) => CommandResult::ok(value),
+        Ok(()) => {
+            state.audit.record(
+                "operator",
+                "SET_MEMORY_BIT",
+                format!("M{address}={value}"),
+                state.memory.program_hash(),
+            );
+            CommandResult::ok(value)
+        }
         Err(e) => CommandResult::err(e.to_string()),
     }
 }
@@ -272,7 +296,15 @@ pub fn set_memory_bit(
 #[tauri::command]
 pub fn set_memory_word(state: State<'_, AppState>, address: u16, value: u16) -> CommandResult<u16> {
     match state.memory.set_memory_word(address, value) {
-        Ok(()) => CommandResult::ok(value),
+        Ok(()) => {
+            state.audit.record(
+                "operator",
+                "SET_MEMORY_WORD",
+                format!("MR{address}={value}"),
+                state.memory.program_hash(),
+            );
+            CommandResult::ok(value)
+        }
         Err(e) => CommandResult::err(e.to_string()),
     }
 }
