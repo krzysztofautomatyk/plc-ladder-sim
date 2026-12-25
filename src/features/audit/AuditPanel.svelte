@@ -102,7 +102,9 @@
         </tr>
       </thead>
       <tbody>
-        {#each entries as e (e.id)}
+        <!-- No key: the entries come from a file, where a copied line repeats its
+             id, and Svelte throws on a repeated key. -->
+        {#each entries as e}
           <tr>
             <td>{e.sequence}</td>
             <td style="font-family:var(--font-mono);font-size:11px"
