@@ -5,25 +5,17 @@
    * Write protect: per-rule flag + global Strict / Silent Drop mode.
    */
   import { plc } from "../../shared/stores/plc.svelte";
-  import type {
-    MappingType,
-    MemArea,
-    ModbusMapEntry,
-    ModbusTable,
-    WriteProtectMode,
-  } from "../../shared/lib/types";
+  import type { MappingType, MemArea, ModbusMapEntry, ModbusTable } from "../../shared/lib/types";
   import { uid } from "../../shared/lib/demoProgram";
   import { copyToClipboard } from "../../shared/lib/copyToClipboard";
+  import { ModbusDraft, defaultLength, normalizeEntry } from "./modbusDraft.svelte";
 
-  let port = $state(5020);
-  let identity = $state(true);
-  let writeMode = $state<WriteProtectMode>("strict");
-  let entries = $state<ModbusMapEntry[]>([]);
+  const draft = new ModbusDraft();
   let saveError = $state<string | null>(null);
   let copySuccess = $state(false);
 
   async function handleCopyMatrixConfig() {
-    const rules = entries.map((e) => ({
+    const rules = draft.entries.map((e) => ({
       id: e.id,
       enabled: e.enabled,
       mapping_type: e.mapping_type ?? "direct",
@@ -45,9 +37,9 @@
     const config = {
       title: "Modbus TCP Translation Matrix Configuration",
       protocol: "Modbus TCP",
-      port,
-      identity_fallback: identity,
-      write_protect_mode: writeMode,
+      port: draft.port,
+      identity_fallback: draft.identity,
+      write_protect_mode: draft.writeMode,
       exported_at: new Date().toISOString(),
       total_rules: rules.length,
       rules,
@@ -65,44 +57,17 @@
     }
   }
 
+  // Two effects, so that a port change keeps the edited map and the other way round.
   $effect(() => {
-    port = plc.modbus.port;
-    identity = plc.modbusMap.identity_fallback;
-    writeMode = plc.modbusMap.write_protect_mode ?? "strict";
-    entries = plc.modbusMap.entries.map((e) => normalizeEntry(e));
+    draft.syncPort(plc.modbus.port);
+  });
+  $effect(() => {
+    draft.syncMap(plc.modbusMap);
   });
 
-  function normalizeEntry(e: ModbusMapEntry): ModbusMapEntry {
-    return {
-      id: e.id,
-      enabled: e.enabled,
-      mapping_type: e.mapping_type ?? "direct",
-      symbol_name: e.symbol_name ?? "",
-      plc_area: e.plc_area,
-      plc_start: e.plc_start ?? 0,
-      plc_bit_offset: e.plc_bit_offset ?? 0,
-      modbus_table: e.modbus_table,
-      modbus_start: e.modbus_start ?? 0,
-      length: e.length ?? defaultLength(e.mapping_type ?? "direct"),
-      is_write_protected: e.is_write_protected ?? false,
-      comment: e.comment ?? "",
-    };
-  }
-
-  function defaultLength(t: MappingType): number {
-    switch (t) {
-      case "register_to_bit":
-        return 16;
-      case "bit_to_register":
-        return 1;
-      default:
-        return 1;
-    }
-  }
-
   function addEntry() {
-    entries = [
-      ...entries,
+    draft.entries = [
+      ...draft.entries,
       {
         id: uid("map"),
         enabled: true,
@@ -122,7 +87,7 @@
   }
 
   function removeEntry(id: string) {
-    entries = entries.filter((e) => e.id !== id);
+    draft.entries = draft.entries.filter((e) => e.id !== id);
   }
 
   function onMappingTypeChange(e: ModbusMapEntry, t: MappingType) {
@@ -144,21 +109,25 @@
         e.modbus_table = "coil";
       }
     }
-    entries = [...entries];
+    draft.entries = [...draft.entries];
   }
 
   async function saveMap() {
     saveError = null;
     const err = await plc.saveModbusMap({
-      entries: entries.map((e) => normalizeEntry(e)),
-      identity_fallback: identity,
-      write_protect_mode: writeMode,
+      entries: draft.entries.map((e) => normalizeEntry(e)),
+      identity_fallback: draft.identity,
+      write_protect_mode: draft.writeMode,
     });
-    if (err) saveError = err;
+    // Load here too: the backend may answer with the content seen last.
+    if (err === null) draft.loadMap(plc.modbusMap);
+    else saveError = err;
   }
 
   async function applyPort() {
-    await plc.setModbusPort(Number(port) || 5020);
+    const requested = Number(draft.port) || 5020;
+    await plc.setModbusPort(requested);
+    if (plc.modbus.port === requested) draft.loadPort(requested);
   }
 
   const tableLabel = (t: ModbusTable) => {
@@ -245,7 +214,7 @@
       <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
         <label>
           Port
-          <input type="number" min="1" max="65535" bind:value={port} style="width:90px;margin-left:6px" />
+          <input type="number" min="1" max="65535" bind:value={draft.port} style="width:90px;margin-left:6px" />
         </label>
         <button type="button" class="tia-btn" onclick={applyPort}>Apply port</button>
         <div class="tia-sep" style="width:1px;height:24px;background:var(--tia-border)"></div>
@@ -260,7 +229,7 @@
         <label title="When a rule is write-protected: Strict returns exception 0x02; Silent Drop ACKs without mutating PLC.">
           Write-protect mode
           <select
-            bind:value={writeMode}
+            bind:value={draft.writeMode}
             style="margin-left:6px"
             title="Applies when is_write_protected is true"
           >
@@ -290,7 +259,7 @@
         {plc.modbus.write_enabled ? "enabled" : "read-only"} · M/MR only via explicit rules (never
         identity fallback) · Unit ID any.
       </p>
-      {#if writeMode === "silent_drop"}
+      {#if draft.writeMode === "silent_drop"}
         <p style="margin:8px 0 0;font-size:11px;color:var(--tia-fault)">
           Warning: Silent drop ACKs protected writes without changing PLC memory — SCADA may show
           success while the process image is unchanged.
@@ -309,7 +278,7 @@
         </div>
         <div class="tia-actions">
           <label style="font-size:12px;display:flex;align-items:center;gap:6px">
-            <input type="checkbox" bind:checked={identity} />
+            <input type="checkbox" bind:checked={draft.identity} />
             Identity fallback (unmapped → same index; never M/MR)
           </label>
           <button
@@ -352,7 +321,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each entries as e (e.id)}
+            {#each draft.entries as e (e.id)}
               <tr>
                 <td style="text-align:center">
                   <input type="checkbox" bind:checked={e.enabled} />
@@ -374,7 +343,7 @@
                     value={e.plc_area}
                     onchange={(ev) => {
                       e.plc_area = ev.currentTarget.value as MemArea;
-                      entries = [...entries];
+                      draft.entries = [...draft.entries];
                     }}
                   >
                     <option value="discrete">I</option>
@@ -404,7 +373,7 @@
                     value={e.modbus_table}
                     onchange={(ev) => {
                       e.modbus_table = ev.currentTarget.value as ModbusTable;
-                      entries = [...entries];
+                      draft.entries = [...draft.entries];
                     }}
                   >
                     <option value="coil">{tableLabel("coil")}</option>
@@ -439,7 +408,7 @@
                 <td colspan="12" style="font-size:10px;color:var(--tia-muted);padding:2px 8px 8px">
                   {coverageHint(e)}
                   {#if e.is_write_protected}
-                    · write-protected ({writeMode === "silent_drop" ? "silent drop" : "strict"})
+                    · write-protected ({draft.writeMode === "silent_drop" ? "silent drop" : "strict"})
                   {/if}
                 </td>
               </tr>
