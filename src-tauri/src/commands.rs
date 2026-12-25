@@ -535,16 +535,16 @@ pub fn get_modbus_status(state: State<'_, AppState>) -> CommandResult<ModbusStat
 // main thread (`async`) and never freeze the window.
 #[tauri::command(async)]
 pub fn start_modbus(state: State<'_, AppState>) -> CommandResult<ModbusStatus> {
-    match state.modbus.start() {
-        Ok(st) => {
-            state.audit.record(
-                "operator",
-                "MODBUS_START",
-                format!("port={}", st.port),
-                state.memory.program_hash(),
-            );
-            CommandResult::ok(st)
-        }
+    let started = state.modbus.start_and_record(|port| {
+        state.audit.record(
+            "operator",
+            "MODBUS_START",
+            format!("port={port}"),
+            state.memory.program_hash(),
+        );
+    });
+    match started {
+        Ok(st) => CommandResult::ok(st),
         Err(e) => {
             state.audit.record(
                 "operator",
@@ -571,16 +571,16 @@ pub fn stop_modbus(state: State<'_, AppState>) -> CommandResult<ModbusStatus> {
 
 #[tauri::command(async)]
 pub fn set_modbus_port(state: State<'_, AppState>, port: u16) -> CommandResult<ModbusStatus> {
-    match state.modbus.set_port(port) {
-        Ok(()) => {
-            state.audit.record(
-                "operator",
-                "MODBUS_SET_PORT",
-                format!("{port}"),
-                state.memory.program_hash(),
-            );
-            CommandResult::ok(state.modbus.status())
-        }
+    let changed = state.modbus.set_port_and_record(port, || {
+        state.audit.record(
+            "operator",
+            "MODBUS_SET_PORT",
+            format!("{port}"),
+            state.memory.program_hash(),
+        );
+    });
+    match changed {
+        Ok(()) => CommandResult::ok(state.modbus.status()),
         Err(e) => {
             state.audit.record(
                 "operator",

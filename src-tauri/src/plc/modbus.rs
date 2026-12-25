@@ -767,6 +767,9 @@ struct ServerThread {
 
 impl ServerThread {
     /// Start a server and wait until it listens on `port`, or report why it does not.
+    ///
+    /// `on_listening` runs once the port is open and before the first client is
+    /// served; clients that connect meanwhile wait.
     fn spawn(
         port: u16,
         attempts: u32,
@@ -774,9 +777,11 @@ impl ServerThread {
         map: Arc<ModbusMap>,
         write_log: Arc<WriteLog>,
         running: Arc<AtomicBool>,
+        on_listening: impl FnOnce(),
     ) -> Result<Self, String> {
         let (shutdown, shutdown_rx) = oneshot::channel::<()>();
         let (report, reported) = std::sync::mpsc::channel::<Result<(), String>>();
+        let (serve, may_serve) = std::sync::mpsc::channel::<()>();
         let thread = std::thread::Builder::new()
             .name("modbus-tcp".into())
             .spawn(move || {
@@ -808,6 +813,7 @@ impl ServerThread {
                 running.store(true, Ordering::SeqCst);
                 info!(target: "modbus", %port, "Modbus TCP slave listening");
                 let _ = report.send(Ok(()));
+                let _ = may_serve.recv();
 
                 runtime.block_on(run_server(
                     listener,
@@ -829,7 +835,11 @@ impl ServerThread {
 
         let server = Self { shutdown, thread };
         let failure = match reported.recv() {
-            Ok(Ok(())) => return Ok(server),
+            Ok(Ok(())) => {
+                on_listening();
+                let _ = serve.send(());
+                return Ok(server);
+            }
             Ok(Err(e)) => e,
             Err(e) => format!("modbus thread: {e}"),
         };
@@ -929,7 +939,9 @@ impl ModbusController {
         }
     }
 
-    pub fn set_port(&self, port: u16) -> Result<(), String> {
+    /// Changes the port and calls `record`, which adds the entry of it. A client
+    /// on the new port is served only after that.
+    pub fn set_port_and_record(&self, port: u16, record: impl FnOnce()) -> Result<(), String> {
         if port == 0 {
             return Err("port must be 1–65535".into());
         }
@@ -939,15 +951,31 @@ impl ModbusController {
         self.stop_locked(&mut lifecycle);
         self.port.store(port, Ordering::SeqCst);
         if was_running {
-            self.start_locked(&mut lifecycle)?;
+            return self.start_locked(&mut lifecycle, record);
         }
+        record();
         Ok(())
     }
 
-    pub fn start(&self) -> Result<ModbusStatus, String> {
+    /// Starts the server and calls `record` with the port, which adds the entry
+    /// of it. Clients are served only after that.
+    pub fn start_and_record(&self, record: impl FnOnce(u16)) -> Result<ModbusStatus, String> {
         let mut lifecycle = self.lifecycle.lock();
-        self.start_locked(&mut lifecycle)?;
+        let port = self.port.load(Ordering::SeqCst);
+        self.start_locked(&mut lifecycle, || record(port))?;
         Ok(self.status())
+    }
+
+    /// `set_port_and_record` for tests that need no entry.
+    #[cfg(test)]
+    pub fn set_port(&self, port: u16) -> Result<(), String> {
+        self.set_port_and_record(port, || ())
+    }
+
+    /// `start_and_record` for tests that need no entry.
+    #[cfg(test)]
+    pub fn start(&self) -> Result<ModbusStatus, String> {
+        self.start_and_record(|_| ())
     }
 
     pub fn stop(&self) -> ModbusStatus {
@@ -964,8 +992,11 @@ impl ModbusController {
         }
     }
 
-    fn start_locked(&self, lifecycle: &mut Lifecycle) -> Result<(), String> {
+    /// `record` runs before the server serves its first client, and not at all
+    /// when the start fails.
+    fn start_locked(&self, lifecycle: &mut Lifecycle, record: impl FnOnce()) -> Result<(), String> {
         if self.running.load(Ordering::SeqCst) {
+            record();
             return Ok(());
         }
         // A server that ended by itself still has a thread to join.
@@ -986,6 +1017,7 @@ impl ModbusController {
             Arc::clone(&self.map),
             Arc::clone(&self.write_log),
             Arc::clone(&self.running),
+            record,
         ) {
             Ok(server) => {
                 lifecycle.server = Some(server);
@@ -2636,11 +2668,18 @@ pub(crate) mod tests {
         }
     }
 
-    #[test]
-    fn gate_change_and_writes_keep_their_order() {
+    /// Four clients write without a pause while `switch` changes the write gate,
+    /// which is open at first. Every entry must stand on the right side of the
+    /// entry `gate_action` of the change, and no request may be missing.
+    pub(crate) fn assert_gate_order(
+        port: u16,
+        audit: &AuditTrail,
+        gate_action: &str,
+        switch: impl Fn(bool),
+        stop: impl FnOnce(),
+    ) {
         const CLIENTS: usize = 4;
-        const CHANGES: usize = 1000;
-        let (controller, _memory, port, audit) = running_server_with_audit();
+        const CHANGES: usize = 10_000;
         let done = Arc::new(AtomicBool::new(false));
         let clients: Vec<_> = (0..CLIENTS)
             .map(|_| {
@@ -2662,11 +2701,8 @@ pub(crate) mod tests {
             .collect();
 
         for change in 0..CHANGES {
-            let allow = change % 2 == 1;
-            controller.set_write_enabled(allow, || {
-                audit.record("operator", "GATE", allow.to_string(), "hash");
-            });
-            std::thread::sleep(Duration::from_micros(500));
+            switch(change % 2 == 1);
+            std::thread::sleep(Duration::from_micros(100));
         }
         done.store(true, Ordering::SeqCst);
         let (mut confirmed, mut refused) = (0, 0);
@@ -2675,13 +2711,16 @@ pub(crate) mod tests {
             confirmed += ok;
             refused += denied;
         }
-        controller.stop();
+        stop();
 
         let mut open = true;
-        let (mut written, mut denied) = (0, 0);
-        for (position, (_, action, detail)) in entries(&audit).iter().enumerate() {
+        let (mut changes, mut written, mut denied) = (0, 0, 0);
+        for (position, (_, action, detail)) in entries(audit).iter().enumerate() {
             match action.as_str() {
-                "GATE" => open = detail == "true",
+                gate if gate == gate_action => {
+                    open = detail == "true";
+                    changes += 1;
+                }
                 "MODBUS_WRITE" | "MODBUS_WRITE_COUNT" => {
                     assert!(open, "{position}: {action} {detail} while writes are off");
                     written += requests_of(action, detail);
@@ -2693,8 +2732,84 @@ pub(crate) mod tests {
                 }
             }
         }
+        assert_eq!(changes, CHANGES);
         assert!(confirmed > 0 && refused > 0, "{confirmed} {refused}");
         assert_eq!((written, denied), (confirmed, refused));
+    }
+
+    #[test]
+    fn gate_change_and_writes_keep_their_order() {
+        let (controller, _memory, port, audit) = running_server_with_audit();
+        assert_gate_order(
+            port,
+            &audit,
+            "GATE",
+            |allow| {
+                controller.set_write_enabled(allow, || {
+                    audit.record("operator", "GATE", allow.to_string(), "hash");
+                });
+            },
+            || {
+                controller.stop();
+            },
+        );
+    }
+
+    /// Connects and sends a write of R0 while the entry of a start is still being
+    /// made. The port is open, but nobody answers yet.
+    fn write_too_early(port: u16, audit: &AuditTrail) -> std::net::TcpStream {
+        use std::io::{ErrorKind, Read, Write};
+
+        let entries_before = entries(audit).len();
+        let mut client = connect(port).unwrap();
+        client
+            .write_all(&[0, 1, 0, 0, 0, 6, 1, 6, 0, 0, 0, 7])
+            .unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_millis(200)))
+            .unwrap();
+        let refused = client.read(&mut [0u8; 12]).expect_err("served too early");
+        assert!(
+            matches!(refused.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut),
+            "{refused:?}"
+        );
+        assert_eq!(entries(audit).len(), entries_before);
+        client
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        client
+    }
+
+    #[test]
+    fn no_client_is_served_before_the_start_or_port_change_is_recorded() {
+        use std::io::Read;
+
+        let (controller, _memory, port, audit) = running_server_with_audit();
+        controller.stop();
+        let mut early = None;
+        let mut reply = [0u8; 12];
+
+        controller
+            .start_and_record(|started| {
+                assert_eq!(started, port);
+                early = Some(write_too_early(port, &audit));
+                audit.record("operator", "START", "", "hash");
+            })
+            .unwrap();
+        early.take().unwrap().read_exact(&mut reply).unwrap();
+
+        let new_port = free_port();
+        controller
+            .set_port_and_record(new_port, || {
+                early = Some(write_too_early(new_port, &audit));
+                audit.record("operator", "PORT", "", "hash");
+            })
+            .unwrap();
+        early.take().unwrap().read_exact(&mut reply).unwrap();
+        controller.stop();
+
+        let actions: Vec<_> = entries(&audit).into_iter().map(|e| e.1).collect();
+        assert_eq!(actions, ["START", "MODBUS_WRITE", "PORT", "MODBUS_WRITE"]);
     }
 
     #[test]

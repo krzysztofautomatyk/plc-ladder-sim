@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::plc::memconfig::MemoryConfig;
-use crate::plc::modbus::tests::{connect, free_port, transact, write_r0};
+use crate::plc::modbus::tests::{assert_gate_order, connect, free_port, transact, write_r0};
 use crate::plc::modbus_map::{ModbusMap, WriteProtectMode};
 use crate::plc::symbols::DataType;
 use std::path::PathBuf;
@@ -536,6 +536,23 @@ fn gate_change_records_the_count_before_itself() {
     assert!(set_modbus_write_enabled(app.state(), false).ok);
     assert_eq!(entries(&state), [first, count, off.clone(), refused, off]);
     state.modbus.stop();
+}
+
+#[test]
+fn gate_command_and_writes_keep_their_order() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let port = start_server(&state);
+
+    assert_gate_order(
+        port,
+        &state.audit,
+        "MODBUS_SET_WRITE_ENABLED",
+        |allow| assert!(set_modbus_write_enabled(app.state(), allow).ok),
+        || {
+            state.modbus.stop();
+        },
+    );
 }
 
 #[test]
