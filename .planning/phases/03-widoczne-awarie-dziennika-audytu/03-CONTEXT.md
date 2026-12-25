@@ -25,6 +25,8 @@ Poza fazą: nowe wpisy audytu dla kolejnych komend i zapisów Modbus (AUDIT-04, 
 - **D-04:** Po udanym dopisaniu zaległości ostrzeżenie o zapisie znika samo, a powrót trafia do logów. Bez ponawiania w tle: próba odbywa się przy następnym wpisie. Wpisy niezapisane do zamknięcia aplikacji przepadają i ostrzeżenie to mówi.
 - **D-05:** Brak katalogu danych aplikacji albo niemożność jego utworzenia to też awaria zapisu, dziś przechodzi po cichu.
 
+- **D-20:** Plik jest tworzony tylko wtedy, gdy przy starcie go nie było i sesja jeszcze nic do niego nie zapisała. Jeśli zniknie w trakcie pracy, aplikacja nie zakłada nowego od środka łańcucha: zapis się nie udaje i działa D-01. Tak samo utworzony później katalog nie pozwala dopisywać do istniejącego pliku, którego sesja nie wczytała (D-07).
+
 ### Nieczytelny plik przy starcie (AUDIT-02)
 - **D-06:** Tylko brak pliku (`NotFound`) jest pierwszym uruchomieniem i nie daje ostrzeżenia. Każdy inny błąd odczytu je daje.
 - **D-07:** Gdy pliku nie da się w ogóle odczytać (brak uprawnień, katalog zamiast pliku, błąd I/O), sesja do niego **nie pisze**. Nowe wpisy zaczęłyby w nim drugi łańcuch od zera i uszkodziłyby dobry plik. Wpisy sesji są tylko w pamięci, a ostrzeżenie to mówi.
