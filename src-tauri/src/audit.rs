@@ -20,6 +20,9 @@ use uuid::Uuid;
 
 const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
+/// Name of the log file in the data folder of the app.
+const LOG_FILE: &str = "audit_trail.jsonl";
+
 /// How many bytes of its own end the session remembers. A line ends with its
 /// `entry_hash`, so this tells one log from another.
 const TAIL: usize = 128;
@@ -68,6 +71,10 @@ pub struct AuditStatus {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AuditProblem {
+    /// The system gave no data folder: there is no file to write.
+    NoFolder { error: String },
+    /// The data folder cannot be created; the next entry tries again.
+    Folder { folder: String, error: String },
     /// New entries do not reach the file.
     NotSaving { cause: WriteCause },
     /// The file could not be read at start-up: this session never writes to it.
@@ -276,6 +283,7 @@ impl Inner {
                 };
                 warn!(path = %path, error = %error, "audit log not saved");
             }
+            Some(AuditProblem::NoFolder { .. } | AuditProblem::Folder { .. }) => {}
             Some(AuditProblem::Unreadable { error }) => warn!(
                 path = %path,
                 error = %error,
@@ -305,7 +313,12 @@ impl AuditTrail {
     /// Returns `(loaded_count, chain_intact)`. `chain_intact` is `false` when a
     /// line is not a readable entry, when the chain does not validate and when
     /// the file could not be read at all. Only a missing file is a first run.
-    pub fn open(&self, path: PathBuf) -> (usize, bool) {
+    pub fn open(&self, data_dir: Result<PathBuf, String>) -> (usize, bool) {
+        let Ok(dir) = data_dir else {
+            return (0, true);
+        };
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join(LOG_FILE);
         let read = std::fs::read(&path);
         let mut inner = self.inner.write();
         inner.path = Some(path);
@@ -580,7 +593,7 @@ mod tests {
         }
 
         fn log(&self) -> PathBuf {
-            self.0.join("audit_trail.jsonl")
+            self.0.join(LOG_FILE)
         }
     }
 
@@ -593,7 +606,7 @@ mod tests {
     /// Every test below opens the log the same way, as a start of the app does.
     fn open_log(path: &Path) -> (Arc<AuditTrail>, usize, bool) {
         let trail = AuditTrail::new();
-        let (count, intact) = trail.open(path.to_path_buf());
+        let (count, intact) = trail.open(Ok(path.parent().unwrap().to_path_buf()));
         (trail, count, intact)
     }
 
@@ -1120,5 +1133,117 @@ mod tests {
         note(&trail, "THIRD");
         assert_eq!(problem(&trail), not_saving(WriteCause::Missing));
         assert_eq!(trail.status().outage, 2);
+    }
+
+    /// A data folder that cannot be created: a plain file stands in its place.
+    fn blocked_folder() -> (TempDir, PathBuf, Arc<AuditTrail>) {
+        let dir = TempDir::new();
+        let data = dir.0.join("data");
+        std::fs::write(&data, b"in the way").unwrap();
+        let (trail, count, _) = open_log(&data.join(LOG_FILE));
+        assert_eq!(count, 0);
+        (dir, data, trail)
+    }
+
+    #[test]
+    fn missing_data_folder_keeps_entries_in_memory() {
+        let trail = AuditTrail::new();
+        trail.open(Err("no home directory".to_string()));
+
+        note(&trail, "FIRST");
+        note(&trail, "SECOND");
+
+        assert_eq!(trail.entries().len(), 2);
+        assert_eq!(
+            serde_json::to_value(trail.status()).unwrap(),
+            serde_json::json!({
+                "path": null,
+                "problem": { "type": "no_folder", "error": "no home directory" },
+                "break_line": null,
+                "unsaved": 2,
+                "outage": 0,
+            })
+        );
+    }
+
+    #[test]
+    fn blocked_data_folder_is_reported_and_recovers() {
+        let (_dir, data, trail) = blocked_folder();
+        let path = data.join(LOG_FILE);
+
+        note(&trail, "FIRST");
+
+        let value = serde_json::to_value(trail.status()).unwrap();
+        // The text of a system error differs between systems.
+        let error = value["problem"]["error"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        assert!(!error.is_empty(), "{value}");
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "path": path.to_str(),
+                "problem": { "type": "folder", "folder": data.to_str(), "error": error },
+                "break_line": null,
+                "unsaved": 1,
+                "outage": 1,
+            })
+        );
+
+        std::fs::remove_file(&data).unwrap();
+        note(&trail, "SECOND");
+
+        assert_eq!(actions_on_disk(&path), ["FIRST", "SECOND"]);
+        assert_eq!(problem(&trail), None);
+        assert_eq!(trail.status().unsaved, 0);
+        let (again, count, intact) = open_log(&path);
+        assert_eq!((count, intact), (2, true));
+        assert_eq!(again.entries()[0].sequence, 1);
+    }
+
+    #[test]
+    fn file_that_appears_in_a_created_folder_is_left_alone() {
+        let (_dir, data, trail) = blocked_folder();
+        let path = data.join(LOG_FILE);
+        note(&trail, "FIRST");
+        assert!(
+            matches!(problem(&trail), Some(AuditProblem::Folder { .. })),
+            "{:?}",
+            trail.status()
+        );
+
+        std::fs::remove_file(&data).unwrap();
+        std::fs::create_dir(&data).unwrap();
+        let content = foreign_line();
+        std::fs::write(&path, &content).unwrap();
+        note(&trail, "SECOND");
+
+        assert_eq!(read(&path), content);
+        assert!(is_unreadable(&trail), "{:?}", trail.status());
+        note(&trail, "THIRD");
+        assert_eq!(read(&path), content);
+        assert!(is_unreadable(&trail), "{:?}", trail.status());
+        assert_eq!(trail.status().unsaved, 3);
+    }
+
+    #[test]
+    fn folder_and_write_failure_are_one_outage() {
+        let (_dir, data, trail) = blocked_folder();
+        note(&trail, "FIRST");
+        assert!(
+            matches!(problem(&trail), Some(AuditProblem::Folder { .. })),
+            "{:?}",
+            trail.status()
+        );
+        assert_eq!(trail.status().outage, 1);
+
+        // The folder can be made now, the disk is full.
+        std::fs::remove_file(&data).unwrap();
+        trail.inner.write().fail_after = Some(0);
+        note(&trail, "SECOND");
+
+        assert!(is_io_failure(&trail), "{:?}", trail.status());
+        assert_eq!(trail.status().outage, 1);
     }
 }
