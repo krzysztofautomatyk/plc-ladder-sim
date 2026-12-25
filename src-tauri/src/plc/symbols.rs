@@ -5,9 +5,16 @@
 
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use super::compiler::MemArea;
+
+/// Longest list of tags in an audit detail; the rest is only counted.
+const LISTED_TAGS: usize = 10;
+
+/// Longest tag name in an audit detail, in characters.
+const NAME_CHARS: usize = 40;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -89,12 +96,114 @@ impl SymbolTable {
     }
 }
 
-pub fn describe_tag(_tag: &PlcSymbol) -> String {
-    String::new()
+/// Absolute address as text, for example `Q0` or `MR12`.
+pub fn address_text(area: MemArea, index: u16) -> String {
+    let prefix = match area {
+        MemArea::Discrete => "I",
+        MemArea::Coil => "Q",
+        MemArea::Holding => "R",
+        MemArea::InputReg => "IW",
+        MemArea::MemoryBit => "M",
+        MemArea::MemoryWord => "MR",
+    };
+    format!("{prefix}{index}")
 }
 
-pub fn describe_changes(_old: &[PlcSymbol], _new: &[PlcSymbol]) -> String {
-    String::new()
+/// A tag in an audit detail: its name, a space and its address. The address is
+/// last because a name may hold spaces.
+pub fn describe_tag(tag: &PlcSymbol) -> String {
+    let mut chars = tag.name.chars();
+    let mut name: String = chars.by_ref().take(NAME_CHARS).collect();
+    if chars.next().is_some() {
+        name.push_str("...");
+    }
+    format!("{name} {}", address_text(tag.area, tag.index))
+}
+
+/// The first `LISTED_TAGS` items and then how many were left out.
+fn limited_list<T>(items: &[T], text: impl Fn(&T) -> String) -> String {
+    let mut parts: Vec<String> = items.iter().take(LISTED_TAGS).map(text).collect();
+    let left_out = items.len().saturating_sub(LISTED_TAGS);
+    if left_out > 0 {
+        parts.push(format!("+{left_out} more"));
+    }
+    parts.join(", ")
+}
+
+/// Several tags in an audit detail.
+pub fn describe_tags(tags: &[PlcSymbol]) -> String {
+    limited_list(tags, describe_tag)
+}
+
+/// What a save of the whole table changes. Tags are paired by `id`, so that a
+/// rename is one change; an `id` that repeats is paired in order.
+/// `address_display` is not compared: it follows from the area and the number.
+pub fn describe_changes(old: &[PlcSymbol], new: &[PlcSymbol]) -> String {
+    let mut waiting: HashMap<&str, VecDeque<&PlcSymbol>> = HashMap::new();
+    for tag in old {
+        waiting.entry(&tag.id).or_default().push_back(tag);
+    }
+    let mut paired: HashMap<&str, usize> = HashMap::new();
+    let mut added = Vec::new();
+    let mut changed = Vec::new();
+    for tag in new {
+        let Some(before) = waiting
+            .get_mut(tag.id.as_str())
+            .and_then(VecDeque::pop_front)
+        else {
+            added.push(tag);
+            continue;
+        };
+        let count = paired.entry(&tag.id).or_default();
+        *count = count.saturating_add(1);
+        let moved = before.name != tag.name || before.area != tag.area || before.index != tag.index;
+        if moved || before.data_type != tag.data_type || before.comment != tag.comment {
+            changed.push((before, tag, moved));
+        }
+    }
+    // Pairs were taken from the front of each `id`, so the first ones of the
+    // old table are those that stayed.
+    let mut removed = Vec::new();
+    for tag in old {
+        match paired.get_mut(tag.id.as_str()) {
+            Some(left) if *left > 0 => *left -= 1,
+            _ => removed.push(tag),
+        }
+    }
+
+    let count = new.len();
+    if added.is_empty() && removed.is_empty() && changed.is_empty() {
+        return format!("count={count} no changes");
+    }
+    let section = |label: &str, total: usize, list: String| {
+        if total == 0 {
+            format!("{label}=0")
+        } else {
+            format!("{label}={total} [{list}]")
+        }
+    };
+    let added = section(
+        "added",
+        added.len(),
+        limited_list(&added, |tag| describe_tag(tag)),
+    );
+    let removed = section(
+        "removed",
+        removed.len(),
+        limited_list(&removed, |tag| describe_tag(tag)),
+    );
+    let changed = section(
+        "changed",
+        changed.len(),
+        limited_list(&changed, |(before, after, moved)| {
+            if *moved {
+                format!("{} -> {}", describe_tag(before), describe_tag(after))
+            } else {
+                describe_tag(after)
+            }
+        }),
+    );
+    format!("count={count} {added} {removed} {changed}")
 }
 
 fn default_symbols() -> Vec<PlcSymbol> {
@@ -206,14 +315,6 @@ fn sym(
     data_type: DataType,
     comment: &str,
 ) -> PlcSymbol {
-    let address_display = match area {
-        MemArea::Discrete => format!("I{}", index),
-        MemArea::Coil => format!("Q{}", index),
-        MemArea::Holding => format!("R{}", index),
-        MemArea::InputReg => format!("IW{}", index),
-        MemArea::MemoryBit => format!("M{}", index),
-        MemArea::MemoryWord => format!("MR{}", index),
-    };
     PlcSymbol {
         id: id.into(),
         name: name.into(),
@@ -221,7 +322,7 @@ fn sym(
         index,
         data_type,
         comment: comment.into(),
-        address_display,
+        address_display: address_text(area, index),
     }
 }
 

@@ -6,13 +6,16 @@
 use crate::audit::{AuditEntry, AuditReport, AuditStatus, AuditTrail};
 use crate::close_guard::CloseGuard;
 use crate::plc::compiler::{
-    compile, demo_program, export_bytecode, import_bytecode, LadderProgram,
+    compile, demo_program, export_bytecode, import_bytecode, LadderProgram, MemArea,
 };
 use crate::plc::engine::PlcEngine;
 use crate::plc::memory::{MemorySnapshot, PlcMemory, PlcRunState};
 use crate::plc::modbus::{ModbusController, ModbusStatus};
 use crate::plc::modbus_map::ModbusMapSnapshot;
-use crate::plc::symbols::{PlcSymbol, SymbolTable, SymbolTableSnapshot};
+use crate::plc::symbols::{
+    address_text, describe_changes, describe_tag, describe_tags, PlcSymbol, SymbolTable,
+    SymbolTableSnapshot,
+};
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::State;
@@ -224,7 +227,7 @@ pub fn set_discrete_input(
             state.audit.record(
                 "operator",
                 "SET_DISCRETE",
-                format!("I{address}={value}"),
+                format!("{}={value}", address_text(MemArea::Discrete, address)),
                 state.memory.program_hash(),
             );
             CommandResult::ok(value)
@@ -241,7 +244,7 @@ pub fn set_coil(state: State<'_, AppState>, address: u16, value: bool) -> Comman
             state.audit.record(
                 "operator",
                 "SET_COIL",
-                format!("Q{address}={value}"),
+                format!("{}={value}", address_text(MemArea::Coil, address)),
                 state.memory.program_hash(),
             );
             CommandResult::ok(value)
@@ -262,7 +265,7 @@ pub fn set_holding_register(
             state.audit.record(
                 "operator",
                 "SET_HOLDING",
-                format!("R{address}={value}"),
+                format!("{}={value}", address_text(MemArea::Holding, address)),
                 state.memory.program_hash(),
             );
             CommandResult::ok(value)
@@ -283,7 +286,7 @@ pub fn set_memory_bit(
             state.audit.record(
                 "operator",
                 "SET_MEMORY_BIT",
-                format!("M{address}={value}"),
+                format!("{}={value}", address_text(MemArea::MemoryBit, address)),
                 state.memory.program_hash(),
             );
             CommandResult::ok(value)
@@ -300,7 +303,7 @@ pub fn set_memory_word(state: State<'_, AppState>, address: u16, value: u16) -> 
             state.audit.record(
                 "operator",
                 "SET_MEMORY_WORD",
-                format!("MR{address}={value}"),
+                format!("{}={value}", address_text(MemArea::MemoryWord, address)),
                 state.memory.program_hash(),
             );
             CommandResult::ok(value)
@@ -480,11 +483,11 @@ pub fn set_symbols(
     state: State<'_, AppState>,
     symbols: Vec<PlcSymbol>,
 ) -> CommandResult<SymbolTableSnapshot> {
-    state.symbols.replace(symbols);
+    let old = state.symbols.replace(symbols.clone());
     state.audit.record(
         "operator",
         "SET_SYMBOLS",
-        format!("count={}", state.symbols.list().len()),
+        describe_changes(&old, &symbols),
         state.memory.program_hash(),
     );
     CommandResult::ok(state.symbols.snapshot())
@@ -495,13 +498,29 @@ pub fn upsert_symbol(
     state: State<'_, AppState>,
     symbol: PlcSymbol,
 ) -> CommandResult<SymbolTableSnapshot> {
+    let detail = describe_tag(&symbol);
     state.symbols.upsert(symbol);
+    state.audit.record(
+        "operator",
+        "UPSERT_SYMBOL",
+        detail,
+        state.memory.program_hash(),
+    );
     CommandResult::ok(state.symbols.snapshot())
 }
 
 #[tauri::command]
 pub fn remove_symbol(state: State<'_, AppState>, id: String) -> CommandResult<SymbolTableSnapshot> {
-    state.symbols.remove(&id);
+    let removed = state.symbols.remove(&id);
+    if removed.is_empty() {
+        return CommandResult::err(format!("no tag with id \"{id}\""));
+    }
+    state.audit.record(
+        "operator",
+        "REMOVE_SYMBOL",
+        describe_tags(&removed),
+        state.memory.program_hash(),
+    );
     CommandResult::ok(state.symbols.snapshot())
 }
 
@@ -626,8 +645,17 @@ pub fn get_logs(
 }
 
 #[tauri::command]
-pub fn clear_logs(_state: State<'_, AppState>) -> CommandResult<usize> {
-    CommandResult::ok(crate::logbuf::clear())
+pub fn clear_logs(state: State<'_, AppState>) -> CommandResult<usize> {
+    let removed = crate::logbuf::clear();
+    // After the clearing: `record` logs the entry, so the emptied log says
+    // that it was cleared.
+    state.audit.record(
+        "operator",
+        "CLEAR_LOGS",
+        format!("removed={removed}"),
+        state.memory.program_hash(),
+    );
+    CommandResult::ok(removed)
 }
 
 // ─── Memory allocation ──────────────────────────────────────────────────────

@@ -3,7 +3,6 @@
 //! calls `AuditTrail::open` unless it gives it a folder of its own.
 
 use super::*;
-use crate::plc::compiler::MemArea;
 use crate::plc::modbus_map::ModbusMap;
 use crate::plc::symbols::DataType;
 use std::path::PathBuf;
