@@ -41,7 +41,7 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
   if (cmd === "get_audit_status") {
     return {
       ok: true,
-      data: { path: null, problem: null, break_line: null, unsaved: 0, outage: 0 } as T,
+      data: { path: null, problem: null, checked: false, break_line: null, unsaved: 0, outage: 0 } as T,
     };
   }
   console.warn(`[mock] ${cmd}`, _args);
@@ -139,7 +139,6 @@ export const api = {
   resetMemory: () => invoke<MemorySnapshot>("reset_memory"),
   getProgram: () => invoke<LadderProgram | null>("get_program"),
   getAudit: (limit = 50) => invoke<AuditEntry[]>("get_audit_entries", { limit }),
-  verifyAudit: () => invoke<boolean>("verify_audit_chain"),
   exportAudit: () => invoke<AuditReport>("export_audit_report"),
   getAuditStatus: () => invoke<AuditStatus>("get_audit_status"),
   getSymbols: () => invoke<SymbolTableSnapshot>("get_symbols"),

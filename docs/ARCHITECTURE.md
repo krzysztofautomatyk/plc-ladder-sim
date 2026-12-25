@@ -225,7 +225,9 @@ break too. The app reports the line number of the first break.
 
 - a file rewritten with new hashes;
 - a cut-off end, where the last entries were removed;
-- an emptied or deleted file: the next start accepts it as a new log;
+- an emptied or deleted file: the next start accepts it as a new log. When no file
+  was there at start-up, the Audit trail view says so and shows `NEW LOG` instead
+  of `CHECK PASSED`;
 - a change to an entry's `id`, or a field added to a line;
 - a `|` moved between neighbouring fields, because the hash joins the fields with
   that character.
@@ -264,7 +266,7 @@ broken file and for one that could not be read.
 **A break does not show its cause or who made it.** Usual causes:
 
 - versions up to 1.0.2 started a new chain at every launch;
-- two copies of the app running at once, in version 1.0.3 or older;
+- two copies of the app running at once, in the released versions up to 1.0.3;
 - a manual edit of the file;
 - a power loss or a killed process during a write: the torn line stays in the file.
 

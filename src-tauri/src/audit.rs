@@ -393,8 +393,9 @@ impl AuditTrail {
         inner.path = Some(path.clone());
         let bytes = match read {
             Ok(bytes) => bytes,
-            // Only a missing file is a first run.
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            // Only a missing file is a first run. A link whose target is missing
+            // is not: the log is kept elsewhere, for example on another disk.
+            Err(e) if e.kind() == io::ErrorKind::NotFound && path.symlink_metadata().is_err() => {
                 inner.usage = FileUse::ToCreate;
                 return (0, "new");
             }
@@ -513,7 +514,7 @@ impl AuditTrail {
                 .as_ref()
                 .map(|p| p.to_string_lossy().into_owned()),
             problem: inner.problem.clone(),
-            checked: true,
+            checked: inner.usage == FileUse::Loaded,
             break_line: inner.break_line,
             unsaved: inner.entries.len().saturating_sub(inner.persisted),
             outage: inner.outage,

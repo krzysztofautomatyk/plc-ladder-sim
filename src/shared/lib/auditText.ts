@@ -132,14 +132,18 @@ export function auditProblemKeys(status: AuditStatus | null): string[] {
 }
 
 /**
- * Badges of the Audit trail view. A passed check is claimed for a known state
- * without a problem and without a break, and for nothing else.
+ * Badges of the Audit trail view. A passed check is claimed for a file that was
+ * read at startup, without a problem and without a break, and for nothing else.
  */
 export function auditBadges(status: AuditStatus | null, unknown: boolean): AuditBadge[] {
   if (unknown) return [{ text: "STATE UNKNOWN", kind: null }];
   if (!status) return [];
   const { problem, break_line } = status;
-  if (!problem && break_line === null) return [{ text: "CHECK PASSED", kind: "run" }];
+  if (!problem && break_line === null) {
+    if (status.checked) return [{ text: "CHECK PASSED", kind: "run" }];
+    // Without a path there is no log at all: the browser mode.
+    return status.path ? [{ text: "NEW LOG", kind: null }] : [];
+  }
 
   const badges: AuditBadge[] = [];
   if (break_line !== null) badges.push({ text: `BREAK AT LINE ${break_line}`, kind: "warn" });
@@ -177,8 +181,9 @@ export function auditExportText(
   // A report that fails beside a state without a break cannot be explained.
   if (line === null && !result.data.chain_valid) return unknown;
 
-  const check =
-    line === null ? "Chain check passed." : `Chain check failed at line ${line} of the log file.`;
+  let check = "No log file was found at startup to check.";
+  if (line !== null) check = `Chain check failed at line ${line} of the log file.`;
+  else if (status.checked) check = "Chain check passed.";
   const waiting = writeFails(problem) ? ` Entries not saved to the log file: ${unsaved}.` : "";
   return `${exported}. ${check}${waiting}`;
 }
@@ -187,8 +192,11 @@ export function auditLoadErrorText(error: string | null | undefined): string {
   return `Audit entries not loaded. Press Refresh.${errorDetail(error)}`;
 }
 
-/** The line about a file without a problem, else `null`. */
+/** The line about a file without a problem, or about a log just started. */
 export function auditCheckedText(status: AuditStatus | null, unknown: boolean): string | null {
   if (unknown || !status?.path || status.problem || status.break_line !== null) return null;
+  if (!status.checked) {
+    return `No log file was found at startup, so this session started a new one: ${status.path}. The next start checks it.`;
+  }
   return `File checked at startup: ${status.path}. The check finds entries changed or removed inside the file, not a rewritten file or a cut-off end.`;
 }

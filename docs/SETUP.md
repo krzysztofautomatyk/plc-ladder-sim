@@ -147,6 +147,10 @@ and the copy that finds the other one's entry there stops saving and warns.
 **To start a new log:** Close the app, move `audit_trail.jsonl` to another place
 (keep it, it is the record of the earlier sessions) and start the app again.
 
+`NEW LOG` in the Audit trail view means that no file was there when the app started.
+That is normal at the first start and after you moved the file; otherwise look for
+the old file.
+
 A warning bar above the views starts with `Audit log`. Entries that wait are
 written only together with a new entry, so after a fix do any action, for example
 toggle an input, before you close the app.
