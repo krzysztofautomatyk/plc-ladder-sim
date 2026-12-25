@@ -72,6 +72,13 @@ vi.mock("../../shared/lib/api", () => {
         state.status.running = false;
         return ok(state.status);
       }),
+      // What Water Tank needs besides the Modbus commands.
+      updateProgram: vi.fn(async () =>
+        ok({ name: "p", version: "1", hash: "hash", instruction_count: 1 })
+      ),
+      setSymbols: vi.fn(async (symbols: unknown) => ok({ symbols })),
+      setHolding: vi.fn(async () => ok(0)),
+      setDiscrete: vi.fn(async () => ok(true)),
     },
     listenScanTick: vi.fn(async () => () => {}),
     listenMemory: vi.fn(async () => () => {}),
@@ -330,5 +337,101 @@ describe("unsaved map marker", () => {
     draft.port = 1502;
 
     expect(draft.isMapDirty(plc.modbusMap)).toBe(false);
+  });
+});
+
+describe("the one question about unsaved edits", () => {
+  const MAP = "Modbus map (not saved)";
+
+  /** The shared draft, which is the one the guard knows. */
+  async function shared() {
+    const { plc } = await import("../../shared/stores/plc.svelte");
+    const { unsaved } = await import("../../shared/stores/unsaved.svelte");
+    const { modbusDraft: draft, normalizeEntry } = await import("./modbusDraft.svelte");
+    const mount = () => {
+      draft.syncPort(plc.modbus.port);
+      draft.syncMap(plc.modbusMap);
+    };
+    /** The draft holds exactly the map of the store. */
+    const expectStoreMap = () => {
+      expect(shown(draft).entries).toEqual(plc.modbusMap.entries.map((e) => normalizeEntry(e)));
+      expect(draft.identity).toBe(plc.modbusMap.identity_fallback);
+      expect(draft.writeMode).toBe(plc.modbusMap.write_protect_mode);
+    };
+    await plc.refreshModbus();
+    return { plc, unsaved, draft, mount, expectStoreMap, normalizeEntry };
+  }
+
+  it("ignores a view that was never opened, and a typed port", async () => {
+    const { plc, unsaved, draft, mount } = await shared();
+
+    expect(plc.modbusMap.entries).toHaveLength(1);
+    expect(unsaved.anyDirty).toBe(false);
+
+    mount();
+    draft.port = 1502;
+
+    expect(unsaved.anyDirty).toBe(false);
+  });
+
+  it("does not ask about a saved map and then follows Water Tank", async () => {
+    const { plc, unsaved, draft, mount, expectStoreMap, normalizeEntry } = await shared();
+    mount();
+    draft.entries[0].comment = "mine";
+    await plc.saveModbusMap({
+      entries: draft.entries.map((e) => normalizeEntry(e)),
+      identity_fallback: draft.identity,
+      write_protect_mode: draft.writeMode,
+    });
+    draft.loadMap(plc.modbusMap);
+    plc.setView("ladder");
+
+    const done = plc.loadWaterTank();
+    expect(unsaved.question).toBeNull();
+    await done;
+
+    expect(plc.modbusMap.entries.length).toBe(createWaterTankModbusMap().entries.length);
+    expectStoreMap();
+    expect(unsaved.anyDirty).toBe(false);
+  });
+
+  it.each([
+    { action: "Water Tank", act: (v: Awaited<ReturnType<typeof shared>>) => v.plc.loadWaterTank() },
+    {
+      action: "Mapa rejestrów",
+      act: (v: Awaited<ReturnType<typeof shared>>) => v.plc.applyWaterTankMap(),
+    },
+  ])(
+    "shows the store map after Discard changes for $action, also with equal content",
+    async ({ act }) => {
+      backend.state.map = createWaterTankModbusMap();
+      const view = await shared();
+      const { unsaved, draft, mount, expectStoreMap } = view;
+      mount();
+      draft.entries[0].comment = "mine";
+
+      const done = act(view);
+      expect(unsaved.question).toEqual([MAP]);
+      unsaved.answer(true);
+      await done;
+
+      expectStoreMap();
+      expect(unsaved.anyDirty).toBe(false);
+    }
+  );
+
+  it("does not ask about the map while SCADA writes are on, and keeps the edit", async () => {
+    const { plc, unsaved, draft, mount } = await shared();
+    await plc.setModbusWriteEnabled(true);
+    mount();
+    draft.entries[0].comment = "mine";
+
+    const done = plc.loadWaterTank();
+    expect(unsaved.question).toBeNull();
+    await done;
+    mount();
+
+    expect(draft.entries[0].comment).toBe("mine");
+    expect(unsaved.anyDirty).toBe(true);
   });
 });
