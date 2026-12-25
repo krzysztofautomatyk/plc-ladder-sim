@@ -50,7 +50,7 @@ Vitest i kompilacja cargo nie mogą działać równocześnie: pod obciążeniem 
 | 04-03-02 | 04-03 | 3 | TEST-01, TEST-02, TEST-03 | T-04-12 | 23 komendy z testem stanu i wpisu, 15 z testem odmowy; testy bez prawdziwego dziennika i stałych portów | unit (Rust) | `KOMENDY-TESTY-OK`; `POWTORZENIA-OK` | ✅ po 04-01 | ✅ green |
 | 04-04-01 | 04-04 | 4 | AUDIT-04, AUDIT-05 | T-04-15 | Dokumentacja mówi, czego dziennik nie widzi i co ginie przy zabiciu procesu | kontrola tekstu + przegląd | `DOCS-OK`; `KOMENDY-OK` | ❌ sekcje powstają w zadaniu | ✅ green |
 | 04-04-02 | 04-04 | 4 | AUDIT-04, AUDIT-05, TEST-01, TEST-02, TEST-03 | T-04-16, T-04-SC | Zależności wydania, uprawnienia Tauri, CSP, silnik i format dziennika bez zmian | pełny zestaw | pełny zestaw z "Full suite command"; `KOMENDY-TESTY-OK`; `GRANICE-OK`; `CECHA-OK` | ✅ | ✅ green |
-| 04-04-03 | 04-04 | 4 | AUDIT-04, AUDIT-05 | T-04-13, T-04-14, T-04-17 | Próba nie dotyka dziennika, portów ani procesu użytkownika; token poza repozytorium | prawdziwe okno (dev MCP) i klient Modbus, werdykty ze skryptu | `SMOKE-LOG-OK`; `SMOKE-PASS` (`04-04-window-trial.jsonl` i tabela w SUMMARY) | ❌ skrypt, wyniki i tabela powstają w zadaniu | ⬜ pending |
+| 04-04-03 | 04-04 | 4 | AUDIT-04, AUDIT-05 | T-04-13, T-04-14, T-04-17 | Próba nie dotyka dziennika, portów ani procesu użytkownika; token poza repozytorium | prawdziwe okno (dev MCP) i klient Modbus, werdykty ze skryptu | `SMOKE-LOG-OK`; `SMOKE-PASS` (`04-04-window-trial.jsonl` i tabela w SUMMARY) | ❌ skrypt, wyniki i tabela powstają w zadaniu | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
