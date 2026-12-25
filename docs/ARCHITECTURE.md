@@ -106,7 +106,7 @@ src-tauri/src/
 | `get_memory_snapshot` | Process image |
 | `set_cycle_ms` | 5–100 ms scan period |
 | `set_discrete_input` | Force I bits from UI |
-| `set_coil` | Force an output Q (the Memory view offers this outside RUN) |
+| `set_coil` | Force an output Q (the Process image view offers this outside RUN) |
 | `export_program_json` / `import_program_json` | Program exchange |
 | `export_audit_report` / `verify_audit_chain` | Audit |
 
@@ -150,7 +150,7 @@ refinement:
   changes nothing. RUN does not clear Q either, so a forced output keeps its value
   in RUN until the program writes it. One the program never writes stays until the
   next STOP or FAULT.
-- **Forcing:** in STOP and FAULT a click on a Q bit in the **Memory** view toggles
+- **Forcing:** in STOP and FAULT a click on a Q bit in the **Process image** view toggles
   it (the view lists at most the first 64 allocated outputs). In RUN those bits are
   read-only in the view; the `set_coil` command itself does not check the engine
   state. The conditions for a Modbus client are described in
