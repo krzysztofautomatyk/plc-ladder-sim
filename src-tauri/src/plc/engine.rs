@@ -2798,6 +2798,69 @@ mod tests {
         assert_eq!(mem.get_holding(TIMER_HR_BASE).unwrap(), 20);
     }
 
+    /// A contact ahead of the block sees its done bit in every scan after the
+    /// first one, and removing another block in RUN does not touch it.
+    #[test]
+    fn kept_block_holds_its_state_and_done_bit_when_another_is_removed() {
+        let contact = |id: &str, address: Address| LadderElement::ContactNo {
+            id: id.into(),
+            address,
+        };
+        let ton = |id: &str, number: u16, done: Option<Address>| LadderElement::Ton {
+            id: id.into(),
+            preset_ms: 40,
+            timer_index: number,
+            done_address: done,
+        };
+        let ctu = |id: &str, number: u16, done: Option<Address>| LadderElement::Ctu {
+            id: id.into(),
+            preset: 1,
+            counter_index: number,
+            done_address: done,
+            reset_address: None,
+        };
+        let cases = [
+            (ton("a", 0, Some(M0)), ton("b", 1, None), TIMER_HR_BASE, 40),
+            (ctu("a", 0, Some(M0)), ctu("b", 1, None), COUNTER_HR_BASE, 1),
+        ];
+        for (kept, removed, register, value) in cases {
+            let mem = PlcMemory::new().into_arc();
+            let eng = PlcEngine::new(Arc::clone(&mem));
+            let mut scan = ScanState::default();
+            let program = |blocks: Vec<LadderElement>| {
+                let mut prog = single_rung_program(
+                    "kept",
+                    vec![
+                        contact("done", M0),
+                        LadderElement::Coil {
+                            id: "q".into(),
+                            address: Address::coil(0),
+                        },
+                    ],
+                );
+                for (i, block) in blocks.into_iter().enumerate() {
+                    prog.rungs.push(Rung {
+                        id: format!("block{i}"),
+                        comment: String::new(),
+                        enabled: true,
+                        or_branches: vec![],
+                        elements: vec![contact(&format!("in{i}"), Address::discrete(0)), block],
+                    });
+                }
+                compile(prog).unwrap()
+            };
+            eng.load_program(program(vec![kept.clone(), removed]));
+            mem.set_discrete(0, true).unwrap();
+            scan.scan_n(&eng, 3, 20);
+            assert!(mem.get_coil(0).unwrap(), "{kept:?}");
+
+            eng.load_program(program(vec![kept.clone()]));
+            scan.scan_n(&eng, 2, 20);
+            assert!(mem.get_coil(0).unwrap(), "{kept:?}");
+            assert_eq!(mem.get_holding(register).unwrap(), value, "{kept:?}");
+        }
+    }
+
     /// A contact ahead of the timer reads the done bit before the timer runs.
     #[test]
     fn done_bit_of_an_earlier_run_is_not_seen_by_the_first_scan() {
