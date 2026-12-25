@@ -137,8 +137,8 @@ pub fn load_demo_program(state: State<'_, AppState>) -> CommandResult<ProgramInf
 
 /// Start PLC scan cycle simulation.
 #[tauri::command]
-pub fn start_simulation(
-    app: tauri::AppHandle,
+pub fn start_simulation<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     state: State<'_, AppState>,
 ) -> CommandResult<SimStatus> {
     if state.engine.is_running() {
