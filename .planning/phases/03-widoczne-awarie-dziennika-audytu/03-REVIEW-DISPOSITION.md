@@ -35,9 +35,29 @@ findings:
     severity: info
     disposition: open
     title: "Obsługa kliknięć w oknie jest sprawdzana tylko skryptem spoza repozytorium, a `Refresh` praktycznie wcale"
-open: 1
-total: 8
-recorded: 2026-12-25T13:11:10Z
+  - id: WR-03
+    severity: warning
+    disposition: fixed
+    title: "Eksport nie mówi o braku pliku przy starcie, gdy nowy dziennik potem zniknął lub się zmienił"
+  - id: WR-04
+    severity: warning
+    disposition: fixed
+    title: "Dokumentacja obiecuje, że każda zmiana pliku będzie zauważona"
+  - id: WR-05
+    severity: warning
+    disposition: fixed
+    title: "Audit trail mówi naraz, że wpisy są i nie są zapisywane"
+  - id: IN-07
+    severity: info
+    disposition: fixed
+    title: "Niedokładny komentarz przy tekście o pliku, którego już nie ma"
+  - id: IN-08
+    severity: info
+    disposition: open
+    title: "Żaden test nie pilnuje, że eksport zapisuje wpis przed odpowiedzią"
+open: 2
+total: 13
+recorded: 2026-12-25T13:13:19Z
 ---
 
 IN-02 poprawiono w `eec9641` po decyzji użytkownika przy UAT (D-27). `chain_valid` w raporcie JSON zostaje bez zmian, bo opisuje wpisy zawarte w raporcie. IN-06 jest otwarte: przycisk `Refresh` sprawdzono po przeglądzie osobną próbą w oknie (krok 13 w `03-04-SUMMARY.md`), ale kliknięcia nadal nie mają testu w repozytorium, a `cut_back` nie był uruchamiany na Windows.

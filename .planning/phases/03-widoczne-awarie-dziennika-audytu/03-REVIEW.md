@@ -41,7 +41,22 @@ status: issues_found
 
 **Zakres:** `git diff 14ab77e..HEAD`, głębokość deep; ponowny przegląd poprawek `git diff ebc9861..a9b50bd`
 **Status:** issues_found
-**Werdykt:** GO (po ponownym przeglądzie; otwarte tylko IN-02 i IN-06)
+**Werdykt:** GO (także po trzecim przeglądzie poprawki D-27; otwarte tylko IN-06 i IN-08)
+
+## Trzeci przegląd: tekst eksportu (`5971e15..eec9641`, D-27)
+
+Osobny recenzent, werdykt GO bez błędów blokujących. Uwagi i ich stan zapisał orkiestrator:
+
+| Id | Uwaga | Stan |
+|----|-------|------|
+| IN-02 | Eksport mówił `Chain check passed.` po zniknięciu lub zmianie pliku | naprawione w `eec9641` |
+| WR-03 | Przy nowym dzienniku, który potem zniknął lub się zmienił, eksport nie mówił, że przy starcie nie było pliku | naprawione w `007c48d` |
+| WR-04 | `docs/ARCHITECTURE.md` obiecywało, że każda zmiana pliku będzie zauważona; aplikacja widzi ją dopiero przy zapisie i sprawdza tylko koniec pliku | naprawione w `007c48d` |
+| WR-05 | Widok Audit trail przy nieudanym zapisie i przerwie mówił naraz `Audit log is not being saved.` i `New entries are still saved` | naprawione w `007c48d` |
+| IN-07 | Niedokładny komentarz przy tekście o pliku, którego już nie ma | naprawione w `007c48d` |
+| IN-08 | Żaden test nie pilnuje, że komenda `export_audit_report` zapisuje wpis przed odpowiedzią; od tego zależy świeżość komunikatu | otwarte |
+
+Poprawek z `007c48d` recenzent już nie oglądał. Sprawdziły je testy (najpierw czerwone) i próba w oknie (krok 14).
 
 ## Ponowny przegląd (a9b50bd)
 
@@ -50,7 +65,7 @@ status: issues_found
 | WR-01 | naprawione |
 | WR-02 | naprawione; reszta opisana w IN-06 |
 | IN-01 | naprawione |
-| IN-02 | otwarte (świadomie, zgodnie z UI-SPEC) |
+| IN-02 | wtedy otwarte (zgodnie z UI-SPEC); potem naprawione, zob. wyżej |
 | IN-03 | naprawione; uwaga o Windows przeniesiona do IN-06 |
 | IN-04 | naprawione |
 | IN-05 | naprawione |

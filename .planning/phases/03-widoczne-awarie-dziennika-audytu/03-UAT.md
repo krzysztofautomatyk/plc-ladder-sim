@@ -31,7 +31,7 @@ result: pass
 ### 5. Zakaz 03-03: okno nie pokazuje zielonego wyniku ani napisu o zdanym sprawdzeniu, gdy stan dziennika jest nieznany albo plik był przerwany lub nieczytelny.
 expected: Użytkownik potwierdza albo odrzuca; przy okazji decyduje o IN-02 (po zmianie pliku w trakcie pracy eksport nadal mówi 'Chain check passed.').
 result: pass
-note: "Użytkownik zdecydował o IN-02: tekst eksportu ma się zmienić. Poprawka w eec9641 (D-27); po niej agent sprawdził eksport w osobnej kopii aplikacji (krok 14 w 03-04-SUMMARY.md)."
+note: "Użytkownik zdecydował o IN-02: tekst eksportu ma się zmienić. Poprawka w eec9641 i 007c48d (D-27); po niej agent sprawdził eksport w osobnej kopii aplikacji (krok 14 w 03-04-SUMMARY.md)."
 
 ### 6. Zakaz 03-03: żaden tekst w oknie nie sugeruje, że ktoś zmienił wpisy lub że plik jest dowodem ingerencji.
 expected: Użytkownik potwierdza albo odrzuca (w tym tekst 'The log file was changed while the app was running...').
