@@ -2672,14 +2672,14 @@ mod tests {
         bit: None,
     };
 
-    /// Contact on M0 latching Q0, then the block that writes its done bit to M0.
-    fn latch_from_done_bit(block: LadderElement) -> LadderProgram {
+    /// Contact on the done bit latching Q0, then the block that writes that bit.
+    fn latch_from_done_bit(done: Address, block: LadderElement) -> LadderProgram {
         let mut prog = single_rung_program(
             "latch",
             vec![
                 LadderElement::ContactNo {
                     id: "done".into(),
-                    address: M0,
+                    address: done,
                 },
                 LadderElement::CoilSet {
                     id: "latch".into(),
@@ -2745,7 +2745,7 @@ mod tests {
             let name = format!("{block:?}");
             let mem = PlcMemory::new().into_arc();
             let eng = PlcEngine::new(Arc::clone(&mem));
-            eng.load_program(compile(latch_from_done_bit(block)).unwrap());
+            eng.load_program(compile(latch_from_done_bit(M0, block)).unwrap());
             mem.set_memory_bit(0, true).unwrap(); // left by the previous run
             ScanState::default().scan(&eng, 20);
             assert!(!mem.get_coil(0).unwrap(), "{name}");
@@ -2861,48 +2861,63 @@ mod tests {
         }
     }
 
-    /// A contact ahead of the timer reads the done bit before the timer runs.
+    /// A contact ahead of the block reads the done bit before the block runs.
     #[test]
     fn done_bit_of_an_earlier_run_is_not_seen_by_the_first_scan() {
+        let timer = LadderElement::Ton {
+            id: "ton".into(),
+            preset_ms: 1000,
+            timer_index: 0,
+            done_address: None,
+        };
+        let counter = LadderElement::Ctu {
+            id: "ctu".into(),
+            preset: 5,
+            counter_index: 0,
+            done_address: None,
+            reset_address: None,
+        };
+        for (done, block) in [(TIMER_HR_BASE + 1, timer), (COUNTER_HR_BASE + 1, counter)] {
+            let name = format!("{block:?}");
+            let mem = PlcMemory::new().into_arc();
+            let eng = PlcEngine::new(Arc::clone(&mem));
+            let prog = latch_from_done_bit(Address::holding(done), block);
+            eng.load_program(compile(prog).unwrap());
+            mem.set_timer_image(0, 1000, true).unwrap();
+            mem.set_counter_image(0, 5, true).unwrap();
+            assert_eq!(mem.get_holding(done).unwrap(), 1, "{name}");
+
+            // A new run: the block states start empty.
+            ScanState::default().scan(&eng, 20);
+            assert!(!mem.get_coil(0).unwrap(), "{name}");
+        }
+    }
+
+    #[test]
+    fn new_timer_does_not_inherit_the_state_of_the_one_it_replaced() {
         let mem = PlcMemory::new().into_arc();
         let eng = PlcEngine::new(Arc::clone(&mem));
-        let mut prog = single_rung_program(
-            "stale",
-            vec![
-                LadderElement::ContactNo {
-                    id: "t0_done".into(),
-                    address: Address::holding(TIMER_HR_BASE + 1),
-                },
-                LadderElement::CoilSet {
-                    id: "latch".into(),
-                    address: Address::coil(0),
-                },
-            ],
-        );
-        prog.rungs.push(Rung {
-            id: "r1".into(),
-            comment: String::new(),
-            enabled: true,
-            or_branches: vec![],
-            elements: vec![
-                LadderElement::ContactNo {
-                    id: "in".into(),
-                    address: Address::discrete(0),
-                },
-                LadderElement::Ton {
-                    id: "ton".into(),
-                    preset_ms: 1000,
+        let mut scan = ScanState::default();
+        let timer = |id: &str| {
+            compile(single_rung_program(
+                "ton",
+                vec![LadderElement::Ton {
+                    id: id.into(),
+                    preset_ms: 40,
                     timer_index: 0,
-                    done_address: None,
-                },
-            ],
-        });
-        eng.load_program(compile(prog).unwrap());
-        mem.set_timer_image(0, 1000, true).unwrap();
+                    done_address: Some(Address::coil(0)),
+                }],
+            ))
+            .unwrap()
+        };
+        eng.load_program(timer("old"));
+        scan.scan_n(&eng, 2, 20);
+        assert!(mem.get_coil(0).unwrap());
 
-        // A new run: the timer states start empty.
-        ScanState::default().scan(&eng, 20);
+        eng.load_program(timer("new"));
+        scan.scan(&eng, 20);
         assert!(!mem.get_coil(0).unwrap());
+        assert_eq!(mem.get_holding(TIMER_HR_BASE).unwrap(), 20);
     }
 
     #[test]

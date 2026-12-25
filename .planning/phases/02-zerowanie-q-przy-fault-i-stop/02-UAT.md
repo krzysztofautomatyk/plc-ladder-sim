@@ -37,7 +37,7 @@ result: pass
 ### 4. W oknie: RUN programu z dzieleniem przez zero; potem przy STOP zapis Q5 klientem Modbus (mapa z zapisem Q, zapis włączony).
 expected: FAULT z komunikatem, Q = 0; po zapisie Modbus Q5 = 1 w widoku Process image w ciągu 1 s.
 result: pass
-note: "FAULT z komunikatem i Q5 = 0 potwierdzone w oknie. Zapis Modbus sprawdzony zastępczo na R100 (HR104), nie na Q5: zapis Q5 był odrzucany, bo DO_BITS pozostało chronione (przyczyna niewyjaśniona). Po RUN i STOP użytkownik potwierdził R100 = 888 w oknie. Zapis Q5 przy STOP sprawdza tylko test Rust client_forces_output_after_stop_with_writable_map."
+note: "FAULT z komunikatem i Q5 = 0 potwierdzone w oknie. Zapis Modbus sprawdzony zastępczo na R100 (HR104), nie na Q5: zapis Q5 był odrzucany, bo DO_BITS pozostało chronione (przyczyna niewyjaśniona). Po RUN i STOP użytkownik potwierdził R100 = 888 w oknie. Zapis Q5 przy STOP sprawdzał wtedy tylko test Rust client_forces_output_after_stop_with_writable_map; późniejszą próbę w oknie opisuje agent_check."
 reported: "wszystko działa jak opisałeś, ale ten komunikat jest nieczytelny, niech pojawi się to jakoś czytelnie"
 fixed_in: 5145693 (pełny tekst FAULT w czerwonym pasku nad każdym widokiem)
 agent_check: "Sprawdzone przez agenta 2026-12-25 na a05fc7b, w osobnej kopii aplikacji i klientem Modbus: po odznaczeniu ochrony DO_BITS, zapisaniu mapy (Save map) i włączeniu zapisu zapis Q5 przy STOP jest przyjęty i widać go w widoku Process image po 215 ms, a w FAULT po 127 ms. Przy zasłoniętym oknie macOS spowalnia odświeżanie i trwa to dłużej (zmierzone do 1008 ms). Bez Save map obowiązuje poprzednia, chroniona mapa; to możliwa przyczyna odmowy z pierwszej próby, bo widok gubił wtedy niezapisane zmiany (naprawione w 8f3490d i 7416db9)."

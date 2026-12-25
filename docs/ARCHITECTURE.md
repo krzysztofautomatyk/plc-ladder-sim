@@ -134,7 +134,7 @@ An edit counts as unsaved in these cases:
 | Memory allocation | the saved allocation |
 
 Water Tank (program, tags, and the map only while SCADA writes are off), Demo and
-Import (program) and **Mapa rejestrów** (map) ask before they replace unsaved
+Import (program) and **Zastosuj mapę + włącz zapis** in **Mapa rejestrów** (map) ask before they replace unsaved
 edits. Closing the window and ⌘Q ask about all four.
 
 Only an exported file keeps the program. One that does not compile is exported too,

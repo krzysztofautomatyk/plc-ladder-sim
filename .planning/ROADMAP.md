@@ -68,7 +68,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. Gdy program z załączonymi wyjściami wpada w FAULT, wszystkie Q mają wartość 0 zarówno w aplikacji, jak i w odczycie przez Modbus.
   2. Po STOP wszystkie Q mają wartość 0 w aplikacji i przez Modbus i tak zostają, także gdy STOP trafi w środek trwającego skanu; potwierdza to test tego wyścigu.
-  3. Przy silniku w STOP lub FAULT użytkownik może wymusić Q kliknięciem w widoku Memory, a klient Modbus może to zrobić przy włączonym zapisie i mapie pozwalającej pisać Q. Wymuszona wartość utrzymuje się do kolejnej zmiany, także po RUN, jeśli program nie steruje tym wyjściem, a ponowne STOP przy stojącym silniku jej nie kasuje. Przy wyłączonym zapisie albo mapie z Q tylko do odczytu (Water Tank) Modbus dostaje odmowę i Q się nie zmienia.
+  3. Przy silniku w STOP lub FAULT użytkownik może wymusić Q kliknięciem w widoku Process image, a klient Modbus może to zrobić przy włączonym zapisie i mapie pozwalającej pisać Q. Wymuszona wartość utrzymuje się do kolejnej zmiany, także po RUN, jeśli program nie steruje tym wyjściem, a ponowne STOP przy stojącym silniku jej nie kasuje. Przy wyłączonym zapisie albo mapie z Q tylko do odczytu (Water Tank) Modbus dostaje odmowę i Q się nie zmienia.
   4. Dokumentacja mówi, co dzieje się z Q przy FAULT i STOP, które obszary pamięci zachowują wartości i kiedy można ręcznie wymusić wyjście.
   5. RUN wciśnięty zaraz po STOP, zanim wątek skanu skończy cykl, uruchamia symulację i nie zwraca „simulation already running”; potwierdza to test.
   6. Po STOP status nie zgłasza `running`, przycisk RUN jest aktywny, a STOP nie wymaga drugiego kliknięcia; po stronie silnika potwierdza to test (CR-01, `01-REVIEW.md` fazy 1).

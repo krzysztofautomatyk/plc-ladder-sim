@@ -52,7 +52,8 @@ created: "2026-12-24"
 | SAFE-08 | `memory` po FAULT ma zerowe cewki; okno odświeża obraz tylko poza RUN | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib fault`; `npx vitest run src/shared/stores` | ✅ | ✅ green |
 | SAFE-09 | Błąd `updateProgram`: `api.start` nie wołane, komunikat zostaje | unit | `npx vitest run src/shared/stores` | ✅ | ✅ green |
 | EXEC-01 | Bit w operandzie słownym daje błąd z id elementu, także w gałęzi | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib word_operand` | ✅ | ✅ green |
-| EXEC-02 | Powtórzony numer T albo C: błąd; wolny numer z palety; Demo i Water Tank się kompilują | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib instance`; `npx vitest run instanceNumbers` | ✅ | ✅ green |
+| EXEC-02 | Powtórzony numer T albo C: błąd; wolny numer z palety; Demo i Water Tank się kompilują | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib instance`; to samo z `--lib compile` (Demo i Water Tank); `npx vitest run instanceNumbers` | ✅ | ✅ green |
+| cel fazy (stan bloków) | Nowy, usunięty, przenumerowany i pierwszy raz skanowany blok T lub C startuje od zera razem z bitem done; blok, który zostaje, zachowuje stan | unit | `cargo test --manifest-path src-tauri/Cargo.toml --lib state`; to samo z `--lib earlier_run` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -98,11 +99,11 @@ Instalacja frameworka nie jest potrzebna.
 
 | Metric | Count |
 |--------|-------|
-| Gaps found | 3 |
-| Resolved | 3 |
+| Gaps found | 5 |
+| Resolved | 5 |
 | Escalated | 0 |
 
-Luki wykryły przeglądy kodu, nie próbkowanie w trakcie fazy: flaga STOP w `scan_step` bez testu (`b4e4659`), adres done bez testu (`a05fc7b`) i powrót stanu usuniętego bloku bez testu (`a05fc7b`). Każdy nowy test sprawdzono próbą kontrolną na kodzie bez poprawki.
+Luki wykryły przeglądy kodu, nie próbkowanie w trakcie fazy: flaga STOP w `scan_step` bez testu (`b4e4659`), adres done bez testu (`a05fc7b`) i powrót stanu usuniętego bloku bez testu (`a05fc7b`). Dwie ostatnie wskazał weryfikator fazy: dziedziczenie stanu przez nowy timer i stary bit done licznika były sprawdzone tylko dla drugiego rodzaju bloku. Każdy nowy test sprawdzono próbą kontrolną na kodzie bez poprawki.
 
 Pozycje ręczne: klik Q, RUN i STOP oraz komunikaty potwierdził użytkownik (UAT 1 do 4). Zapis Q5 przez Modbus przy STOP sprawdził agent w prawdziwym oknie. Czytelność paska FAULT czeka na użytkownika (UAT 12).
 
