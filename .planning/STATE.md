@@ -1,19 +1,18 @@
 ---
 gsd_state_version: "1.0"
 current_phase: 04
-current_phase_name: Audyt i testy zmian stanu
-status: verifying
-stopped_at: Completed 04-04-PLAN.md
-last_updated: "2026-12-25T14:54:31.363Z"
+status: completed
+stopped_at: Phase 04 complete — all phases complete
+last_updated: "2026-12-25T15:43:24.755Z"
 last_activity: 2026-12-25
-last_activity_desc: Phase 04 execution started
-state_head: 22066b51b9972ac16d3e349d70e6077816d8579e
+last_activity_desc: Phase 04 complete
+state_head: 93c0cda81b52abb9791f07e476e4f739601530b1
 progress:
   total_phases: 5
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 18
   completed_plans: 18
-  percent: 80
+  percent: 100
 ---
 
 # Project State
@@ -23,21 +22,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-25)
 
 **Core value:** Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd prowadzi do znanego, bezpiecznego stanu i nie przechodzi po cichu.
-**Current focus:** Phase 04 — Audyt i testy zmian stanu
+**Current focus:** Wszystkie fazy zakończone; pozostaje zamknięcie etapu
 
 ## Current Position
 
-Phase: 04 (Audyt i testy zmian stanu) — EXECUTING
-Plan: 4 of 4
-Status: Phase complete — ready for verification
-Last activity: 2026-12-25 — Phase 04 execution started
+Phase: 04
+Plan: Not started
+Status: All phases complete
+Last activity: 2026-12-25 — Phase 04 complete
 
-Progress: [████████░░] 80%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 14
+- Total plans completed: 18
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -49,6 +48,7 @@ Progress: [████████░░] 80%
 | 01.1 | 3 | - | - |
 | 02 | 4 | - | - |
 | 3 | 4 | - | - |
+| 04 | 4 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -132,18 +132,11 @@ Recent decisions affecting current work:
 
 ### Blockers/Concerns
 
-Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
+Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 
-- [Phase 1]: `PlcEngine::start` wymaga `AppHandle`, a komendy `State<AppState>`; w `Cargo.toml` nie ma funkcji `test` pakietu `tauri`. Sposób uruchamiania silnika w testach zdecyduje też o testach komend w Phase 4
-- [Phase 1]: Gdy nie uda się utworzyć wątku skanu, `start()` zwraca błąd, ale zostawia `running = true` i stan RUN, więc ponowny start jest niemożliwy. Objęte wymaganiem ERR-04
-- [Phase 2]: `stop()` ustawia STOP bez czekania na wątek skanu. Skan nie może nadpisać wyzerowanych Q, a spóźnione zerowanie nie może skasować ręcznego wymuszenia
-- [Phase 2]: Po FAULT i STOP aplikacja nie dostaje nowego obrazu pamięci (`plc://memory` jest wysyłane tylko po udanym skanie), więc bez zmiany pokazywałaby stare wartości Q
-- [Phase 2]: Decyzja użytkownika 2026-12-24: do fazy 2 dochodzą CR-03, CR-04, CR-05 (`01-REVIEW.md` fazy 1) i błąd `start()` w `plc.svelte.ts` (po nieudanej kompilacji pokazuje „Simulation RUN” i uruchamia poprzedni program). Przy planowaniu rozszerzyć wymagania i kryteria w ROADMAP
-- [Phase 3]: Po nieudanym zapisie kolejne wpisy odwołują się do brakującego, więc następny start zgłosi przerwany łańcuch. Trzeba ustalić, czy to pożądane i co robić z trwale uszkodzonym plikiem
-- [Phase 3]: Weryfikacja audytu przy starcie działa, zanim powstanie okno; samo zdarzenie może nie dotrzeć do UI
-- [Phase 4]: Do ustalenia, kiedy zapisywać liczbę zapisów Modbus i czy powtarzające się odmowy też zliczać (klient przy wyłączonym zapisie może je wywoływać wiele razy na sekundę)
-- Zastany błąd poza zakresem fazy 4: ramka Modbus FC15 z liczbą cewek większą, niż niosą dane, wywołuje panikę w dekoderze `tokio-modbus` 0.16.1 (`codec/mod.rs`, `decode_packed_coils`). W wydaniu (`panic = "abort"`) zamyka to całą aplikację, także przy wyłączonym zapisie; wymaga włączonego serwera (domyślnie wyłączony, tylko localhost). Potwierdzone na osobnym małym programie, nie na samej aplikacji. Naprawa jako osobne zadanie, decyzja użytkownika (04-RESEARCH.md, Pułapka 1).
-- Kontrole planów fazy 4 (`ASERCJE-OK`, `GRANICE-OK`) porównują kod z commitem `21b7fb7`. Zmiana w `modbus.rs` lub nowy plik spoza fazy, dodane przed jej końcem, wymagają poprawienia tych kontroli.
+- Zastany błąd spoza fazy 4: ramka Modbus FC15 z liczbą cewek większą, niż niosą dane, wywołuje panikę w dekoderze `tokio-modbus` 0.16.1 (`codec/mod.rs`, `decode_packed_coils`). W wydaniu (`panic = "abort"`) zamyka to całą aplikację, także przy wyłączonym zapisie; wymaga włączonego serwera (domyślnie wyłączony, tylko localhost). Poprawka jest na gałęzi `fix/modbus-fc15-panic` (`09f9750`) i nie jest scalona. Scalenie wymaga dopasowania `run_server` w `modbus.rs`.
+- [Phase 4] Bez testu zostają IN-02 (komórka autora w tabeli) i IN-03 (wpisy `MODBUS_START` i `MODBUS_SET_PORT` w domknięciu), opisane w `04-REVIEW-DISPOSITION.md`.
+- Fazy 2-4 sprawdzano tylko na macOS. Windows, Linux i CI czekają na push.
 
 ### Quick Tasks Completed
 
@@ -178,6 +171,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-25T14:54:31.177Z
-Stopped at: Completed 04-04-PLAN.md
+Last session: 2026-12-25T15:43:46.000Z
+Stopped at: Phase 04 complete — all phases complete
 Resume file: None

@@ -18,7 +18,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 01.1: Naprawa podatności zależności** (completed 2026-12-24)
 - [x] **Phase 2: Zerowanie Q przy FAULT i STOP** - Zatrzymany silnik zawsze zostawia wyjścia Q wyzerowane, a ręczne wymuszenie nadal działa (completed 2026-12-25)
 - [x] **Phase 3: Widoczne awarie dziennika audytu** - Błąd zapisu, odczytu lub łańcucha audytu zawsze daje ostrzeżenie i nie zatrzymuje symulacji (completed 2026-12-25)
-- [ ] **Phase 4: Audyt i testy zmian stanu** - Każda zmiana stanu z aplikacji i z Modbus zostawia ślad, a komendy zmieniające stan mają testy
+- [x] **Phase 4: Audyt i testy zmian stanu** - Każda zmiana stanu z aplikacji i z Modbus zostawia ślad, a komendy zmieniające stan mają testy (completed 2026-12-25)
 
 ## Phase Details
 
@@ -126,7 +126,7 @@ Plans:
   2. Pierwszy zapis z klienta Modbus i odmowa zapisu tworzą wpisy oznaczone jako pochodzące z Modbus, a kolejne zapisy są widoczne jako liczba. Klient piszący wiele razy na sekundę nie dodaje wpisu na każdy zapis.
   3. Każda z 23 komend ma test, w którym udane wywołanie zmienia stan i tworzy właściwy wpis w audycie.
   4. Każda z tych komend, która może odrzucić dane, ma test, w którym błędne dane dają błąd, a stan pozostaje bez zmian.
-**Plans**: 4/4 plans executed
+**Plans**: 4/4 plans complete
 
 Plans:
 **Wave 1**
@@ -152,4 +152,4 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4
 | 1.1. Naprawa podatności zależności | 3/3 | Complete    | 2026-12-24 |
 | 2. Zerowanie Q przy FAULT i STOP | 4/4 | Complete    | 2026-12-25 |
 | 3. Widoczne awarie dziennika audytu | 4/4 | Complete    | 2026-12-25 |
-| 4. Audyt i testy zmian stanu | 4/4 | In Progress | - |
+| 4. Audyt i testy zmian stanu | 4/4 | Complete    | 2026-12-25 |
