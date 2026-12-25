@@ -4,10 +4,10 @@ current_phase: 2
 current_phase_name: Zerowanie Q przy FAULT i STOP
 status: executing
 stopped_at: Phase 2 UI-SPEC approved
-last_updated: "2026-12-24T15:14:38.821Z"
+last_updated: "2026-12-25T00:26:06.181Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 01.1 complete, transitioned to Phase 2
-state_head: ba9814e2e8274900dfb7b587c68794700f2157ba
+state_head: 8f3490d6eecf296e6bd68cfae137de6c93039e21
 progress:
   total_phases: 5
   completed_phases: 2
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 Phase: 2 (Zerowanie Q przy FAULT i STOP) — READY TO EXECUTE
 Plan: Not started
 Status: Ready to execute
-Last activity: 2026-12-24 — Completed quick task 261224-mfq: odrzucony import i Demo nie podmieniają programu w edytorze
+Last activity: 2026-12-25 — Completed quick task 261225-1sr: widok Modbus TCP zachowuje niezapisane zmiany po akcjach na serwerze
 
 Progress: [████░░░░░░] 40%
 
@@ -112,6 +112,7 @@ Ustalenia z kodu na commicie `64820c2`, do uwzględnienia przy planowaniu:
 | 261224-jg6 | Modbus: Disable i zmiana portu rozłączają klientów, zajęty port zwraca błąd, test bramki zapisu FC15 | 2026-12-24 | 3a27c35 | [261224-jg6-modbus-server-disable-and-port-change-di](./quick/261224-jg6-modbus-server-disable-and-port-change-di/) |
 | 261224-kh5 | Bloki i styki w gałęzi równoległej nie działają bez zasilania grupy (CR-02) | 2026-12-24 | 741f343 | [261224-kh5-bloki-w-galezi-rownoleglej-nie-wykonuja-](./quick/261224-kh5-bloki-w-galezi-rownoleglej-nie-wykonuja-/) |
 | 261224-mfq | Odrzucony import JSON lub Demo nie podmienia programu w edytorze i nie ukrywa błędu | 2026-12-24 | ba9814e | [261224-mfq-importjsonfile-loaddemo-replace-the-edit](./quick/261224-mfq-importjsonfile-loaddemo-replace-the-edit/) |
+| 261225-1sr | Widok Modbus TCP zachowuje niezapisane zmiany po akcjach na serwerze | 2026-12-25 | 8f3490d | [261225-1sr-widok-modbus-zachowuje-niezapisane-zmian](./quick/261225-1sr-widok-modbus-zachowuje-niezapisane-zmian/) |
 
 ### Roadmap Evolution
 
