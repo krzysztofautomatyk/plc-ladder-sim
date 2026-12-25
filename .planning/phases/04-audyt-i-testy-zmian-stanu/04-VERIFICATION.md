@@ -1,6 +1,6 @@
 ---
 phase: 04-audyt-i-testy-zmian-stanu
-verified: 2026-12-25T15:43:17Z
+verified: 2026-12-25T15:52:17Z
 status: passed
 score: 31/31 must-haves verified
 covered_files:
@@ -27,7 +27,7 @@ covered_files:
   - "src-tauri/src/plc/write_log.rs"
   - "src/features/audit/AuditPanel.svelte"
   - "src/features/audit/AuditPanel.test.ts"
-covered_digest: "v4:sha256:18ede7a0e671d56e572afc591eb8c0d7ccfce54d10b957dcaa225d2964c489c9"
+covered_digest: "v4:sha256:d32b6cd8ac689b928b5f3c7791693f9a6a17066e63720f211dc2b8b461437670"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -44,6 +44,7 @@ re_verification:
 **Zweryfikowano:** 2026-12-25T15:24:19Z (HEAD `4dc8e17`, baza `21b7fb7`)
 **Status:** passed
 **Uzupełnienie:** 2026-12-25T15:43:17Z (kod `674deaf`), zrobione przez orkiestratora, nie przez weryfikatora. Pełnej weryfikacji nie powtarzano. Od `4dc8e17` zmieniło się w kodzie jedno zdanie, podtytuł `AuditPanel.svelte`, i jego test (D-24). Test najpierw nie przeszedł, potem 466/466 Vitest, svelte-check 0/0, build i `GRANICE-OK`. Kod Rust jest ten sam, więc jego testów nie uruchamiano ponownie. Nowego podtytułu nie oglądano w oknie.
+**Po scaleniu `fix/modbus-fc15-panic`:** 2026-12-25T15:52:17Z (`e9635dc`, `9862816`), także zrobione przez orkiestratora. Zmieniły się `modbus.rs`, `mod.rs` i `docs/MODBUS.md`. Testy fazy 4 przechodzą na scalonym kodzie (293/293 Rust, 466/466 Vitest), niezależny przegląd scalenia dał GO, a próba w oknie jest opisana w `261225-l2l-SUMMARY.md`. `GRANICE-OK` już nie obowiązuje, bo `frame_guard.rs` pochodzi spoza fazy.
 
 Luk nie znaleziono. Cztery kryteria sukcesu i 27 prawd z planów są potwierdzone kodem i testami uruchomionymi w tym przebiegu na macOS. Pięć pozycji dla człowieka użytkownik zaliczył w `04-UAT.md` (status `complete`). Windows, Linux i CI nie były sprawdzane.
 
@@ -197,7 +198,7 @@ W dodanych liniach brak znaczników TBD, FIXME, XXX, TODO, HACK i PLACEHOLDER, b
 
 ### Pozostałe ryzyka (poza zakresem, nie są lukami fazy)
 
-- Wadliwa ramka FC15 może zamknąć aplikację (release ma `panic = "abort"`). Poprawka jest na `fix/modbus-fc15-panic` (`09f9750`), celowo nie scalona; ta gałąź nadal ma błąd.
+- Wadliwa ramka FC15 zamykała aplikację; naprawione scaleniem `e9635dc`.
 - 04-02-SUMMARY zgłasza z samej lektury podobne liczenie `quantity * 2` w dekoderze FC16 i FC23 w tokio-modbus. Nie sprawdzano.
 - Przyjęte ryzyka R-01 (zabicie procesu gubi ostatnią minutę liczb) i R-02 (odmowy zapełniają widok Logs) z 04-SECURITY.md nie były potwierdzane przez użytkownika.
 

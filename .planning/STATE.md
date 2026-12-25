@@ -135,6 +135,7 @@ Recent decisions affecting current work:
 Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 
 - [Phase 4] Bez testu zostają IN-02 (komórka autora w tabeli) i IN-03 (wpisy `MODBUS_START` i `MODBUS_SET_PORT` w domknięciu), opisane w `04-REVIEW-DISPOSITION.md`.
+- Błąd `accept` kończy serwer Modbus bez powodu w oknie (`last_error` zostaje pusty); istniało przed fazą 4, znalezione przy scalaniu 261225-l2l, nienaprawione.
 - Fazy 2-4 sprawdzano tylko na macOS. Windows, Linux i CI czekają na push.
 
 ### Quick Tasks Completed

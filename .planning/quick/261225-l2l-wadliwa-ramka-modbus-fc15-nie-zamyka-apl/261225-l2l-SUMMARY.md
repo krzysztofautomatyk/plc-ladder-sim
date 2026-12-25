@@ -18,7 +18,7 @@ commits: 2
 
 # Quick Task 261225-l2l: Wadliwa ramka Modbus FC15 nie zamyka aplikacji
 
-Gałąź `fix/modbus-fc15-panic` od `9969c89` (gałąź fazy 4). Nie scalona: czeka na koniec fazy 4.
+Gałąź `fix/modbus-fc15-panic` od `9969c89` (gałąź fazy 4). Scalona z gałęzią fazy 4 w `e9635dc`; opis na końcu.
 
 ## Co zrobione (`09f9750`, `1090f70`)
 
@@ -54,7 +54,7 @@ Gałąź `fix/modbus-fc15-panic` od `9969c89` (gałąź fazy 4). Nie scalona: cz
 
 ## Nie sprawdzone
 
-- Samo wydanie z `panic = "abort"` ani okno aplikacji nie były uruchamiane.
+- Samo wydanie z `panic = "abort"` ani okno aplikacji nie były uruchamiane (sprawdzone później, przy scaleniu).
 - Windows i Linux: tylko przez CI po push.
 
 ## Przy scalaniu z fazą 4
@@ -63,3 +63,19 @@ Gałąź `fix/modbus-fc15-panic` od `9969c89` (gałąź fazy 4). Nie scalona: cz
 - Pomocnik testów `counted_server` woła `run_server` wprost; po zmianie jego argumentów trzeba poprawić to jedno wywołanie.
 - `GRANICE-OK` z `04-04-PLAN.md` nie zna `frame_guard.rs`, więc scalać po tych kontrolach.
 - Wadliwe ramki nie docierają do usługi, więc licznik zapisów i odmów ich nie zobaczy. Zostaje po nich wpis w logu.
+
+## Scalenie z fazą 4 (`e9635dc`, `9862816`)
+
+- Konflikty były w `run_server` (`modbus.rs`) i w `STATE.md`. Obsługa połączenia ma teraz i `WriteLog`, i `FrameGuard`.
+- Testy sprawdzają też, że wadliwa ramka nie zostawia wpisu w dzienniku audytu ani nie zwiększa licznika zapisów.
+- Kontrole: Rust 293/293, clippy, fmt, Vitest 466/466, svelte-check 0/0, build, `DOCS-OK`.
+- Niezależny przegląd: GO. Jego dwie uwagi, za słaba asercja o liczniku i za szerokie zdanie w `docs/MODBUS.md`, poprawiono w `9862816`.
+
+Próba w aplikacji na macOS: osobna kopia (`com.plc-ladder-sim.verify`, własny `HOME`, port 5031), profil release z `panic = "abort"`. Dla sterowania oknem włączono `dev-mcp` i `debug-assertions`, więc to nie jest dokładnie wydanie. Kod z `e9635dc`; `9862816` zmienia tylko testy i dokumentację.
+
+| Kopia | Wynik |
+|-------|-------|
+| Bez `FrameGuard` (porównanie) | Pierwsza ramka FC15 zamyka aplikację: SIGABRT, panika w `tokio-modbus` `codec/mod.rs:512` |
+| Scalona | 19/19: sześć wadliwych ramek przy zapisie wyłączonym i włączonym zamyka tylko swoje połączenie, serwer i okno działają, poprawny zapis FC06 trafia do dziennika, powód jest w logach |
+
+Znalezione przy przeglądzie, istniało wcześniej i nie jest naprawione: błąd `accept` (np. brak wolnych deskryptorów przy bardzo wielu połączeniach) kończy pętlę serwera. Port się zamyka, a stan pokazuje `enabled = true`, `running = false` i pusty `last_error`. Potwierdzone w kodzie, nie wywołane w próbie.
