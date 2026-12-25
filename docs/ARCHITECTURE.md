@@ -32,7 +32,7 @@
 │                                    ┌─────────▼────────┐ │
 │                                    │ Modbus TCP :5020 │ │
 │                                    └──────────────────┘ │
-│  AuditTrail (hash chain) ← operator / system actions    │
+│  AuditTrail (hash chain) ← operator / system / Modbus   │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -95,6 +95,7 @@ src-tauri/src/
     ├── engine.rs
     ├── modbus.rs
     ├── modbus_map.rs
+    ├── write_log.rs        # audit entries and counts of Modbus writes
     └── symbols.rs
 ```
 
@@ -113,6 +114,9 @@ src-tauri/src/
 | `export_audit_report` / `verify_audit_chain` | Audit |
 | `get_audit_status` | State of the audit log file, for the warnings |
 | `set_unsaved_changes` / `discard_and_close` | Window close with unsaved edits; neither changes the simulator |
+
+A test in `commands/tests.rs` sorts every registered command into those that change
+the state and the others, and fails when a new command is in neither group.
 
 ## Events (backend → UI)
 
@@ -210,11 +214,36 @@ refinement:
 
 ## Audit log
 
-Operator and system actions form a SHA-256 hash chain, held in memory and written
-to `audit_trail.jsonl` in the app data folder
+Actions of the operator, the system and Modbus clients form a SHA-256 hash chain,
+held in memory and written to `audit_trail.jsonl` in the app data folder
 ([location](./SETUP.md#6-audit-log-location)). Each hash covers the hash of the
 entry before it and the entry's time, actor, action, detail, program hash and
 sequence number. The hash has no key.
+
+The actor of an entry is `operator`, `system` or `modbus`. `operator` means the
+application window, not a particular person.
+
+**What leaves an entry:**
+
+- every command that changes the state of the simulator: loading a program, start,
+  stop, reset, the cycle time, forcing I, Q, R, M and MR, tags, the Modbus server
+  (start, stop, port, write switch and map), the memory allocation and clearing
+  the logs;
+- the exports of the program and of the audit report;
+- the start of the app, and a warning when the chain in the file is broken;
+- write requests of Modbus clients, as described in
+  [Writes in the audit log](MODBUS.md#writes-in-the-audit-log).
+
+**What leaves no entry:**
+
+- values that the ladder program changes;
+- what the engine does by itself, including a change to FAULT;
+- reads, from the window or from a Modbus client;
+- a refused command, except those whose action ends in `_FAILED`: a program that
+  does not compile (but not one imported as bytecode), and a failed simulation
+  start, Modbus start or port change;
+- an edit that is still only in the window, such as a ladder change before RUN or
+  **Download to PLC**, or tags and a Modbus map that are not saved.
 
 **What the check finds.** The file is checked when the app starts. The check
 finds a changed field that the hash covers, and an entry removed, inserted or

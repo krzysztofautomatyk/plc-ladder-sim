@@ -133,6 +133,59 @@ off. With that map only its six R/W registers are writable, and the timer and
 counter banks below are not reachable over Modbus. See
 [WATER_TANK_MODBUS_MAP.md](WATER_TANK_MODBUS_MAP.md).
 
+## Writes in the audit log
+
+Write requests of clients go to the [audit log](ARCHITECTURE.md#audit-log) with
+the actor `modbus`: FC05, FC06, FC15 and FC16, and also FC21, FC22 and FC23, which
+the server refuses.
+
+**The first one is recorded at once.** The first accepted write leaves
+`MODBUS_WRITE` with the function, the Modbus address, the PLC address and the
+value, for example `FC06 addr=104 R100=888`. A request with several values also
+names their number and lists at most eight of them:
+`FC16 addr=104 qty=3 R100=1 R101=2 R102=3`. The first refusal for a reason leaves
+`MODBUS_WRITE_REFUSED`, for example `reason=write_disabled FC06 addr=0 qty=1`.
+
+**The following ones are only counted,** for the whole server and not for each
+connection, so a client that reconnects for every write adds no entries. The
+accepted writes are one series, and each reason of refusal is another. A count is
+recorded as `MODBUS_WRITE_COUNT` (`requests=118`) or `MODBUS_WRITE_REFUSED_COUNT`
+(`reason=write_disabled requests=240`). It does not include the request that has an
+entry of its own. A count is recorded:
+
+- every 60 s, if something was added;
+- before the entry of a server stop (`MODBUS_STOP`), a port change
+  (`MODBUS_SET_PORT`) and a switch of **Allow SCADA writes**
+  (`MODBUS_SET_WRITE_ENABLED`);
+- when the app is closed.
+
+A server stop, a port change of a running server and the switch end every series,
+so the next write or refusal is a first one again. A series also ends when 60 s
+have passed since its last entry with nothing to count.
+
+| Reason | The request was refused because | The client gets |
+|--------|---------------------------------|-----------------|
+| `write_disabled` | **Allow SCADA writes** is off | exception `0x04` |
+| `protected` | the rule is write-protected, **Strict** mode | exception `0x02` |
+| `unmapped` | the address has no rule, or is outside the PLC memory | exception `0x02` |
+| `unsupported` | FC21, FC22 or FC23 | exception `0x01` |
+| `silent_drop` | the rule is write-protected, **Silent drop** mode | no exception |
+
+The counts are numbers of requests, except for `silent_drop`, where they are the
+numbers of values left out (`values=3`). A request that is accepted in part counts
+both as a write and as `silent_drop`.
+
+**What is not recorded:**
+
+- reads;
+- a write request with no values, such as FC16 with quantity 0, while writes are
+  allowed;
+- other functions that the server does not support, such as diagnostics;
+- a request that the Modbus library cannot decode: it does not reach the audit log.
+
+A killed process, a crash or a power loss loses the numbers counted since the last
+entry of each series, so at most those of about the last minute.
+
 ## Address map sizes (process image)
 
 | Modbus area | PLC meaning | Physical size |
