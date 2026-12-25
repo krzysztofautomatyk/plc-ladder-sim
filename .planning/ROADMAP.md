@@ -126,7 +126,7 @@ Plans:
   2. Pierwszy zapis z klienta Modbus i odmowa zapisu tworzą wpisy oznaczone jako pochodzące z Modbus, a kolejne zapisy są widoczne jako liczba. Klient piszący wiele razy na sekundę nie dodaje wpisu na każdy zapis.
   3. Każda z 23 komend ma test, w którym udane wywołanie zmienia stan i tworzy właściwy wpis w audycie.
   4. Każda z tych komend, która może odrzucić dane, ma test, w którym błędne dane dają błąd, a stan pozostaje bez zmian.
-**Plans**: 2/4 plans executed
+**Plans**: 3/4 plans executed
 
 Plans:
 **Wave 1**
@@ -136,7 +136,7 @@ Plans:
 - [x] 04-02-PLAN.md — Zapisy i odmowy Modbus w dzienniku: pierwszy wpis, liczniki co 60 s, osobne powody odmowy, opróżnienie przy zamknięciu (AUDIT-05, TEST-01, TEST-03)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 04-03-PLAN.md — Testy wszystkich 23 komend zmieniających stan i strażnik listy komend (TEST-01, TEST-02, TEST-03)
+- [x] 04-03-PLAN.md — Testy wszystkich 23 komend zmieniających stan i strażnik listy komend (TEST-01, TEST-02, TEST-03)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 04-04-PLAN.md — Dokumentacja dziennika, komplet kontroli i próba w prawdziwym oknie z klientem Modbus (AUDIT-04, AUDIT-05, TEST-01, TEST-02, TEST-03)
@@ -152,4 +152,4 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4
 | 1.1. Naprawa podatności zależności | 3/3 | Complete    | 2026-12-24 |
 | 2. Zerowanie Q przy FAULT i STOP | 4/4 | Complete    | 2026-12-25 |
 | 3. Widoczne awarie dziennika audytu | 4/4 | Complete    | 2026-12-25 |
-| 4. Audyt i testy zmian stanu | 2/4 | In Progress | - |
+| 4. Audyt i testy zmian stanu | 3/4 | In Progress | - |

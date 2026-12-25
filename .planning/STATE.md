@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 04
 current_phase_name: Audyt i testy zmian stanu
 status: executing
-stopped_at: Completed 04-02-PLAN.md
-last_updated: "2026-12-25T14:35:44.835Z"
+stopped_at: Completed 04-03-PLAN.md
+last_updated: "2026-12-25T14:41:37.028Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 04 execution started
-state_head: 44a5605cf612faa07a1901c96d0d6058dcf81f62
+state_head: 7d25572373605e96a85b7b4ef2f6a63c86b459a1
 progress:
   total_phases: 5
   completed_phases: 4
   total_plans: 18
-  completed_plans: 16
+  completed_plans: 17
   percent: 80
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-25)
 ## Current Position
 
 Phase: 04 (Audyt i testy zmian stanu) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Status: Ready to execute
 Last activity: 2026-12-25 — Phase 04 execution started
 
@@ -74,6 +74,7 @@ Progress: [████████░░] 80%
 | Phase 03 P04 | 12min | 3 tasks | 9 files |
 | Phase 04 P01 | 7min | 2 tasks | 8 files |
 | Phase 04 P02 | 13min | 3 tasks | 6 files |
+| Phase 04 P03 | 6min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -121,6 +122,7 @@ Recent decisions affecting current work:
 - [Phase 04]: Przedrostki adresów I, Q, R, IW, M, MR zna address_text w plc/symbols.rs; kompilator ma własne mapowanie, bo faza go nie zmienia
 - [Phase 04]: Zapisy Modbus: powód odmowy nadaje miejsce odmowy (Refused w modbus.rs); licznik i wpisy stoją za jedną blokadą WriteLog, kolejność: lifecycle, licznik, obraz procesu, dziennik
 - [Phase 04]: Zgodę na zapis Modbus zmienia w kodzie produkcyjnym tylko ModbusController::set_write_enabled; zamknięcie aplikacji (RunEvent::Exit) czeka na lifecycle najwyżej 500 ms
+- [Phase 04]: Nowa komenda Tauri musi trafić do STATE_CHANGING albo OTHER w commands/tests.rs, bo inaczej strażnik czytający lib.rs nie przechodzi; komenda zmieniająca stan potrzebuje też wpisu i testów
 
 ### Pending Todos
 
@@ -174,6 +176,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-25T14:35:44.253Z
-Stopped at: Completed 04-02-PLAN.md
+Last session: 2026-12-25T14:41:36.826Z
+Stopped at: Completed 04-03-PLAN.md
 Resume file: None
