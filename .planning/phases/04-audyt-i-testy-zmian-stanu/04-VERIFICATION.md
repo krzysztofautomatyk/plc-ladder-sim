@@ -1,7 +1,7 @@
 ---
 phase: 04-audyt-i-testy-zmian-stanu
-verified: 2026-12-25T15:24:19Z
-status: human_needed
+verified: 2026-12-25T15:43:17Z
+status: passed
 score: 31/31 must-haves verified
 covered_files:
   - ".planning/phases/04-audyt-i-testy-zmian-stanu/04-01-PLAN.md"
@@ -27,35 +27,25 @@ covered_files:
   - "src-tauri/src/plc/write_log.rs"
   - "src/features/audit/AuditPanel.svelte"
   - "src/features/audit/AuditPanel.test.ts"
-covered_digest: "v4:sha256:b0996849040043ee6600347a1a27735a3ca94d5fd1249680560ce2251c735f21"
+covered_digest: "v4:sha256:18ede7a0e671d56e572afc591eb8c0d7ccfce54d10b957dcaa225d2964c489c9"
 behavior_unverified: 0
 overrides_applied: 0
-human_verification:
-  - test: "Przy oknie 1024x700 otwórz Audit trail z wpisami autorów `operator`, `system` i `modbus` (human-check 1 z 04-04). Zdecyduj też o podtytule widoku, który nadal mówi tylko o operatorze i systemie (IN-01)."
-    expected: "Od razu widać, kto zrobił każdą zmianę, a kolumna `Actor` nie utrudnia czytania `Action` i `Detail`. Z pomiaru: tabela ma około 1005 px w obszarze 524 px, więc wymaga przewijania w poziomie."
-    why_human: "Pomiar szerokości nie mówi, czy tabelę wygodnie się czyta; o podtytule decyduje użytkownik (04-REVIEW-DISPOSITION.md)."
-  - test: "Bez zaglądania do dokumentacji przeczytaj w tabeli wiersze `MODBUS_WRITE`, `MODBUS_WRITE_COUNT`, `MODBUS_WRITE_REFUSED` i `SET_SYMBOLS` (human-check 2 z 04-04)."
-    expected: "Wiadomo, co klient zapisał, ile razy, dlaczego dostał odmowę i które tagi się zmieniły. `requests=N` nie obejmuje pierwszego zapisu, który ma własny wiersz."
-    why_human: "Testy i skrypt porównują teksty z oczekiwanymi, ale nie oceniają, czy są zrozumiałe."
-  - test: "unverified-prohibition: testy i próba w oknie nie dotknęły prawdziwego dziennika ani portu użytkownika (04-01 zakaz 1, 04-03 zakaz 2, 04-04 zakaz 1)."
-    expected: "Akceptujesz ocenę (niewiążącą): zakazy nie są naruszone. Uwzględnij, że przed pierwszą próbą prawdziwy dziennik raz odczytano, żeby policzyć SHA-256 (04-04-SUMMARY, odstępstwo 2)."
-    why_human: "Zakazy poziomu judgment. Prawdziwego dziennika weryfikator nie otwierał."
-  - test: "unverified-prohibition: wpis nie powstaje dla operacji z okna, która się nie udała, poza akcjami `_FAILED` (04-01 zakaz 2); skan nie czeka na dziennik ani na blokadę licznika (04-02 zakaz 3)."
-    expected: "Akceptujesz ocenę (niewiążącą): oba zachowane. Wszystkie `record` w commands.rs stoją w gałęzi powodzenia albo mają `_FAILED`; engine.rs i memory.rs są bez zmian i nie znają dziennika ani licznika."
-    why_human: "Zakazy poziomu judgment; drugiego nie pilnuje żaden test."
-  - test: "unverified-prohibition: dokumentacja i raporty nie obiecują za dużo (04-04 zakazy 2 i 3). Sprawdź zdanie o T-04-13 w 04-SECURITY.md."
-    expected: "Ocena (niewiążąca): dokumentacja i SUMMARY zakazów nie naruszają. 04-SECURITY.md mówi, że suma SHA-256 dziennika użytkownika była taka sama przed i po, a 04-04-SUMMARY, że po próbie sprawdzono tylko rozmiar i czas modyfikacji. Potwierdź, że sumę policzono także po próbie, albo popraw to zdanie."
-    why_human: "Zakazy poziomu judgment; rozstrzygnięcie rozbieżności wymagałoby otwarcia prawdziwego dziennika."
+re_verification:
+  previous_status: human_needed
+  previous_score: 31/31
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Faza 4: Audyt i testy zmian stanu — raport weryfikacji
 
 **Cel fazy:** Każda zmiana stanu zostawia ślad w audycie, niezależnie od tego, czy pochodzi z aplikacji, czy z klienta Modbus, a komendy zmieniające stan są chronione testami.
 **Zweryfikowano:** 2026-12-25T15:24:19Z (HEAD `4dc8e17`, baza `21b7fb7`)
-**Status:** human_needed
-**Weryfikacja ponowna:** nie, pierwsza.
+**Status:** passed
+**Uzupełnienie:** 2026-12-25T15:43:17Z (kod `674deaf`), zrobione przez orkiestratora, nie przez weryfikatora. Pełnej weryfikacji nie powtarzano. Od `4dc8e17` zmieniło się w kodzie jedno zdanie, podtytuł `AuditPanel.svelte`, i jego test (D-24). Test najpierw nie przeszedł, potem 466/466 Vitest, svelte-check 0/0, build i `GRANICE-OK`. Kod Rust jest ten sam, więc jego testów nie uruchamiano ponownie. Nowego podtytułu nie oglądano w oknie.
 
-Luk nie znaleziono. Cztery kryteria sukcesu i 27 prawd z planów są potwierdzone kodem i testami uruchomionymi w tym przebiegu na macOS. Zostaje pięć pozycji do oceny przez użytkownika. Windows, Linux i CI nie były sprawdzane.
+Luk nie znaleziono. Cztery kryteria sukcesu i 27 prawd z planów są potwierdzone kodem i testami uruchomionymi w tym przebiegu na macOS. Pięć pozycji dla człowieka użytkownik zaliczył w `04-UAT.md` (status `complete`). Windows, Linux i CI nie były sprawdzane.
 
 ## Goal Achievement
 
@@ -198,8 +188,8 @@ W dodanych liniach brak znaczników TBD, FIXME, XXX, TODO, HACK i PLACEHOLDER, b
 |---------|-------|----------|
 | `commands.rs`, `start_modbus` i `set_modbus_port` (IN-03) | Żaden test nie pilnuje, że wpis jest w domknięciu; powrót błędu WR-01 przeszedłby testy. Kod jest poprawny i opisany komentarzem | Warning |
 | `AuditPanel.test.ts` (IN-02) | Usunięcie komórki z autorem nie psuje testu | Warning |
-| `04-SECURITY.md`, T-04-13 | Twierdzenie o sumie SHA-256 po próbie nie ma pokrycia w 04-04-SUMMARY | Warning |
-| `AuditPanel.svelte`, `audit.rs` (IN-01) | Opisy mówią tylko o operatorze i systemie | Info |
+| `04-SECURITY.md`, T-04-13 | Twierdzenie o sumie SHA-256 po próbie nie ma pokrycia w 04-04-SUMMARY; wyjaśnione w `04-UAT.md`, test 5: sumę przed i po policzył orkiestrator | Info |
+| `audit.rs:2` (IN-01) | Komentarz modułu mówi tylko o operatorze i systemie; podtytuł widoku poprawiono w `674deaf` | Info |
 | `commands.rs` | `EXPORT_JSON`, `EXPORT_BYTECODE`, `START_SIMULATION_FAILED` bez testu treści (poza 23 komendami albo nie do wymuszenia) | Info |
 | `lib.rs`, `.run(...)` | Wywołanie `on_exit` przy `RunEvent::Exit` pilnuje tylko kontrola tekstu i próba w oknie | Info |
 | Dziennik przy starcie | Wczytanie Water Tank przez okno daje po każdym starcie 24 wiersze, w tym 19 `SET_HOLDING` autora `operator`, choć użytkownik nic nie kliknął (zamierzone w CONTEXT) | Info |
@@ -213,13 +203,13 @@ W dodanych liniach brak znaczników TBD, FIXME, XXX, TODO, HACK i PLACEHOLDER, b
 
 ### Human Verification Required
 
-1. **Czytelność tabeli przy 1024x700.** Czy widać, kto zrobił zmianę, i czy kolumna `Actor` nie przeszkadza; co z podtytułem widoku.
-2. **Zrozumiałość wpisów.** Czy z wierszy `MODBUS_*` i `SET_SYMBOLS` wiadomo, co się stało, bez dokumentacji.
-3. **Dane użytkownika.** Zakazy dotknięcia prawdziwego dziennika i portu (z jednym odczytem do sumy kontrolnej).
-4. **Zachowanie.** Brak wpisu dla nieudanej operacji; skan nie czeka na dziennik.
-5. **Rzetelność opisów.** Dokumentacja i raporty; do rozstrzygnięcia zdanie o SHA-256 w 04-SECURITY.md.
+Nic nowego dla człowieka. `04-UAT.md`: 5/5 pass, jedną odpowiedzią użytkownika, bez osobnych uwag. Obejmuje to pięć grup z pierwszej weryfikacji:
 
-Szczegóły (co zrobić, czego oczekiwać) są w `human_verification` we frontmatter. Pozycje 3-5 to zakazy poziomu judgment (`unverified-prohibition — human review recommended`).
+1. Czytelność tabeli przy 1024x700 i decyzja o podtytule (D-24).
+2. Zrozumiałość wierszy `MODBUS_*` i `SET_SYMBOLS`.
+3. Zakazy dotknięcia prawdziwego dziennika i portu.
+4. Brak wpisu o powodzeniu dla nieudanej operacji; skan nie czeka na dziennik.
+5. Rzetelność dokumentacji i raportów.
 
 ### Nie sprawdzono
 

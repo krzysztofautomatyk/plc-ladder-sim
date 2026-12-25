@@ -43,7 +43,7 @@ Liczby we frontmatter dotyczą tylko otwartych uwag. "Summary" i opisy uwag poch
 |----|------|
 | WR-01 | naprawione w `7f938b2`; reszta opisana w IN-03 |
 | WR-02 | naprawione w `7f938b2` |
-| IN-01 | otwarte, świadomie bez zmian (D-08 nie pozwala na inne zmiany w widoku, `audit.rs` jest poza fazą) |
+| IN-01 | podtytuł poprawiony po przeglądzie w `674deaf` (D-24); otwarty zostaje komentarz modułu w `audit.rs`, poza fazą |
 | IN-02 | otwarte, świadomie bez zmian; komórki sprawdza próba w oknie |
 | IN-03 | nowe, otwarte |
 
@@ -113,7 +113,7 @@ Uruchomienia w pierwszej rundzie, na kopii crate'a w katalogu tymczasowym: `carg
 
 ### IN-01: Opis widoku i nagłówek `audit.rs` nadal mówią tylko o operatorze i systemie
 
-**Stan:** otwarte, świadomie bez zmian (D-08; `audit.rs` poza fazą). Tekst nadal jest niepełny, więc nadaje się do późniejszej fazy.
+**Stan:** podtytuł poprawiony po przeglądzie w `674deaf`, decyzją użytkownika przy UAT (D-24). Otwarty zostaje tylko komentarz w `audit.rs:2`, bo plik jest poza fazą.
 
 **File:** `src/features/audit/AuditPanel.svelte:67`, `src-tauri/src/audit.rs:2`
 
