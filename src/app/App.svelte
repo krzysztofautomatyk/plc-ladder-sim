@@ -5,6 +5,7 @@
    */
   import { onMount } from "svelte";
   import { plc } from "../shared/stores/plc.svelte";
+  import { unsaved } from "../shared/stores/unsaved.svelte";
   import type { AppView } from "../shared/lib/types";
   import { ElementPropertiesDialog, LadderEditor } from "../features/ladder";
   import WatchPanel from "../features/watch/WatchPanel.svelte";
@@ -16,6 +17,7 @@
   import LogsView from "../features/diagnostics/LogsView.svelte";
   import MemoryView from "../features/memory/MemoryView.svelte";
   import MemoryAllocationView from "../features/memory/MemoryAllocationView.svelte";
+  import UnsavedChangesDialog from "./UnsavedChangesDialog.svelte";
 
   let fileInput: HTMLInputElement | undefined = $state();
   let treeOpen = $state(true);
@@ -264,4 +266,8 @@
     onClose={() => plc.closeElementEditor()}
     onApply={(el, label) => plc.applyElementEdit(el, label)}
   />
+{/if}
+
+{#if unsaved.question}
+  <UnsavedChangesDialog labels={unsaved.question} onAnswer={(discard) => unsaved.answer(discard)} />
 {/if}

@@ -44,6 +44,7 @@ import type {
   ScanTickEvent,
   SimStatus,
 } from "../lib/types";
+import { unsaved, type UnsavedId } from "./unsaved.svelte";
 
 function emptyMemory(): MemorySnapshot {
   // Match backend COMPACT_* sizes (R0…R255 for live MOVE/math/cmp on water-tank).
@@ -172,6 +173,10 @@ class PlcStore {
   /** Fault that a scan event reported since `start()` sent its command. */
   private faultSeen: EngineState | null = null;
   private refreshInFlight = false;
+  /** Content as last loaded or exported; `$state`, because Export changes it alone. */
+  private savedContent = $state(programContent(this.program));
+  /** Content that the backend last accepted, `null` when unknown. */
+  private acceptedContent: string | null = null;
 
   async init() {
     const st = await api.getStatus();
@@ -182,8 +187,8 @@ class PlcStore {
 
     // Always bring up the dual-pump wet-well as the working project so the
     // canvas is never left on the tiny Demo_Start_Stop after a cold start.
-    // (User can still switch via toolbar "Demo".)
-    await this.loadWaterTank();
+    // (User can still switch via toolbar "Demo".) Nothing to lose yet, so no question.
+    await this.installWaterTank();
 
     const mem = await api.getMemory(true);
     if (mem.ok && mem.data) this.memory = mem.data;
@@ -310,11 +315,26 @@ class PlcStore {
     this.compileError = { text, rungIds };
   }
 
+  /** An edit is unsaved until it is exported: RUN and "load" do not keep the program. */
+  get programDirty(): boolean {
+    return programContent(this.program) !== this.savedContent;
+  }
+
+  /** A program that arrived from outside the editor: nothing in it is unsaved. */
+  private showLoadedProgram(program: LadderProgram) {
+    this.program = program;
+    this.savedContent = programContent(program);
+    this.acceptedContent = this.savedContent;
+  }
+
   async pushProgram() {
     this.busy = true;
     const sent = this.program;
+    // Taken before the await: an edit made meanwhile was not sent.
+    const content = programContent(sent);
     const res = await api.updateProgram(normalizeProgram(sent));
     this.busy = false;
+    if (res.ok) this.acceptedContent = content;
     if (res.ok && res.data) {
       this.message = `Program loaded · ${res.data.instruction_count} instr · ${res.data.hash.slice(0, 12)}…`;
       this.applyProgramInfo(res.data);
@@ -332,7 +352,7 @@ class PlcStore {
     const res = await api.updateProgram(next);
     this.busy = false;
     if (res.ok) {
-      this.program = next;
+      this.showLoadedProgram(next);
       this.applyProgramInfo(res.data);
     }
     return res;
@@ -566,11 +586,13 @@ class PlcStore {
    * must not open the write gate or start the server on the previous map.
    */
   async applyWaterTankMap() {
+    if (!(await unsaved.confirmDiscard(["modbusMap"]))) return;
     const mapErr = await this.saveModbusMap(createWaterTankModbusMap());
     if (mapErr) {
       this.message = `Błąd mapy Modbus (zapis i serwer bez zmian): ${mapErr}`;
       return;
     }
+    unsaved.reload("modbusMap");
     const writeErr = await this.setModbusWriteEnabled(true);
     const startErr = this.modbus.running ? null : await this.startModbus();
 
@@ -584,10 +606,13 @@ class PlcStore {
   }
 
   async loadDemo() {
+    if (!(await unsaved.confirmDiscard(["program"]))) return;
     const res = await api.loadDemo();
     if (res.ok) {
       this.applyProgramInfo(res.data);
-      this.program = createDemoProgram();
+      this.showLoadedProgram(createDemoProgram());
+      // The TypeScript copy is not the backend's program until it is read back.
+      this.acceptedContent = null;
       this.message = "Demo program loaded";
       await this.refreshProgramFromBackend();
     } else {
@@ -604,6 +629,16 @@ class PlcStore {
    * See docs/WATER_TANK_PUMP_STATION.md
    */
   async loadWaterTank() {
+    const lost: UnsavedId[] = ["program", "tags"];
+    // The map is replaced only while SCADA writes are off, and the gate changes
+    // only through this store.
+    if (!this.modbus.write_enabled) lost.push("modbusMap");
+    if (!(await unsaved.confirmDiscard(lost))) return;
+    await this.installWaterTank();
+  }
+
+  /** The load itself, without a question. */
+  private async installWaterTank() {
     this.busy = true;
     this.view = "ladder";
     this.message = "Loading Water_Tank_Dual_Pump…";
@@ -613,26 +648,31 @@ class PlcStore {
       }
       // Fresh object so Svelte 5 always re-renders the canvas (38 networks).
       const prog = normalizeProgram(createWaterTankProgram());
-      this.program = prog;
-      this.selectedRungId = prog.rungs[0]?.id ?? null;
-      this.selectedBranch = null;
-      this.selectedParallel = null;
-      this.activeElements.clear();
-      this.activeRungs.clear();
-
       const res = await api.updateProgram(prog);
       if (!res.ok) {
         this.message = `Water tank COMPILE ERROR: ${res.error ?? "update_program failed"}`;
         this.busy = false;
         return;
       }
+      this.showLoadedProgram(prog);
+      this.selectedRungId = prog.rungs[0]?.id ?? null;
+      this.selectedBranch = null;
+      this.selectedParallel = null;
+      this.activeElements.clear();
+      this.activeRungs.clear();
       this.applyProgramInfo(res.data);
 
       await this.seedWaterTankMemory();
       const tags = createWaterTankSymbols();
       const symRes = await api.setSymbols(tags);
-      if (symRes.ok && symRes.data) this.symbols = symRes.data.symbols;
-      else this.symbols = tags;
+      let tagError: string | null = null;
+      if (symRes.ok) {
+        // No data in browser mock mode.
+        this.symbols = symRes.data?.symbols ?? tags;
+        unsaved.reload("tags");
+      } else {
+        tagError = `PLC tags not replaced: ${symRes.error ?? "set_symbols failed"}`;
+      }
 
       // Dedicated SCADA map (HR100–150). The server and the write gate need the
       // user's explicit consent, so loading a project never changes them. An
@@ -652,18 +692,18 @@ class PlcStore {
           mapOutcome = "Modbus map kept (writes ON) → Mapa rejestrów";
         } else {
           mapErr = await this.saveModbusMap(createWaterTankModbusMap());
+          if (!mapErr) unsaved.reload("modbusMap");
           mapOutcome = "Modbus map replaced: HR100–150";
         }
       } else {
         mapOutcome = `Modbus map kept · Modbus status unavailable: ${st.error ?? "get_modbus_status failed"}`;
       }
-      if (mapErr) {
-        this.message = `Water tank loaded · Modbus map error: ${mapErr}`;
-      } else {
-        this.message = [mapOutcome, prog.name, `${prog.rungs.length} nets`, mbState, "200/700/800 cm"]
-          .filter(Boolean)
-          .join(" · ");
-      }
+      const outcome = mapErr
+        ? `Water tank loaded · Modbus map error: ${mapErr}`
+        : [mapOutcome, prog.name, `${prog.rungs.length} nets`, mbState, "200/700/800 cm"]
+            .filter(Boolean)
+            .join(" · ");
+      this.message = tagError ? `${tagError} · ${outcome}` : outcome;
     } catch (e) {
       this.message = `Water tank load failed: ${e instanceof Error ? e.message : String(e)}`;
     } finally {
@@ -690,26 +730,40 @@ class PlcStore {
 
   async refreshProgramFromBackend() {
     const prog = await api.getProgram();
-    if (prog.ok && prog.data) this.program = normalizeProgram(prog.data);
+    if (prog.ok && prog.data) this.showLoadedProgram(normalizeProgram(prog.data));
   }
 
+  /**
+   * The file holds what the editor shows. The backend writes it only when it has
+   * the same program, so that its audit entry carries the hash of this file.
+   */
   async exportJson() {
-    const res = await api.exportJson();
-    if (res.ok && res.data) {
-      downloadText(`${this.program.name}.json`, res.data);
-      this.message = "Exported program JSON";
+    const filename = `${this.program.name}.json`;
+    const content = programContent(this.program);
+    const editorText = JSON.stringify(this.program, null, 2);
+    if (content === this.acceptedContent) {
+      const res = await api.exportJson();
+      if (res.ok && res.data) {
+        downloadText(filename, res.data);
+        this.message = "Exported program JSON";
+      } else {
+        downloadText(filename, editorText);
+        this.message = "Exported program JSON (client)";
+      }
     } else {
-      downloadText(`${this.program.name}.json`, JSON.stringify(this.program, null, 2));
-      this.message = "Exported program JSON (client)";
+      downloadText(filename, editorText);
+      this.message = "Exported editor program · not loaded into the PLC";
     }
+    this.savedContent = content;
   }
 
   async importJsonFile(file: File) {
+    if (!(await unsaved.confirmDiscard(["program"]))) return;
     const text = await file.text();
     const res = await api.importJson(text);
     if (res.ok) {
       this.applyProgramInfo(res.data);
-      this.program = normalizeProgram(JSON.parse(text) as LadderProgram);
+      this.showLoadedProgram(normalizeProgram(JSON.parse(text) as LadderProgram));
       this.message = "Imported program";
     } else {
       let parsed: LadderProgram;
@@ -1296,6 +1350,23 @@ function normalizeProgram(p: LadderProgram): LadderProgram {
   };
 }
 
+/**
+ * Equal text for equal programs: keys are sorted, and `null` reads like a
+ * missing key, which is how Rust writes an empty field.
+ */
+function programContent(program: LadderProgram): string {
+  return JSON.stringify(normalizeProgram(program), (_key, value: unknown) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+    const fields = value as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.keys(fields)
+        .sort()
+        .filter((key) => fields[key] != null)
+        .map((key) => [key, fields[key]])
+    );
+  });
+}
+
 const COIL_TYPES = new Set(["coil", "coil_negated", "coil_set", "coil_reset"]);
 
 function isCoilKind(kind: string): boolean {
@@ -1313,3 +1384,8 @@ function downloadText(filename: string, content: string) {
 }
 
 export const plc = new PlcStore();
+
+unsaved.register("program", {
+  label: "Ladder program (not exported)",
+  isDirty: () => plc.programDirty,
+});
