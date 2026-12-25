@@ -76,8 +76,11 @@ pub fn run() {
             let mem_config = plc::memconfig::MemoryConfigStore::new();
 
             // Restore the persisted hash chain so tamper-evidence spans restarts.
-            let (restored, chain_intact) =
-                audit.open(app.path().app_data_dir().map_err(|e| e.to_string()));
+            let (restored, log_state) = audit.open(
+                app.path().app_data_dir().map_err(|e| e.to_string()),
+                memory.program_hash(),
+            );
+            let chain_intact = log_state != "broken";
             if restored > 0 && !chain_intact {
                 audit.record(
                     "system",
