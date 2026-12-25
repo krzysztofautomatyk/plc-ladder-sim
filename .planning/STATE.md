@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-25)
 Phase: 04
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-25 — Phase 04 complete
+Last activity: 2026-12-25 — Scalone zadanie 261225-l2l: wadliwa ramka Modbus zamyka tylko swoje połączenie
 
 Progress: [██████████] 100%
 
@@ -134,7 +134,6 @@ Recent decisions affecting current work:
 
 Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 
-- Zastany błąd spoza fazy 4: ramka Modbus FC15 z liczbą cewek większą, niż niosą dane, wywołuje panikę w dekoderze `tokio-modbus` 0.16.1 (`codec/mod.rs`, `decode_packed_coils`). W wydaniu (`panic = "abort"`) zamyka to całą aplikację, także przy wyłączonym zapisie; wymaga włączonego serwera (domyślnie wyłączony, tylko localhost). Poprawka jest na gałęzi `fix/modbus-fc15-panic` (`09f9750`) i nie jest scalona. Scalenie wymaga dopasowania `run_server` w `modbus.rs`.
 - [Phase 4] Bez testu zostają IN-02 (komórka autora w tabeli) i IN-03 (wpisy `MODBUS_START` i `MODBUS_SET_PORT` w domknięciu), opisane w `04-REVIEW-DISPOSITION.md`.
 - Fazy 2-4 sprawdzano tylko na macOS. Windows, Linux i CI czekają na push.
 
@@ -156,6 +155,7 @@ Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 | 12 | Zmiana Cycle dociera do silnika, a odmowa przywraca pokazywany czas i daje komunikat | 2026-12-25 | 5e4bddf | — |
 | 261225-2q7 | Niezapisany program, tagi, mapa i alokacja nie giną po cichu: pytanie przed utratą, także przy zamknięciu okna; Export zapisuje edytor | 2026-12-25 | 1861344 | [261225-2q7-ochrona-niezapisanych-edycji-przed-nieza](./quick/261225-2q7-ochrona-niezapisanych-edycji-przed-nieza/) |
 | 261225-5sq | Deweloperski serwer MCP: narzędzia window, menu, logs i plc_state | 2026-12-25 | 1861344 | [261225-5sq-rozbudowa-deweloperskiego-serwera-mcp](./quick/261225-5sq-rozbudowa-deweloperskiego-serwera-mcp/) |
+| 261225-l2l | Wadliwa ramka Modbus (FC15, FC16, FC23, długość MBAP) zamyka tylko swoje połączenie, a nie aplikację | 2026-12-25 | 1090f70 | [261225-l2l-wadliwa-ramka-modbus-fc15-nie-zamyka-apl](./quick/261225-l2l-wadliwa-ramka-modbus-fc15-nie-zamyka-apl/) |
 
 ### Roadmap Evolution
 

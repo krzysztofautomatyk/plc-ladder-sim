@@ -93,6 +93,7 @@ src-tauri/src/
     ├── memory.rs
     ├── compiler.rs
     ├── engine.rs
+    ├── frame_guard.rs
     ├── modbus.rs
     ├── modbus_map.rs
     ├── write_log.rs        # audit entries and counts of Modbus writes

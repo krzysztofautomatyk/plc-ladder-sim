@@ -35,6 +35,24 @@ Enable/port may be configured from the app UI (Modbus view).
 
 Typical support via `tokio-modbus` server path: **FC 01–06, 15, 16** (coils, discrete, holding, write single/multi).
 
+### Malformed frames
+
+Every frame is checked before it is decoded. A malformed one closes the
+connection it came on, with no Modbus exception in reply and no change in PLC
+memory; the reason goes to the log. The server and the other clients go on, and
+the same client may connect again. This holds with **Allow SCADA writes** on or
+off. A frame is malformed when:
+
+- its MBAP length field is not 2–254,
+- the byte count of a write does not match its quantity: one byte per started
+  group of 8 coils (FC15), two bytes per register (FC16 and FC23),
+- it is too short or too long for its function code,
+- it has a wrong protocol identifier, a single coil value (FC05) other than
+  `0xFF00` or `0x0000`, or a function code above `0x7F`.
+
+Valid frames received ahead of the malformed one are still executed and answered;
+anything after it is ignored.
+
 ## Translation Matrix
 
 ```
@@ -181,7 +199,8 @@ both as a write and as `silent_drop`.
 - a write request with no values, such as FC16 with quantity 0, while writes are
   allowed;
 - other functions that the server does not support, such as diagnostics;
-- a request that the Modbus library cannot decode: it does not reach the audit log.
+- a [malformed frame](#malformed-frames), which the server cannot decode: the
+  connection closes and the reason goes to the **Logs** view only.
 
 A killed process, a crash or a power loss loses the numbers counted since the last
 entry of each series, so at most those of about the last minute.
