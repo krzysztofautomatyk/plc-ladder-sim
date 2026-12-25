@@ -171,4 +171,11 @@ describe("the Audit trail view", () => {
     expect(plc.auditBanner).toBeNull();
     expect(paragraphs(draw())).toContain("Audit log: the hash chain breaks at line 526.");
   });
+
+  it("lists who acted between the time and the action", async () => {
+    const { html } = await panel(status());
+
+    const headers = [...html.matchAll(/<th\b[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
+    expect(headers).toEqual(["#", "Time", "Actor", "Action", "Detail", "Hash"]);
+  });
 });

@@ -674,24 +674,4 @@ fn current_status(state: &AppState) -> SimStatus {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn check_program_answers_as_a_load_would() {
-        let mut program = demo_program();
-        let accepted = check_program(program.clone());
-        assert!(accepted.ok, "{:?}", accepted.error);
-
-        if let Some(rung) = program.rungs.first_mut() {
-            rung.elements.clear();
-            rung.or_branches.clear();
-        }
-        let loaded = compile(program.clone())
-            .map(drop)
-            .map_err(|e| e.to_string());
-        let refused = check_program(program);
-        assert!(!refused.ok);
-        assert_eq!(refused.error, loaded.err());
-    }
-}
+mod tests;
