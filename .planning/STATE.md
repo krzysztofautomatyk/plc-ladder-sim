@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 04
 current_phase_name: Audyt i testy zmian stanu
 status: executing
-stopped_at: Completed 04-01-PLAN.md
-last_updated: "2026-12-25T14:18:30.400Z"
+stopped_at: Completed 04-02-PLAN.md
+last_updated: "2026-12-25T14:35:44.835Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 04 execution started
-state_head: 36ebb4ff12834f5d317b75c52850b899af5fcef6
+state_head: 44a5605cf612faa07a1901c96d0d6058dcf81f62
 progress:
   total_phases: 5
   completed_phases: 4
   total_plans: 18
-  completed_plans: 15
+  completed_plans: 16
   percent: 80
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-25)
 ## Current Position
 
 Phase: 04 (Audyt i testy zmian stanu) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-12-25 — Phase 04 execution started
 
@@ -73,6 +73,7 @@ Progress: [████████░░] 80%
 | Phase 03 P03 | 5 min | 2 tasks | 11 files |
 | Phase 03 P04 | 12min | 3 tasks | 9 files |
 | Phase 04 P01 | 7min | 2 tasks | 8 files |
+| Phase 04 P02 | 13min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -118,6 +119,8 @@ Recent decisions affecting current work:
 - [Phase 04]: Wpisy z aplikacji mają autora operator; lista tagów w szczegółach ma najwyżej 10 pozycji i nazwy do 40 znaków, a REMOVE_SYMBOL używa jej bez nawiasów
 - [Phase 04]: Testy komend wołają commands.rs na AppState w tauri::test::mock_app() bez pliku dziennika; cecha test pakietu tauri jest tylko w dev-dependencies
 - [Phase 04]: Przedrostki adresów I, Q, R, IW, M, MR zna address_text w plc/symbols.rs; kompilator ma własne mapowanie, bo faza go nie zmienia
+- [Phase 04]: Zapisy Modbus: powód odmowy nadaje miejsce odmowy (Refused w modbus.rs); licznik i wpisy stoją za jedną blokadą WriteLog, kolejność: lifecycle, licznik, obraz procesu, dziennik
+- [Phase 04]: Zgodę na zapis Modbus zmienia w kodzie produkcyjnym tylko ModbusController::set_write_enabled; zamknięcie aplikacji (RunEvent::Exit) czeka na lifecycle najwyżej 500 ms
 
 ### Pending Todos
 
@@ -171,6 +174,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-25T14:18:30.228Z
-Stopped at: Completed 04-01-PLAN.md
+Last session: 2026-12-25T14:35:44.253Z
+Stopped at: Completed 04-02-PLAN.md
 Resume file: None
