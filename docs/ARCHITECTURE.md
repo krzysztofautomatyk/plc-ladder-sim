@@ -111,6 +111,7 @@ src-tauri/src/
 | `set_coil` | Force an output Q (the Process image view offers this outside RUN) |
 | `export_program_json` / `import_program_json` | Program exchange |
 | `export_audit_report` / `verify_audit_chain` | Audit |
+| `get_audit_status` | State of the audit log file, for the warnings |
 | `set_unsaved_changes` / `discard_and_close` | Window close with unsaved edits; neither changes the simulator |
 
 ## Events (backend → UI)
@@ -207,6 +208,71 @@ refinement:
   goes to FAULT with code 100, which clears Q like any other fault. If the scan
   thread cannot be created at all, the engine stays in STOP and Q is not touched.
 
+## Audit log
+
+Operator and system actions form a SHA-256 hash chain, held in memory and written
+to `audit_trail.jsonl` in the app data folder
+([location](./SETUP.md#6-audit-log-location)). Each hash covers the hash of the
+entry before it and the entry's time, actor, action, detail, program hash and
+sequence number. The hash has no key.
+
+**What the check finds.** The file is checked when the app starts. The check
+finds a changed field that the hash covers, and an entry removed, inserted or
+moved before the end of the file. A line that cannot be read as an entry is a
+break too. The app reports the line number of the first break.
+
+**What the check does not find:**
+
+- a file rewritten with new hashes;
+- a cut-off end, where the last entries were removed;
+- an emptied or deleted file: the next start accepts it as a new log;
+- a change to an entry's `id`, or a field added to a line;
+- a `|` moved between neighbouring fields, because the hash joins the fields with
+  that character.
+
+**While the app runs,** the file is looked at only when the next entry is written,
+so a file that vanished or changed is noticed only then. The app compares the
+length of the file and its last 128 bytes with what it left. A change to an older
+line that keeps the length therefore shows only at the next start.
+
+**A failed write** does not fail the operation, and the scan goes on. The entries
+wait in memory and are written to the file in order with the next entry; nothing
+retries in the background. Entries still waiting when the app closes are lost.
+The app cuts off the piece of a line that a failed write left behind; if it cannot,
+the next entry tries again.
+
+**The app writes nothing to the file** in these cases:
+
+- the file could not be read at start-up (no permission, a folder in its place,
+  an I/O error): the session never writes to it, and its entries are lost when the
+  app closes;
+- a file that the session has not read appeared after the start: the same;
+- the file vanished while the app was running: no new log is started in the middle
+  of the chain. Entries wait until the file is put back;
+- the file was changed while the app was running (replaced, shortened, emptied or
+  written to by another program): entries wait until the original is put back.
+
+Without a data folder the entries wait too: until the folder can be created, or,
+when the system gives no folder at all, until they are lost at close.
+
+**A broken file is left as it is.** The app does not repair, move or delete it.
+New entries are added behind what is there, and an `AUDIT_CHAIN_WARNING` entry
+records the line. The warning returns at every start until the file is moved away.
+`verify_audit_chain` and the exported report say the chain is not valid for a
+broken file and for one that could not be read.
+
+**A break does not show its cause or who made it.** Usual causes:
+
+- versions up to 1.0.2 started a new chain at every launch;
+- two copies of the app running at once, in version 1.0.3 or older;
+- a manual edit of the file;
+- a power loss or a killed process during a write: the torn line stays in the file.
+
+**Where the state shows:** a warning bar above every view, the Audit trail view
+and the Logs view. The window reads the state with `get_audit_status` once a
+second. `Hide` hides the bar only, until a new kind of problem appears or the app
+starts again.
+
 ## Quality notes
 
 - User-logic faults (e.g. divide-by-zero, arithmetic overflow, out-of-range
@@ -217,9 +283,9 @@ refinement:
   MOVE, MATH or CMP, are compile errors; a saved program with a repeated number
   has to be renumbered by hand.
 - Program integrity: SHA-256 of compiled bytecode.
-- **Audit trail spans restarts:** the SHA-256 hash chain is mirrored to an
-  append-only `audit_trail.jsonl` and **restored + re-verified on startup**
-  (`AuditTrail::load_persisted`), so tamper-evidence is not reset each session.
+- **Audit trail spans restarts:** the SHA-256 hash chain continues from
+  `audit_trail.jsonl`, which is checked at every start; [Audit log](#audit-log)
+  says what the check finds and what it does not.
 - Release profile: LTO, `panic = "abort"`, stripped symbols.
 
 **Not certified** for safety-critical or clinical use — see [SECURITY.md](../SECURITY.md).
