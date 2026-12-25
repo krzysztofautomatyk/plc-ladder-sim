@@ -81,6 +81,8 @@ textarea:focus {
 .tia-shell {
   display: grid;
   grid-template-rows: 28px 36px 1fr 22px;
+  /* A long status or fault text must not push the right panel out of the window. */
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
 }
 
