@@ -1,18 +1,14 @@
 ---
-status: testing
+status: complete
 phase: 02-zerowanie-q-przy-fault-i-stop
 source: [02-VERIFICATION.md]
 started: 2026-12-24T18:02:21Z
-updated: 2026-12-25T00:26:48.698Z
+updated: 2026-12-25T04:02:44.825Z
 ---
 
 ## Current Test
 
-number: 12
-name: Wywołaj FAULT (import programu z dzieleniem przez zero i RUN) przy oknie 1024x700.
-expected: |
-  Czerwony pasek z pełnym tekstem FAULT jest czytelny nad każdym widokiem i znika po udanym RUN.
-awaiting: user response
+[testing complete]
 
 ## Tests
 
@@ -72,16 +68,17 @@ result: pass
 
 ### 12. Wywołaj FAULT (import programu z dzieleniem przez zero i RUN) przy oknie 1024x700.
 expected: Czerwony pasek z pełnym tekstem FAULT jest czytelny nad każdym widokiem i znika po udanym RUN.
-result: [pending]
+result: pass
+reported: "Tak, zamknij fazę 2" (odpowiedź na pytanie, czy pasek jest czytelny przy 1024x700 i znika po udanym RUN)
 source_fix: 5145693
 agent_check: "Agent sprawdził 2026-12-25 w prawdziwym oknie 1024x700, że pełny tekst mieści się w pasku, pasek jest w widokach i znika po udanym RUN. Czytelność ocenia użytkownik."
 
 ## Summary
 
 total: 12
-passed: 11
+passed: 12
 issues: 0
-pending: 1
+pending: 0
 skipped: 0
 blocked: 0
 
