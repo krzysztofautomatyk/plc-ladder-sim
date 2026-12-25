@@ -1,7 +1,15 @@
 //! Closing the window with unsaved edits: the UI reports whether it holds any,
 //! and Rust decides whether a close request goes through or becomes a question.
 
-use std::time::Instant;
+use parking_lot::Mutex;
+use std::time::{Duration, Instant};
+
+/// Asks the UI to show the question. Our own name: a listener on Tauri's own
+/// close event would make Tauri block every close by itself.
+pub const CLOSE_REQUESTED_EVENT: &str = "app://close-requested";
+
+/// How long after a close request the UI may stay silent before it counts as dead.
+const UI_SILENCE_LIMIT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloseDecision {
@@ -9,15 +17,98 @@ pub enum CloseDecision {
     Ask,
 }
 
+/// The contract with the UI: it reports whether it holds unsaved edits when that
+/// changes, and again on every close request, also while its question is open.
+/// So a working UI gets `Ask` for every further request, however late. Only when
+/// no report at all has arrived for 5 s after a request does the next one close,
+/// so that a dead UI cannot keep the window open for ever.
 #[derive(Default)]
-pub struct CloseGuard;
+pub struct CloseGuard {
+    state: Mutex<State>,
+}
+
+#[derive(Default)]
+struct State {
+    unsaved: bool,
+    /// The first close request that no report has answered yet.
+    unanswered_since: Option<Instant>,
+}
 
 impl CloseGuard {
-    pub fn set_unsaved(&self, _unsaved: bool) {}
-
-    pub fn on_close_requested(&self, _now: Instant) -> CloseDecision {
-        CloseDecision::Close
+    /// Takes a report. Any report proves that the UI is alive.
+    pub fn set_unsaved(&self, unsaved: bool) {
+        *self.state.lock() = State {
+            unsaved,
+            unanswered_since: None,
+        };
     }
+
+    pub fn on_close_requested(&self, now: Instant) -> CloseDecision {
+        let mut state = self.state.lock();
+        if !state.unsaved {
+            return CloseDecision::Close;
+        }
+        let since = *state.unanswered_since.get_or_insert(now);
+        if now.saturating_duration_since(since) >= UI_SILENCE_LIMIT {
+            CloseDecision::Close
+        } else {
+            CloseDecision::Ask
+        }
+    }
+}
+
+/// The default Quit item of macOS sends `terminate:`, which ends the process
+/// without a close request. Our own item closes the window instead, so the guard
+/// is asked. On an error the menu stays as it was.
+#[cfg(target_os = "macos")]
+pub fn replace_quit_item(app: &tauri::App) -> Result<(), String> {
+    use tauri::menu::MenuItem;
+    use tauri::Manager;
+    use tracing::error;
+
+    const QUIT_MENU_ID: &str = "quit-asking-first";
+    let text_of = |e: tauri::Error| e.to_string();
+
+    let menu = app.menu().ok_or("there is no menu")?;
+    let menus = menu.items().map_err(text_of)?;
+    let app_menu = menus
+        .first()
+        .and_then(|item| item.as_submenu())
+        .ok_or("the first menu is not a submenu")?;
+    let items = app_menu.items().map_err(text_of)?;
+    let quit = items
+        .last()
+        .and_then(|item| item.as_predefined_menuitem())
+        .ok_or("the last item of the app menu is not a predefined one")?;
+    let text = quit.text().map_err(text_of)?;
+    if !text.starts_with("Quit") {
+        return Err(format!("the last item of the app menu is \"{text}\""));
+    }
+
+    let own =
+        MenuItem::with_id(app, QUIT_MENU_ID, &text, true, Some("CmdOrCtrl+Q")).map_err(text_of)?;
+    app_menu.append(&own).map_err(text_of)?;
+    if let Err(e) = app_menu.remove(quit) {
+        if let Err(undo) = app_menu.remove(&own) {
+            error!(error = %undo, "second Quit item left in the menu");
+        }
+        return Err(text_of(e));
+    }
+
+    app.on_menu_event(|app, event| {
+        if event.id() != QUIT_MENU_ID {
+            return;
+        }
+        match app.get_webview_window("main") {
+            Some(window) => {
+                if let Err(e) = window.close() {
+                    error!(error = %e, "Quit could not close the window");
+                }
+            }
+            None => app.exit(0),
+        }
+    });
+    Ok(())
 }
 
 #[cfg(test)]
@@ -60,8 +151,14 @@ mod tests {
         guard.set_unsaved(true);
 
         assert_eq!(guard.on_close_requested(start), CloseDecision::Ask);
-        assert_eq!(guard.on_close_requested(later(start, 4)), CloseDecision::Ask);
-        assert_eq!(guard.on_close_requested(later(start, 5)), CloseDecision::Close);
+        assert_eq!(
+            guard.on_close_requested(later(start, 4)),
+            CloseDecision::Ask
+        );
+        assert_eq!(
+            guard.on_close_requested(later(start, 5)),
+            CloseDecision::Close
+        );
     }
 
     #[test]
@@ -72,7 +169,10 @@ mod tests {
         assert_eq!(guard.on_close_requested(start), CloseDecision::Ask);
 
         guard.set_unsaved(true);
-        assert_eq!(guard.on_close_requested(later(start, 60)), CloseDecision::Ask);
+        assert_eq!(
+            guard.on_close_requested(later(start, 60)),
+            CloseDecision::Ask
+        );
     }
 
     #[test]

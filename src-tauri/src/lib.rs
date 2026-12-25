@@ -12,6 +12,7 @@ mod logbuf;
 mod plc;
 
 use audit::AuditTrail;
+use close_guard::{CloseDecision, CloseGuard, CLOSE_REQUESTED_EVENT};
 use commands::AppState;
 use plc::compiler::{compile, demo_program};
 use plc::engine::PlcEngine;
@@ -20,8 +21,9 @@ use plc::modbus::ModbusController;
 use plc::modbus_map::ModbusMap;
 use plc::symbols::SymbolTable;
 use std::sync::Arc;
-use tauri::Manager;
-use tracing::info;
+use std::time::Instant;
+use tauri::{Emitter, Manager, WindowEvent};
+use tracing::{error, info};
 use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -38,7 +40,31 @@ pub fn run() {
     info!("PLC Ladder Simulator Pro starting");
 
     tauri::Builder::default()
+        // On the builder, so the state exists before the first window does.
+        .manage(CloseGuard::default())
+        .on_window_event(|window, event| {
+            let WindowEvent::CloseRequested { api, .. } = event else {
+                return;
+            };
+            let guard = window.state::<CloseGuard>();
+            if guard.on_close_requested(Instant::now()) == CloseDecision::Close {
+                return;
+            }
+            api.prevent_close();
+            // A minimized window would ask where nobody can see it.
+            if let Err(e) = window.unminimize().and_then(|()| window.set_focus()) {
+                error!(error = %e, "window not brought forward for the close question");
+            }
+            if let Err(e) = window.emit(CLOSE_REQUESTED_EVENT, ()) {
+                error!(error = %e, "close request not sent to the window");
+            }
+        })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            if let Err(e) = close_guard::replace_quit_item(app) {
+                error!(error = %e, "default Quit kept: it does not ask about unsaved edits");
+            }
+
             let memory = PlcMemory::new().into_arc();
             memory.set_cycle_ms(20);
 
@@ -135,6 +161,8 @@ pub fn run() {
             commands::clear_logs,
             commands::get_memory_config,
             commands::set_memory_config,
+            commands::set_unsaved_changes,
+            commands::discard_and_close,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PLC Ladder Simulator Pro");

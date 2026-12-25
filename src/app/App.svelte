@@ -4,6 +4,7 @@
    * Feature modules live under src/features/*
    */
   import { onMount } from "svelte";
+  import { listenCloseRequested } from "../shared/lib/api";
   import { plc } from "../shared/stores/plc.svelte";
   import { unsaved } from "../shared/stores/unsaved.svelte";
   import type { AppView } from "../shared/lib/types";
@@ -18,13 +19,25 @@
   import MemoryView from "../features/memory/MemoryView.svelte";
   import MemoryAllocationView from "../features/memory/MemoryAllocationView.svelte";
   import UnsavedChangesDialog from "./UnsavedChangesDialog.svelte";
+  import { onBeforeUnload, onCloseRequested, onContextMenu, reportUnsaved } from "./closeGuard";
 
   let fileInput: HTMLInputElement | undefined = $state();
   let treeOpen = $state(true);
 
   onMount(() => {
     plc.init();
-    return () => plc.destroy();
+    const closing = listenCloseRequested(() => void onCloseRequested());
+    return () => {
+      void closing.then((stop) => stop());
+      plc.destroy();
+    };
+  });
+
+  // Derived, so that Rust hears about a change between yes and no, not about
+  // every keystroke. The first run also resets the flag after a page reload.
+  const anyDirty = $derived(unsaved.anyDirty);
+  $effect(() => {
+    void reportUnsaved(anyDirty);
   });
 
   const runState = $derived(plc.status?.run_state ?? "stop");
@@ -52,6 +65,8 @@
   const programTitle = $derived(plc.program.name);
   const networkCount = $derived(plc.program.rungs.length);
 </script>
+
+<svelte:window onbeforeunload={onBeforeUnload} oncontextmenu={onContextMenu} />
 
 <div class="tia-shell">
   <div class="tia-menubar">

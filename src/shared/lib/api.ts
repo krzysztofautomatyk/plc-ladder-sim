@@ -192,3 +192,14 @@ export async function listenFault(
     return () => {};
   }
 }
+
+/** The window was asked to close while Rust knows of unsaved edits. */
+export async function listenCloseRequested(handler: () => void): Promise<() => void> {
+  try {
+    const { listen } = await import("@tauri-apps/api/event");
+    const un = await listen("app://close-requested", () => handler());
+    return () => un();
+  } catch {
+    return () => {};
+  }
+}

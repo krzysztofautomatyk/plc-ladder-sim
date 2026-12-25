@@ -4,6 +4,7 @@
 //! =============================================================================
 
 use crate::audit::{AuditEntry, AuditReport, AuditTrail};
+use crate::close_guard::CloseGuard;
 use crate::plc::compiler::{
     compile, demo_program, export_bytecode, import_bytecode, LadderProgram,
 };
@@ -615,6 +616,24 @@ pub fn set_memory_config(
             CommandResult::ok(state.mem_config.info())
         }
         Err(e) => CommandResult::err(e),
+    }
+}
+
+/// Whether the window holds unsaved edits. Changes nothing in the simulator, so
+/// there is no audit entry.
+#[tauri::command]
+pub fn set_unsaved_changes(guard: State<'_, CloseGuard>, unsaved: bool) -> CommandResult<()> {
+    guard.set_unsaved(unsaved);
+    CommandResult::ok(())
+}
+
+/// The user agreed to lose the unsaved edits: close without asking again.
+#[tauri::command]
+pub fn discard_and_close(window: tauri::Window, guard: State<'_, CloseGuard>) -> CommandResult<()> {
+    guard.set_unsaved(false);
+    match window.close() {
+        Ok(()) => CommandResult::ok(()),
+        Err(e) => CommandResult::err(e.to_string()),
     }
 }
 
