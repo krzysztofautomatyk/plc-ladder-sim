@@ -50,7 +50,6 @@ import { withFreeInstanceNumber } from "../../features/ladder/lib/instanceNumber
 import {
   addToParallelBranch,
   insertBeforeCoils,
-  updateNodeById,
 } from "../../features/ladder/lib/ladderEdit";
 import {
   canMoveInRung,
@@ -253,7 +252,6 @@ class PlcStore {
   /** Element property dialog target */
   editingElement = $state<LadderElement | null>(null);
   editingRungId = $state<string | null>(null);
-  editingOrBranch = $state<number | null>(null);
   /** Explicit flag — more reliable for Svelte 5 class reactivity */
   dialogOpen = $state(false);
 
@@ -1519,22 +1517,6 @@ class PlcStore {
     };
   }
 
-  updateOrElement(rungId: string, branchIdx: number, element: LadderElement) {
-    this.program = {
-      ...this.program,
-      rungs: this.program.rungs.map((r) => {
-        if (r.id !== rungId) return r;
-        const rr = ensureOr(r);
-        return {
-          ...rr,
-          or_branches: rr.or_branches.map((b, i) =>
-            i === branchIdx ? b.map((e) => (e.id === element.id ? element : e)) : b
-          ),
-        };
-      }),
-    };
-  }
-
   /**
    * Unified ladder move (left/right/up/down) — matches canvas layout:
    *   [leading OR] → [series / inline parallel] → [coils]
@@ -1562,27 +1544,12 @@ class PlcStore {
         if (changed) {
           const from = findInRung(before.elements, before.or_branches, elementId)?.kind;
           const to = findInRung(moved.elements, moved.or_branches, elementId)?.kind;
-          if (from && to && from !== to) {
-            if (to === "or") {
-              this.message =
-                this.selectedBranch != null
-                  ? `→ AND into OR branch ${this.selectedBranch}`
-                  : "→ new OR branch at bottom (click a branch first for AND)";
-            } else if (to === "par") {
-              this.message =
-                this.selectedParallel != null
-                  ? `→ AND into ∥ branch ${this.selectedParallel.branch}`
-                  : "→ new ∥ branch at bottom (click a branch first for AND)";
-            } else if (from === "or") {
-              this.message = "Exited OR → series";
-            } else if (from === "par") {
-              this.message = "Exited parallel ∥ → series";
-            } else {
-              this.message = `Moved ${dir}`;
-            }
-          } else {
-            this.message = `Moved ${dir}`;
-          }
+          this.message =
+            from === to
+              ? "Przesunięto"
+              : to === "series"
+                ? "Przeniesiono z gałęzi do głównego szeregu"
+                : "Przeniesiono do gałęzi równoległej";
         }
         return { ...rr, elements: moved.elements, or_branches: moved.or_branches };
       }),
@@ -1601,20 +1568,8 @@ class PlcStore {
     });
   }
 
-  updateElement(rungId: string, element: LadderElement) {
-    this.program = {
-      ...this.program,
-      rungs: this.program.rungs.map((r) =>
-        r.id === rungId
-          ? { ...ensureOr(r), elements: updateNodeById(r.elements, element) }
-          : r
-      ),
-    };
-  }
-
   openElementEditor(rungId: string, element: LadderElement, orBranch: number | null = null) {
     this.editingRungId = rungId;
-    this.editingOrBranch = orBranch;
     this.selectedRungId = rungId;
     // Selecting the branch while editing makes the next insert/move do AND into it
     if (orBranch != null) {
@@ -1639,27 +1594,12 @@ class PlcStore {
       this.editingElement = { ...element } as LadderElement;
     }
     this.dialogOpen = true;
-    this.message = `Editing: ${element.type}`;
   }
 
   closeElementEditor() {
     this.dialogOpen = false;
     this.editingElement = null;
     this.editingRungId = null;
-    this.editingOrBranch = null;
-  }
-
-  applyElementEdit(element: LadderElement, label = "") {
-    const rungId = this.editingRungId;
-    if (!rungId) return;
-    if (this.editingOrBranch != null) {
-      this.updateOrElement(rungId, this.editingOrBranch, element);
-    } else {
-      this.updateElement(rungId, element);
-    }
-    this.setElementLabel(element.id, label);
-    this.closeElementEditor();
-    void this.pushProgram();
   }
 
   /** Per-element override label from program metadata (max 10). */
@@ -2840,9 +2780,6 @@ class PlcStore {
   async deleteProject(id: string): Promise<boolean> {
     const target = this.projects.find((p) => p.id === id);
     if (!target) return false;
-    if (typeof globalThis.confirm === "function" && !globalThis.confirm(`Delete project "${target.name}"?`)) {
-      return false;
-    }
     const wasActive = this.activeProjectId === id;
     this.projects = this.projects.filter((p) => p.id !== id);
     this.favorites = this.favorites.filter((f) => f !== id);
@@ -3041,7 +2978,7 @@ function isCoilKind(kind: string): boolean {
 export const plc = new PlcStore();
 
 unsaved.register("program", {
-  label: "Ladder program (not exported)",
+  label: "Program (niewyeksportowany)",
   isDirty: () => plc.programDirty,
 });
 

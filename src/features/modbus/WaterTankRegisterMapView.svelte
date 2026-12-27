@@ -3,6 +3,8 @@
    * Live SCADA register map of the active project. Water Tank keeps its
    * hand-written HR 100…150 table; every other project shows the saved map.
    */
+  import { wordError } from "../../shared/components/PromptDialog.svelte";
+  import { dialogs } from "../../shared/stores/dialogs.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import type { ModbusTable } from "../../shared/lib/types";
   import {
@@ -104,20 +106,20 @@
     if (row.access !== "R/W") return;
     const holding = row.live.kind === "holding" ? row.live.plcR : row.forceHolding;
     if (holding == null) return;
-    const cur = liveValue(row) ?? 0;
-    const raw = window.prompt(
-      `${row.symbol} (HR${row.hr} → ${row.plc})\nZakres 0…65535`,
-      String(cur)
-    );
-    if (raw == null) return;
-    const v = Number(raw.trim());
-    if (!Number.isFinite(v) || v < 0 || v > 65535 || !Number.isInteger(v)) {
-      plc.message = "Nieprawidłowa wartość (0…65535)";
-      return;
-    }
+    const typed = await dialogs.prompt({
+      title: `Zmień wartość ${row.plc}`,
+      subtitle: `${row.symbol} · HR${row.hr}`,
+      label: "Nowa wartość",
+      value: String(liveValue(row) ?? 0),
+      hint: "Liczba od 0 do 65535.",
+      confirmLabel: "Zastosuj",
+      check: wordError,
+    });
+    if (typed === null) return;
+    const v = Number(typed);
     // Prefer in-app force (bypasses Modbus write gate)
     await plc.setHolding(holding, v);
-    plc.message = `Forced ${row.plc} / HR${row.hr} = ${v}`;
+    plc.message = `Wymuszono ${row.plc} / HR${row.hr} = ${v}`;
   }
 </script>
 

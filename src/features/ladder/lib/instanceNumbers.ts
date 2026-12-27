@@ -49,25 +49,3 @@ export function withFreeInstanceNumber(
       return element;
   }
 }
-
-/**
- * Why `element` cannot take timer or counter `number`: another element already
- * has it. The compiler would refuse such a program. Null when the number is free.
- */
-export function instanceNumberError(
-  element: LadderElement,
-  number: number,
-  program: LadderProgram
-): string | null {
-  const isTimer = timerNumber(element) !== null;
-  const numberOf = isTimer ? timerNumber : counterNumber;
-  for (const [network, rung] of program.rungs.entries()) {
-    const owner = rungElements(rung).find((e) => e.id !== element.id && numberOf(e) === number);
-    if (owner) {
-      const name = isTimer ? `Timer T${number}` : `Counter C${number}`;
-      const free = `${isTimer ? "T" : "C"}${firstFree(takenNumbers(program, numberOf))}`;
-      return `${name} is already used in network ${network} by element ${owner.id}. First free: ${free}.`;
-    }
-  }
-  return null;
-}

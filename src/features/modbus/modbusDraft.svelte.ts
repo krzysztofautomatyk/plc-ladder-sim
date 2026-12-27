@@ -115,7 +115,7 @@ export class ModbusDraft {
 export const modbusDraft = new ModbusDraft();
 
 unsaved.register("modbusMap", {
-  label: "Modbus map (not saved)",
+  label: "Mapa Modbus (niezapisana)",
   isDirty: () => modbusDraft.hasMapEdits(),
   reload: () => modbusDraft.loadMap(plc.modbusMap),
 });

@@ -18,6 +18,8 @@
     placeholder?: string;
     /** On the diagram: small, focused at once, list open from the start. */
     inline?: boolean;
+    /** Gets the focus when a dialog opens. */
+    autofocus?: boolean;
     /** After a tag was taken from the list. */
     onPick?: () => void;
     onkeydown?: (e: KeyboardEvent) => void;
@@ -32,6 +34,7 @@
     describedBy,
     placeholder = "",
     inline = false,
+    autofocus = false,
     onPick,
     onkeydown,
     onblur,
@@ -102,6 +105,7 @@
     aria-describedby={describedBy}
     class:invalid
     {placeholder}
+    data-autofocus={autofocus ? "" : undefined}
     autocomplete="off"
     autocapitalize="off"
     spellcheck="false"

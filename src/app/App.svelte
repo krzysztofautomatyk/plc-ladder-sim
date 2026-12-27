@@ -28,6 +28,7 @@
   import DiagnosticsView from "../features/diagnostics/DiagnosticsView.svelte";
   import MemoryView from "../features/memory/MemoryView.svelte";
   import MemoryAllocationView from "../features/memory/MemoryAllocationView.svelte";
+  import DialogHost from "../shared/components/DialogHost.svelte";
   import AboutDialog from "./AboutDialog.svelte";
   import SavedFileNotice from "./SavedFileNotice.svelte";
   import UnsavedChangesDialog from "./UnsavedChangesDialog.svelte";
@@ -42,6 +43,7 @@
     reportUnsaved,
   } from "./closeGuard";
   import {
+    askDeleteProject,
     autoSaveNow,
     exportProjectNow,
     saveProjectAsNow,
@@ -853,7 +855,7 @@
               type="button"
               role="menuitem"
               disabled={!plc.activeProjectId}
-              onclick={() => runMenu(() => plc.deleteProject(plc.activeProjectId!))}
+              onclick={() => runMenu(() => askDeleteProject(plc.activeProjectId!))}
             >
               <Icon name="trash" size={14} /> Delete Project…
             </button>
@@ -1453,10 +1455,10 @@
 {#if plc.dialogOpen && plc.editingElement}
   <ElementPropertiesDialog
     element={plc.editingElement}
-    open={plc.dialogOpen}
     label={plc.labelFor(plc.editingElement.id)}
+    subtitle={`${plc.program.name}, Network ${plc.program.rungs.findIndex((r) => r.id === plc.editingRungId) + 1}`}
     onClose={() => plc.closeElementEditor()}
-    onApply={(el, label) => plc.applyElementEdit(el, label)}
+    onApply={(el, label) => ladder.applyDialog(el, label)}
   />
 {/if}
 
@@ -1481,6 +1483,8 @@
     onConfirm={() => void confirmQuit()}
   />
 {/if}
+
+<DialogHost />
 
 {#if unsaved.question}
   <UnsavedChangesDialog labels={unsaved.question} onAnswer={(discard) => unsaved.answer(discard)} />

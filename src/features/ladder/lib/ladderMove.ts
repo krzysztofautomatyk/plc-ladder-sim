@@ -661,24 +661,5 @@ export function moveInRungModel(rung: Rung, id: string, dir: MoveDir, opts?: Mov
   };
 }
 
-/** Describe a move for status-bar feedback (PL/EN short). */
-export function describeMove(
-  before: { elements: RungNode[]; or_branches: LadderElement[][] },
-  after: { elements: RungNode[]; or_branches: LadderElement[][] },
-  id: string,
-  dir: MoveDir
-): string {
-  const a = findInRung(before.elements, before.or_branches, id);
-  const b = findInRung(after.elements, after.or_branches, id);
-  if (!a || !b) return `Move ${dir}`;
-  if (a.kind !== b.kind) {
-    if (b.kind === "or") return "→ entered leading OR";
-    if (b.kind === "par") return "→ entered parallel ∥";
-    if (a.kind === "or") return "→ exited OR to series";
-    if (a.kind === "par") return "→ exited parallel ∥ to series";
-  }
-  return `Moved ${dir}`;
-}
-
 // Keep deepClone helper available for tests that need isolation
 export { deepCloneLocResult as cloneRungParts };

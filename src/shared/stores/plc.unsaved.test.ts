@@ -95,8 +95,8 @@ async function freshStore() {
     unsaved.register(id, { label, isDirty: () => state.dirty, reload: state.reload });
     return state;
   };
-  const tags = source("tags", "PLC tags (not saved)");
-  const map = source("modbusMap", "Modbus map (not saved)");
+  const tags = source("tags", "Tagi PLC (niezapisane)");
+  const map = source("modbusMap", "Mapa Modbus (niezapisana)");
   await plc.loadWaterTank();
   tags.reload.mockClear();
   map.reload.mockClear();
@@ -119,7 +119,7 @@ const importedProgram: LadderProgram = {
 };
 const file = () => new File([JSON.stringify(importedProgram)], "program.json");
 
-const PROGRAM = "Ladder program (not exported)";
+const PROGRAM = "Program (niewyeksportowany)";
 
 beforeEach(() => {
   vi.resetModules();
@@ -389,8 +389,8 @@ describe("the selected network after a load", () => {
 
 describe("Water Tank with unsaved tags and map", () => {
   it.each([
-    { writes: false, asked: ["PLC tags (not saved)", "Modbus map (not saved)"], mapReloads: 1 },
-    { writes: true, asked: ["PLC tags (not saved)"], mapReloads: 0 },
+    { writes: false, asked: ["Tagi PLC (niezapisane)", "Mapa Modbus (niezapisana)"], mapReloads: 1 },
+    { writes: true, asked: ["Tagi PLC (niezapisane)"], mapReloads: 0 },
   ])("asks only about what it replaces, writes $writes", async ({ writes, asked, mapReloads }) => {
     const { plc, unsaved, tags, map } = await freshStore();
     await plc.setModbusWriteEnabled(writes);
@@ -441,7 +441,7 @@ describe("Mapa rejestrów with an unsaved map", () => {
     map.dirty = true;
 
     const done = plc.applyWaterTankMap();
-    expect(unsaved.question).toEqual(["Modbus map (not saved)"]);
+    expect(unsaved.question).toEqual(["Mapa Modbus (niezapisana)"]);
     unsaved.answer(false);
     await done;
 
@@ -456,7 +456,7 @@ describe("Mapa rejestrów with an unsaved map", () => {
     map.dirty = true;
 
     const done = plc.applyWaterTankMap();
-    expect(unsaved.question).toEqual(["Modbus map (not saved)"]);
+    expect(unsaved.question).toEqual(["Mapa Modbus (niezapisana)"]);
     unsaved.answer(true);
     await done;
 

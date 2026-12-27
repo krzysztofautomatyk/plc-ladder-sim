@@ -4,6 +4,7 @@
    * program and jump straight to that network (and highlight the element).
    */
   import { plc } from "../../../shared/stores/plc.svelte";
+  import Dialog from "../../../shared/components/Dialog.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import {
     collectProgramUsage,
@@ -17,15 +18,10 @@
   let { onClose }: Props = $props();
 
   let query = $state("");
-  let inputEl = $state<HTMLInputElement | null>(null);
 
   const usage = $derived(collectProgramUsage(plc.programs));
   const results = $derived(searchProgramUsage(usage, query, plc.symbols));
   const trimmed = $derived(query.trim());
-
-  $effect(() => {
-    inputEl?.focus();
-  });
 
   function symbolFor(u: AddressUsage) {
     return plc.symbols.find(
@@ -56,52 +52,19 @@
   }
 </script>
 
-<svelte:window
-  onkeydown={(e) => {
-    if (e.key === "Escape") onClose();
-  }}
-/>
-
-<div
-  class="modal-backdrop"
-  role="presentation"
-  onclick={(e) => {
-    if (e.target === e.currentTarget) onClose();
-  }}
->
-  <div
-    class="modal-card usage-dialog"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="usage-search-title"
-  >
-    <header class="force-hdr">
-      <h3 id="usage-search-title">
-        <Icon name="search" size={15} /> Search usage
-      </h3>
-      <button
-        type="button"
-        class="force-x"
-        title="Close"
-        aria-label="Close"
-        onclick={onClose}
-      >
-        <Icon name="x" size={15} />
-      </button>
-    </header>
-
-    <div class="force-body usage-body">
+<Dialog title="Szukaj użycia" width={680} {onClose}>
+  <div class="usage-body">
       <label class="usage-field">
         <span>Adres lub nazwa tagu</span>
         <div class="usage-input-wrap">
           <Icon name="search" size={14} />
           <input
-            bind:this={inputEl}
+            data-autofocus
             type="search"
             bind:value={query}
             onkeydown={onInputKey}
             placeholder="np. Q0, R20, R1.3, T2, Start_PB"
-            aria-label="Address or tag to search"
+            aria-label="Adres lub nazwa tagu"
             autocomplete="off"
             spellcheck="false"
           />
@@ -109,7 +72,7 @@
       </label>
       <p class="usage-hint">
         Wpisz bit, rejestr lub tag. Kliknij wynik (lub naciśnij Enter), aby otworzyć
-        program i przejść od razu do networku, w którym adres jest użyty.
+        program i przejść od razu do sieci, w której adres jest użyty.
       </p>
 
       {#if trimmed}
@@ -139,14 +102,14 @@
               <span class="usage-top">
                 <strong>{u.programName}</strong>
                 <span class="usage-net">Network {u.network}</span>
-                {#if !u.rungEnabled}<span class="usage-off">disabled</span>{/if}
+                {#if !u.rungEnabled}<span class="usage-off">wyłączona</span>{/if}
               </span>
               <span class="usage-comment">
-                {u.rungComment || "(no network comment)"}
+                {u.rungComment || "(bez komentarza)"}
               </span>
               <span class="usage-meta">{metaFor(u)}</span>
             </span>
-            <span class="usage-go">Open ↗</span>
+            <span class="usage-go">Otwórz ↗</span>
           </button>
         {/each}
         {#if !trimmed}
@@ -158,30 +121,22 @@
         {:else if results.length === 0}
           <p class="usage-empty">
             Sprawdź pisownię adresu lub tagu. Wyszukiwanie obejmuje wszystkie programy
-            i wszystkie networki w projekcie.
+            i wszystkie sieci w projekcie.
           </p>
         {/if}
       </div>
     </div>
 
-    <footer class="force-ftr">
-      <span class="usage-footer-hint">Enter = pierwsze trafienie · Esc = zamknij</span>
-      <button type="button" class="tia-btn" onclick={onClose}>Zamknij</button>
-    </footer>
-  </div>
-</div>
+  {#snippet footer()}
+    <span class="usage-footer-hint">Enter = pierwsze trafienie · Esc = zamknij</span>
+    <button type="button" class="tia-btn" onclick={onClose}>Zamknij</button>
+  {/snippet}
+</Dialog>
 
 <style>
-  .usage-dialog {
-    width: min(680px, calc(100vw - 32px));
-    max-height: min(680px, calc(100vh - 48px));
-  }
-  h3 {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
   .usage-body {
+    display: flex;
+    flex-direction: column;
     gap: 8px;
     min-height: 0;
   }

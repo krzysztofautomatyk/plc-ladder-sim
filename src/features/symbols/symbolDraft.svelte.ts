@@ -79,7 +79,7 @@ export class SymbolDraft {
 export const symbolDraft = new SymbolDraft();
 
 unsaved.register("tags", {
-  label: "PLC tags (not saved)",
+  label: "Tagi PLC (niezapisane)",
   isDirty: () => symbolDraft.isDirty(),
   reload: () => symbolDraft.load(plc.symbols),
 });

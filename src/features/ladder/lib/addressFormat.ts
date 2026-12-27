@@ -117,17 +117,6 @@ export function formatAddress(addr: Address | null | undefined): string {
 }
 
 /**
- * Why `address` cannot be an operand of MATH, MOVE or CMP: it names one bit of a
- * word. The compiler would refuse such a program. Null for a whole address.
- */
-export function wordOperandError(address: Address): string | null {
-  if (address.bit == null) return null;
-  const bit = formatAddress(address);
-  const word = formatAddress({ area: address.area, index: address.index });
-  return `${bit} is a single bit. MATH, MOVE and CMP need a whole word, e.g. ${word}.`;
-}
-
-/**
  * Parse: I0, Q1, M2, MR5, R10, R1.5, IW4, MW20, TV0, CV3, T0, C1, %I0
  */
 export function parseVarString(raw: string): ParsedVar | null {
@@ -183,89 +172,3 @@ export function parseVarString(raw: string): ParsedVar | null {
   const display = formatAddress(address);
   return { prefix: p, index, bit, address, display };
 }
-
-export function addressToForm(addr: Address): {
-  prefix: VarPrefix;
-  index: number;
-  bit: number | null;
-  useBit: boolean;
-} {
-  // Prefer T/C aliases when holding index is in a bank.
-  if (addr.area === "holding" && addr.bit == null) {
-    const i = addr.index;
-    if (i >= TIMER_HR_BASE && i < TIMER_HR_BASE + 512) {
-      const off = i - TIMER_HR_BASE;
-      if (off % 2 === 0) {
-        return { prefix: "TV", index: off / 2, bit: null, useBit: false };
-      }
-      return { prefix: "T", index: (off - 1) / 2, bit: null, useBit: false };
-    }
-    if (i >= COUNTER_HR_BASE && i < COUNTER_HR_BASE + 512) {
-      const off = i - COUNTER_HR_BASE;
-      if (off % 2 === 0) {
-        return { prefix: "CV", index: off / 2, bit: null, useBit: false };
-      }
-      return { prefix: "C", index: (off - 1) / 2, bit: null, useBit: false };
-    }
-  }
-  const prefix = areaToPrefix(addr.area, addr.bit != null);
-  return {
-    prefix,
-    index: addr.index,
-    bit: addr.bit ?? null,
-    useBit: addr.bit != null,
-  };
-}
-
-export function formToAddress(
-  prefix: VarPrefix,
-  index: number,
-  bit: number | null,
-  forceBit: boolean
-): Address {
-  if (prefix === "TV") return timerValueAddress(index);
-  if (prefix === "CV") return counterValueAddress(index);
-  if (prefix === "T") return timerDoneAddress(index);
-  if (prefix === "C") return counterDoneAddress(index);
-
-  const area = prefixToArea(prefix);
-  const supportsBit = area === "holding" || area === "input_reg" || area === "memory_word";
-  const useBit = supportsBit && (forceBit || bit != null);
-  const addr: Address = { area, index };
-  if (useBit) {
-    addr.bit = Math.max(0, Math.min(15, bit ?? 0));
-  }
-  return addr;
-}
-
-export const ADDRESS_HELP_MD = `
-# PLC variable addressing
-
-## Process image
-
-| Prefix | Meaning | Examples |
-|---------|-----------|-----------|
-| **I** | Discrete input | \`I0\` |
-| **Q** | Output / coil | \`Q0\` |
-| **M** | Marker bit | \`M0\` |
-| **MR** | Internal register | \`MR0\`, \`MR1.3\` |
-| **R** | Holding word | \`R10\`, \`R1.3\` |
-| **IW** | Input register | \`IW0\` |
-
-## Timers / counters (live values you can MOVE)
-
-| Prefix | Meaning | Example use |
-|---------|-----------|-------------|
-| **TV**n | Timer elapsed (ms) word | \`MOVE TV0 → R20\` |
-| **T**n | Timer done bit (Q) | contact on \`T0\` |
-| **CV**n | Counter current value | \`MOVE CV0 → R21\` |
-| **C**n | Counter done bit (Q) | contact on \`C0\` |
-
-These map to engine banks (R2048+ for T, R3072+ for C) and always appear live on FB blocks.
-
-## Tips
-
-1. On TON/CTU blocks, **ET/CV** update while RUN.
-2. To copy a timer into a register: add **MOVE**, source \`TV0\`, dest \`R10\`.
-3. Alias: **MW**n → **R**n.
-`.trim();

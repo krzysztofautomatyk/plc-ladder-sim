@@ -4,6 +4,7 @@
  * that "Save" saves everything visible in the project.
  */
 import { plc } from "../shared/stores/plc.svelte";
+import { dialogs } from "../shared/stores/dialogs.svelte";
 import { symbolDraft } from "../features/symbols/symbolDraft.svelte";
 import { modbusDraft, normalizeEntry } from "../features/modbus/modbusDraft.svelte";
 import { allocationDraft } from "../features/memory/allocationDraft.svelte";
@@ -74,4 +75,17 @@ export async function saveProjectAsNow(): Promise<boolean> {
 export async function exportProjectNow(): Promise<void> {
   if (!(await commitDrafts())) return;
   await plc.exportProjectJson();
+}
+
+/** Deleting a project cannot be undone, so it asks first. */
+export async function askDeleteProject(id: string): Promise<void> {
+  const project = plc.projects.find((p) => p.id === id);
+  if (!project) return;
+  const agreed = await dialogs.confirm({
+    title: `Usunąć projekt „${project.name}”?`,
+    text: "Znikną wszystkie jego programy, tagi i tabele. Tego nie można cofnąć.",
+    confirmLabel: "Usuń projekt",
+    danger: true,
+  });
+  if (agreed) await plc.deleteProject(id);
 }

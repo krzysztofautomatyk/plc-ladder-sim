@@ -3,6 +3,7 @@
    * Simulation popup for a ladder block: shows every operated address with its
    * live value and lets the user force/release it without editing the program.
    */
+  import Dialog from "../../../shared/components/Dialog.svelte";
   import type { LadderElement } from "../../../shared/lib/types";
   import { plc } from "../../../shared/stores/plc.svelte";
   import { formatAddress } from "../lib/addressFormat";
@@ -70,33 +71,10 @@
     delete next[field.key];
     drafts = next;
   }
-
-  function onKey(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      onClose();
-    }
-  }
 </script>
 
-<svelte:window onkeydowncapture={onKey} />
-
-<div
-  class="sim-backdrop"
-  role="presentation"
-  onclick={(e) => e.target === e.currentTarget && onClose()}
->
-  <div class="sim-dlg" role="dialog" aria-modal="true" aria-labelledby="sim-dlg-title">
-    <header class="sim-head">
-      <div>
-        <h3 id="sim-dlg-title">Symulacja — {title}</h3>
-        {#if subtitle}<span class="sim-sub">{subtitle}</span>{/if}
-      </div>
-      <button type="button" class="sim-x" aria-label="Zamknij" onclick={onClose}>×</button>
-    </header>
-
-    <div class="sim-body">
+<Dialog title={`Symulacja — ${title}`} {subtitle} width={560} {onClose}>
+  <div class="sim-body">
       {#each fields as field (field.key)}
         {@const forced = forceForAddress(forces, field.address)}
         {@const live = readMemoryValue(plc.memory, field.address)}
@@ -108,7 +86,7 @@
             <span class="sim-lbl">{field.label}</span>
             <span class="sim-addr">{formatAddress(field.address)}</span>
             {#if sym?.name}<span class="sim-sym">{sym.name}</span>{/if}
-            <span class="sim-live">live: {shown}</span>
+            <span class="sim-live">teraz: {shown}</span>
             {#if forced}<span class="sim-flag">F = {forced.value}</span>{/if}
           </div>
           <div class="sim-edit">
@@ -157,76 +135,18 @@
       {/if}
     </div>
 
-    <footer class="sim-foot">
-      {#if forces.length > 0}
-        <button type="button" class="sim-btn" onclick={() => void plc.releaseAllForces()}
-          >Zwolnij wszystkie ({forces.length})</button
-        >
-      {/if}
-      <button type="button" class="sim-btn primary" onclick={onClose}>Zamknij</button>
-    </footer>
-  </div>
-</div>
+  {#snippet footer()}
+    {#if forces.length > 0}
+      <button type="button" class="tia-btn" onclick={() => void plc.releaseAllForces()}
+        >Zwolnij wszystkie ({forces.length})</button
+      >
+    {/if}
+    <button type="button" class="tia-btn tia-btn-primary" onclick={onClose}>Zamknij</button>
+  {/snippet}
+</Dialog>
 
 <style>
-  .sim-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 99990;
-    background: rgba(8, 14, 22, 0.55);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-  }
-  .sim-dlg {
-    width: min(560px, 100%);
-    max-height: min(70vh, 620px);
-    display: flex;
-    flex-direction: column;
-    background: var(--bg-card);
-    color: var(--text);
-    border: 1px solid var(--border-strong);
-    border-radius: 10px;
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
-    overflow: hidden;
-  }
-  .sim-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 14px;
-    background: var(--accent-soft);
-    border-bottom: 1px solid var(--border);
-  }
-  .sim-head h3 {
-    margin: 0;
-    font-size: 14px;
-    color: var(--text-strong);
-  }
-  .sim-sub {
-    display: block;
-    margin-top: 2px;
-    font-size: 11px;
-    font-family: var(--font-mono);
-    color: var(--text-muted);
-  }
-  .sim-x {
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 20px;
-    line-height: 1;
-    cursor: pointer;
-    padding: 0 2px;
-  }
-  .sim-x:hover {
-    color: var(--text-strong);
-  }
   .sim-body {
-    padding: 10px 14px;
-    overflow: auto;
     display: grid;
     gap: 8px;
   }
@@ -342,13 +262,5 @@
     font-size: 10.5px;
     color: var(--text-muted);
     line-height: 1.4;
-  }
-  .sim-foot {
-    display: flex;
-    justify-content: flex-end;
-    gap: 6px;
-    padding: 9px 14px;
-    border-top: 1px solid var(--border);
-    background: var(--bg-card-2);
   }
 </style>

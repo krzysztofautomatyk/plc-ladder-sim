@@ -189,7 +189,7 @@
     <span class="issue" role="img" title={issues.join("\n")} aria-label={issues.join(" ")}>!</span>
   {/if}
 
-  {#if label}
+  {#if label && (field === null || isFb)}
     <div class="label sym" title={label}>{label}</div>
   {/if}
 

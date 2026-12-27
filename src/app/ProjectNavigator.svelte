@@ -2,7 +2,8 @@
   /** Project-centric navigator: favorites above the active project tree. */
   import { plc } from "../shared/stores/plc.svelte";
   import Icon from "../shared/components/Icon.svelte";
-  import PromptDialog from "./PromptDialog.svelte";
+  import { dialogs } from "../shared/stores/dialogs.svelte";
+  import { askDeleteProject } from "./projectActions";
   import type { ThemeMode } from "../shared/lib/types";
 
   interface Props {
@@ -14,7 +15,6 @@
   let search = $state("");
   let open = $state({ programs: true, watch: true, tags: true });
   let ctx = $state<{ x: number; y: number; kind: "project" | "program" | "watch"; id: string } | null>(null);
-  let prompt = $state<{ kind: "newProject" | "renameProject" | "renameProgram" | "renameWatch"; id?: string; value: string } | null>(null);
   let dragId = $state<string | null>(null);
   let dragOver = $state<string | null>(null);
   let settingsOpen = $state(false);
@@ -61,33 +61,27 @@
     };
   }
 
-  function promptFor(kind: NonNullable<typeof prompt>["kind"], id?: string) {
-    const project = id ? plc.projects.find((p) => p.id === id) : null;
-    const program = id ? plc.programs.find((p) => p.id === id) : null;
-    const table = id ? plc.watchTables.find((t) => t.id === id) : null;
-    prompt = {
-      kind,
-      id,
-      value:
-        kind === "newProject"
-          ? "New_Project"
-          : kind === "renameProject"
-            ? (project?.name ?? "")
-            : kind === "renameProgram"
-              ? (program?.name ?? "")
-              : (table?.name ?? ""),
-    };
-    ctx = null;
-  }
+  const PROMPTS = {
+    newProject: { title: "Nowy projekt", label: "Nazwa projektu", confirmLabel: "Utwórz projekt" },
+    renameProject: { title: "Zmiana nazwy projektu", label: "Nazwa projektu" },
+    renameProgram: { title: "Zmiana nazwy programu", label: "Nazwa programu" },
+    renameWatch: { title: "Zmiana nazwy tabeli", label: "Nazwa tabeli Watch / Force" },
+  };
 
-  function confirmPrompt(value: string) {
-    const current = prompt;
-    prompt = null;
-    if (!current) return;
-    if (current.kind === "newProject") void plc.newProject(value);
-    else if (current.kind === "renameProject" && current.id) plc.renameProject(current.id, value);
-    else if (current.kind === "renameProgram" && current.id) plc.renameProgram(current.id, value);
-    else if (current.kind === "renameWatch" && current.id) plc.renameWatchTable(current.id, value);
+  async function promptFor(kind: keyof typeof PROMPTS, id = "") {
+    ctx = null;
+    const current = {
+      newProject: "New_Project",
+      renameProject: plc.projects.find((p) => p.id === id)?.name,
+      renameProgram: plc.programs.find((p) => p.id === id)?.name,
+      renameWatch: plc.watchTables.find((t) => t.id === id)?.name,
+    }[kind];
+    const name = await dialogs.prompt({ ...PROMPTS[kind], value: current ?? "" });
+    if (!name) return;
+    if (kind === "newProject") void plc.newProject(name);
+    else if (kind === "renameProject") plc.renameProject(id, name);
+    else if (kind === "renameProgram") plc.renameProgram(id, name);
+    else plc.renameWatchTable(id, name);
   }
 
   function toggleFavorite(id: string) {
@@ -127,24 +121,6 @@
     plc.setTheme(mode);
   }
 
-  const promptTitle = $derived(
-    prompt?.kind === "newProject"
-      ? "New project"
-      : prompt?.kind === "renameProject"
-        ? "Rename project"
-        : prompt?.kind === "renameProgram"
-          ? "Rename PLC program"
-          : "Rename Watch / Force table",
-  );
-  const promptLabel = $derived(
-    prompt?.kind === "newProject"
-      ? "Project name"
-      : prompt?.kind === "renameProject"
-        ? "Project name"
-        : prompt?.kind === "renameProgram"
-          ? "Program name"
-          : "Table name",
-  );
 </script>
 
 <svelte:window onpointerdown={onWindowPointer} onkeydown={(e) => { if (e.key === "Escape") { ctx = null; settingsOpen = false; } }} />
@@ -589,7 +565,7 @@
             onclick={() => {
               const id = ctx!.id;
               ctx = null;
-              void plc.deleteProject(id);
+              void askDeleteProject(id);
             }}
           >
             <Icon name="trash" size={14} /> Delete project
@@ -663,16 +639,6 @@
       </div>
     {/if}
 
-    {#if prompt}
-      <PromptDialog
-        title={promptTitle}
-        label={promptLabel}
-        value={prompt.value}
-        confirmLabel={prompt.kind === "newProject" ? "Create project" : "Save"}
-        onConfirm={confirmPrompt}
-        onCancel={() => (prompt = null)}
-      />
-    {/if}
   </aside>
 {/if}
 

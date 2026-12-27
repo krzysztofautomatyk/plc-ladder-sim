@@ -51,7 +51,7 @@ const tag: PlcSymbol = {
   address_display: "I0",
 };
 
-const TAGS = "PLC tags (not saved)";
+const TAGS = "Tagi PLC (niezapisane)";
 
 const snapshot = (value: unknown) => JSON.parse(JSON.stringify(value));
 

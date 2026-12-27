@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Edit ordered program calls of one program unit (cycle/bad-call validation live). */
   import { plc } from "../../../shared/stores/plc.svelte";
+  import Dialog from "../../../shared/components/Dialog.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { validateProgramGraph } from "../../../shared/lib/projectPrograms";
 
@@ -30,44 +31,11 @@
     if (unit.calls.includes(targetId)) plc.removeProgramCall(unit.id, targetId);
     else plc.addProgramCall(unit.id, targetId);
   }
-
-  let closeEl = $state<HTMLButtonElement | null>(null);
-  $effect(() => {
-    closeEl?.focus();
-  });
 </script>
 
-<svelte:window
-  onkeydown={(e) => {
-    if (e.key === "Escape") onClose();
-  }}
-/>
-
-<div
-  class="modal-backdrop"
-  role="presentation"
-  onclick={(e) => {
-    if (e.target === e.currentTarget) onClose();
-  }}
->
-  <div class="modal-card calls-dialog" role="dialog" aria-modal="true" aria-labelledby="calls-title">
-    <header class="force-hdr">
-      <h3 id="calls-title">Program calls — {unit?.name ?? "Program"}</h3>
-      <button
-        type="button"
-        class="force-x"
-        title="Close"
-        aria-label="Close"
-        bind:this={closeEl}
-        onclick={onClose}
-      >
-        <Icon name="x" size={15} />
-      </button>
-    </header>
-    <div class="force-body calls-body">
+<Dialog title={`Wywołania programu ${unit?.name ?? ""}`} width={500} {onClose}>
       <p class="calls-hint">
-        Called programs run after this program's own networks, in the order selected. Missing
-        targets, repeated calls and cycles are detected and shown below.
+        Zaznaczone programy wykonują się po sieciach tego programu, w kolejności zaznaczania.
       </p>
       <div class="call-picks">
         {#each candidates as p (p.id)}
@@ -82,18 +50,18 @@
           >
             <span class="pick-check">{selected ? (order > 0 ? order : "✓") : ""}</span>
             <span class="pick-body">
-              <strong>{p.name}{p.id === unit?.id ? " (this program)" : ""}</strong>
-              <small>{p.program.rungs.length} networks · {p.calls.length} calls</small>
+              <strong>{p.name}{p.id === unit?.id ? " (ten program)" : ""}</strong>
+              <small>sieci: {p.program.rungs.length} · wywołania: {p.calls.length}</small>
             </span>
             {#if p.kind === "main"}
-              <span class="pick-badge error">cannot call Main</span>
+              <span class="pick-badge error">nie można wywołać</span>
             {/if}
           </button>
         {/each}
       </div>
       {#if errors.length}
         <div class="call-errors" role="alert">
-          <div class="err-title"><Icon name="warning" size={14} /> Invalid call graph</div>
+          <div class="err-title"><Icon name="warning" size={14} /> Błędne wywołania</div>
           <ul>
             {#each errors as err}
               <li>{err}</li>
@@ -101,23 +69,13 @@
           </ul>
         </div>
       {/if}
-    </div>
-    <footer class="force-ftr">
-      <span class="calls-count">
-        {#if unit}{unit.calls.length} call{unit.calls.length === 1 ? "" : "s"}{/if}
-      </span>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={onClose}>Done</button>
-    </footer>
-  </div>
-</div>
+  {#snippet footer()}
+    <span class="calls-count">Wywołania: {unit?.calls.length ?? 0}</span>
+    <button type="button" class="tia-btn tia-btn-primary" onclick={onClose}>Gotowe</button>
+  {/snippet}
+</Dialog>
 
 <style>
-  .calls-dialog {
-    width: min(500px, calc(100vw - 32px));
-  }
-  .calls-body {
-    gap: 10px;
-  }
   .calls-hint {
     margin: 0;
     font-size: 11.5px;

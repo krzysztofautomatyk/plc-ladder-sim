@@ -4,6 +4,8 @@
    * sections, 1–10 columns and draggable column widths. Bit inputs and
    * markers toggle with a click; holding/internal words open the force dialog.
    */
+  import { wordError } from "../../shared/components/PromptDialog.svelte";
+  import { dialogs } from "../../shared/stores/dialogs.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { formatAddress, parseVarString, type ParsedVar } from "../ladder/lib/addressFormat";
   import {
@@ -21,20 +23,8 @@
     WatchWriteMode,
   } from "../../shared/lib/types";
 
-  type ForceState = {
-    address: string;
-    label: string;
-    desc: string;
-    area: "holding" | "memory_word";
-    index: number;
-    draft: string;
-    error: string;
-  };
-
   let addDrafts = $state<Record<string, string>>({});
   let sectionMenu = $state<string | null>(null);
-  let forceDlg = $state<ForceState | null>(null);
-  let forceInputEl = $state<HTMLInputElement | null>(null);
   let scrollEl = $state<HTMLDivElement | null>(null);
   /** Width available to the table inside .wf-scroll (after its padding). */
   let availableWidth = $state(0);
@@ -53,15 +43,6 @@
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  });
-
-  $effect(() => {
-    if (forceDlg && forceInputEl) {
-      queueMicrotask(() => {
-        forceInputEl?.focus();
-        forceInputEl?.select();
-      });
-    }
   });
 
   const table = $derived(
@@ -249,43 +230,24 @@
     else if (area === "coil") await plc.toggleCoil(parsed.address.index);
   }
 
-  function openForce(parsed: ParsedVar) {
-    const a = parsed.address;
-    if (a.area !== "holding" && a.area !== "memory_word") return;
-    const val = valueOf(parsed);
-    forceDlg = {
-      address: parsed.display,
-      label: nameFor(parsed),
-      desc: descFor(parsed),
-      area: a.area,
-      index: a.index,
-      draft: String(typeof val === "number" ? val : 0),
-      error: "",
-    };
-  }
-
-  async function applyForce() {
-    if (!forceDlg) return;
-    const raw = forceDlg.draft.trim();
-    const value = Number(raw);
-    if (!Number.isFinite(value) || value < 0 || value > 65535 || !Number.isInteger(value)) {
-      forceDlg = { ...forceDlg, error: "Podaj liczbę całkowitą 0…65535" };
-      return;
-    }
-    if (forceDlg.area === "memory_word") await plc.setMemoryWord(forceDlg.index, value);
-    else await plc.setHolding(forceDlg.index, value);
-    plc.message = `Wymuszono ${forceDlg.address} = ${value}`;
-    forceDlg = null;
-  }
-
-  function onForceKey(e: KeyboardEvent) {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      void applyForce();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      forceDlg = null;
-    }
+  async function openForce(parsed: ParsedVar) {
+    const { area, index } = parsed.address;
+    if (area !== "holding" && area !== "memory_word") return;
+    const now = valueOf(parsed);
+    const typed = await dialogs.prompt({
+      title: `Zmień wartość ${parsed.display}`,
+      subtitle: [nameFor(parsed), descFor(parsed)].filter((t) => t && t !== parsed.display).join(" · "),
+      label: "Nowa wartość",
+      value: String(typeof now === "number" ? now : 0),
+      hint: "Liczba od 0 do 65535.",
+      confirmLabel: "Zastosuj",
+      check: wordError,
+    });
+    if (typed === null) return;
+    const value = Number(typed);
+    if (area === "memory_word") await plc.setMemoryWord(index, value);
+    else await plc.setHolding(index, value);
+    plc.message = `Wymuszono ${parsed.display} = ${value}`;
   }
 
   function addItem(tableId: string, sectionId: string) {
@@ -652,7 +614,7 @@
                               type="button"
                               class="wf-btn"
                               title="Wymuś wartość…"
-                              onclick={() => openForce(parsed)}>Force…</button
+                              onclick={() => void openForce(parsed)}>Force…</button
                             >
                           {/if}
                         {:else if canToggleInput(parsed)}
@@ -866,53 +828,6 @@
     <p class="wf-empty-page">Brak tabel Watch/Force. Kliknij „+ Nowa tabela”.</p>
   {/if}
 </div>
-
-{#if forceDlg}
-  <div
-    class="force-backdrop"
-    role="presentation"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) forceDlg = null;
-    }}
-    onkeydown={onForceKey}
-  >
-    <div class="force-dlg" role="dialog" aria-modal="true" aria-labelledby="wf-force-title">
-      <header class="force-hdr">
-        <h3 id="wf-force-title">Force value</h3>
-        <button type="button" class="force-x" onclick={() => (forceDlg = null)} title="Zamknij"
-          >×</button
-        >
-      </header>
-      <div class="force-body">
-        <div class="force-id">
-          <span class="force-addr">{forceDlg.address}</span>
-          <span class="force-label">{forceDlg.label}</span>
-        </div>
-        {#if forceDlg.desc}<p class="force-desc">{forceDlg.desc}</p>{/if}
-        <label class="force-field">
-          <span>Nowa wartość (0…65535)</span>
-          <input
-            class="force-input"
-            type="text"
-            inputmode="numeric"
-            autocomplete="off"
-            spellcheck="false"
-            bind:this={forceInputEl}
-            bind:value={forceDlg.draft}
-            onkeydown={onForceKey}
-          />
-        </label>
-        {#if forceDlg.error}<p class="force-err">{forceDlg.error}</p>{/if}
-      </div>
-      <footer class="force-ftr">
-        <button type="button" class="tia-btn" onclick={() => (forceDlg = null)}>Anuluj</button>
-        <button type="button" class="tia-btn tia-btn-primary" onclick={() => void applyForce()}
-          >Zastosuj</button
-        >
-      </footer>
-    </div>
-  </div>
-{/if}
 
 <style>
   .wf-view {
@@ -1577,108 +1492,6 @@
     color: var(--text);
     background: var(--bg-card);
   }
-  .force-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 2000;
-    background: var(--bg-overlay);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-  }
-  .force-dlg {
-    width: min(360px, 100%);
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    box-shadow: 0 8px 28px var(--shadow-lg);
-    overflow: hidden;
-  }
-  .force-hdr {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 12px;
-    background: linear-gradient(180deg, #2563eb, #1d4ed8);
-    color: var(--accent-contrast);
-  }
-  .force-hdr h3 {
-    margin: 0;
-    font-size: 13px;
-    font-weight: 700;
-  }
-  .force-x {
-    border: none;
-    background: transparent;
-    color: var(--accent-contrast);
-    font-size: 18px;
-    line-height: 1;
-    cursor: pointer;
-    padding: 0 4px;
-  }
-  .force-body {
-    padding: 12px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .force-id {
-    display: flex;
-    gap: 8px;
-    align-items: baseline;
-  }
-  .force-addr {
-    font-family: Consolas, monospace;
-    font-weight: 800;
-    font-size: 14px;
-    color: var(--accent-text);
-  }
-  .force-label {
-    font-family: Consolas, monospace;
-    font-weight: 700;
-    font-size: 12px;
-    color: var(--purple);
-  }
-  .force-desc {
-    margin: 0;
-    font-size: 11px;
-    color: var(--text-muted);
-    line-height: 1.35;
-  }
-  .force-field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-strong);
-  }
-  .force-input {
-    font-family: Consolas, monospace;
-    font-size: 18px;
-    font-weight: 700;
-    padding: 8px 10px;
-    border: 2px solid var(--accent);
-    border-radius: 3px;
-    text-align: right;
-  }
-  .force-err {
-    margin: 0;
-    font-size: 11px;
-    color: var(--red-text);
-    font-weight: 600;
-  }
-  .force-ftr {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 8px 12px 12px;
-    border-top: 1px solid var(--bg-card-2);
-    background: var(--bg-card-2);
-  }
-
-
   .wf-sec-head {
     position: relative;
   }

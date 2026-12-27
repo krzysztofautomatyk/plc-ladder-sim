@@ -137,7 +137,7 @@
   /** Keys belong to the diagram unless another part of the window has the focus. */
   function keysAreOurs(target: EventTarget | null): boolean {
     if (plc.view !== "ladder" || isTyping(target)) return false;
-    if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return false;
+    if (document.querySelector('[aria-modal="true"], [role="menu"]')) return false;
     return !(target as HTMLElement | null)?.closest?.(".nav-panel, .watch-dock, .watch-floating");
   }
 
