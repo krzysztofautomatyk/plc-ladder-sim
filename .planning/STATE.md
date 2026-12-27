@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-25)
 Phase: 04
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-25 - Completed quick task 261225-nlk: serwer Modbus przeżywa błąd accept i pokazuje powód
+Last activity: 2026-12-27 - Completed quick task 261227-3wc: okres skanu i timery zgodne z zegarem na Windows
 
 Progress: [██████████] 100%
 
@@ -157,6 +157,7 @@ Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 | 261225-5sq | Deweloperski serwer MCP: narzędzia window, menu, logs i plc_state | 2026-12-25 | 1861344 | [261225-5sq-rozbudowa-deweloperskiego-serwera-mcp](./quick/261225-5sq-rozbudowa-deweloperskiego-serwera-mcp/) |
 | 261225-l2l | Wadliwa ramka Modbus (FC15, FC16, FC23, długość MBAP) zamyka tylko swoje połączenie, a nie aplikację | 2026-12-25 | 1090f70 | [261225-l2l-wadliwa-ramka-modbus-fc15-nie-zamyka-apl](./quick/261225-l2l-wadliwa-ramka-modbus-fc15-nie-zamyka-apl/) |
 | 261225-nlk | Serwer Modbus przeżywa błąd accept, a okno samo pokazuje powód | 2026-12-25 | e5f6ed5 | [261225-nlk-serwer-modbus-przezywa-blad-accept](./quick/261225-nlk-serwer-modbus-przezywa-blad-accept/) |
+| 261227-3wc | Okres skanu na Windows równy nastawie, a TON, TOF i RTO liczą czas z zegara | 2026-12-27 | 47e2e5e | [261227-3wc-okres-skanu-i-timery-zgodne-z-zegarem-na](./quick/261227-3wc-okres-skanu-i-timery-zgodne-z-zegarem-na/) |
 
 ### Roadmap Evolution
 
