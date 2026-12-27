@@ -128,6 +128,130 @@ textarea:focus {
   color: #fff;
 }
 
+.menu-root {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tia-menubar .menu-btn {
+  color: #d0dde6;
+  padding: 4px 10px;
+}
+
+.tia-menubar .menu-btn.open,
+.tia-menubar .menu-btn[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.menu-drop {
+  position: absolute;
+  top: 24px;
+  left: 0;
+  z-index: 500;
+  min-width: 250px;
+  padding: 4px 0;
+  background: #f7f9fa;
+  color: var(--tia-text);
+  border: 1px solid #7f8b95;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.25);
+  border-radius: 2px;
+}
+
+.tia-menubar .menu-drop button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  padding: 6px 14px;
+  color: var(--tia-text);
+  border-radius: 0;
+  background: transparent;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tia-menubar .menu-drop button:hover:not(:disabled) {
+  background: var(--tia-select);
+  color: var(--tia-text);
+}
+
+.tia-menubar .menu-drop button:disabled {
+  color: #9aa3ab;
+}
+
+.menu-drop .shortcut {
+  color: var(--tia-muted);
+  font-size: 10px;
+  margin-left: 24px;
+}
+
+.menu-sep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--tia-border-light);
+}
+
+.menu-saved {
+  margin-left: 14px;
+  font-size: 11px;
+  color: #b7c9d6;
+  white-space: nowrap;
+}
+
+.tree-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.tia-tree-item.template {
+  color: var(--tia-muted);
+  font-size: 11px;
+}
+
+.tree-dirty {
+  color: #d98200;
+  font-size: 10px;
+}
+
+.tree-badge {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--tia-muted);
+  border: 1px solid var(--tia-border-light);
+  border-radius: 2px;
+  padding: 0 3px;
+}
+
+.tree-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 6px;
+}
+
+.tree-group-row .tree-add {
+  border: 1px solid var(--tia-border);
+  background: #fff;
+  color: var(--tia-blue-dark);
+  width: 18px;
+  height: 18px;
+  line-height: 1;
+  border-radius: 2px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.tree-group-row .tree-add:hover {
+  background: var(--tia-select);
+}
+
 .tia-toolbar {
   display: flex;
   align-items: center;
@@ -246,7 +370,7 @@ textarea:focus {
 /* ── Workspace ───────────────────────────────────────────────────────────── */
 .tia-workspace {
   display: grid;
-  grid-template-columns: 220px 1fr 280px;
+  grid-template-columns: 240px 1fr;
   min-height: 0;
   overflow: hidden;
 }
@@ -432,6 +556,60 @@ textarea:focus {
 /* Ladder: only the network canvas scrolls; OB1 + insert strip stay fixed */
 .tia-center-body > :global(.editor-root) {
   overflow: hidden;
+}
+
+/* ── Split window: PLC/program left · Watch/Force table right ─────────── */
+.tia-btn.split-on {
+  background: var(--tia-select);
+  border-color: var(--tia-blue);
+  color: var(--tia-blue-dark);
+  font-weight: 700;
+}
+
+.tia-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.tia-split-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.tia-split-right {
+  flex: 1 1 0;
+}
+
+.tia-split-pane > * {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+}
+
+.tia-split-pane > :global(.editor-root) {
+  overflow: hidden;
+}
+
+.tia-split-divider {
+  flex: 0 0 6px;
+  cursor: col-resize;
+  touch-action: none;
+  background: linear-gradient(90deg, #c5ccd2, #9aa3ab, #c5ccd2);
+  border-left: 1px solid #7f8b95;
+  border-right: 1px solid #7f8b95;
+}
+
+.tia-split-divider:hover {
+  background: var(--tia-blue-mid);
 }
 
 .tia-right {

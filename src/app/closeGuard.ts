@@ -64,6 +64,15 @@ export async function onCloseRequested(): Promise<void> {
   await discardAndClose();
 }
 
+/**
+ * File → Zakończ after the user confirmed the question: close without asking
+ * about unsaved edits again. A failed close returns to the normal guard.
+ */
+export async function quitApplication(): Promise<void> {
+  discarding = true;
+  await discardAndClose();
+}
+
 async function discardAndClose() {
   const res = await api.discardAndClose();
   if (res.ok) return;

@@ -10,7 +10,7 @@
   import { unsaved } from "../shared/stores/unsaved.svelte";
   import type { AppView } from "../shared/lib/types";
   import { ElementPropertiesDialog, LadderEditor } from "../features/ladder";
-  import WatchPanel from "../features/watch/WatchPanel.svelte";
+  import WatchForceView from "../features/watch/WatchForceView.svelte";
   import SymbolTableView from "../features/symbols/SymbolTableView.svelte";
   import ModbusConfigView from "../features/modbus/ModbusConfigView.svelte";
   import WaterTankRegisterMapView from "../features/modbus/WaterTankRegisterMapView.svelte";
@@ -24,15 +24,39 @@
   import AboutDialog from "./AboutDialog.svelte";
   import SavedFileNotice from "./SavedFileNotice.svelte";
   import UnsavedChangesDialog from "./UnsavedChangesDialog.svelte";
-  import { onBeforeUnload, onCloseRequested, onContextMenu, reportUnsaved } from "./closeGuard";
+  import QuitDialog from "./QuitDialog.svelte";
+  import {
+    onBeforeUnload,
+    onCloseRequested,
+    onContextMenu,
+    quitApplication,
+    reportUnsaved,
+  } from "./closeGuard";
+  import { exportProjectNow, saveProjectNow } from "./projectActions";
 
   let fileInput: HTMLInputElement | undefined = $state();
+  let projectFileInput: HTMLInputElement | undefined = $state();
   let treeOpen = $state(true);
   let aboutOpen = $state(false);
+  let quitOpen = $state(false);
   let viewTabs: HTMLDivElement | undefined = $state();
+  let menuRoot: HTMLDivElement | undefined = $state();
+  let splitHost: HTMLDivElement | undefined = $state();
+  let openMenu = $state<"file" | "view" | "online" | "tools" | "help" | null>(null);
 
   function focusActiveTab() {
     viewTabs?.querySelector<HTMLButtonElement>(".tab.active")?.focus();
+  }
+
+  function toggleMenu(id: typeof openMenu) {
+    openMenu = openMenu === id ? null : id;
+  }
+
+  function onDocPointerDown(e: PointerEvent) {
+    if (!openMenu) return;
+    const target = e.target as Node | null;
+    if (target && menuRoot?.contains(target)) return;
+    openMenu = null;
   }
 
   onMount(() => {
@@ -54,6 +78,12 @@
   $effect(() => {
     void reportUnsaved(anyDirty);
   });
+  const dirtyLabels = $derived(unsaved.dirtyLabels);
+
+  async function confirmQuit() {
+    quitOpen = false;
+    await quitApplication();
+  }
 
   const runState = $derived(plc.status?.run_state ?? "stop");
   const running = $derived(runState === "run" || plc.status?.running === true);
@@ -65,8 +95,31 @@
     input.value = "";
   }
 
+  async function onProjectFile(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) await plc.importProjectFile(file);
+    input.value = "";
+  }
+
+  async function runMenu(action: () => void | Promise<unknown>) {
+    openMenu = null;
+    await action();
+  }
+
+  function onWindowKey(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      openMenu = null;
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      openMenu = null;
+      void saveProjectNow();
+    }
+  }
+
   const nav: { id: AppView; label: string; ico: string; group?: string }[] = [
-    { id: "ladder", label: "Main [OB1]", ico: "▦", group: "Program blocks" },
     { id: "tags", label: "PLC tags", ico: "☰", group: "PLC data" },
     { id: "memory", label: "Process image", ico: "▧", group: "PLC data" },
     { id: "alloc", label: "Memory allocation", ico: "▤", group: "PLC data" },
@@ -80,17 +133,273 @@
 
   const programTitle = $derived(plc.program.name);
   const networkCount = $derived(plc.program.rungs.length);
+  const activeWatchName = $derived(plc.currentWatchTable?.name ?? "Watch / Force");
+  const savedLabel = $derived(
+    plc.savedProjectAt
+      ? `Zapisano ${new Date(plc.savedProjectAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+      : "Projekt niezapisany",
+  );
+  const viewLabel = $derived(
+    plc.view === "watch"
+      ? `Watch / Force — ${activeWatchName}`
+      : (nav.find((n) => n.id === plc.view)?.label ?? plc.view),
+  );
+  const viewIds: AppView[] = [
+    "ladder",
+    "tags",
+    "memory",
+    "alloc",
+    "watch",
+    "modbus",
+    "regmap",
+    "mcp",
+    "audit",
+    "logs",
+    "math",
+  ];
+
+  function startSplitDrag(e: PointerEvent) {
+    const host = splitHost;
+    if (!host) return;
+    e.preventDefault();
+    const rect = host.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const move = (ev: PointerEvent) => {
+      plc.setSplitRatio((ev.clientX - rect.left) / rect.width);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
 </script>
 
-<svelte:window onbeforeunload={onBeforeUnload} oncontextmenu={onContextMenu} />
+<svelte:window
+  onbeforeunload={onBeforeUnload}
+  oncontextmenu={onContextMenu}
+  onkeydown={onWindowKey}
+  onpointerdown={onDocPointerDown}
+/>
+
+{#snippet viewContent(v: AppView)}
+  {#if v === "ladder"}
+    <LadderEditor />
+  {:else if v === "watch"}
+    <WatchForceView />
+  {:else if v === "tags"}
+    <SymbolTableView />
+  {:else if v === "memory"}
+    <MemoryView />
+  {:else if v === "alloc"}
+    <MemoryAllocationView />
+  {:else if v === "modbus"}
+    <ModbusConfigView />
+  {:else if v === "regmap"}
+    <WaterTankRegisterMapView />
+  {:else if v === "mcp"}
+    <McpView />
+  {:else if v === "math"}
+    <MathHelpView />
+  {:else if v === "audit"}
+    <div style="height:100%;background:#fff">
+      <AuditPanel />
+    </div>
+  {:else if v === "logs"}
+    <LogsView />
+  {/if}
+{/snippet}
 
 <div class="tia-shell">
   <div class="tia-menubar">
     <div class="brand">PLC Ladder Simulator <span>TIA-style</span></div>
-    <button type="button" onclick={() => plc.loadWaterTank()}>Project</button>
-    <button type="button" onclick={() => plc.pushProgram()}>Edit</button>
-    <button type="button" onclick={() => (running ? plc.stop() : plc.start())}>Online</button>
-    <button type="button" onclick={() => plc.setView("modbus")}>Tools</button>
+    <div class="menu-root" bind:this={menuRoot}>
+      <button
+        type="button"
+        class="menu-btn"
+        class:open={openMenu === "file"}
+        aria-haspopup="menu"
+        aria-expanded={openMenu === "file"}
+        onclick={() => toggleMenu("file")}>Plik</button
+      >
+      {#if openMenu === "file"}
+        <div class="menu-drop" role="menu" aria-label="Plik">
+          <button type="button" role="menuitem" onclick={() => runMenu(() => plc.newProject())}
+            >Nowy projekt</button
+          >
+          <button
+            type="button"
+            role="menuitem"
+            onclick={() => {
+              openMenu = null;
+              projectFileInput?.click();
+            }}>Otwórz projekt (JSON)…</button
+          >
+          <div class="menu-sep"></div>
+          <button type="button" role="menuitem" onclick={() => runMenu(saveProjectNow)}
+            >💾 Zapisz <span class="shortcut">Ctrl+S</span></button
+          >
+          <button type="button" role="menuitem" onclick={() => runMenu(exportProjectNow)}
+            >Eksportuj projekt JSON…</button
+          >
+          <div class="menu-sep"></div>
+          <button
+            type="button"
+            role="menuitem"
+            onclick={() => {
+              openMenu = null;
+              fileInput?.click();
+            }}>Importuj program JSON…</button
+          >
+          <button type="button" role="menuitem" onclick={() => runMenu(() => plc.exportJson())}
+            >Eksportuj program JSON…</button
+          >
+          <button
+            type="button"
+            role="menuitem"
+            onclick={() => runMenu(() => plc.exportBytecode())}>Eksportuj bytecode (hex)…</button
+          >
+          <div class="menu-sep"></div>
+          <button type="button" role="menuitem" onclick={() => runMenu(() => plc.loadWaterTank())}
+            >Załaduj szablon: Water tank</button
+          >
+          <button type="button" role="menuitem" onclick={() => runMenu(() => plc.loadDemo())}
+            >Załaduj szablon: Demo</button
+          >
+          <div class="menu-sep"></div>
+          <button
+            type="button"
+            role="menuitem"
+            onclick={() => {
+              openMenu = null;
+              quitOpen = true;
+            }}>Zakończ</button
+          >
+        </div>
+      {/if}
+
+      <button
+        type="button"
+        class="menu-btn"
+        class:open={openMenu === "view"}
+        aria-haspopup="menu"
+        aria-expanded={openMenu === "view"}
+        onclick={() => toggleMenu("view")}>Widok</button
+      >
+      {#if openMenu === "view"}
+        <div class="menu-drop" role="menu" aria-label="Widok">
+          <button
+            type="button"
+            role="menuitem"
+            onclick={() => runMenu(() => plc.toggleSplitView())}
+            >{plc.splitView ? "⊟ Zamknij podział okna" : "⊞ Podziel okno: Program | Watch"}</button
+          >
+          <div class="menu-sep"></div>
+          {#each viewIds as id (id)}
+            <button
+              type="button"
+              role="menuitem"
+              onclick={() => {
+                openMenu = null;
+                if (id === "watch") plc.openWatchTable(plc.selectedWatchTableId ?? undefined);
+                else plc.setView(id);
+              }}>{id === "watch" ? "Watch / Force tables" : (nav.find((n) => n.id === id)?.label ?? "Main [OB1]")}</button
+            >
+          {/each}
+        </div>
+      {/if}
+
+      <button
+        type="button"
+        class="menu-btn"
+        class:open={openMenu === "online"}
+        aria-haspopup="menu"
+        aria-expanded={openMenu === "online"}
+        onclick={() => toggleMenu("online")}>Online</button
+      >
+      {#if openMenu === "online"}
+        <div class="menu-drop" role="menu" aria-label="Online">
+          <button
+            type="button"
+            role="menuitem"
+            disabled={running || plc.busy}
+            onclick={() => runMenu(() => plc.start())}>▶ RUN</button
+          >
+          <button type="button" role="menuitem" disabled={!running} onclick={() => runMenu(() => plc.stop())}
+            >■ STOP</button
+          >
+          <div class="menu-sep"></div>
+          <button
+            type="button"
+            role="menuitem"
+            onclick={() => runMenu(() => plc.resetMemory())}>Reset I/O</button
+          >
+        </div>
+      {/if}
+
+      <button
+        type="button"
+        class="menu-btn"
+        class:open={openMenu === "tools"}
+        aria-haspopup="menu"
+        aria-expanded={openMenu === "tools"}
+        onclick={() => toggleMenu("tools")}>Narzędzia</button
+      >
+      {#if openMenu === "tools"}
+        <div class="menu-drop" role="menu" aria-label="Narzędzia">
+          <button
+            type="button"
+            role="menuitem"
+            onclick={() => runMenu(() => { plc.addWatchTable(); })}>+ Nowa tabela Watch / Force</button
+          >
+          <button
+            type="button"
+            role="menuitem"
+            onclick={() => {
+              openMenu = null;
+              plc.setView("regmap");
+            }}>Mapa rejestrów</button
+          >
+          <button
+            type="button"
+            role="menuitem"
+            onclick={() => {
+              openMenu = null;
+              plc.setView("mcp");
+            }}>MCP (AI)</button
+          >
+          <div class="menu-sep"></div>
+          <button type="button" role="menuitem" onclick={() => runMenu(() => plc.resetMemory())}
+            >Reset I/O</button
+          >
+        </div>
+      {/if}
+
+      <button
+        type="button"
+        class="menu-btn"
+        class:open={openMenu === "help"}
+        aria-haspopup="menu"
+        aria-expanded={openMenu === "help"}
+        onclick={() => toggleMenu("help")}>Pomoc</button
+      >
+      {#if openMenu === "help"}
+        <div class="menu-drop" role="menu" aria-label="Pomoc">
+          <button
+            type="button"
+            role="menuitem"
+            onclick={() => {
+              openMenu = null;
+              aboutOpen = true;
+            }}>ⓘ O programie</button
+          >
+        </div>
+      {/if}
+    </div>
+    <span class="menu-saved" title={plc.savedProjectPath || "Zapisz projekt, aby wrócił po ponownym otwarciu"}>
+      {plc.programDirty || plc.watchDirty ? "● " : ""}{savedLabel}
+    </span>
     <button type="button" class="about" onclick={() => (aboutOpen = true)}>ⓘ O programie</button>
   </div>
 
@@ -147,8 +456,22 @@
     <div class="sep"></div>
     <button
       type="button"
+      class="tia-btn"
+      class:split-on={plc.splitView}
+      title="Podziel okno: program PLC po lewej, tabela Watch/Force po prawej (można przeciągać granicę)"
+      onclick={() => plc.toggleSplitView()}>{plc.splitView ? "⊟ Zamknij podział" : "⊞ Podziel: Program | Watch"}</button
+    >
+    <button
+      type="button"
       class="tia-btn tia-btn-primary"
-      title="Load dual-pump wet-well — primary project"
+      title="Zapisz cały projekt (program, tagi, mapę, alokację, tabele Watch/Force, kolory, dostęp, układ okna) — wróci po ponownym otwarciu"
+      disabled={plc.busy || plc.applying}
+      onclick={() => void saveProjectNow()}>💾 Zapisz</button
+    >
+    <button
+      type="button"
+      class="tia-btn"
+      title="Load dual-pump wet-well — template"
       disabled={plc.busy}
       onclick={() => plc.loadWaterTank()}>Water tank ({networkCount})</button
     >
@@ -161,7 +484,7 @@
     <button
       type="button"
       class="tia-btn"
-      title="Small 4-network IEC demo"
+      title="Small 4-network IEC demo — template"
       disabled={plc.busy}
       onclick={() => plc.loadDemo()}>Demo</button
     >
@@ -175,12 +498,19 @@
       hidden
       onchange={onFile}
     />
+    <input
+      bind:this={projectFileInput}
+      type="file"
+      accept="application/json,.json"
+      hidden
+      onchange={onProjectFile}
+    />
     {#if plc.message}
       <span class="msg-bar" title={plc.message}>{plc.message}</span>
     {/if}
   </div>
 
-  <div class="tia-workspace" style="grid-template-columns: {treeOpen ? '220px' : '32px'} 1fr 280px">
+  <div class="tia-workspace" style="grid-template-columns: {treeOpen ? '240px' : '32px'} 1fr">
     <aside class="tia-tree">
       {#if treeOpen}
         <div class="tia-tree-title panel-head">
@@ -197,23 +527,61 @@
         <button
           type="button"
           class="tia-tree-item"
-          class:active={plc.view === "ladder" && programTitle.includes("Water")}
-          title="Dual-pump wet-well station"
-          onclick={() => plc.loadWaterTank()}
-        >
-          <span class="ico">💧</span>
-          Water_Tank_Dual_Pump
-        </button>
-        <button
-          type="button"
-          class="tia-tree-item"
-          class:active={plc.view === "ladder" && programTitle.includes("Demo")}
-          title="Small start/stop demo"
-          onclick={() => plc.loadDemo()}
+          class:active={plc.view === "ladder"}
+          title={`Bieżący program: ${programTitle} · ${networkCount} sieci`}
+          onclick={() => plc.setView("ladder")}
         >
           <span class="ico">▦</span>
-          Demo_Start_Stop
+          <span class="tree-label">{programTitle}</span>
+          {#if plc.programDirty}<span class="tree-dirty" title="Niezapisane zmiany">●</span>{/if}
         </button>
+        {#if programTitle !== "Water_Tank_Dual_Pump"}
+          <button
+            type="button"
+            class="tia-tree-item template"
+            title="Dual-pump wet-well — szablon"
+            onclick={() => plc.loadWaterTank()}
+          >
+            <span class="ico">💧</span>
+            <span class="tree-label">Water_Tank_Dual_Pump</span>
+          </button>
+        {/if}
+        {#if programTitle !== "Demo_Start_Stop"}
+          <button
+            type="button"
+            class="tia-tree-item template"
+            title="Small start/stop demo — szablon"
+            onclick={() => plc.loadDemo()}
+          >
+            <span class="ico">▦</span>
+            <span class="tree-label">Demo_Start_Stop</span>
+          </button>
+        {/if}
+
+        <div class="tia-tree-group tree-group-row">
+          <span>Watch / Force tables</span>
+          <button
+            type="button"
+            class="tree-add"
+            title="Nowa tabela Watch/Force"
+            onclick={() => plc.addWatchTable()}>+</button
+          >
+        </div>
+        {#each plc.watchTables as t (t.id)}
+          <button
+            type="button"
+            class="tia-tree-item"
+            class:active={(plc.splitView || plc.view === "watch") &&
+              plc.selectedWatchTableId === t.id}
+            title={`${t.name} · ${t.columns} kolumn · ${t.sections.length} sekcji${plc.splitView ? " · prawy panel" : ""}`}
+            onclick={() => plc.openWatchTable(t.id)}
+          >
+            <span class="ico">👁</span>
+            <span class="tree-label">{t.name || "(bez nazwy)"}</span>
+            <span class="tree-badge">{t.columns}</span>
+          </button>
+        {/each}
+
         {#each nav as item, i}
           {#if item.group && (i === 0 || nav[i - 1].group !== item.group)}
             <div class="tia-tree-group">{item.group}</div>
@@ -221,11 +589,11 @@
           <button
             type="button"
             class="tia-tree-item"
-            class:active={plc.view === item.id && item.id !== "ladder"}
+            class:active={plc.view === item.id}
             onclick={() => plc.setView(item.id)}
           >
             <span class="ico">{item.ico}</span>
-            {item.label}
+            <span class="tree-label">{item.label}</span>
           </button>
         {/each}
       {:else}
@@ -248,44 +616,37 @@
           type="button"
           class="tab"
           class:active={plc.view === "ladder"}
-          onclick={() => plc.setView("ladder")}>Main [OB1] — LAD</button
+          onclick={() => plc.setView("ladder")}>Main [OB1] — LAD · {programTitle}</button
         >
         {#if plc.view !== "ladder"}
           <button type="button" class="tab active">
-            {nav.find((n) => n.id === plc.view)?.label ?? plc.view}
+            {viewLabel}
           </button>
         {/if}
       </div>
       <div class="tia-center-body">
-        {#if plc.view === "ladder"}
-          <LadderEditor />
-        {:else if plc.view === "tags"}
-          <SymbolTableView />
-        {:else if plc.view === "memory"}
-          <MemoryView />
-        {:else if plc.view === "alloc"}
-          <MemoryAllocationView />
-        {:else if plc.view === "modbus"}
-          <ModbusConfigView />
-        {:else if plc.view === "regmap"}
-          <WaterTankRegisterMapView />
-        {:else if plc.view === "mcp"}
-          <McpView />
-        {:else if plc.view === "math"}
-          <MathHelpView />
-        {:else if plc.view === "audit"}
-          <div style="height:100%;background:#fff">
-            <AuditPanel />
+        {#if plc.splitView}
+          <div class="tia-split" bind:this={splitHost}>
+            <div class="tia-split-pane" style="width:{plc.splitRatio * 100}%">
+              {@render viewContent(plc.view === "watch" ? "ladder" : plc.view)}
+            </div>
+            <div
+              class="tia-split-divider"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Zmień szerokość paneli"
+              title="Przeciągnij, aby zmienić proporcje okna"
+              onpointerdown={startSplitDrag}
+            ></div>
+            <div class="tia-split-pane tia-split-right">
+              <WatchForceView />
+            </div>
           </div>
-        {:else if plc.view === "logs"}
-          <LogsView />
+        {:else}
+          {@render viewContent(plc.view)}
         {/if}
       </div>
     </main>
-
-    <aside class="tia-right">
-      <WatchPanel />
-    </aside>
   </div>
 
   <footer class="tia-statusbar">
@@ -324,6 +685,14 @@
 
 {#if aboutOpen}
   <AboutDialog onClose={() => (aboutOpen = false)} />
+{/if}
+
+{#if quitOpen}
+  <QuitDialog
+    labels={dirtyLabels}
+    onCancel={() => (quitOpen = false)}
+    onConfirm={() => void confirmQuit()}
+  />
 {/if}
 
 {#if unsaved.question}

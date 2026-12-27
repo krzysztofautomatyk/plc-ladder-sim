@@ -205,6 +205,8 @@ pub fn run() {
             commands::open_project_link,
             commands::save_text_file,
             commands::show_saved_file,
+            commands::save_project_file,
+            commands::load_project_file,
             commands::set_unsaved_changes,
             commands::discard_and_close,
         ])

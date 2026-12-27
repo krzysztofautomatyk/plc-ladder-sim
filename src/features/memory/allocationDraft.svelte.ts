@@ -67,4 +67,5 @@ export const allocationDraft = new AllocationDraft();
 unsaved.register("allocation", {
   label: "Memory allocation (not saved)",
   isDirty: () => allocationDraft.isDirty(),
+  reload: () => allocationDraft.load(plc.memoryConfig),
 });

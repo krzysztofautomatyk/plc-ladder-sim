@@ -400,6 +400,82 @@ export type AppView =
   | "memory"
   | "alloc";
 
+export type WatchColumns = 2 | 4 | 6 | 8;
+export type WatchAccess = "ro" | "rw";
+export type WatchColorCondition = "always" | "on" | "off";
+/** How clicking a read/write bit works in the watch table. */
+export type WatchWriteMode = "toggle" | "hold1" | "hold0";
+/** Watch table screen: full editing or clean working view. */
+export type WatchViewMode = "edit" | "work";
+
+/** One named colour of a Watch/Force table: cell background + text colour. */
+export interface WatchColor {
+  id: string;
+  name: string;
+  background: string;
+  foreground: string;
+}
+
+/** One live variable slot in a Watch/Force table. */
+export interface WatchItem {
+  id: string;
+  /** Canonical address (I0, Q4, M12, R20, MR3, IW0, TV0, CV0 …). */
+  address: string;
+  /** Access in this watch table: read only or read/write (force allowed). */
+  access?: WatchAccess;
+  /** Palette colour id used for this cell. */
+  colorId?: string | null;
+  /** When the cell colour applies: value on/1, off/0 or always. */
+  colorWhen?: WatchColorCondition;
+  /** Read/write bit behaviour: click toggles, or press-and-hold writes 1/0. */
+  writeMode?: WatchWriteMode;
+}
+
+export interface WatchSection {
+  id: string;
+  name: string;
+  items: WatchItem[];
+  /** Section content hidden (Pokaż/Ukryj); the header remains visible. */
+  collapsed?: boolean;
+}
+
+/** Top-level project definition shown under "Watch / Force tables". */
+export interface WatchTable {
+  id: string;
+  name: string;
+  columns: WatchColumns;
+  /** Column widths in pixels; one entry per visible column. */
+  columnWidths: number[];
+  sections: WatchSection[];
+  /** Per-table colour palette (16 defaults when omitted). */
+  colors?: WatchColor[];
+}
+
+export interface ProjectLayout {
+  /** Split centre: PLC/program left, Watch/Force table right. */
+  splitView: boolean;
+  /** Left pane share of the split width (0.2…0.8). */
+  splitRatio: number;
+  /** Last Watch/Force screen: full editor or clean work view. */
+  watchMode?: WatchViewMode;
+}
+
+/** Complete saved/exported project (app data, import/export menu). */
+export interface ProjectFile {
+  schema: "plc-ladder-sim-project";
+  version: 1;
+  savedAt: string;
+  name: string;
+  program: LadderProgram;
+  tags: PlcSymbol[];
+  modbusMap: ModbusMapSnapshot;
+  memoryConfig: MemoryConfig;
+  seeds: Seed[];
+  watchTables: WatchTable[];
+  activeWatchTableId: string | null;
+  layout?: ProjectLayout;
+}
+
 export type PaletteKind =
   | "contact_no"
   | "contact_nc"

@@ -196,6 +196,33 @@ describe("a close request (E-06)", () => {
   });
 });
 
+describe("File → Zakończ", () => {
+  it("closes after the confirmation without another question, also when edits are unsaved", async () => {
+    const { unsaved, api, guard, edit } = await fresh();
+    edit();
+
+    await guard.quitApplication();
+
+    expect(unsaved.question).toBeNull();
+    expect(api.discardAndClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns to the normal guard when the window did not close", async () => {
+    const { plc, unsaved, api, guard, edit, reports, holdsUnload } = await fresh();
+    api.discardAndClose.mockResolvedValueOnce(refused("no window"));
+    edit();
+
+    await guard.quitApplication();
+    await flush();
+
+    expect(plc.message).toBe("Window not closed. Close it again. (no window)");
+    expect(reports()).toEqual([[true]]);
+    expect(holdsUnload()).toBe(true);
+    void guard.onCloseRequested();
+    expect(unsaved.question).toEqual([PROGRAM, TAGS]);
+  });
+});
+
 describe("a page reload (D-13)", () => {
   it("is held back only while something is unsaved", async () => {
     const { edit, holdsUnload } = await fresh();

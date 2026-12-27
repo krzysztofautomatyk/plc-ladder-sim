@@ -745,6 +745,34 @@ pub fn show_saved_file(last: State<'_, LastSaved>) -> CommandResult<()> {
     answer(desktop::show(&last))
 }
 
+/// Saves the whole project (program, tags, map, allocation, seeds, watch tables)
+/// in the app data folder, so that it is restored on the next start.
+#[tauri::command(async)]
+pub fn save_project_file<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    state: State<'_, AppState>,
+    json: String,
+) -> CommandResult<String> {
+    let saved = desktop::save_project(&app, &json);
+    if let Ok(path) = &saved {
+        state.audit.record(
+            "operator",
+            "SAVE_PROJECT",
+            format!("bytes={} path={path}", json.len()),
+            state.memory.program_hash(),
+        );
+    }
+    answer(saved)
+}
+
+/// Returns the project JSON saved in the app data folder, if there is one.
+#[tauri::command(async)]
+pub fn load_project_file<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CommandResult<Option<String>> {
+    answer(desktop::load_project(&app))
+}
+
 // ─── Diagnostics / logs ─────────────────────────────────────────────────────
 
 #[tauri::command]

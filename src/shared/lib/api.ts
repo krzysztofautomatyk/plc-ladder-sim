@@ -68,6 +68,17 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
   }
   // No server in the browser either.
   if (cmd.endsWith("_mcp_status")) return { ok: false, error: "no MCP server in the browser" };
+  // Browser dev has no app data folder: keep the saved project in localStorage.
+  if (cmd === "save_project_file") {
+    const json = String(_args?.json ?? "");
+    if (typeof localStorage !== "undefined") localStorage.setItem("plc-sim-project", json);
+    return { ok: true, data: "localStorage" as T };
+  }
+  if (cmd === "load_project_file") {
+    const json =
+      typeof localStorage !== "undefined" ? localStorage.getItem("plc-sim-project") : null;
+    return { ok: true, data: json as T };
+  }
   console.warn(`[mock] ${cmd}`, _args);
   if (cmd === "get_status") {
     return {
@@ -188,6 +199,8 @@ export const api = {
   saveTextFile: (name: string, content: string) =>
     invoke<SavedFile>("save_text_file", { name, content }),
   showSavedFile: () => invoke<null>("show_saved_file"),
+  saveProject: (json: string) => invoke<string>("save_project_file", { json }),
+  loadSavedProject: () => invoke<string | null>("load_project_file"),
   setUnsavedChanges: (unsaved: boolean) =>
     invoke<null>("set_unsaved_changes", { unsaved }),
   discardAndClose: () => invoke<null>("discard_and_close"),

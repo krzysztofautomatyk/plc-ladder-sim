@@ -3,7 +3,7 @@
  * asked before an action throws them away. Each source registers itself, so the
  * store can protect the draft of a view without importing that view.
  */
-export type UnsavedId = "program" | "tags" | "modbusMap" | "allocation";
+export type UnsavedId = "program" | "tags" | "modbusMap" | "allocation" | "watchTables";
 
 export interface UnsavedSource {
   label: string;
@@ -23,8 +23,13 @@ class Unsaved {
     this.sources.set(id, source);
   }
 
+  /** Labels of every source that holds unsaved edits. */
+  get dirtyLabels(): string[] {
+    return this.labelsOf([...this.sources.keys()]);
+  }
+
   /** Every source is asked, so that a reader depends on all of them. */
-  private dirtyLabels(ids: UnsavedId[] = [...this.sources.keys()]): string[] {
+  private labelsOf(ids: UnsavedId[]): string[] {
     return ids
       .map((id) => this.sources.get(id))
       .filter((source) => source?.isDirty())
@@ -32,7 +37,7 @@ class Unsaved {
   }
 
   get anyDirty(): boolean {
-    return this.dirtyLabels().length > 0;
+    return this.dirtyLabels.length > 0;
   }
 
   /**
@@ -40,7 +45,7 @@ class Unsaved {
    * user's answer. A second question while one is open gets `false`.
    */
   confirmDiscard(ids?: UnsavedId[]): Promise<boolean> {
-    const labels = this.dirtyLabels(ids);
+    const labels = ids ? this.labelsOf(ids) : this.dirtyLabels;
     if (labels.length === 0) return Promise.resolve(true);
     if (this.resolve) return Promise.resolve(false);
     this.question = labels;

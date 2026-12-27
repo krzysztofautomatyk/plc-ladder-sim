@@ -16,6 +16,8 @@ const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const ENDINGS: [&str; 5] = ["json", "md", "csv", "hex", "txt"];
 const MAX_BYTES: usize = 20 * 1024 * 1024;
 const MAX_NAME: usize = 100;
+/// The user's saved project, restored when the app opens again.
+const PROJECT_FILE: &str = "project.json";
 
 #[derive(Debug, Serialize)]
 pub struct AppInfo {
@@ -181,6 +183,68 @@ pub fn save(folder: &Path, name: &str, content: &str) -> Result<SavedFile, Strin
     Err("there are too many files with this name".into())
 }
 
+/// Saves the current project JSON in the app data folder (overwrites the previous one).
+fn save_project_in(folder: &Path, content: &str) -> Result<String, String> {
+    if content.len() > MAX_BYTES {
+        return Err("the project file is too large".into());
+    }
+    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let path = folder.join(PROJECT_FILE);
+    let tmp = folder.join(format!("{PROJECT_FILE}.tmp"));
+    let write = (|| -> std::io::Result<()> {
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(content.as_bytes())?;
+        file.sync_all()
+    })();
+    if let Err(e) = write {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("{}: {e}", tmp.display()));
+    }
+    if let Err(first) = std::fs::rename(&tmp, &path) {
+        // On Windows a rename over an existing file fails; replace it explicitly.
+        if path.exists() {
+            if let Err(e) = std::fs::remove_file(&path) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!("{}: {e}", path.display()));
+            }
+            if let Err(e) = std::fs::rename(&tmp, &path) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!("{}: {e}", path.display()));
+            }
+        } else {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("{}: {first}", path.display()));
+        }
+    }
+    Ok(path.display().to_string())
+}
+
+fn load_project_in(folder: &Path) -> Result<Option<String>, String> {
+    let path = folder.join(PROJECT_FILE);
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let meta = std::fs::metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if meta.len() > MAX_BYTES as u64 {
+        return Err("the project file is too large".into());
+    }
+    std::fs::read_to_string(&path)
+        .map(Some)
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Saves the project in the app data folder and gives the file path.
+pub fn save_project<R: Runtime>(app: &AppHandle<R>, content: &str) -> Result<String, String> {
+    let folder = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    save_project_in(&folder, content)
+}
+
+/// Reads the saved project, or `None` when the user has not saved one yet.
+pub fn load_project<R: Runtime>(app: &AppHandle<R>) -> Result<Option<String>, String> {
+    let folder = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    load_project_in(&folder)
+}
+
 /// The file that `show` may show. The window cannot name another one.
 #[derive(Default)]
 pub struct LastSaved(Mutex<Option<PathBuf>>);
@@ -290,6 +354,29 @@ mod tests {
         let folder = Folder::new();
         assert!(save(&folder.0.join("none"), "a.md", "x").is_err());
         assert!(show(&LastSaved::default()).is_err());
+    }
+
+    #[test]
+    fn project_is_saved_loaded_and_overwritten() {
+        let folder = Folder::new();
+        let dir = folder.0.join("app-data");
+        assert_eq!(load_project_in(&dir).unwrap(), None);
+        let first = save_project_in(&dir, "{\"name\":\"one\"}").unwrap();
+        assert_eq!(
+            load_project_in(&dir).unwrap().as_deref(),
+            Some("{\"name\":\"one\"}")
+        );
+        let second = save_project_in(&dir, "{\"name\":\"two\"}").unwrap();
+        assert_eq!(first, second);
+        assert_eq!(
+            load_project_in(&dir).unwrap().as_deref(),
+            Some("{\"name\":\"two\"}")
+        );
+        assert!(save_project_in(&dir, &"x".repeat(MAX_BYTES + 1)).is_err());
+        assert_eq!(
+            load_project_in(&dir).unwrap().as_deref(),
+            Some("{\"name\":\"two\"}")
+        );
     }
 
     #[test]
