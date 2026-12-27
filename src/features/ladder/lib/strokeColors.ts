@@ -1,8 +1,7 @@
 /** Online monitor stroke palette for ladder glyphs. */
 
-export const COL_GREEN = "#00a651";
-export const COL_BLUE = "#1565c0";
-export const COL_OFF = "#1a1a1a";
+export const COL_GREEN = "var(--wire-hot)";
+export const COL_OFF = "var(--wire)";
 
 export interface GlyphStrokes {
   strokeIn: string;
@@ -20,13 +19,13 @@ export function resolveStrokes(opts: {
 }): GlyphStrokes {
   const { active, powerIn, energized, isCoil } = opts;
   const inLit = powerIn || active;
-  // Contacts: only green power-flow (never blue stubs/poles).
-  // Coils: blue when the output bit is ON in the process image.
+  // Everything energized uses the normal green power-flow colour.
+  // Outputs (coils) ON in the process image are green too.
   return {
     strokeIn: inLit ? COL_GREEN : COL_OFF,
     strokeOut: isCoil
       ? energized
-        ? COL_BLUE
+        ? COL_GREEN
         : active
           ? COL_GREEN
           : COL_OFF
@@ -35,14 +34,14 @@ export function resolveStrokes(opts: {
         : COL_OFF,
     strokeBody: isCoil
       ? energized
-        ? COL_BLUE
+        ? COL_GREEN
         : active
           ? COL_GREEN
           : COL_OFF
       : active
         ? COL_GREEN
         : COL_OFF,
-    fillCoil: energized && isCoil ? "rgba(21, 101, 192, 0.18)" : "none",
+    fillCoil: energized && isCoil ? "rgba(22, 163, 74, 0.22)" : "none",
     sw: 2,
   };
 }

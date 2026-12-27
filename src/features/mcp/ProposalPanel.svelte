@@ -73,7 +73,6 @@
   }
 
   const label = (_id: string, el?: LadderElement) => (el ? plc.labelForElement(el, tags) : "");
-  const nothing = () => {};
 </script>
 
 <section class="proposal" aria-label="Propozycja AI">
@@ -140,25 +139,6 @@
             active={false}
             isElementActive={() => false}
             labelFor={label}
-            canMove={() => false}
-            onSelect={nothing}
-            onSelectBranch={nothing}
-            onSelectParallelBranch={nothing}
-            onAddParallelBranch={nothing}
-            onRemoveParallelBranch={nothing}
-            onRemoveParallelGroup={nothing}
-            onRemove={nothing}
-            onComment={nothing}
-            onAddKind={nothing}
-            onRemoveElement={nothing}
-            onMove={nothing}
-            onChangeElement={nothing}
-            onAddOrBranch={nothing}
-            onRemoveOrBranch={nothing}
-            onAddToOrBranch={nothing}
-            onRemoveFromOrBranch={nothing}
-            onChangeOrElement={nothing}
-            onEditElement={nothing}
           />
         {/each}
       </div>
@@ -251,7 +231,7 @@
 <style>
   .proposal {
     border: 2px solid var(--tia-warn);
-    background: #fff;
+    background: var(--bg-card);
     padding: 12px;
     display: grid;
     gap: 10px;
@@ -285,7 +265,7 @@
     overflow-wrap: anywhere;
   }
   .warnings {
-    background: #fff8e1;
+    background: var(--amber-soft);
     padding: 8px;
   }
   .warnings ul,
@@ -297,13 +277,13 @@
   }
   .tabs [role="tab"] {
     border: 1px solid var(--tia-border);
-    background: #f0f4f7;
+    background: var(--bg-card-2);
     padding: 4px 10px;
     cursor: pointer;
   }
   .tabs .active {
-    background: var(--tia-blue-dark);
-    color: #fff;
+    background: var(--accent);
+    color: var(--accent-contrast);
   }
   .preview {
     max-height: 420px;

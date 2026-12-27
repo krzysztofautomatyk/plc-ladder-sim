@@ -6,7 +6,8 @@
  */
 import { plc } from "../../shared/stores/plc.svelte";
 import { unsaved } from "../../shared/stores/unsaved.svelte";
-import type { MemArea, PlcSymbol } from "../../shared/lib/types";
+import { INPUT_REGISTERS } from "../ladder/lib/elementFields";
+import type { MemArea, MemoryConfig, PlcSymbol } from "../../shared/lib/types";
 
 export function displayFor(area: MemArea, index: number) {
   switch (area) {
@@ -23,6 +24,19 @@ export function displayFor(area: MemArea, index: number) {
     case "memory_word":
       return `MR${index}`;
   }
+}
+
+/** Highest address a tag can have. R goes on above the user data: the timer and counter banks. */
+export function lastIndex(area: MemArea, memory: MemoryConfig): number {
+  const size = {
+    discrete: memory.inputs,
+    coil: memory.outputs,
+    memory_bit: memory.markers,
+    memory_word: memory.internal16,
+    input_reg: INPUT_REGISTERS,
+    holding: 4096,
+  }[area];
+  return Math.max(0, size - 1);
 }
 
 /** The rows as Save table sends them, with a fixed key order. */
@@ -79,7 +93,7 @@ export class SymbolDraft {
 export const symbolDraft = new SymbolDraft();
 
 unsaved.register("tags", {
-  label: "PLC tags (not saved)",
+  label: "Tagi PLC (niezapisane)",
   isDirty: () => symbolDraft.isDirty(),
   reload: () => symbolDraft.load(plc.symbols),
 });

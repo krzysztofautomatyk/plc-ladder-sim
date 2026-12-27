@@ -1,29 +1,29 @@
 <script lang="ts">
   /**
-   * TIA-style network (9/10 target):
-   * - dense series cells
-   * - coils right-justified against right rail
-   * - continuous power-flow coloring
-   * - OR branches above series
+   * One network, laid out like in TIA Portal: every element sits on one wire
+   * axis, the height of a branch comes from its content, and coils stand at the
+   * right rail. Nothing has a position of its own that could get out of line.
+   *
+   * With `editable` it takes selection and drag & drop through `ladder`.
+   * Without it (simulation, preview of a proposal) it is a drawing.
    */
   import type {
     Address,
+    ForceRecord,
     LadderElement,
-    PaletteKind,
     RungNode,
     Rung as RungType,
   } from "../../../shared/lib/types";
   import LadderElementHost from "./LadderElementHost.svelte";
-  import {
-    seriesPowerIn,
-    seriesPowerOut,
-    splitRungElements,
-  } from "../lib/ladderLayout";
-  import type { MoveDir } from "../lib/ladderMove";
+  import { elementIsForced } from "../lib/simulation";
+  import { seriesPowerIn, seriesPowerOut, splitRungElements } from "../lib/ladderLayout";
+  import { ladder } from "../lib/ladderEditing.svelte";
+  import { rungElements, slotKey, type CellSlots, type DropSlot } from "../lib/ladderPlace";
 
   interface Props {
     rung: RungType;
     networkNo: number;
+    /** The network that takes the next instruction. */
     selected: boolean;
     selectedBranch?: number | null;
     selectedParallel?: { groupId: string; branch: number } | null;
@@ -34,26 +34,17 @@
     online?: boolean;
     /** Why the engine refused the program, when the refusal names this network. */
     error?: string;
-    onSelect: () => void;
-    onSelectBranch: (branchIdx: number) => void;
-    onSelectParallelBranch: (groupId: string, branchIdx: number) => void;
-    onAddParallelBranch: (groupId: string) => void;
-    onRemoveParallelBranch: (groupId: string, branchIdx: number) => void;
-    onRemoveParallelGroup: (groupId: string) => void;
-    onRemove: () => void;
-    onComment: (c: string) => void;
-    onAddKind: (kind: PaletteKind) => void;
-    onRemoveElement: (id: string) => void;
-    /** Unified move: left | right | up | down */
-    onMove: (id: string, dir: MoveDir) => void;
-    canMove: (id: string, dir: MoveDir) => boolean;
-    onChangeElement: (el: LadderElement) => void;
-    onAddOrBranch: () => void;
-    onRemoveOrBranch: (branchIdx: number) => void;
-    onAddToOrBranch: (branchIdx: number, kind: PaletteKind) => void;
-    onRemoveFromOrBranch: (branchIdx: number, elementId: string) => void;
-    onChangeOrElement: (branchIdx: number, el: LadderElement) => void;
-    onEditElement: (el: LadderElement, orBranch: number | null) => void;
+    /** Faults found while editing, by element, group or network id. */
+    issues?: ReadonlyMap<string, string[]>;
+    editable?: boolean;
+    /** Simulation mode: read-only program, clicks force values. */
+    simulation?: boolean;
+    forces?: ForceRecord[];
+    onSimulateElement?: (el: LadderElement) => void;
+    onReleaseElementForce?: (el: LadderElement) => void;
+    onComment?: (c: string) => void;
+    /** The ⋯ button. */
+    onMenu?: (button: HTMLElement) => void;
   }
 
   let {
@@ -68,435 +59,334 @@
     labelFor = () => "",
     online = false,
     error = "",
-    onSelect,
-    onSelectBranch,
-    onSelectParallelBranch,
-    onAddParallelBranch,
-    onRemoveParallelBranch,
-    onRemoveParallelGroup,
-    onRemove,
+    issues = new Map(),
+    editable = false,
+    simulation = false,
+    forces = [],
+    onSimulateElement,
+    onReleaseElementForce,
     onComment,
-    onAddKind,
-    onRemoveElement,
-    onMove,
-    canMove,
-    onChangeElement,
-    onAddOrBranch,
-    onRemoveOrBranch,
-    onAddToOrBranch,
-    onRemoveFromOrBranch,
-    onChangeOrElement,
-    onEditElement,
+    onMenu,
   }: Props = $props();
 
-  /** Build move handlers — re-evaluated each render against live canMove. */
-  function moveProps(id: string) {
-    const left = canMove(id, "left");
-    const right = canMove(id, "right");
-    const up = canMove(id, "up");
-    const down = canMove(id, "down");
+  type Place =
+    | { kind: "series"; index: number }
+    | { kind: "or"; branch: number; index: number }
+    | { kind: "par"; groupId: string; branch: number; index: number }
+    | { kind: "coil"; index: number };
+
+  const live = $derived(editable || simulation);
+  const chosen = $derived(editable && ladder.networks.includes(rung.id));
+  const collapsed = $derived(live && ladder.collapsed.has(rung.id));
+  const or = $derived(rung.or_branches ?? []);
+  const split = $derived(splitRungElements(rung.elements ?? []));
+  const empty = $derived(split.left.length + split.right.length + or.length === 0);
+  const all = $derived(rungElements(rung));
+  const anyActive = $derived(all.some((e) => isElementActive(e.id)));
+  const troubles = $derived([
+    ...(issues.get(rung.id) ?? []),
+    ...rung.elements.flatMap((n) => (n.type === "parallel" ? (issues.get(n.id) ?? []) : [])),
+  ]);
+  /** Shown in the header of a collapsed network, whose cells cannot show them. */
+  const hidden = $derived(all.reduce((n, e) => n + (issues.get(e.id)?.length ?? 0), 0));
+
+  // ── Power flow ───────────────────────────────────────────────────────────
+
+  const conducts = (n: RungNode): boolean =>
+    n.type === "parallel"
+      ? n.branches.some((b) => b.length > 0 && b.every((e) => isElementActive(e.id)))
+      : isElementActive(n.id);
+  const pin = (els: RungNode[], i: number) => seriesPowerIn(els, i, conducts);
+  const pout = (els: RungNode[], i: number) => seriesPowerOut(els, i, conducts);
+  const energ = (el: LadderElement) => "address" in el && !!el.address && isEnergized(el.address);
+
+  const rightPower = $derived(split.right.some((e) => isElementActive(e.id)));
+  /** True when at least one parallel OR branch fully conducts. */
+  const orMerges = $derived(or.some((b) => b.length > 0 && pout(b, b.length - 1)));
+  /** Power leaving the OR merge (or the left rail when there is no OR block). */
+  const feedLeft = $derived(or.length ? online && orMerges : online);
+  /** Power at end of left logic (feeds all parallel coils) */
+  const feedCoils = $derived(
+    split.left.length ? online && pout(split.left, split.left.length - 1) : feedLeft,
+  );
+
+  // ── Drag & drop ──────────────────────────────────────────────────────────
+
+  const drag = $derived(editable ? ladder.drag : null);
+  const key = (place: Place | { kind: "start" } | { kind: "beside"; targetId: string }) =>
+    slotKey({ rungId: rung.id, ...place } as DropSlot);
+
+  /** Key of a slot between elements, when the dragged thing fits there. */
+  function gapKey(place: Place | { kind: "start" }): string | undefined {
+    if (!drag || (place.kind === "coil") !== drag.coil) return undefined;
+    if (drag.group && (place.kind === "or" || place.kind === "par")) return undefined;
+    return key(place);
+  }
+
+  function slotsFor(el: LadderElement, place: Place): CellSlots | "none" | undefined {
+    if (!drag) return undefined;
+    if (drag.ids.includes(el.id)) return "none";
+    const next = { ...place, index: place.index + 1 };
+    if (place.kind === "coil") {
+      return drag.coil ? { before: key(place), after: key(next), stacked: true } : undefined;
+    }
+    if (drag.coil) return undefined;
+    if (drag.group && place.kind !== "series") return "none";
     return {
-      onMoveLeft: left ? () => onMove(id, "left") : undefined,
-      onMoveRight: right ? () => onMove(id, "right") : undefined,
-      onMoveUp: up ? () => onMove(id, "up") : undefined,
-      onMoveDown: down ? () => onMove(id, "down") : undefined,
+      before: key(place),
+      after: key(next),
+      beside: drag.group ? undefined : key({ kind: "beside", targetId: el.id }),
     };
   }
 
-  const split = $derived(splitRungElements(rung.elements ?? []));
+  const endOfSeries = $derived<Place>({ kind: "series", index: split.left.length });
+  const endOfCoils = $derived<Place>({ kind: "coil", index: split.right.length });
+  /** Anywhere else in the network means its end. */
+  const fallback = $derived(drag ? key(drag.coil ? endOfCoils : endOfSeries) : undefined);
 
-  /** Full series order for power: left then right (coil last) */
-  const series = $derived([...split.left, ...split.right]);
-
-  const anyActive = $derived(
-    series.some((e) => isElementActive(e.id)) ||
-      (rung.or_branches ?? []).some((b) => b.some((e) => isElementActive(e.id)))
-  );
-
-  /** Right rail hot if any output coil is active */
-  const rightPower = $derived(split.right.some((e) => isElementActive(e.id)));
-
-  /** True when at least one parallel OR branch fully conducts. */
-  const orMerges = $derived(
-    (rung.or_branches ?? []).some((b) => b.length > 0 && pout(b, b.length - 1))
-  );
-
-  /** Power leaving the OR merge (or the left rail when there is no OR block). */
-  const feedLeft = $derived(rung.or_branches?.length ? online && orMerges : online);
-
-  /** Power at end of left logic (feeds all parallel coils) */
-  const feedCoils = $derived(
-    online &&
-      (split.left.length
-        ? pout(split.left, split.left.length - 1)
-        : rung.or_branches?.length
-          ? orMerges
-          : true)
-  );
-
-  function onDrop(e: DragEvent) {
-    e.preventDefault();
-    const kind = e.dataTransfer?.getData("application/x-lad-kind") as PaletteKind | undefined;
-    if (kind) onAddKind(kind);
-  }
-  function onDragOver(e: DragEvent) {
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-  }
-  function onBranchDrop(e: DragEvent, bi: number) {
-    e.preventDefault();
+  function selectNetwork(e: MouseEvent) {
     e.stopPropagation();
-    const kind = e.dataTransfer?.getData("application/x-lad-kind") as PaletteKind | undefined;
-    if (kind && kind !== "or_branch") onAddToOrBranch(bi, kind);
+    ladder.selectNetwork(rung.id, e.shiftKey || e.metaKey || e.ctrlKey ? "toggle" : "single");
   }
 
-  function nodeConducts(n: RungNode): boolean {
-    if (n.type === "parallel") {
-      return n.branches.some((b) => b.length > 0 && b.every((e) => isElementActive(e.id)));
-    }
-    return isElementActive(n.id);
-  }
-  function pin(els: RungNode[], i: number) {
-    return seriesPowerIn(els, i, nodeConducts);
-  }
-  function pout(els: RungNode[], i: number) {
-    return seriesPowerOut(els, i, nodeConducts);
-  }
-  function energ(el: LadderElement): boolean {
-    if ("address" in el && el.address) return isEnergized(el.address);
-    return false;
+  function targetBranch(e: MouseEvent, groupId: string | null, branch: number) {
+    if (!editable) return;
+    e.stopPropagation();
+    ladder.target(rung.id, groupId === null ? branch : { groupId, branch });
   }
 </script>
+
+{#snippet gap(place: Place | { kind: "start" } | null, hot: boolean, cls = "")}
+  {@const slot = place ? gapKey(place) : undefined}
+  <i class="gap {cls}" class:hot data-slot={slot} aria-hidden="true">
+    {#if slot}<b class="mark" class:over={ladder.over === slot}></b>{/if}
+  </i>
+{/snippet}
+
+{#snippet cell(el: LadderElement, place: Place, powerIn: boolean)}
+  <LadderElementHost
+    element={el}
+    label={labelFor(el.id, el)}
+    active={isElementActive(el.id)}
+    {powerIn}
+    energized={energ(el)}
+    {editable}
+    {simulation}
+    forced={elementIsForced(el, forces)}
+    issues={issues.get(el.id)}
+    slots={slotsFor(el, place)}
+    onSimulate={() => onSimulateElement?.(el)}
+    onReleaseForce={() => onReleaseElementForce?.(el)}
+  />
+{/snippet}
+
+<!-- Branches between two buses; the first one runs on the main wire. -->
+{#snippet group(branches: LadderElement[][], groupId: string | null, feed: boolean, out: boolean)}
+  {@const ids = branches.flat().map((e) => e.id)}
+  <div class="par" class:bad={groupId !== null && issues.has(groupId)} role="group" aria-label="Gałęzie równoległe">
+    {#each branches as branch, bi (bi)}
+      {@const at = (index: number): Place =>
+        groupId === null ? { kind: "or", branch: bi, index } : { kind: "par", groupId, branch: bi, index }}
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (with the keyboard, an instruction goes after the selected element) -->
+      <div
+        class="par-row"
+        class:first={bi === 0}
+        class:last={bi === branches.length - 1}
+        class:target={editable &&
+          (groupId === null
+            ? selectedBranch === bi
+            : selectedParallel?.groupId === groupId && selectedParallel.branch === bi)}
+        class:feed
+        class:out
+        role="group"
+        aria-label={`Gałąź ${bi + 1}`}
+        onclick={(e) => targetBranch(e, groupId, bi)}
+      >
+        {#each branch as el, i (el.id)}
+          {@render gap(at(i), i === 0 ? feed : online && isElementActive(branch[i - 1]!.id))}
+          {@render cell(el, at(i), feed && (i === 0 || isElementActive(branch[i - 1]!.id)))}
+        {/each}
+        {@render gap(at(branch.length), branch.length > 0 && isElementActive(branch.at(-1)!.id), "grow")}
+      </div>
+    {/each}
+    {#if editable && branches.length > 1}
+      {#each ["left", "right"] as side (side)}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Space on every element of the group does the same) -->
+        <i
+          class="bus-grip {side}"
+          title="Kliknij, aby zaznaczyć całą grupę; przeciągnij, aby ją przenieść"
+          onpointerdown={(e) => ladder.dragElement(e, ids[0]!, ids)}
+          onclick={(e) => {
+            e.stopPropagation();
+            ladder.selectMany(ids);
+          }}
+        ></i>
+      {/each}
+    {/if}
+  </div>
+{/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (the Network N button does the same from the keyboard) -->
 <div
   class="net"
   class:selected
+  class:chosen
   class:online={active || anyActive}
-  class:invalid={!!error}
-  ondrop={onDrop}
-  ondragover={onDragOver}
-  onclick={onSelect}
+  class:invalid={!!error || troubles.length > 0}
+  class:drop={!!fallback && ladder.over === fallback}
+  data-rung-id={rung.id}
+  data-slot={fallback}
+  onclick={() => {
+    if (live) ladder.target(rung.id);
+  }}
   role="group"
-  aria-label={`Network ${networkNo}${selected ? " (selected)" : ""}`}
+  aria-label={`Network ${networkNo}${selected ? " (wybrana)" : ""}`}
 >
-  <header class="hdr" class:selected>
-    <button
-      type="button"
-      class="badge"
-      class:selected
-      aria-pressed={selected}
-      onclick={(e) => {
-        e.stopPropagation();
-        onSelect();
-      }}
-      title="Selected network — insert target"
-    >
-      Network {networkNo}
-      {#if selected}<span class="sel-mark">●</span>{/if}
-    </button>
+  <header class="hdr">
+    {#if live}
+      <button
+        type="button"
+        class="ico"
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? `Rozwiń Network ${networkNo}` : `Zwiń Network ${networkNo}`}
+        title={collapsed ? "Rozwiń sieć" : "Zwiń sieć"}
+        onclick={(e) => {
+          e.stopPropagation();
+          ladder.toggleCollapsed(rung.id);
+        }}>{collapsed ? "▸" : "▾"}</button
+      >
+      <button
+        type="button"
+        class="badge"
+        aria-pressed={chosen}
+        onclick={selectNetwork}
+        title="Zaznacz całą sieć (Shift dodaje kolejną)">Network {networkNo}</button
+      >
+    {:else}
+      <span class="badge">Network {networkNo}</span>
+    {/if}
     <input
       class="title"
       value={rung.comment}
-      oninput={(e) => onComment(e.currentTarget.value)}
-      onclick={(e) => e.stopPropagation()}
-      placeholder="Network comment…"
-    />
-    <button
-      type="button"
-      class="btn"
-      onclick={(e) => {
-        e.stopPropagation();
-        onAddOrBranch();
+      readonly={!editable}
+      aria-label={`Komentarz do Network ${networkNo}`}
+      oninput={(e) => {
+        if (editable) onComment?.(e.currentTarget.value);
       }}
-      title="Parallel OR branch">∥ OR</button
-    >
-    <button
-      type="button"
-      class="btn danger"
-      onclick={(e) => {
-        e.stopPropagation();
-        onRemove();
-      }}>✕</button
-    >
+      onclick={(e) => e.stopPropagation()}
+      placeholder={editable ? "Komentarz do sieci…" : ""}
+    />
+    {#if collapsed && hidden}
+      <span class="count" title="Błędy w zwiniętej sieci">{hidden}</span>
+    {/if}
+    {#if collapsed}
+      <span class="note">{all.length} el.</span>
+    {/if}
+    {#if editable && onMenu}
+      <button
+        type="button"
+        class="ico"
+        aria-haspopup="menu"
+        aria-label={`Polecenia dla Network ${networkNo}`}
+        title="Polecenia dla sieci"
+        onclick={(e) => {
+          e.stopPropagation();
+          onMenu(e.currentTarget);
+        }}>⋯</button
+      >
+    {/if}
   </header>
 
   {#if error}
     <p class="net-error" role="alert">{error}</p>
   {/if}
+  {#each troubles as text (text)}
+    <p class="net-error">{text}</p>
+  {/each}
 
-  <div class="body">
-    <!-- Left power rail: energized when PLC online -->
-    <div class="rail" class:hot={online || anyActive}></div>
-
-    <div class="center">
-      <div class="bus main">
-        <div class="flow">
-          {#if series.length === 0 && !rung.or_branches?.length}
-            <div class="placeholder">Press 1–8 or use the toolbar to insert an instruction…</div>
-          {:else}
-            <!-- feed from left rail (always live in RUN) -->
-            <i class="seg s0" class:hot={online}></i>
-
-            {#if rung.or_branches?.length}
-              <!-- Inline parallel OR block (contacts tied between two vertical buses) -->
-              <div
-                class="par"
-                role="group"
-                aria-label="Parallel OR block"
-                ondrop={(e) => onBranchDrop(e, 0)}
-                ondragover={onDragOver}
-              >
-                <div class="par-lbus" class:hot={online}></div>
-                <div class="par-rows">
-                  {#each rung.or_branches as branch, bi (bi)}
-                    {@const bActive = branch.some((e) => isElementActive(e.id))}
-                    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (.branch-sel does the same from the keyboard) -->
-                    <div
-                      class="par-row"
-                      class:sel={selectedBranch === bi}
-                      ondrop={(e) => onBranchDrop(e, bi)}
-                      ondragover={onDragOver}
-                      onclick={(e) => {
-                        e.stopPropagation();
-                        onSelectBranch(bi);
-                      }}
-                      role="group"
-                      aria-label={`OR branch ${bi + 1}`}
-                      title="Click to select this OR branch"
-                    >
-                      <button
-                        type="button"
-                        class="branch-sel"
-                        aria-pressed={selectedBranch === bi}
-                        aria-label={`Network ${networkNo}: select OR branch ${bi + 1}`}
-                        title="Select this OR branch — insert target"
-                        onclick={(e) => {
-                          e.stopPropagation();
-                          onSelectBranch(bi);
-                        }}>{selectedBranch === bi ? "●" : "○"}</button
-                      >
-                      <i class="seg jin" class:hot={online || bActive}></i>
-                      {#each branch as el, ei (el.id)}
-                        {#if ei > 0}
-                          <i class="seg" class:hot={pout(branch, ei - 1)}></i>
-                        {/if}
-                        <LadderElementHost
-                          element={el}
-                          label={labelFor(el.id, el)}
-                          active={isElementActive(el.id)}
-                          powerIn={online && pin(branch, ei)}
-                          energized={energ(el)}
-                          compact
-                          onRemove={() => onRemoveFromOrBranch(bi, el.id)}
-                          {...moveProps(el.id)}
-                          onChange={(e) => onChangeOrElement(bi, e)}
-                          onEdit={() => onEditElement(el, bi)}
-                        />
-                      {/each}
-                      <i
-                        class="seg jout"
-                        class:hot={branch.length ? pout(branch, branch.length - 1) : false}
-                      ></i>
-                      {#if (rung.or_branches?.length ?? 0) > 1}
-                        <button
-                          type="button"
-                          class="btn tiny rm branch-rm"
-                          title="Remove this OR branch"
-                          onclick={(e) => {
-                            e.stopPropagation();
-                            onRemoveOrBranch(bi);
-                          }}>×</button
-                        >
-                      {/if}
-                    </div>
-                  {/each}
-                </div>
-                <div class="par-rbus" class:hot={online && orMerges}></div>
-              </div>
-              <i class="seg mergeout" class:hot={feedLeft}></i>
-            {/if}
-
-            {#each split.left as node, ei (node.id)}
-              {#if ei > 0}
-                <i class="seg" class:hot={pout(split.left, ei - 1)}></i>
-              {/if}
-              {#if node.type === "parallel"}
-                {@const pfeed = ei === 0 ? feedLeft : online && pin(split.left, ei)}
-                <div class="par inline" role="group" aria-label="Parallel group">
-                  <div class="par-lbus" class:hot={pfeed}></div>
-                  <div class="par-rows">
-                    {#each node.branches as branch, bi (bi)}
-                      {@const psel =
-                        !!selectedParallel &&
-                        selectedParallel.groupId === node.id &&
-                        selectedParallel.branch === bi}
-                      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (.branch-sel does the same from the keyboard) -->
-                      <div
-                        class="par-row"
-                        class:sel={psel}
-                        onclick={(e) => {
-                          e.stopPropagation();
-                          onSelectParallelBranch(node.id, bi);
-                        }}
-                        title="Click to select parallel branch"
-                      >
-                        <button
-                          type="button"
-                          class="branch-sel"
-                          aria-pressed={psel}
-                          aria-label={`Network ${networkNo}: select parallel branch ${bi + 1}`}
-                          title="Select this parallel branch — insert target"
-                          onclick={(e) => {
-                            e.stopPropagation();
-                            onSelectParallelBranch(node.id, bi);
-                          }}>{psel ? "●" : "○"}</button
-                        >
-                        <i class="seg jin" class:hot={pfeed}></i>
-                        {#each branch as el, ci (el.id)}
-                          {#if ci > 0}
-                            <i class="seg" class:hot={isElementActive(branch[ci - 1].id)}></i>
-                          {/if}
-                          <LadderElementHost
-                            element={el}
-                            label={labelFor(el.id, el)}
-                            active={isElementActive(el.id)}
-                            powerIn={pfeed && (ci === 0 || isElementActive(branch[ci - 1].id))}
-                            energized={energ(el)}
-                            compact
-                            onRemove={() => onRemoveElement(el.id)}
-                            {...moveProps(el.id)}
-                            onChange={onChangeElement}
-                            onEdit={() => onEditElement(el, null)}
-                          />
-                        {/each}
-                        <i
-                          class="seg jout"
-                          class:hot={branch.length
-                            ? isElementActive(branch[branch.length - 1].id)
-                            : false}
-                        ></i>
-                        {#if node.branches.length > 1}
-                          <button
-                            type="button"
-                            class="btn tiny rm branch-rm"
-                            title="Remove this branch"
-                            onclick={(e) => {
-                              e.stopPropagation();
-                              onRemoveParallelBranch(node.id, bi);
-                            }}>×</button
-                          >
-                        {/if}
-                      </div>
-                    {/each}
-                    <button
-                      type="button"
-                      class="add-branch"
-                      title="Add a parallel branch"
-                      onclick={(e) => {
-                        e.stopPropagation();
-                        onAddParallelBranch(node.id);
-                      }}>＋ branch</button
-                    >
-                  </div>
-                  <div class="par-rbus" class:hot={online && nodeConducts(node)}></div>
-                </div>
-              {:else}
-                <LadderElementHost
-                  element={node}
-                  label={labelFor(node.id, node)}
-                  active={isElementActive(node.id)}
-                  powerIn={ei === 0 ? feedLeft : online && pin(split.left, ei)}
-                  energized={energ(node)}
-                  onRemove={() => onRemoveElement(node.id)}
-                  {...moveProps(node.id)}
-                  onChange={onChangeElement}
-                  onEdit={() => onEditElement(node, null)}
-                />
-              {/if}
-            {/each}
-
-            <!-- Long run to right-hand coil column (TIA) -->
-            <i class="seg grow" class:hot={feedCoils}></i>
-
-            {#if split.right.length === 0}
-              <i class="seg s1" class:hot={feedCoils}></i>
-            {:else}
-              <!-- Multiple outputs stacked vertically (one under another) -->
-              <div class="coil-stack">
-                <div class="coil-vbus" class:hot={feedCoils} aria-hidden="true"></div>
-                {#each split.right as el, ri (el.id)}
-                  <div class="coil-row">
-                    <i class="seg coil-in" class:hot={feedCoils}></i>
-                    <LadderElementHost
-                      element={el}
-                      label={labelFor(el.id, el)}
-                      active={isElementActive(el.id)}
-                      powerIn={feedCoils}
-                      energized={energ(el)}
-                      onRemove={() => onRemoveElement(el.id)}
-                      {...moveProps(el.id)}
-                      onChange={onChangeElement}
-                      onEdit={() => onEditElement(el, null)}
-                    />
-                    <i
-                      class="seg s1"
-                      class:hot={isElementActive(el.id) || energ(el)}
-                      class:blue={energ(el) && !isElementActive(el.id)}
-                    ></i>
-                  </div>
-                  {#if ri < split.right.length - 1}
-                    <div class="coil-gap" aria-hidden="true"></div>
-                  {/if}
-                {/each}
-              </div>
-            {/if}
+  {#if !collapsed}
+    <div class="body">
+      <div class="rail" class:hot={online || anyActive}></div>
+      <div class="flow">
+        {#if empty}
+          <div class="placeholder">
+            {editable ? "Pusta sieć. Przeciągnij tu instrukcję z paska albo naciśnij 1–8." : "Pusta sieć"}
+          </div>
+        {:else}
+          {#if or.length}
+            {@render gap({ kind: "start" }, online)}
+            {@render group(or, null, online, online && orMerges)}
           {/if}
-        </div>
+          {#each split.left as node, i (node.id)}
+            {@const feed = i === 0 ? feedLeft : online && pin(split.left, i)}
+            {@render gap({ kind: "series", index: i }, feed)}
+            {#if node.type === "parallel"}
+              {@render group(node.branches, node.id, feed, online && conducts(node))}
+            {:else}
+              {@render cell(node, { kind: "series", index: i }, feed)}
+            {/if}
+          {/each}
+          {@render gap(endOfSeries, feedCoils, "grow")}
+          {#if split.right.length === 0}
+            {@render gap(endOfCoils, feedCoils)}
+          {:else}
+            <div class="coils">
+              {#each split.right as el, i (el.id)}
+                <div class="coil-row" class:feed={feedCoils}>
+                  {@render gap(null, feedCoils)}
+                  {@render cell(el, { kind: "coil", index: i }, feedCoils)}
+                  {@render gap(null, isElementActive(el.id) || energ(el))}
+                </div>
+              {/each}
+            </div>
+          {/if}
+        {/if}
       </div>
+      <div class="rail" class:hot={rightPower}></div>
     </div>
-
-    <div class="rail" class:hot={rightPower || (online && series.length === 0)}></div>
-  </div>
+  {/if}
 </div>
 
 <style>
   .net {
-    margin: 0 10px 12px;
-    background: #fff;
-    border: 1px solid #a0a8b0;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-    cursor: pointer;
+    box-sizing: border-box;
+    min-width: max-content;
+    margin: 0 10px 10px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: var(--shadow-sm);
     transition:
       border-color 0.12s ease,
       box-shadow 0.12s ease;
   }
-  .net:hover:not(.selected) {
-    border-color: #7a8a9a;
+  .net:hover {
+    border-color: var(--border-strong);
   }
-  /* Power-flow green — only when not the insert-target network */
-  .net.online:not(.selected) {
-    border-color: #5aad7a;
+  .net.online {
+    border-color: color-mix(in srgb, var(--green) 50%, var(--border));
   }
-  /* Active editing target — high-contrast amber frame (beats online green) */
+  /* The network that takes the next instruction. */
   .net.selected {
-    border: 2px solid #e67e22;
-    box-shadow:
-      0 0 0 2px rgba(230, 126, 34, 0.35),
-      0 2px 8px rgba(230, 126, 34, 0.2);
-    background: #fffdf8;
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+    box-shadow: 0 0 0 2px var(--accent-soft);
   }
-
   .net.invalid {
-    border-color: var(--tia-fault);
-    box-shadow: 0 0 0 1px var(--tia-fault);
+    border-color: var(--red-text);
+  }
+  .net.chosen {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  .net.drop {
+    border-color: var(--green);
   }
   .net-error {
     margin: 0;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--tia-fault);
-    background: #fdecec;
-    color: var(--tia-fault);
+    padding: 4px 10px;
+    border-bottom: 1px solid var(--red);
+    background: var(--red-soft);
+    color: var(--red-text);
     font-size: 12px;
     font-weight: 600;
   }
@@ -504,353 +394,259 @@
   .hdr {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px 8px;
-    background: linear-gradient(180deg, #eef2f6, #e0e6eb);
-    border-bottom: 1px solid #c0c7ce;
+    gap: 4px;
+    padding: 3px 6px;
+    background: var(--bg-card-2);
+    border-bottom: 1px solid var(--border-subtle);
+    border-radius: 7px 7px 0 0;
   }
-  .hdr.selected {
-    background: linear-gradient(180deg, #ffe8cc, #ffd9a8);
-    border-bottom-color: #e67e22;
+  .hdr:last-child {
+    border-bottom: 0;
+    border-radius: 7px;
+  }
+  .net.selected .hdr {
+    background: var(--accent-soft);
+  }
+  .net.chosen .hdr {
+    background: color-mix(in srgb, var(--accent) 26%, var(--bg-card));
   }
   .badge {
-    border: 0;
-    font-size: 11px;
-    font-weight: 700;
-    color: #fff;
-    background: linear-gradient(180deg, #2a88b8, #005f87);
-    padding: 2px 8px;
-    border-radius: 2px;
     flex-shrink: 0;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+    border: 0;
+    padding: 3px 6px;
+    border-radius: 5px;
+    background: transparent;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-strong);
   }
-  .badge.selected {
-    background: linear-gradient(180deg, #f39c12, #d35400);
-    box-shadow: 0 0 0 1px #a04000;
-  }
-  .sel-mark {
-    font-size: 8px;
+  .ico {
+    flex-shrink: 0;
+    width: 24px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
     line-height: 1;
-    opacity: 0.95;
   }
-  .badge:focus-visible {
-    outline: 2px solid #003d5c;
-    outline-offset: 2px;
+  button.badge,
+  .ico {
+    cursor: pointer;
+  }
+  button.badge:hover,
+  .ico:hover {
+    background: var(--bg-hover);
+    color: var(--text-strong);
   }
   .title {
     flex: 1;
+    min-width: 120px;
     border: 1px solid transparent;
     background: transparent;
-    font-size: 12px;
+    font-size: 11.5px;
     padding: 2px 6px;
-    min-width: 0;
-    color: #222;
+    color: var(--text-muted);
   }
-  .title:focus {
+  .title:not([readonly]):hover {
+    border-color: var(--border-subtle);
+  }
+  .title:not([readonly]):focus {
     outline: none;
-    border-color: #9aa3ab;
-    background: #fff;
+    border-color: var(--accent);
+    background: var(--bg-card);
+    color: var(--text);
   }
-  .btn {
-    border: 1px solid #9aa3ab;
-    background: linear-gradient(180deg, #fff, #eef1f4);
-    font-size: 10px;
-    font-weight: 600;
-    padding: 2px 7px;
-    border-radius: 2px;
-    cursor: pointer;
-    color: #222;
+  .note {
+    font-size: 10.5px;
+    color: var(--text-muted);
   }
-  .btn:hover {
-    border-color: #0078a8;
-  }
-  .btn.danger {
-    color: #a00;
-  }
-  .btn.tiny {
-    padding: 0 5px;
-    margin-left: 4px;
-    z-index: 4;
-    height: 20px;
+  .count {
+    min-width: 16px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    border-radius: 8px;
+    background: var(--red);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 16px;
+    text-align: center;
   }
 
   .body {
     display: flex;
     align-items: stretch;
-    background:
-      repeating-linear-gradient(
-        0deg,
-        transparent,
-        transparent 15px,
-        rgba(0, 50, 90, 0.04) 15px,
-        rgba(0, 50, 90, 0.04) 16px
-      ),
-      repeating-linear-gradient(
-        90deg,
-        transparent,
-        transparent 15px,
-        rgba(0, 50, 90, 0.04) 15px,
-        rgba(0, 50, 90, 0.04) 16px
-      ),
-      #fafbfc;
-    min-height: 100px;
-    padding: 4px 0;
+    padding: 4px 10px;
   }
-
   .rail {
     width: 5px;
     flex-shrink: 0;
-    background: #1a1a1a;
-    margin: 6px 0;
+    background: var(--wire);
     border-radius: 1px;
-    align-self: stretch;
-    min-height: 88px;
-    z-index: 3;
-  }
-  .rail:first-child {
-    margin-left: 10px;
-  }
-  .rail:last-child {
-    margin-right: 10px;
   }
   .rail.hot {
-    background: #00a651;
-    box-shadow: 0 0 8px rgba(0, 166, 81, 0.5);
+    background: var(--wire-hot);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--wire-hot) 50%, transparent);
   }
-
-  .center {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .bus {
-    position: relative;
-    min-height: 92px;
-  }
-  .bus.main {
-    min-height: 96px;
-  }
-
   .flow {
+    flex: 1;
     display: flex;
-    align-items: center;
-    min-height: 92px;
-    width: 100%;
-    padding: 0 2px;
+    align-items: flex-start;
+    min-height: 80px;
   }
-
-  /* Wire segments — continuous 2px power bus between cells */
-  .seg {
-    display: block;
-    width: 16px;
-    height: 2px;
-    background: #1a1a1a;
-    flex-shrink: 0;
-    align-self: center;
-    /* slight overdraw removes 1px hairline gaps at flex joins */
-    margin: 0 -0.5px;
-  }
-  .seg.s0 {
-    width: 14px;
-    margin-left: 0;
-  }
-  .seg.s1 {
-    width: 14px;
-    margin-right: 0;
-  }
-  .seg.grow {
-    flex: 1 1 auto;
-    min-width: 40px;
-    width: auto;
-    margin: 0;
-  }
-  .seg.hot {
-    background: #00a651;
-    box-shadow: 0 0 3px rgba(0, 166, 81, 0.45);
-  }
-  .seg.hot.blue {
-    background: #1565c0;
-    box-shadow: 0 0 4px rgba(21, 101, 192, 0.5);
-  }
-
   .placeholder {
+    align-self: center;
     width: 100%;
+    padding: 0 16px;
     text-align: center;
-    font-size: 11px;
-    color: #8a949e;
-    font-style: italic;
+    font-size: 11.5px;
+    color: var(--text-muted);
   }
 
-  /* Inline parallel OR block: rows between a left bus and a merge bus */
+  /*
+   * A piece of wire between elements. Its box is as tall as a contact, so it
+   * takes a drop; the wire is drawn on the axis, 46px from the top.
+   * It has a width and no flex-basis: WebKit leaves the basis of an empty item
+   * out of the width of the branch around it.
+   */
+  .gap {
+    position: relative;
+    display: block;
+    flex: 0 0 auto;
+    width: 16px;
+    height: 80px;
+  }
+  .gap.grow {
+    flex-grow: 1;
+  }
+  .flow > .gap.grow {
+    width: 40px;
+  }
+  .gap::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 45px;
+    height: 2px;
+    background: var(--wire);
+  }
+  .gap.hot::before {
+    background: var(--wire-hot);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--wire-hot) 45%, transparent);
+  }
+  .mark {
+    position: absolute;
+    top: 41px;
+    left: 3px;
+    width: 10px;
+    height: 10px;
+    box-sizing: border-box;
+    border: 2px solid var(--green);
+    border-radius: 2px;
+    background: var(--bg-card);
+    z-index: 21;
+    pointer-events: none;
+  }
+  .mark.over {
+    top: 20px;
+    left: 5px;
+    width: 6px;
+    height: 52px;
+    background: var(--green);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 25%, transparent);
+  }
+
   .par {
-    display: flex;
-    align-items: stretch;
-    flex-shrink: 0;
-    align-self: center;
-  }
-  .par-lbus,
-  .par-rbus {
-    width: 2px;
-    background: #1a1a1a;
-    flex-shrink: 0;
-    align-self: stretch;
-    z-index: 1;
-  }
-  .par-lbus.hot,
-  .par-rbus.hot {
-    background: #00a651;
-    box-shadow: 0 0 3px rgba(0, 166, 81, 0.45);
-  }
-  .par-rows {
+    position: relative;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    /* Width = widest branch; short rows stretch to this via width:100% */
-    min-width: 0;
+    flex-shrink: 0;
+  }
+  .par.bad {
+    background: var(--red-soft);
   }
   .par-row {
     position: relative;
     display: flex;
-    align-items: center;
-    width: 100%;
-    min-height: 104px;
-    padding: 2px 0;
-    box-sizing: border-box;
+    align-items: flex-start;
+    border-radius: 4px;
   }
-  .par-row.sel {
-    background: rgba(0, 120, 168, 0.08);
-    outline: 1px dashed #0078a8;
-    outline-offset: -2px;
+  .par-row.target {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
-  .par-row .seg.jin {
-    width: 12px;
-    margin-left: 0;
-    flex-shrink: 0;
-  }
-  /*
-   * Grow jout fills empty space on SHORT branches so the power line always
-   * reaches the right merge bus (TIA: open rail after last contact).
-   */
-  .par-row .seg.jout {
-    flex: 1 1 auto;
-    min-width: 12px;
-    width: auto !important;
-    margin-right: 0;
-    margin-left: 0;
-  }
-  .branch-rm {
+  /* The buses run from the wire of the first branch to the wire of the last. */
+  .par-row::before,
+  .par-row::after,
+  .coil-row::before {
+    content: "";
     position: absolute;
-    right: 2px;
-    top: 2px;
-    z-index: 5;
-    opacity: 0;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--wire);
+    z-index: 1;
   }
-  .par-row:hover .branch-rm,
-  .par-row.sel .branch-rm,
-  .branch-rm:focus-visible {
-    opacity: 1;
-  }
-  /*
-   * Keyboard way to pick a branch. The bottom-left corner is free: the move pad
-   * and a cell's × sit at the top. It must stay above .cell:hover (z-index 8).
-   */
-  .branch-sel {
-    position: absolute;
+  .par-row::before,
+  .coil-row::before {
     left: 0;
-    bottom: 2px;
-    width: 16px;
-    height: 16px;
-    padding: 0;
-    border: 1px solid #9aa3ab;
-    background: linear-gradient(180deg, #fff, #eef1f4);
-    border-radius: 2px;
-    font-size: 10px;
-    font-weight: 600;
-    line-height: 1;
-    color: #222;
-    cursor: pointer;
-    opacity: 0;
-    z-index: 9;
   }
-  .branch-sel:hover {
-    border-color: #0078a8;
+  .par-row::after {
+    right: 0;
   }
-  .par-row:hover .branch-sel,
-  .par-row.sel .branch-sel,
-  .branch-sel:focus-visible {
-    opacity: 1;
+  .par-row.first::before,
+  .par-row.first::after,
+  .coil-row:first-child::before {
+    top: 45px;
   }
-  .branch-sel:focus-visible {
-    outline: 2px solid #003d5c;
-    outline-offset: 2px;
+  .par-row.last::before,
+  .par-row.last::after,
+  .coil-row:last-child::before {
+    bottom: auto;
+    height: 47px;
   }
-  .btn.tiny.rm {
-    align-self: center;
+  .par-row.first.last::before,
+  .par-row.first.last::after,
+  .coil-row:only-child::before {
+    display: none;
   }
-  .seg.mergeout {
-    width: 16px;
+  .par-row.feed::before,
+  .par-row.out::after,
+  .coil-row.feed::before {
+    background: var(--wire-hot);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--wire-hot) 45%, transparent);
   }
-  .par.inline {
-    align-self: center;
+  .bus-grip {
+    position: absolute;
+    top: 38px;
+    bottom: 26px;
+    width: 10px;
+    z-index: 4;
+    border-radius: 4px;
+    cursor: grab;
   }
-  .add-branch {
-    align-self: flex-start;
-    margin: 2px 0 0 20px;
-    font-size: 9px;
-    font-family: Consolas, monospace;
-    border: 1px dashed #9aa3ab;
-    background: #f4f7f9;
-    color: #5a6570;
-    border-radius: 2px;
-    padding: 1px 6px;
-    cursor: pointer;
-    line-height: 1.4;
+  .bus-grip.left {
+    left: -4px;
   }
-  .add-branch:hover {
-    border-color: #0078a8;
-    color: #005f87;
+  .bus-grip.right {
+    right: -4px;
+  }
+  .bus-grip:hover {
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
   }
 
-  /* Parallel coils — stacked under each other (TIA multi-output) */
-  .coil-stack {
-    position: relative;
+  .coils {
     display: flex;
     flex-direction: column;
-    align-items: stretch;
-    justify-content: center;
     flex-shrink: 0;
-    padding: 2px 0;
-    min-width: 88px;
-  }
-  .coil-vbus {
-    position: absolute;
-    left: 0;
-    top: 20px;
-    bottom: 20px;
-    width: 2px;
-    background: #1a1a1a;
-    z-index: 0;
-  }
-  .coil-vbus.hot {
-    background: #00a651;
-    box-shadow: 0 0 3px rgba(0, 166, 81, 0.4);
   }
   .coil-row {
     position: relative;
-    z-index: 1;
     display: flex;
-    align-items: center;
-    min-height: 72px;
-  }
-  .coil-gap {
-    height: 0;
-  }
-  .seg.coil-in {
-    width: 16px;
+    align-items: flex-start;
   }
 </style>

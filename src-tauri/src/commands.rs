@@ -13,7 +13,7 @@ use crate::plc::compiler::{
     compile, demo_program, export_bytecode, import_bytecode, LadderProgram, MemArea,
 };
 use crate::plc::engine::PlcEngine;
-use crate::plc::memory::{MemorySnapshot, PlcMemory, PlcRunState};
+use crate::plc::memory::{ForceRecord, MemorySnapshot, PlcMemory, PlcRunState};
 use crate::plc::modbus::{ModbusController, ModbusStatus};
 use crate::plc::modbus_map::ModbusMapSnapshot;
 use crate::plc::symbols::{
@@ -314,6 +314,81 @@ pub fn set_memory_word(state: State<'_, AppState>, address: u16, value: u16) -> 
             CommandResult::ok(value)
         }
         Err(e) => CommandResult::err(e.to_string()),
+    }
+}
+
+/// Force a point in Force Mode. It overrides reads (scan, UI, Modbus) until
+/// released; the underlying value is kept.
+#[tauri::command]
+pub fn set_force_value(
+    state: State<'_, AppState>,
+    area: MemArea,
+    index: u16,
+    bit: Option<u8>,
+    value: u16,
+) -> CommandResult<ForceRecord> {
+    match state.memory.set_force(area, index, bit, value) {
+        Ok(()) => {
+            state.audit.record(
+                "operator",
+                "SET_FORCE",
+                format!("{}={value}", force_text(area, index, bit)),
+                state.memory.program_hash(),
+            );
+            CommandResult::ok(ForceRecord {
+                area,
+                index,
+                bit,
+                value,
+            })
+        }
+        Err(e) => CommandResult::err(e.to_string()),
+    }
+}
+
+/// Release one active force.
+#[tauri::command]
+pub fn release_force_value(
+    state: State<'_, AppState>,
+    area: MemArea,
+    index: u16,
+    bit: Option<u8>,
+) -> CommandResult<bool> {
+    let released = state.memory.release_force(area, index, bit);
+    if released {
+        state.audit.record(
+            "operator",
+            "RELEASE_FORCE",
+            force_text(area, index, bit),
+            state.memory.program_hash(),
+        );
+    }
+    CommandResult::ok(released)
+}
+
+/// Release every active force.
+#[tauri::command]
+pub fn release_all_forces(state: State<'_, AppState>) -> CommandResult<usize> {
+    let removed = state.memory.release_all_forces();
+    state.audit.record(
+        "operator",
+        "RELEASE_ALL_FORCES",
+        format!("removed={removed}"),
+        state.memory.program_hash(),
+    );
+    CommandResult::ok(removed)
+}
+
+/// Active forces, sorted by area and address.
+#[tauri::command]
+pub fn get_forces(state: State<'_, AppState>) -> CommandResult<Vec<ForceRecord>> {
+    CommandResult::ok(state.memory.forces())
+}
+
+fn force_text(area: MemArea, index: u16, bit: Option<u8>) -> String {
+    match bit {
+        Some(b) => format!("{}.{b}", address_text(area, index)),
+        None => address_text(area, index),
     }
 }
 
@@ -771,6 +846,33 @@ pub fn load_project_file<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> CommandResult<Option<String>> {
     answer(desktop::load_project(&app))
+}
+
+/// Saves the whole workspace catalog (projects, favorites, last project).
+#[tauri::command(async)]
+pub fn save_workspace_file<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    state: State<'_, AppState>,
+    json: String,
+) -> CommandResult<String> {
+    let saved = desktop::save_workspace(&app, &json);
+    if let Ok(path) = &saved {
+        state.audit.record(
+            "operator",
+            "SAVE_WORKSPACE",
+            format!("bytes={} path={path}", json.len()),
+            state.memory.program_hash(),
+        );
+    }
+    answer(saved)
+}
+
+/// Returns the saved workspace catalog, restoring its backup after damage.
+#[tauri::command(async)]
+pub fn load_workspace_file<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CommandResult<Option<String>> {
+    answer(desktop::load_workspace(&app))
 }
 
 // ─── Diagnostics / logs ─────────────────────────────────────────────────────

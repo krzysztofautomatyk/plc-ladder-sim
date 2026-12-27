@@ -4,60 +4,58 @@
    * Row counts follow Memory allocation; values come from the reactive snapshot
    * (compact UI image covers the first COMPACT_* cells — see backend memory.rs).
    */
+  import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import type { MemArea, PlcSymbol } from "../../shared/lib/types";
+  import { collectProgramUsage } from "../ladder/lib/addressUsage";
 
   /** Cap rows per section so the page stays usable (scroll within allocation). */
   const MAX_SHOW_BITS = 64;
   const MAX_SHOW_WORDS = 64;
 
+  let onlyUsed = $state(false);
+  const usage = $derived(collectProgramUsage(plc.programs));
+
   function symbolFor(area: MemArea, index: number): PlcSymbol | undefined {
     return plc.symbols.find((s) => s.area === area && s.index === index);
   }
 
-  function bitCount(allocated: number, available: number): number {
-    const n = Math.min(allocated, MAX_SHOW_BITS, Math.max(0, available));
-    return Math.max(0, n);
+  /** Rows shown for one section: allocated head, or the addresses used by the program. */
+  function visibleIndexes(
+    area: MemArea,
+    allocated: number,
+    available: number,
+    normalLimit: number,
+  ): number[] {
+    const max = Math.max(0, Math.min(allocated, available));
+    if (!onlyUsed) {
+      return Array.from({ length: Math.min(normalLimit, max) }, (_, i) => i);
+    }
+    return (usage.byArea[area] ?? []).filter((i) => i >= 0 && i < max);
   }
 
-  function wordCount(allocated: number, available: number): number {
-    const n = Math.min(allocated, MAX_SHOW_WORDS, Math.max(0, available));
-    return Math.max(0, n);
-  }
-
-  const mCount = $derived(
-    bitCount(plc.memoryConfig.markers, plc.memory.memory_bits?.length ?? 0)
+  const markers = $derived(
+    visibleIndexes("memory_bit", plc.memoryConfig.markers, plc.memory.memory_bits?.length ?? 0, MAX_SHOW_BITS)
   );
-  const qCount = $derived(bitCount(plc.memoryConfig.outputs, plc.memory.coils?.length ?? 0));
-  const iCount = $derived(
-    bitCount(plc.memoryConfig.inputs, plc.memory.discrete_inputs?.length ?? 0)
+  const inputs = $derived(
+    visibleIndexes("discrete", plc.memoryConfig.inputs, plc.memory.discrete_inputs?.length ?? 0, MAX_SHOW_BITS)
   );
-  const rCount = $derived(
-    wordCount(plc.memoryConfig.data16, plc.memory.holding_registers?.length ?? 0)
+  const outputs = $derived(
+    visibleIndexes("coil", plc.memoryConfig.outputs, plc.memory.coils?.length ?? 0, MAX_SHOW_BITS)
   );
-  const mrCount = $derived(
-    wordCount(plc.memoryConfig.internal16, plc.memory.memory_words?.length ?? 0)
-  );
-
-  const markers = $derived(Array.from({ length: mCount }, (_, i) => i));
-  const inputs = $derived(Array.from({ length: iCount }, (_, i) => i));
-  const outputs = $derived(Array.from({ length: qCount }, (_, i) => i));
   /** In RUN the program owns Q; otherwise a click forces it. */
   const qForce = $derived(plc.status?.run_state !== "run");
 
-  const registers = $derived(Array.from({ length: rCount }, (_, i) => i));
-  const internalRegs = $derived(Array.from({ length: mrCount }, (_, i) => i));
+  const registers = $derived(
+    visibleIndexes("holding", plc.memoryConfig.data16, plc.memory.holding_registers?.length ?? 0, MAX_SHOW_WORDS)
+  );
+  const internalRegs = $derived(
+    visibleIndexes("memory_word", plc.memoryConfig.internal16, plc.memory.memory_words?.length ?? 0, MAX_SHOW_WORDS)
+  );
 
-  function commitWord(index: number, raw: string) {
-    const v = Number(raw);
-    if (!Number.isFinite(v) || v < 0 || v > 65535) return;
-    plc.setHolding(index, Math.floor(v));
-  }
-
-  function commitMr(index: number, raw: string) {
-    const v = Number(raw);
-    if (!Number.isFinite(v) || v < 0 || v > 65535) return;
-    plc.setMemoryWord(index, Math.floor(v));
+  /** Normal allocation-based count used by the classic range caption. */
+  function normalCount(allocated: number, available: number, limit: number): number {
+    return Math.max(0, Math.min(allocated, limit, Math.max(0, available)));
   }
 
   function rangeNote(prefix: string, allocated: number, shown: number): string {
@@ -68,6 +66,18 @@
     }
     return `${prefix}0–${prefix}${last}`;
   }
+
+  /** Caption for a section in either all-allocated or only-used mode. */
+  function sectionNote(
+    prefix: string,
+    allocated: number,
+    normalShown: number,
+    usedShown: number,
+  ): string {
+    if (!onlyUsed) return rangeNote(prefix, allocated, normalShown);
+    if (allocated < 1) return "none allocated";
+    return `used in program: ${usedShown} of ${allocated} allocated`;
+  }
 </script>
 
 <div class="mem-view">
@@ -76,10 +86,21 @@
       <h1>Process image</h1>
       <p>
         Live I / Q / M / R / MR. Ranges follow <strong>Memory allocation</strong>. M and MR appear on
-        Modbus only via an explicit Translation Matrix rule (never identity fallback).
+        Modbus only via an explicit Translation Matrix rule (never identity fallback). Use
+        <strong>Only used in program</strong> to hide addresses not referenced by any ladder network.
       </p>
     </div>
     <div class="tia-actions">
+      <button
+        type="button"
+        class="tia-btn"
+        class:active={onlyUsed}
+        aria-pressed={onlyUsed}
+        title="Pokaż tylko adresy użyte w programie drabinkowym"
+        onclick={() => (onlyUsed = !onlyUsed)}
+      >
+        {onlyUsed ? "Show all allocated" : "Only used in program"}
+      </button>
       <button type="button" class="tia-btn" onclick={() => plc.setView("alloc")}>Memory allocation</button>
       <button type="button" class="tia-btn" onclick={() => plc.setView("tags")}>PLC tags</button>
       <button type="button" class="tia-btn" onclick={() => plc.resetMemory()}>Reset I/O</button>
@@ -89,7 +110,7 @@
   <div class="mem-body">
     <section>
       <div class="sec-title">
-        Inputs I <span>({rangeNote("I", plc.memoryConfig.inputs, iCount)} · click = force)</span>
+        Inputs I <span>({sectionNote("I", plc.memoryConfig.inputs, normalCount(plc.memoryConfig.inputs, plc.memory.discrete_inputs?.length ?? 0, MAX_SHOW_BITS), inputs.length)} · click = force)</span>
       </div>
       <div class="tia-table-wrap">
         <table class="tia-table">
@@ -121,6 +142,9 @@
                 <td class="comment">{sym?.comment ?? ""}</td>
               </tr>
             {/each}
+            {#if onlyUsed && inputs.length === 0}
+              <tr><td colspan="4" class="empty-row">No inputs used in the program.</td></tr>
+            {/if}
           </tbody>
         </table>
       </div>
@@ -128,7 +152,7 @@
 
     <section>
       <div class="sec-title">
-        Outputs Q <span>({rangeNote("Q", plc.memoryConfig.outputs, qCount)}{qForce ? " · click = force" : ""})</span>
+        Outputs Q <span>({sectionNote("Q", plc.memoryConfig.outputs, normalCount(plc.memoryConfig.outputs, plc.memory.coils?.length ?? 0, MAX_SHOW_BITS), outputs.length)}{qForce ? " · click = force" : ""})</span>
       </div>
       <div class="tia-table-wrap">
         <table class="tia-table">
@@ -168,6 +192,9 @@
                 <td class="comment">{sym?.comment ?? ""}</td>
               </tr>
             {/each}
+            {#if onlyUsed && outputs.length === 0}
+              <tr><td colspan="4" class="empty-row">No outputs used in the program.</td></tr>
+            {/if}
           </tbody>
         </table>
       </div>
@@ -175,7 +202,7 @@
 
     <section>
       <div class="sec-title">
-        Markers M <span>({rangeNote("M", plc.memoryConfig.markers, mCount)} · click = force)</span>
+        Markers M <span>({sectionNote("M", plc.memoryConfig.markers, normalCount(plc.memoryConfig.markers, plc.memory.memory_bits?.length ?? 0, MAX_SHOW_BITS), markers.length)} · click = force)</span>
       </div>
       <div class="tia-table-wrap">
         <table class="tia-table">
@@ -207,6 +234,9 @@
                 <td class="comment">{sym?.comment ?? ""}</td>
               </tr>
             {/each}
+            {#if onlyUsed && markers.length === 0}
+              <tr><td colspan="4" class="empty-row">No markers used in the program.</td></tr>
+            {/if}
           </tbody>
         </table>
       </div>
@@ -214,7 +244,7 @@
 
     <section>
       <div class="sec-title">
-        Holding R <span>({rangeNote("R", plc.memoryConfig.data16, rCount)} · edit value)</span>
+        Holding R <span>({sectionNote("R", plc.memoryConfig.data16, normalCount(plc.memoryConfig.data16, plc.memory.holding_registers?.length ?? 0, MAX_SHOW_WORDS), registers.length)} · edit value)</span>
       </div>
       <div class="tia-table-wrap">
         <table class="tia-table">
@@ -233,18 +263,20 @@
                 <td class="c-addr mono">R{i}</td>
                 <td class="c-name">{sym?.name ?? ""}</td>
                 <td class="c-val">
-                  <input
+                  <NumberInput
                     class="reg-input"
-                    type="number"
-                    min="0"
-                    max="65535"
+                    max={65535}
+                    label="R{i}"
                     value={plc.memory.holding_registers?.[i] ?? 0}
-                    onchange={(e) => commitWord(i, e.currentTarget.value)}
+                    onchange={(n) => void plc.setHolding(i, n)}
                   />
                 </td>
                 <td class="comment">{sym?.comment ?? ""}</td>
               </tr>
             {/each}
+            {#if onlyUsed && registers.length === 0}
+              <tr><td colspan="4" class="empty-row">No holding registers used in the program.</td></tr>
+            {/if}
           </tbody>
         </table>
       </div>
@@ -255,7 +287,7 @@
 
     <section>
       <div class="sec-title">
-        Internal MR <span>({rangeNote("MR", plc.memoryConfig.internal16, mrCount)} · edit value)</span>
+        Internal MR <span>({sectionNote("MR", plc.memoryConfig.internal16, normalCount(plc.memoryConfig.internal16, plc.memory.memory_words?.length ?? 0, MAX_SHOW_WORDS), internalRegs.length)} · edit value)</span>
       </div>
       <div class="tia-table-wrap">
         <table class="tia-table">
@@ -274,18 +306,20 @@
                 <td class="c-addr mono">MR{i}</td>
                 <td class="c-name">{sym?.name ?? ""}</td>
                 <td class="c-val">
-                  <input
+                  <NumberInput
                     class="reg-input"
-                    type="number"
-                    min="0"
-                    max="65535"
+                    max={65535}
+                    label="MR{i}"
                     value={plc.memory.memory_words?.[i] ?? 0}
-                    onchange={(e) => commitMr(i, e.currentTarget.value)}
+                    onchange={(n) => void plc.setMemoryWord(i, n)}
                   />
                 </td>
                 <td class="comment">{sym?.comment ?? ""}</td>
               </tr>
             {/each}
+            {#if onlyUsed && internalRegs.length === 0}
+              <tr><td colspan="4" class="empty-row">No internal registers used in the program.</td></tr>
+            {/if}
           </tbody>
         </table>
       </div>
@@ -347,7 +381,7 @@
     padding: 2px 0;
     border: 1px solid var(--tia-border);
     border-radius: 3px;
-    background: #eef2f5;
+    background: var(--bg-card-2);
     font-family: var(--font-mono);
     font-size: inherit;
     font-weight: 700;
@@ -358,22 +392,32 @@
     cursor: pointer;
   }
   .bit.on {
-    background: var(--tia-online);
-    color: #fff;
+    background: var(--green);
+    color: var(--accent-contrast);
     border-color: var(--tia-online);
   }
-  .reg-input {
+  .mem-body :global(.reg-input) {
     width: 68px;
     text-align: right;
     font-family: var(--font-mono);
     border: 1px solid var(--tia-border);
     border-radius: 3px;
     padding: 1px 4px;
-    background: #fff;
+    background: var(--bg-card);
   }
   .bank-note {
     margin: 6px 2px 0;
     font-size: 10px;
     color: var(--tia-muted);
+  }
+  .empty-row {
+    text-align: center;
+    font-size: 11px;
+    color: var(--tia-muted);
+  }
+  .tia-btn.active {
+    background: var(--accent);
+    border-color: var(--accent-hover);
+    color: var(--accent-contrast);
   }
 </style>

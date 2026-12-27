@@ -1,726 +1,306 @@
 <script lang="ts">
   /**
-   * Dialog: assign I / Q / M / R / R1.x variables to ladder element.
+   * Properties of one instruction. Every address is one box that takes an
+   * address or the name of a tag and is checked while it is typed. The rules are
+   * the same as for typing on the diagram: `elementFields`.
    */
-  import type { Address, CmpOp, LadderElement, MathOp, MemArea } from "../../../shared/lib/types";
+  import { untrack } from "svelte";
+  import Dialog from "../../../shared/components/Dialog.svelte";
+  import type { CmpOp, LadderElement, MathOp } from "../../../shared/lib/types";
   import { plc } from "../../../shared/stores/plc.svelte";
-  import type { ElementType } from "../elements/_shared/types";
+  import { getRegistryEntry } from "../elements";
+  import { formatAddress } from "../lib/addressFormat";
   import {
-    ADDRESS_HELP_MD,
-    formToAddress,
-    formatAddress,
-    parseVarString,
-    type VarPrefix,
-    wordOperandError,
-  } from "../lib/addressFormat";
-  import { instanceNumberError } from "../lib/instanceNumbers";
-  import {
-    isBitElement,
-    isCounterType,
-    isTimerType,
-  } from "../elements";
+    convertElement,
+    fieldsOf,
+    fieldText,
+    refusal,
+    symbolAt,
+    timeText,
+    TYPE_NAMES,
+    typeFamily,
+    writeField,
+    writeFields,
+    type FieldDef,
+  } from "../lib/elementFields";
+  import { COMPARE_OPS, MATH_OPS, TYPE_HELP } from "../lib/elementHelp";
+  import { ladder } from "../lib/ladderEditing.svelte";
+  import ValueInput from "./shared/ValueInput.svelte";
 
   interface Props {
     element: LadderElement;
-    open: boolean;
+    /** Text above the element that replaces the name of the tag. */
     label?: string;
+    subtitle?: string;
     onClose: () => void;
     onApply: (el: LadderElement, label: string) => void;
   }
+  let { element, label = "", subtitle = "", onClose, onApply }: Props = $props();
 
-  let { element, open, label = "", onClose, onApply }: Props = $props();
+  const uid = $props.id();
+  // One dialog edits one element; the drafts belong to the person who types.
+  let draft = $state.raw(untrack(() => $state.snapshot(element) as LadderElement));
+  let caption = $state(untrack(() => label));
+  const textsOf = (el: LadderElement) =>
+    Object.fromEntries(fieldsOf(el.type).map((f) => [f.key, fieldText(el, f.key)]));
+  let texts = $state<Record<string, string>>(untrack(() => textsOf(draft)));
+  let touched = $state<Record<string, boolean>>({});
+  /** Why the last key was not let in; gone with the next good one. */
+  let refused = $state<Record<string, string>>({});
 
-  let showHelp = $state(false);
-  let quick = $state("");
-  let parseError = $state("");
-  let labelInput = $state("");
+  const fields = $derived(fieldsOf(draft.type));
+  const family = $derived(typeFamily(draft.type));
+  const ops = $derived(draft.type === "math" ? MATH_OPS : draft.type === "compare" ? COMPARE_OPS : []);
+  const result = $derived(writeFields(draft, texts, ladder.fieldContext()));
 
-  // Primary address form (contacts/coils)
-  let prefix = $state<VarPrefix>("I");
-  let index = $state(0);
-  let bit = $state(0);
-  let useBit = $state(false);
-  /** Switchable sub-type for bit elements (NO/NC/edge · coil//coil/SET/RESET). */
-  let selectedType = $state<ElementType>("contact_no");
+  const errorOf = (f: FieldDef) => refused[f.key] || (touched[f.key] ? (result.errors[f.key] ?? "") : "");
 
-  // FB fields
-  let presetMs = $state(1000);
-  let timerIndex = $state(0);
-  let presetC = $state(10);
-  let counterIndex = $state(0);
-  let mathOp = $state<MathOp>("add");
-  let cmpOp = $state<CmpOp>("ge");
-
-  // Multi-address for math/move/compare
-  let addrA = $state("R0");
-  let addrB = $state("R1");
-  let addrDest = $state("R2");
-  let addrDone = $state("Q1");
-  let addrReset = $state("I3");
-
-  const isBit = $derived(isBitElement(element.type));
-  const isTimer = $derived(isTimerType(element.type));
-  const isCounter = $derived(isCounterType(element.type));
-  const isMath = $derived(element.type === "math");
-  const isMove = $derived(element.type === "move");
-  const isCmp = $derived(element.type === "compare");
-  const isWire = $derived(element.type === "wire");
-  const isContactFamily = $derived(
-    (["contact_no", "contact_nc", "contact_rising", "contact_falling"] as string[]).includes(
-      element.type
-    )
-  );
-  const isCoilFamily = $derived(
-    (["coil", "coil_negated", "coil_set", "coil_reset"] as string[]).includes(element.type)
-  );
-
-  $effect(() => {
-    if (!open) return;
-    showHelp = false;
-    parseError = "";
-    quick = "";
-    labelInput = label;
-    selectedType = element.type;
-    syncFromElement(element);
-  });
-
-  function syncFromElement(el: LadderElement) {
-    if ("address" in el) {
-      const a = el.address;
-      if (a.area === "discrete") prefix = "I";
-      else if (a.area === "coil") prefix = "Q";
-      else if (a.area === "memory_bit") prefix = "M";
-      else if (a.area === "memory_word") prefix = "MR";
-      else prefix = "R";
-      index = a.index;
-      bit = a.bit ?? 0;
-      useBit = a.bit != null;
-      quick = formatAddress(a);
+  /** What the typed text means: the tag at an address, or the address of a tag. */
+  function meaning(f: FieldDef): string {
+    if (result.errors[f.key]) return f.hint ?? "";
+    const text = (texts[f.key] ?? "").trim();
+    if (!text) return f.hint ?? "";
+    if (f.kind === "time") {
+      const r = writeField(draft, f.key, text, ladder.fieldContext());
+      const ms = r.ok && "preset_ms" in r.element ? r.element.preset_ms : 0;
+      return `${timeText(ms)} = ${ms} ms`;
     }
-    if (el.type === "ton" || el.type === "tof" || el.type === "rto") {
-      presetMs = el.preset_ms;
-      timerIndex = el.timer_index;
-      addrDone = el.done_address ? formatAddress(el.done_address) : "Q1";
-      if (el.type === "rto") {
-        addrReset = el.reset_address ? formatAddress(el.reset_address) : "I4";
-      }
-    }
-    if (el.type === "ctu") {
-      presetC = el.preset;
-      counterIndex = el.counter_index;
-      addrDone = el.done_address ? formatAddress(el.done_address) : "Q2";
-      addrReset = el.reset_address ? formatAddress(el.reset_address) : "I3";
-    }
-    if (el.type === "ctd") {
-      presetC = el.preset;
-      counterIndex = el.counter_index;
-      addrDone = el.done_address ? formatAddress(el.done_address) : "Q2";
-      addrReset = el.load_address ? formatAddress(el.load_address) : "I5";
-    }
-    if (el.type === "math") {
-      mathOp = el.op;
-      addrA = formatAddress(el.a);
-      addrB = formatAddress(el.b);
-      addrDest = formatAddress(el.dest);
-    }
-    if (el.type === "move") {
-      addrA = formatAddress(el.source);
-      addrDest = formatAddress(el.dest);
-    }
-    if (el.type === "compare") {
-      cmpOp = el.op;
-      addrA = formatAddress(el.a);
-      addrB = formatAddress(el.b);
-    }
+    if (f.kind !== "bit" && f.kind !== "word") return "";
+    const address = (result.element as unknown as Record<string, Parameters<typeof formatAddress>[0]>)[f.key]!;
+    const tag = symbolAt(plc.symbols, address);
+    const name = tag ? [tag.name, tag.comment].filter(Boolean).join(" · ") : "Brak tagu dla tego adresu";
+    return `${formatAddress(address)} · ${name}`;
   }
 
-  function applyQuick() {
-    const p = parseVarString(quick);
-    if (!p) {
-      parseError = "Invalid address. Examples: I0, Q1, M2, MR5.3, R10, R1.5";
-      return;
-    }
-    parseError = "";
-    prefix = p.prefix;
-    index = p.index;
-    bit = p.bit ?? 0;
-    useBit = p.bit != null;
-    quick = p.display;
-  }
-
-  function primaryAddress(): Address {
-    return formToAddress(prefix, index, useBit ? bit : null, useBit);
-  }
-
-  function allocLimit(area: MemArea): number | null {
-    const c = plc.memoryConfig;
-    switch (area) {
-      case "discrete":
-        return c.inputs;
-      case "coil":
-        return c.outputs;
-      case "memory_bit":
-        return c.markers;
-      case "holding":
-        return c.data16;
-      case "memory_word":
-        return c.internal16;
-      default:
-        return null; // input_reg: not allocation-bounded
-    }
-  }
-
-  /** Holding banks for TV/CV/T/C (engine status) are outside user data16 — always valid. */
-  function isTimerCounterBank(a: Address): boolean {
-    if (a.area !== "holding") return false;
-    const i = a.index;
-    return (i >= 2048 && i < 2048 + 512) || (i >= 3072 && i < 3072 + 512);
-  }
-
-  function allocError(a: Address): string | null {
-    if (isTimerCounterBank(a)) return null;
-    const lim = allocLimit(a.area);
-    if (lim != null && a.index >= lim) {
-      return `${formatAddress(a)} is outside the allocated range (0–${Math.max(0, lim - 1)}). Raise it in Memory allocation.`;
-    }
-    return null;
-  }
-
-  function mustParse(s: string, label: string): Address | null {
-    const p = parseVarString(s);
-    if (!p) {
-      parseError = `Invalid address (${label}): ${s}`;
-      return null;
-    }
-    const e = allocError(p.address);
-    if (e) {
-      parseError = `${label}: ${e}`;
-      return null;
-    }
-    return p.address;
-  }
-
-  /** An operand of MATH, MOVE or CMP, which work on whole words. */
-  function mustParseWord(s: string, label: string): Address | null {
-    const address = mustParse(s, label);
-    const e = address && wordOperandError(address);
-    if (e) {
-      parseError = `${label}: ${e}`;
-      return null;
-    }
-    return address;
+  function setType(type: LadderElement["type"]) {
+    if (type === draft.type) return;
+    // Keep what is typed: write the good values, then carry the rest over.
+    const old = texts;
+    const next = convertElement(result.element, type);
+    const from: Record<string, string> = { load_address: "reset_address", reset_address: "load_address" };
+    draft = next;
+    refused = {};
+    texts = Object.fromEntries(
+      fieldsOf(type).map((f) => [f.key, old[f.key] ?? old[from[f.key] ?? ""] ?? fieldText(next, f.key)]),
+    );
   }
 
   function apply() {
-    parseError = "";
-    let next: LadderElement = { ...element } as LadderElement;
-
-    if (isBit && "address" in next) {
-      const primary = primaryAddress();
-      const e = allocError(primary);
-      if (e) {
-        parseError = e;
-        return;
-      }
-      next = {
-        type: selectedType,
-        id: element.id,
-        address: primary,
-      } as LadderElement;
-    } else if (isTimer && (next.type === "ton" || next.type === "tof" || next.type === "rto")) {
-      if (timerIndex >= plc.memoryConfig.timers) {
-        parseError = `Timer T${timerIndex} exceeds allocation (0–${Math.max(0, plc.memoryConfig.timers - 1)}). Raise Timers in Memory allocation.`;
-        return;
-      }
-      const taken = instanceNumberError(element, Math.max(0, timerIndex), plc.program);
-      if (taken) {
-        parseError = taken;
-        return;
-      }
-      const done = mustParse(addrDone, "done");
-      if (!done) return;
-      next = {
-        ...next,
-        preset_ms: Math.max(1, presetMs),
-        timer_index: Math.max(0, timerIndex),
-        done_address: done,
-      };
-      if (next.type === "rto") {
-        const rst = mustParse(addrReset, "reset");
-        if (!rst) return;
-        next = { ...next, reset_address: rst };
-      }
-    } else if (next.type === "ctu") {
-      if (counterIndex >= plc.memoryConfig.counters) {
-        parseError = `Counter C${counterIndex} exceeds allocation (0–${Math.max(0, plc.memoryConfig.counters - 1)}). Raise Counters in Memory allocation.`;
-        return;
-      }
-      const taken = instanceNumberError(element, Math.max(0, counterIndex), plc.program);
-      if (taken) {
-        parseError = taken;
-        return;
-      }
-      const done = mustParse(addrDone, "done");
-      const rst = mustParse(addrReset, "reset");
-      if (!done || !rst) return;
-      next = {
-        ...next,
-        preset: Math.max(1, presetC),
-        counter_index: Math.max(0, counterIndex),
-        done_address: done,
-        reset_address: rst,
-      };
-    } else if (next.type === "ctd") {
-      if (counterIndex >= plc.memoryConfig.counters) {
-        parseError = `Counter C${counterIndex} exceeds allocation (0–${Math.max(0, plc.memoryConfig.counters - 1)}). Raise Counters in Memory allocation.`;
-        return;
-      }
-      const taken = instanceNumberError(element, Math.max(0, counterIndex), plc.program);
-      if (taken) {
-        parseError = taken;
-        return;
-      }
-      const done = mustParse(addrDone, "done");
-      const ld = mustParse(addrReset, "load");
-      if (!done || !ld) return;
-      next = {
-        ...next,
-        preset: Math.max(1, presetC),
-        counter_index: Math.max(0, counterIndex),
-        done_address: done,
-        load_address: ld,
-      };
-    } else if (next.type === "math") {
-      const a = mustParseWord(addrA, "A");
-      const b = mustParseWord(addrB, "B");
-      const d = mustParseWord(addrDest, "dest");
-      if (!a || !b || !d) return;
-      next = { ...next, op: mathOp, a, b, dest: d };
-    } else if (next.type === "move") {
-      const s = mustParseWord(addrA, "source");
-      const d = mustParseWord(addrDest, "dest");
-      if (!s || !d) return;
-      next = { ...next, source: s, dest: d };
-    } else if (next.type === "compare") {
-      const a = mustParseWord(addrA, "A");
-      const b = mustParseWord(addrB, "B");
-      if (!a || !b) return;
-      next = { ...next, op: cmpOp, a, b };
-    } else if (isWire) {
-      // nothing
+    touched = Object.fromEntries(fields.map((f) => [f.key, true]));
+    const bad = fields.find((f) => result.errors[f.key]);
+    if (bad) {
+      document.getElementById(`${uid}-${bad.key}`)?.focus();
+      return;
     }
-
-    onApply(next, labelInput.trim().slice(0, 10));
-    onClose();
+    onApply(result.element, caption);
   }
 
-  function onKey(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      if (showHelp) showHelp = false;
-      else onClose();
-    }
+  /** Arrow keys choose in a row of radio buttons. */
+  function onRadioKey(e: KeyboardEvent) {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const all = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>("button")];
+    const next = all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length];
+    next?.focus();
+    next?.click();
   }
 
-  const typeLabel = $derived(element.type.replaceAll("_", " ").toUpperCase());
+  const ink = "currentColor";
 </script>
 
-{#if open}
-  <div class="backdrop" onclick={onClose} onkeydown={onKey} role="presentation">
-    <div
-      class="dlg"
-      onclick={(e) => e.stopPropagation()}
-      onkeydown={onKey}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="dlg-title"
-      tabindex="-1"
-    >
-      <header class="dlg-h">
-        <div>
-          <h2 id="dlg-title">Element properties</h2>
-          <p class="sub">{typeLabel} · <code>{element.id}</code></p>
-        </div>
-        <div class="hdr-actions">
-          <button type="button" class="tia-btn" onclick={() => (showHelp = !showHelp)}>
-            {showHelp ? "← Back" : "Help"}
-          </button>
-          <button type="button" class="tia-btn" onclick={onClose}>✕</button>
-        </div>
-      </header>
-
-      {#if showHelp}
-        <div class="help-body">
-          {#each ADDRESS_HELP_MD.split("\n") as line}
-            {#if line.startsWith("# ")}
-              <h3>{line.slice(2)}</h3>
-            {:else if line.startsWith("## ")}
-              <h4>{line.slice(3)}</h4>
-            {:else if line.startsWith("|")}
-              <div class="md-row">{line}</div>
-            {:else if line.startsWith("```")}
-              <!-- skip fence -->
-            {:else if line.trim() === ""}
-              <div class="sp"></div>
-            {:else}
-              <p>{line}</p>
-            {/if}
-          {/each}
-        </div>
-      {:else}
-        <div class="dlg-b">
-          <section class="sec">
-            <h3>Symbol / label (max 10 chars)</h3>
-            <div class="row">
-              <input
-                class="grow"
-                maxlength="10"
-                placeholder="e.g. BTN_START, M1_on, Motor_Run"
-                bind:value={labelInput}
-              />
-              <span class="muted">shown above the element</span>
-            </div>
-          </section>
-
-          {#if isBit}
-            <section class="sec">
-              <h3>Element type</h3>
-              <div class="row">
-                <label class="grow">
-                  Type
-                  <select bind:value={selectedType}>
-                    {#if isContactFamily}
-                      <optgroup label="Contacts">
-                        <option value="contact_no">—│ │—  NO contact</option>
-                        <option value="contact_nc">—│/│—  NC contact</option>
-                        <option value="contact_rising">—│P│—  Rising edge ↑</option>
-                        <option value="contact_falling">—│N│—  Falling edge ↓</option>
-                      </optgroup>
-                    {/if}
-                    {#if isCoilFamily}
-                      <optgroup label="Coils / outputs">
-                        <option value="coil">—( )—  Coil</option>
-                        <option value="coil_negated">—(/)—  Negated coil</option>
-                        <option value="coil_set">—(S)—  SET (latch)</option>
-                        <option value="coil_reset">—(R)—  RESET (unlatch)</option>
-                      </optgroup>
-                    {/if}
-                  </select>
-                </label>
-              </div>
-            </section>
-
-            <section class="sec">
-              <h3>Variable address (I / Q / M / R)</h3>
-              <div class="row">
-                <label>
-                  Prefix
-                  <select bind:value={prefix}>
-                    <option value="I">I — Input</option>
-                    <option value="Q">Q — Output</option>
-                    <option value="M">M — Marker bit</option>
-                    <option value="MR">MR — Internal register</option>
-                    <option value="R">R — Holding register</option>
-                    <option value="IW">IW — Input register</option>
-                    <option value="TV">TV — Timer value (ET ms)</option>
-                    <option value="CV">CV — Counter value</option>
-                    <option value="T">T — Timer done bit</option>
-                    <option value="C">C — Counter done bit</option>
-                  </select>
-                </label>
-                <label>
-                  Number
-                  <input type="number" min="0" max="65535" bind:value={index} />
-                </label>
-                <label class="chk">
-                  <input
-                    type="checkbox"
-                    bind:checked={useBit}
-                    disabled={prefix === "I" ||
-                      prefix === "Q" ||
-                      prefix === "M" ||
-                      prefix === "T" ||
-                      prefix === "C" ||
-                      prefix === "TV" ||
-                      prefix === "CV"}
-                  />
-                  Bit (0–15)
-                </label>
-                <label>
-                  Bit
-                  <input
-                    type="number"
-                    min="0"
-                    max="15"
-                    bind:value={bit}
-                    disabled={!useBit}
-                  />
-                </label>
-              </div>
-              <p class="preview">
-                Preview: <strong>{formatAddress(primaryAddress())}</strong>
-              </p>
-            </section>
-
-            <section class="sec">
-              <h3>Quick address</h3>
-              <div class="row">
-                <input
-                  class="grow"
-                  placeholder="e.g. I0, R10, TV0, CV1, MOVE TV0→R20"
-                  bind:value={quick}
-                  onkeydown={(e) => e.key === "Enter" && applyQuick()}
-                />
-                <button type="button" class="tia-btn" onclick={applyQuick}>Parse</button>
-              </div>
-            </section>
-          {:else if isTimer}
-            <section class="sec">
-              <h3>Timer</h3>
-              <div class="row">
-                <label>PT [ms] <input type="number" min="1" bind:value={presetMs} /></label>
-                <label>Timer index <input type="number" min="0" bind:value={timerIndex} /></label>
-                <label class="grow">Done (Q/M/R.x) <input bind:value={addrDone} /></label>
-                {#if element.type === "rto"}
-                  <label class="grow">Reset <input bind:value={addrReset} /></label>
-                {/if}
-              </div>
-            </section>
-          {:else if isCounter}
-            <section class="sec">
-              <h3>Counter</h3>
-              <div class="row">
-                <label>PV <input type="number" min="1" bind:value={presetC} /></label>
-                <label>Counter index <input type="number" min="0" bind:value={counterIndex} /></label>
-                <label class="grow">Done <input bind:value={addrDone} /></label>
-                <label class="grow"
-                  >{element.type === "ctd" ? "Load" : "Reset"}
-                  <input bind:value={addrReset} /></label
-                >
-              </div>
-            </section>
-          {:else if isMath}
-            <section class="sec">
-              <h3>Math</h3>
-              <div class="row">
-                <label>
-                  Op
-                  <select bind:value={mathOp}>
-                    <option value="add">ADD</option>
-                    <option value="sub">SUB</option>
-                    <option value="mul">MUL</option>
-                    <option value="div">DIV</option>
-                  </select>
-                </label>
-                <label class="grow">A <input bind:value={addrA} placeholder="R0" /></label>
-                <label class="grow">B <input bind:value={addrB} placeholder="R1" /></label>
-                <label class="grow">Dest <input bind:value={addrDest} placeholder="R2" /></label>
-              </div>
-            </section>
-          {:else if isMove}
-            <section class="sec">
-              <h3>MOVE</h3>
-              <div class="row">
-                <label class="grow">Source <input bind:value={addrA} /></label>
-                <label class="grow">Dest <input bind:value={addrDest} /></label>
-              </div>
-            </section>
-          {:else if isCmp}
-            <section class="sec">
-              <h3>Compare</h3>
-              <div class="row">
-                <label>
-                  Op
-                  <select bind:value={cmpOp}>
-                    <option value="eq">==</option>
-                    <option value="ne">&lt;&gt;</option>
-                    <option value="gt">&gt;</option>
-                    <option value="ge">&gt;=</option>
-                    <option value="lt">&lt;</option>
-                    <option value="le">&lt;=</option>
-                  </select>
-                </label>
-                <label class="grow">A <input bind:value={addrA} /></label>
-                <label class="grow">B <input bind:value={addrB} /></label>
-              </div>
-            </section>
+<Dialog title={TYPE_NAMES[draft.type]} {subtitle} width={480} {onClose} onSubmit={apply}>
+  {#if family.length > 1}
+    <!-- svelte-ignore a11y_interactive_supports_focus (the buttons inside take the focus) -->
+    <div class="types" role="radiogroup" aria-label="Typ" onkeydown={onRadioKey}>
+      {#each family as type (type)}
+        {@const entry = getRegistryEntry(type)}
+        {@const Glyph = entry.Glyph}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={type === draft.type}
+          aria-label={TYPE_NAMES[type]}
+          title={TYPE_NAMES[type]}
+          tabindex={type === draft.type ? 0 : -1}
+          onclick={() => setType(type)}
+        >
+          {#if "address" in draft}
+            <Glyph element={entry.def.create()} strokeIn={ink} strokeOut={ink} strokeBody={ink} fillCoil="none" sw={2} active={false} />
           {:else}
-            <p class="muted">Ten element nie ma konfigurowalnego adresu.</p>
+            <b>{type.toUpperCase()}</b>
           {/if}
-
-          {#if parseError}
-            <p class="err" role="alert">{parseError}</p>
-          {/if}
-        </div>
-
-        <footer class="dlg-f">
-          <button type="button" class="tia-btn" onclick={() => (showHelp = true)}>Help</button>
-          <div class="spacer"></div>
-          <button type="button" class="tia-btn" onclick={onClose}>Anuluj</button>
-          <button type="button" class="tia-btn tia-btn-primary" onclick={apply}>Zastosuj</button>
-        </footer>
-      {/if}
+        </button>
+      {/each}
     </div>
-  </div>
-{/if}
+  {/if}
+  <p class="help">{TYPE_HELP[draft.type]}</p>
+
+  {#if ops.length}
+    <!-- svelte-ignore a11y_interactive_supports_focus (the buttons inside take the focus) -->
+    <div class="types ops" role="radiogroup" aria-label="Działanie" onkeydown={onRadioKey}>
+      {#each ops as o (o.op)}
+        {@const on = "op" in draft && draft.op === o.op}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={on}
+          aria-label={o.name}
+          title={o.name}
+          tabindex={on ? 0 : -1}
+          onclick={() => (draft = { ...draft, op: o.op as MathOp & CmpOp } as LadderElement)}
+          ><b>{o.sign}</b></button
+        >
+      {/each}
+    </div>
+  {/if}
+
+  {#each fields as f, i (f.key)}
+    {@const error = errorOf(f)}
+    <div class="field">
+      <label for="{uid}-{f.key}">{f.label}</label>
+      <div>
+        <ValueInput
+          id="{uid}-{f.key}"
+          bind:value={
+            () => texts[f.key] ?? "",
+            (v) => {
+              texts[f.key] = v;
+              touched[f.key] = true;
+              refused[f.key] = "";
+            }
+          }
+          kind={f.kind}
+          label={f.label}
+          autofocus={i === 0}
+          invalid={!!error}
+          describedBy="{uid}-{f.key}-note"
+          onblur={() => (refused[f.key] = "")}
+          onRefuse={(text) => (refused[f.key] = refusal(draft, f.key, text, ladder.fieldContext()))}
+          placeholder={f.optional ? "puste" : ""}
+        />
+        <small id="{uid}-{f.key}-note" class:error={!!error}>{error || meaning(f)}</small>
+      </div>
+    </div>
+  {/each}
+
+  {#if draft.type !== "wire"}
+    <div class="field">
+      <label for="{uid}-caption">Podpis</label>
+      <div>
+        <input id="{uid}-caption" type="text" maxlength="10" bind:value={caption} autocomplete="off" spellcheck="false" />
+        <small>Do 10 znaków. Puste pole: nazwa tagu.</small>
+      </div>
+    </div>
+    <details>
+      <summary>Jak wpisać adres?</summary>
+      <dl>
+        <dt>I0, Q1, M2</dt>
+        <dd>wejście, wyjście, bit pamięci</dd>
+        <dt>R10, MR5, IW4</dt>
+        <dd>rejestr, rejestr wewnętrzny, rejestr wejściowy</dd>
+        <dt>R10.3, MR5.0</dt>
+        <dd>pojedynczy bit rejestru (0–15)</dd>
+        <dt>T0, C1</dt>
+        <dd>wyjście timera, wyjście licznika</dd>
+        <dt>TV0, CV1</dt>
+        <dd>zmierzony czas, stan licznika</dd>
+        <dt>Start</dt>
+        <dd>nazwa z tablicy tagów</dd>
+      </dl>
+    </details>
+  {/if}
+
+  {#snippet footer()}
+    <button type="button" class="tia-btn" onclick={onClose}>Anuluj</button>
+    <button type="submit" class="tia-btn tia-btn-primary">Zastosuj</button>
+  {/snippet}
+</Dialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 99999;
-    background: rgba(15, 25, 35, 0.5);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
+  .types {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 6px;
   }
-  .dlg {
-    width: min(560px, 100%);
-    max-height: min(86vh, 720px);
-    display: flex;
-    flex-direction: column;
-    background: #f4f6f8;
-    border: 1px solid #7a8a99;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
-    border-radius: 3px;
+  .types button {
+    display: inline-grid;
+    place-items: center;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-card);
+    color: var(--text);
+    cursor: pointer;
   }
-  .dlg-h {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
+  .types button:hover {
+    border-color: var(--accent);
+  }
+  .types button[aria-checked="true"] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .types button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .ops button {
+    height: 36px;
+    font-size: 16px;
+  }
+  .help {
+    color: var(--text-muted);
+  }
+  .field {
+    display: grid;
+    grid-template-columns: 116px 1fr;
     gap: 12px;
-    padding: 12px 14px;
-    background: linear-gradient(180deg, #2a4a62, #1a3a52);
-    color: #fff;
   }
-  .dlg-h h2 {
-    margin: 0;
-    font-size: 15px;
+  .field label {
+    padding-top: 7px;
+    font-weight: 600;
+  }
+  .field input {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 32px;
+    font-size: 13px;
+  }
+  small {
+    display: block;
+    margin-top: 4px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+  small:empty {
+    display: none;
+  }
+  .error {
+    color: var(--red-text);
+    font-weight: 600;
+  }
+  summary {
+    cursor: pointer;
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 3px 14px;
+    margin: 8px 0 0;
+  }
+  dt {
+    font-family: var(--font-mono);
     font-weight: 700;
+    color: var(--text-strong);
   }
-  .sub {
-    margin: 4px 0 0;
-    font-size: 11px;
-    opacity: 0.85;
-  }
-  .sub code {
-    font-family: Consolas, monospace;
-  }
-  .hdr-actions {
-    display: flex;
-    gap: 6px;
-  }
-  .dlg-b {
-    padding: 12px 14px;
-    overflow: auto;
-    flex: 1;
-  }
-  .sec {
-    margin-bottom: 14px;
-    background: #fff;
-    border: 1px solid #c5ccd2;
-    padding: 10px 12px;
-    border-radius: 2px;
-  }
-  .sec h3 {
-    margin: 0 0 8px;
-    font-size: 12px;
-    color: #005f87;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: flex-end;
-  }
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    font-size: 11px;
-    color: #5a6570;
-    min-width: 72px;
-  }
-  label.grow {
-    flex: 1;
-    min-width: 120px;
-  }
-  label.chk {
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
-    padding-bottom: 6px;
-  }
-  input,
-  select {
-    font-size: 12px;
-    padding: 5px 7px;
-    border: 1px solid #9aa3ab;
-    border-radius: 2px;
-    font-family: Consolas, monospace;
-  }
-  .grow {
-    flex: 1;
-  }
-  .preview {
-    margin: 10px 0 0;
-    font-size: 12px;
-  }
-  .preview strong {
-    font-family: Consolas, monospace;
-    color: #003d5c;
-    font-size: 14px;
-  }
-  .err {
-    color: #c00000;
-    font-size: 12px;
-    margin: 0 0 8px;
-  }
-  .muted {
-    color: #5a6570;
-    font-size: 12px;
-  }
-  .dlg-f {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
-    border-top: 1px solid #c5ccd2;
-    background: #e8eef2;
-  }
-  .spacer {
-    flex: 1;
-  }
-  .help-body {
-    padding: 12px 16px 20px;
-    overflow: auto;
-    flex: 1;
-    background: #fff;
-    font-size: 12px;
-    line-height: 1.45;
-    color: #222;
-  }
-  .help-body h3 {
-    margin: 0 0 10px;
-    color: #005f87;
-  }
-  .help-body h4 {
-    margin: 14px 0 6px;
-    color: #003d5c;
-    font-size: 12px;
-  }
-  .help-body p {
-    margin: 0 0 6px;
-  }
-  .md-row {
-    font-family: Consolas, monospace;
-    font-size: 11px;
-    white-space: pre-wrap;
-    color: #333;
-  }
-  .sp {
-    height: 6px;
+  dd {
+    margin: 0;
+    color: var(--text-muted);
   }
 </style>

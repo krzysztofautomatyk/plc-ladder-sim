@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveStrokes, COL_GREEN, COL_BLUE, COL_OFF } from "./strokeColors";
+import { resolveStrokes, COL_GREEN, COL_OFF } from "./strokeColors";
 
 describe("resolveStrokes", () => {
   it("shows everything de-energised when off", () => {
@@ -37,16 +37,16 @@ describe("resolveStrokes", () => {
     expect(s.strokeBody).toBe(COL_GREEN);
   });
 
-  it("draws an energised coil blue with a translucent fill", () => {
+  it("draws an energised coil green with a translucent fill", () => {
     const s = resolveStrokes({
       active: false,
       powerIn: true,
       energized: true,
       isCoil: true,
     });
-    expect(s.strokeOut).toBe(COL_BLUE);
-    expect(s.strokeBody).toBe(COL_BLUE);
-    expect(s.fillCoil).toContain("rgba(21, 101, 192");
+    expect(s.strokeOut).toBe(COL_GREEN);
+    expect(s.strokeBody).toBe(COL_GREEN);
+    expect(s.fillCoil).toContain("rgba(22, 163, 74");
   });
 
   it("never paints a contact blue just because its bit is ON", () => {

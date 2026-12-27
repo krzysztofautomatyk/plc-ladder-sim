@@ -4,13 +4,22 @@
    * Mapping types: Direct · Bit→Register · Register→Bit
    * Write protect: per-rule flag + global Strict / Silent Drop mode.
    */
+  import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import type { MappingType, MemArea, ModbusMapEntry, ModbusTable } from "../../shared/lib/types";
   import { uid } from "../../shared/lib/demoProgram";
   import { copyToClipboard } from "../../shared/lib/copyToClipboard";
   import { downloadText } from "../../shared/lib/downloadText";
   import { registerCsv, registerRows } from "./registerTable";
-  import { defaultLength, modbusDraft as draft, normalizeEntry } from "./modbusDraft.svelte";
+  import {
+    areaFits,
+    defaultLength,
+    fittingRule,
+    modbusDraft as draft,
+    normalizeEntry,
+    ruleMaxima,
+    tableFits,
+  } from "./modbusDraft.svelte";
 
   const mapDirty = $derived(draft.isMapDirty(plc.modbusMap));
   let saveError = $state<string | null>(null);
@@ -92,26 +101,12 @@
     draft.entries = draft.entries.filter((e) => e.id !== id);
   }
 
-  function onMappingTypeChange(e: ModbusMapEntry, t: MappingType) {
-    e.mapping_type = t;
-    e.length = defaultLength(t);
-    // Sensible defaults for PLC / Modbus tables per type.
-    if (t === "bit_to_register") {
-      if (e.plc_area === "holding" || e.plc_area === "input_reg" || e.plc_area === "memory_word") {
-        e.plc_area = "memory_bit";
-      }
-      if (e.modbus_table === "coil" || e.modbus_table === "discrete") {
-        e.modbus_table = "holding";
-      }
-    } else if (t === "register_to_bit") {
-      if (e.plc_area === "coil" || e.plc_area === "discrete" || e.plc_area === "memory_bit") {
-        e.plc_area = "holding";
-      }
-      if (e.modbus_table === "holding" || e.modbus_table === "input_reg") {
-        e.modbus_table = "coil";
-      }
-    }
-    draft.entries = [...draft.entries];
+  /** A change of the type or the area takes along what would not fit any more. */
+  function change(e: ModbusMapEntry, patch: Partial<ModbusMapEntry>) {
+    const next = { ...e, ...patch };
+    if (patch.mapping_type) next.length = defaultLength(patch.mapping_type);
+    const fitted = fittingRule(next, plc.memoryLimits);
+    draft.entries = draft.entries.map((x) => (x.id === e.id ? fitted : x));
   }
 
   async function saveMap() {
@@ -131,6 +126,9 @@
     await plc.setModbusPort(requested);
     if (plc.modbus.port === requested) draft.loadPort(requested);
   }
+
+  const AREAS: MemArea[] = ["discrete", "coil", "memory_bit", "holding", "memory_word", "input_reg"];
+  const TABLES: ModbusTable[] = ["coil", "discrete", "holding", "input_reg"];
 
   const tableLabel = (t: ModbusTable) => {
     switch (t) {
@@ -202,8 +200,8 @@
       <button
         type="button"
         class="tia-btn tia-btn-primary"
-        title="Water tank HR 100–150 live register table"
-        onclick={() => plc.setView("regmap")}>Mapa rejestrów (Water tank)</button
+        title="Live register table of the current project's saved Modbus map"
+        onclick={() => plc.setView("regmap")}>Mapa rejestrów</button
       >
     </div>
   </div>
@@ -216,7 +214,14 @@
       <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
         <label>
           Port
-          <input type="number" min="1" max="65535" bind:value={draft.port} style="width:90px;margin-left:6px" />
+          <NumberInput
+            min={1}
+            max={65535}
+            label="Port"
+            style="width:90px;margin-left:6px"
+            value={draft.port}
+            oninput={(n) => (draft.port = n)}
+          />
         </label>
         <button type="button" class="tia-btn" onclick={applyPort}>Apply port</button>
         <div class="tia-sep" style="width:1px;height:24px;background:var(--tia-border)"></div>
@@ -315,7 +320,7 @@
       {#if mapDirty}
         <p
           role="status"
-          style="margin:0;padding:8px 12px;background:#fff8e1;font-size:12px;border:1px solid var(--tia-border);border-top:none"
+          style="margin:0;padding:8px 12px;background:var(--amber-soft);font-size:12px;border:1px solid var(--tia-border);border-top:none"
         >
           Unsaved changes: Modbus keeps using the saved map until you press Save map.
         </p>
@@ -341,15 +346,16 @@
           </thead>
           <tbody>
             {#each draft.entries as e (e.id)}
+              {@const type = e.mapping_type ?? "direct"}
+              {@const most = ruleMaxima(e, plc.memoryLimits)}
               <tr>
                 <td style="text-align:center">
                   <input type="checkbox" bind:checked={e.enabled} />
                 </td>
                 <td>
                   <select
-                    value={e.mapping_type ?? "direct"}
-                    onchange={(ev) =>
-                      onMappingTypeChange(e, ev.currentTarget.value as MappingType)}
+                    value={type}
+                    onchange={(ev) => change(e, { mapping_type: ev.currentTarget.value as MappingType })}
                     title={coverageHint(e)}
                   >
                     <option value="direct">{typeLabel("direct")}</option>
@@ -360,57 +366,62 @@
                 <td>
                   <select
                     value={e.plc_area}
-                    onchange={(ev) => {
-                      e.plc_area = ev.currentTarget.value as MemArea;
-                      draft.entries = [...draft.entries];
-                    }}
+                    onchange={(ev) => change(e, { plc_area: ev.currentTarget.value as MemArea })}
                   >
-                    <option value="discrete">I</option>
-                    <option value="coil">Q</option>
-                    <option value="memory_bit">M</option>
-                    <option value="holding">R</option>
-                    <option value="memory_word">MR</option>
-                    <option value="input_reg">IW</option>
+                    {#each AREAS as a (a)}
+                      <option value={a} disabled={!areaFits(type, a)}>{areaLabel(a)}</option>
+                    {/each}
                   </select>
                 </td>
                 <td>
-                  <input type="number" min="0" bind:value={e.plc_start} style="width:72px" />
+                  <NumberInput
+                    max={most.plcStart}
+                    label="PLC start"
+                    style="width:72px"
+                    value={e.plc_start}
+                    oninput={(n) => (e.plc_start = n)}
+                  />
                 </td>
                 <td>
-                  <input
-                    type="number"
-                    min="0"
-                    max="15"
-                    bind:value={e.plc_bit_offset}
+                  <!-- A rule exports all 16 bits, so 0 is the only offset that saves. -->
+                  <NumberInput
+                    max={0}
+                    label="Bit offset"
                     style="width:52px"
-                    disabled={(e.mapping_type ?? "direct") !== "register_to_bit"}
-                    title="Only for Register→Bit"
+                    value={e.plc_bit_offset}
+                    oninput={(n) => (e.plc_bit_offset = n)}
+                    disabled={type !== "register_to_bit" || !e.plc_bit_offset}
+                    title="Always 0: Register→Bit exports all 16 bits"
                   />
                 </td>
                 <td>
                   <select
                     value={e.modbus_table}
-                    onchange={(ev) => {
-                      e.modbus_table = ev.currentTarget.value as ModbusTable;
-                      draft.entries = [...draft.entries];
-                    }}
+                    onchange={(ev) => (e.modbus_table = ev.currentTarget.value as ModbusTable)}
                   >
-                    <option value="coil">{tableLabel("coil")}</option>
-                    <option value="discrete">{tableLabel("discrete")}</option>
-                    <option value="holding">{tableLabel("holding")}</option>
-                    <option value="input_reg">{tableLabel("input_reg")}</option>
+                    {#each TABLES as t (t)}
+                      <option value={t} disabled={!tableFits(e, t)}>{tableLabel(t)}</option>
+                    {/each}
                   </select>
                 </td>
                 <td>
-                  <input type="number" min="0" bind:value={e.modbus_start} style="width:72px" />
+                  <NumberInput
+                    max={most.modbusStart}
+                    label="Modbus start"
+                    style="width:72px"
+                    value={e.modbus_start}
+                    oninput={(n) => (e.modbus_start = n)}
+                  />
                 </td>
                 <td>
-                  <input
-                    type="number"
-                    min="1"
-                    bind:value={e.length}
+                  <NumberInput
+                    min={1}
+                    max={type === "direct" ? most.length : 16}
+                    label="Length"
                     style="width:52px"
-                    disabled={(e.mapping_type ?? "direct") !== "direct"}
+                    value={e.length}
+                    oninput={(n) => (e.length = n)}
+                    disabled={type !== "direct"}
                     title="Direct multi-point span; fixed for Bit→Reg / Reg→Bit"
                   />
                 </td>

@@ -7,8 +7,8 @@ import { render } from "svelte/server";
 import UnsavedChangesDialog from "./UnsavedChangesDialog.svelte";
 
 describe("UnsavedChangesDialog", () => {
-  it("lists what will be lost and offers Keep editing before Discard changes", () => {
-    const labels = ["Ladder program (not exported)", "PLC tags (not saved)"];
+  it("lists what will be lost and offers to go back before it offers to discard", () => {
+    const labels = ["Program (niewyeksportowany)", "Tagi PLC (niezapisane)"];
 
     const html = render(UnsavedChangesDialog, {
       props: { labels, onAnswer: vi.fn() },
@@ -18,6 +18,6 @@ describe("UnsavedChangesDialog", () => {
     expect([...html.matchAll(/<li[^>]*>([^<]*)<\/li>/g)].map((m) => m[1])).toEqual(labels);
     expect(
       [...html.matchAll(/<button[^>]*>\s*([^<]*?)\s*<\/button>/g)].map((m) => m[1])
-    ).toEqual(["Keep editing", "Discard changes"]);
+    ).toEqual(["Wróć do edycji", "Odrzuć zmiany"]);
   });
 });

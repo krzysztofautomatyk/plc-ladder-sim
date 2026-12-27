@@ -7,9 +7,12 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::sync::atomic::{fence, AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
+
+use super::compiler::MemArea;
 
 /// Default process-image sizes (IEC-style addressable ranges).
 pub const COIL_COUNT: usize = 4096;
@@ -47,6 +50,37 @@ pub enum PlcRunState {
     Stop,
     Run,
     Fault,
+}
+
+/// One active force on the process image: a value that overrides reads (and
+/// therefore the scan, snapshots and Modbus) until it is released.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ForceRecord {
+    pub area: MemArea,
+    pub index: u16,
+    /// Bit 0–15 inside a word area; absent for whole words and bit areas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bit: Option<u8>,
+    pub value: u16,
+}
+
+type ForceKey = (MemArea, u16, Option<u8>);
+
+/// Overlay a forced holding word on a timer/counter 512-word bank.
+fn apply_block_force(slot: usize, value: u16, base: u16, values: &mut [u16], flags: &mut [bool]) {
+    let base = base as usize;
+    if slot < base || slot >= base + 512 {
+        return;
+    }
+    let offset = slot - base;
+    let index = offset / 2;
+    if offset.is_multiple_of(2) {
+        if let Some(v) = values.get_mut(index) {
+            *v = value;
+        }
+    } else if let Some(v) = flags.get_mut(index) {
+        *v = value != 0;
+    }
 }
 
 /// Full memory snapshot for frontend live view and export.
@@ -107,6 +141,11 @@ pub struct PlcMemory {
     /// Live counter image (always published to UI; also mirrored to holding bank).
     counter_cv: parking_lot::RwLock<Vec<u16>>,
     counter_q: parking_lot::RwLock<Vec<bool>>,
+    /// Active Force Mode overrides. Underlying memory keeps its own value, so
+    /// releasing a force gives control back to the scan without losing it.
+    forces: parking_lot::RwLock<BTreeMap<ForceKey, u16>>,
+    /// Fast check so the scan path skips the force lock when none are active.
+    has_forces: AtomicBool,
 
     run_state: parking_lot::RwLock<PlcRunState>,
     scan_count: AtomicU64,
@@ -179,6 +218,8 @@ impl PlcMemory {
             timer_q: parking_lot::RwLock::new(vec![false; TIMER_INSTANCE_COUNT]),
             counter_cv: parking_lot::RwLock::new(vec![0u16; COUNTER_INSTANCE_COUNT]),
             counter_q: parking_lot::RwLock::new(vec![false; COUNTER_INSTANCE_COUNT]),
+            forces: parking_lot::RwLock::new(BTreeMap::new()),
+            has_forces: AtomicBool::new(false),
             run_state: parking_lot::RwLock::new(PlcRunState::Stop),
             scan_count: AtomicU64::new(0),
             last_scan_us: AtomicU64::new(0),
@@ -253,10 +294,126 @@ impl PlcMemory {
     }
 
     // -------------------------------------------------------------------------
+    // Force Mode — values that override the process image until released
+    // -------------------------------------------------------------------------
+
+    fn force_limit(area: MemArea) -> (&'static str, usize) {
+        match area {
+            MemArea::Coil => ("coil", COIL_COUNT),
+            MemArea::Discrete => ("discrete_input", DISCRETE_INPUT_COUNT),
+            MemArea::Holding => ("holding_register", HOLDING_REGISTER_COUNT),
+            MemArea::InputReg => ("input_register", INPUT_REGISTER_COUNT),
+            MemArea::MemoryBit => ("memory_bit", MEMORY_BIT_COUNT),
+            MemArea::MemoryWord => ("memory_word", MEMORY_WORD_COUNT),
+        }
+    }
+
+    fn forced_value(&self, area: MemArea, index: u16, bit: Option<u8>) -> Option<u16> {
+        self.forces.read().get(&(area, index, bit)).copied()
+    }
+
+    fn forced_word(&self, area: MemArea, index: u16, raw: u16) -> u16 {
+        let forces = self.forces.read();
+        let mut out = forces.get(&(area, index, None)).copied().unwrap_or(raw);
+        for bit in 0..16u8 {
+            if let Some(&value) = forces.get(&(area, index, Some(bit))) {
+                let mask = 1u16 << bit;
+                if value != 0 {
+                    out |= mask;
+                } else {
+                    out &= !mask;
+                }
+            }
+        }
+        out
+    }
+
+    /// Override one bit, whole word or register. Validates the address and value
+    /// before anything changes, so an error leaves the forces untouched.
+    pub fn set_force(
+        &self,
+        area: MemArea,
+        index: u16,
+        bit: Option<u8>,
+        value: u16,
+    ) -> Result<(), MemoryError> {
+        let (label, limit) = Self::force_limit(area);
+        if index as usize >= limit {
+            return Err(MemoryError::OutOfRange {
+                area: label,
+                addr: index,
+            });
+        }
+        let is_bit_area = matches!(area, MemArea::Coil | MemArea::Discrete | MemArea::MemoryBit);
+        if is_bit_area {
+            if bit.is_some() {
+                return Err(MemoryError::InvalidForceBit {
+                    area: label,
+                    bit: bit.unwrap_or(0),
+                });
+            }
+            if value > 1 {
+                return Err(MemoryError::InvalidForceValue { area: label, value });
+            }
+        } else {
+            if let Some(b) = bit {
+                if b >= 16 {
+                    return Err(MemoryError::InvalidForceBit {
+                        area: label,
+                        bit: b,
+                    });
+                }
+                if value > 1 {
+                    return Err(MemoryError::InvalidForceValue { area: label, value });
+                }
+            }
+        }
+        self.forces.write().insert((area, index, bit), value);
+        self.has_forces.store(true, Ordering::Release);
+        Ok(())
+    }
+
+    /// Releases one force; `true` when it was active.
+    pub fn release_force(&self, area: MemArea, index: u16, bit: Option<u8>) -> bool {
+        let mut forces = self.forces.write();
+        let removed = forces.remove(&(area, index, bit)).is_some();
+        if forces.is_empty() {
+            self.has_forces.store(false, Ordering::Release);
+        }
+        removed
+    }
+
+    pub fn release_all_forces(&self) -> usize {
+        let mut forces = self.forces.write();
+        let removed = forces.len();
+        forces.clear();
+        self.has_forces.store(false, Ordering::Release);
+        removed
+    }
+
+    pub fn forces(&self) -> Vec<ForceRecord> {
+        self.forces
+            .read()
+            .iter()
+            .map(|(&(area, index, bit), &value)| ForceRecord {
+                area,
+                index,
+                bit,
+                value,
+            })
+            .collect()
+    }
+
+    // -------------------------------------------------------------------------
     // Coils
     // -------------------------------------------------------------------------
 
     pub fn get_coil(&self, addr: u16) -> Result<bool, MemoryError> {
+        if self.has_forces.load(Ordering::Acquire) {
+            if let Some(value) = self.forced_value(MemArea::Coil, addr, None) {
+                return Ok(value != 0);
+            }
+        }
         let coils = self.coils.read();
         coils
             .get(addr as usize)
@@ -291,6 +448,11 @@ impl PlcMemory {
     // -------------------------------------------------------------------------
 
     pub fn get_discrete(&self, addr: u16) -> Result<bool, MemoryError> {
+        if self.has_forces.load(Ordering::Acquire) {
+            if let Some(value) = self.forced_value(MemArea::Discrete, addr, None) {
+                return Ok(value != 0);
+            }
+        }
         let di = self.discrete_inputs.read();
         di.get(addr as usize)
             .copied()
@@ -315,13 +477,19 @@ impl PlcMemory {
     // -------------------------------------------------------------------------
 
     pub fn get_holding(&self, addr: u16) -> Result<u16, MemoryError> {
-        let hr = self.holding_registers.read();
-        hr.get(addr as usize)
-            .copied()
-            .ok_or(MemoryError::OutOfRange {
-                area: "holding_register",
-                addr,
-            })
+        let raw = {
+            let hr = self.holding_registers.read();
+            hr.get(addr as usize)
+                .copied()
+                .ok_or(MemoryError::OutOfRange {
+                    area: "holding_register",
+                    addr,
+                })?
+        };
+        if !self.has_forces.load(Ordering::Acquire) {
+            return Ok(raw);
+        }
+        Ok(self.forced_word(MemArea::Holding, addr, raw))
     }
 
     pub fn set_holding(&self, addr: u16, value: u16) -> Result<(), MemoryError> {
@@ -339,13 +507,19 @@ impl PlcMemory {
     // -------------------------------------------------------------------------
 
     pub fn get_input_reg(&self, addr: u16) -> Result<u16, MemoryError> {
-        let ir = self.input_registers.read();
-        ir.get(addr as usize)
-            .copied()
-            .ok_or(MemoryError::OutOfRange {
-                area: "input_register",
-                addr,
-            })
+        let raw = {
+            let ir = self.input_registers.read();
+            ir.get(addr as usize)
+                .copied()
+                .ok_or(MemoryError::OutOfRange {
+                    area: "input_register",
+                    addr,
+                })?
+        };
+        if !self.has_forces.load(Ordering::Acquire) {
+            return Ok(raw);
+        }
+        Ok(self.forced_word(MemArea::InputReg, addr, raw))
     }
 
     pub fn set_input_reg(&self, addr: u16, value: u16) -> Result<(), MemoryError> {
@@ -363,6 +537,11 @@ impl PlcMemory {
     // -------------------------------------------------------------------------
 
     pub fn get_memory_bit(&self, addr: u16) -> Result<bool, MemoryError> {
+        if self.has_forces.load(Ordering::Acquire) {
+            if let Some(value) = self.forced_value(MemArea::MemoryBit, addr, None) {
+                return Ok(value != 0);
+            }
+        }
         let m = self.memory_bits.read();
         m.get(addr as usize)
             .copied()
@@ -387,13 +566,19 @@ impl PlcMemory {
     // -------------------------------------------------------------------------
 
     pub fn get_memory_word(&self, addr: u16) -> Result<u16, MemoryError> {
-        let m = self.memory_words.read();
-        m.get(addr as usize)
-            .copied()
-            .ok_or(MemoryError::OutOfRange {
-                area: "memory_word",
-                addr,
-            })
+        let raw = {
+            let m = self.memory_words.read();
+            m.get(addr as usize)
+                .copied()
+                .ok_or(MemoryError::OutOfRange {
+                    area: "memory_word",
+                    addr,
+                })?
+        };
+        if !self.has_forces.load(Ordering::Acquire) {
+            return Ok(raw);
+        }
+        Ok(self.forced_word(MemArea::MemoryWord, addr, raw))
     }
 
     pub fn set_memory_word(&self, addr: u16, value: u16) -> Result<(), MemoryError> {
@@ -597,6 +782,8 @@ impl PlcMemory {
             let mut c = self.counter_q.write();
             c.fill(false);
         }
+        self.forces.write().clear();
+        self.has_forces.store(false, Ordering::Release);
         self.scan_count.store(0, Ordering::Relaxed);
         self.last_scan_us.store(0, Ordering::Relaxed);
         self.forget_last_scan();
@@ -618,21 +805,96 @@ impl PlcMemory {
         let input_registers = self.input_registers.read();
         let memory_bits = self.memory_bits.read();
         let memory_words = self.memory_words.read();
-        let timer_et = self.timer_et.read();
-        let timer_q = self.timer_q.read();
-        let counter_cv = self.counter_cv.read();
-        let counter_q = self.counter_q.read();
+        let mut timer_et = self.timer_et.read().clone();
+        let mut timer_q = self.timer_q.read().clone();
+        let mut counter_cv = self.counter_cv.read().clone();
+        let mut counter_q = self.counter_q.read().clone();
+        let mut coils = coils.clone();
+        let mut discrete_inputs = discrete_inputs.clone();
+        let mut holding_registers = holding_registers.clone();
+        let mut input_registers = input_registers.clone();
+        let mut memory_bits = memory_bits.clone();
+        let mut memory_words = memory_words.clone();
+        // Apply active forces to the snapshot without changing the underlying
+        // process image, exactly as the getters do for the engine and Modbus.
+        let active_forces = self
+            .has_forces
+            .load(Ordering::Acquire)
+            .then(|| self.forces.read());
+        for (&(area, index, bit), &value) in active_forces.iter().flat_map(|f| f.iter()) {
+            let slot = index as usize;
+            match (area, bit) {
+                (MemArea::Coil, _) => {
+                    if let Some(v) = coils.get_mut(slot) {
+                        *v = value != 0;
+                    }
+                }
+                (MemArea::Discrete, _) => {
+                    if let Some(v) = discrete_inputs.get_mut(slot) {
+                        *v = value != 0;
+                    }
+                }
+                (MemArea::MemoryBit, _) => {
+                    if let Some(v) = memory_bits.get_mut(slot) {
+                        *v = value != 0;
+                    }
+                }
+                (MemArea::Holding, None) => {
+                    if let Some(v) = holding_registers.get_mut(slot) {
+                        *v = value;
+                    }
+                    // Timer/counter values live in their own image and are mirrored
+                    // into the holding bank; a forced TV/T or CV/C word changes both.
+                    apply_block_force(slot, value, TIMER_HR_BASE, &mut timer_et, &mut timer_q);
+                    apply_block_force(
+                        slot,
+                        value,
+                        COUNTER_HR_BASE,
+                        &mut counter_cv,
+                        &mut counter_q,
+                    );
+                }
+                (MemArea::MemoryWord, None) => {
+                    if let Some(v) = memory_words.get_mut(slot) {
+                        *v = value;
+                    }
+                }
+                (MemArea::InputReg, None) => {
+                    if let Some(v) = input_registers.get_mut(slot) {
+                        *v = value;
+                    }
+                }
+                (area @ (MemArea::Holding | MemArea::MemoryWord | MemArea::InputReg), Some(b))
+                    if b < 16 =>
+                {
+                    let vector: &mut Vec<u16> = match area {
+                        MemArea::Holding => &mut holding_registers,
+                        MemArea::MemoryWord => &mut memory_words,
+                        _ => &mut input_registers,
+                    };
+                    if let Some(word) = vector.get_mut(slot) {
+                        let mask = 1u16 << b;
+                        if value != 0 {
+                            *word |= mask;
+                        } else {
+                            *word &= !mask;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
         MemorySnapshot {
-            coils: coils.clone(),
-            discrete_inputs: discrete_inputs.clone(),
-            holding_registers: holding_registers.clone(),
-            input_registers: input_registers.clone(),
-            memory_bits: memory_bits.clone(),
-            memory_words: memory_words.clone(),
-            timer_et: timer_et.clone(),
-            timer_q: timer_q.clone(),
-            counter_cv: counter_cv.clone(),
-            counter_q: counter_q.clone(),
+            coils,
+            discrete_inputs,
+            holding_registers,
+            input_registers,
+            memory_bits,
+            memory_words,
+            timer_et,
+            timer_q,
+            counter_cv,
+            counter_q,
             run_state: self.run_state(),
             scan_count: self.scan_count(),
             last_scan_us: self.last_scan_us(),
@@ -679,6 +941,10 @@ impl PlcMemory {
 pub enum MemoryError {
     #[error("address out of range in {area}: {addr}")]
     OutOfRange { area: &'static str, addr: u16 },
+    #[error("invalid force value {value} for {area}")]
+    InvalidForceValue { area: &'static str, value: u16 },
+    #[error("invalid force bit {bit} for {area}")]
+    InvalidForceBit { area: &'static str, bit: u8 },
 }
 
 #[cfg(test)]
@@ -770,6 +1036,78 @@ mod tests {
         assert!(snap.discrete_inputs[2]);
         assert_eq!(snap.holding_registers[3], 0xBEEF);
         assert_eq!(snap.input_registers[4], 0x1234);
+    }
+
+    #[test]
+    fn force_overrides_process_image_and_release_restores_it() {
+        let m = PlcMemory::new();
+        m.set_coil(5, false).unwrap();
+        m.set_holding(20, 10).unwrap();
+        m.set_discrete(1, false).unwrap();
+
+        m.set_force(MemArea::Coil, 5, None, 1).unwrap();
+        m.set_force(MemArea::Holding, 20, None, 123).unwrap();
+        m.set_force(MemArea::Discrete, 1, None, 1).unwrap();
+        assert!(m.get_coil(5).unwrap());
+        assert_eq!(m.get_holding(20).unwrap(), 123);
+        assert!(m.get_discrete(1).unwrap());
+        assert_eq!(m.forces().len(), 3);
+        let snap = m.snapshot();
+        assert!(snap.coils[5]);
+        assert_eq!(snap.holding_registers[20], 123);
+        assert!(snap.discrete_inputs[1]);
+
+        // A write during Force Mode updates the underlying value but stays hidden.
+        m.set_holding(20, 55).unwrap();
+        assert_eq!(m.get_holding(20).unwrap(), 123);
+        assert!(m.release_force(MemArea::Coil, 5, None));
+        assert!(m.release_force(MemArea::Holding, 20, None));
+        assert!(!m.get_coil(5).unwrap());
+        assert_eq!(m.get_holding(20).unwrap(), 55);
+        assert_eq!(m.release_all_forces(), 1);
+        assert!(m.forces().is_empty());
+    }
+
+    #[test]
+    fn bit_force_overlays_one_bit_and_invalid_force_changes_nothing() {
+        let m = PlcMemory::new();
+        m.set_holding(20, 0).unwrap();
+        m.set_force(MemArea::Holding, 20, Some(3), 1).unwrap();
+        assert_eq!(m.get_holding(20).unwrap(), 1 << 3);
+        m.set_force(MemArea::Holding, 20, Some(3), 0).unwrap();
+        assert_eq!(m.get_holding(20).unwrap(), 0);
+
+        assert!(m.set_force(MemArea::Coil, 4096, None, 1).is_err());
+        assert!(m.set_force(MemArea::Coil, 0, None, 2).is_err());
+        assert!(m.set_force(MemArea::Holding, 0, Some(16), 1).is_err());
+        assert!(m.set_force(MemArea::Holding, 0, Some(0), 2).is_err());
+        assert_eq!(m.forces().len(), 1);
+    }
+
+    #[test]
+    fn force_on_block_banks_overlays_timer_and_counter_images() {
+        let m = PlcMemory::new();
+        let timer_et = TIMER_HR_BASE + 2 * 3;
+        let timer_q = timer_et + 1;
+        let counter_cv = COUNTER_HR_BASE + 2 * 2;
+        let counter_q = counter_cv + 1;
+
+        m.set_force(MemArea::Holding, timer_et, None, 4321).unwrap();
+        m.set_force(MemArea::Holding, timer_q, None, 1).unwrap();
+        m.set_force(MemArea::Holding, counter_cv, None, 77).unwrap();
+        m.set_force(MemArea::Holding, counter_q, None, 1).unwrap();
+
+        let snap = m.snapshot();
+        assert_eq!(snap.timer_et[3], 4321);
+        assert!(snap.timer_q[3]);
+        assert_eq!(snap.counter_cv[2], 77);
+        assert!(snap.counter_q[2]);
+        assert_eq!(snap.holding_registers[timer_et as usize], 4321);
+
+        m.release_force(MemArea::Holding, timer_et, None);
+        let snap = m.snapshot();
+        assert_eq!(snap.timer_et[3], 0);
+        assert!(snap.timer_q[3]);
     }
 
     #[test]

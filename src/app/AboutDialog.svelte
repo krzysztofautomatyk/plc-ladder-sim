@@ -4,6 +4,7 @@
    * not, and the licences of everything in it.
    */
   import { onMount } from "svelte";
+  import Dialog from "../shared/components/Dialog.svelte";
   import icon from "../../src-tauri/icons/128x128.png";
   import { api } from "../shared/lib/api";
   import { copyToClipboard } from "../shared/lib/copyToClipboard";
@@ -42,7 +43,6 @@
   let open = $state<string | null>(null);
   let copied = $state(false);
   let error = $state("");
-  let box: HTMLDivElement | undefined = $state();
 
   const found = $derived(
     licences?.packages.filter((p) =>
@@ -51,31 +51,10 @@
   );
 
   onMount(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    box?.querySelector<HTMLButtonElement>("button")?.focus();
     void api.getAppInfo().then((res) => {
       if (res.ok && res.data) info = res.data;
     });
-    return () => previous?.focus?.();
   });
-
-  /** Captured on the window: the editor inserts instructions on single keys. */
-  function onKey(e: KeyboardEvent) {
-    e.stopPropagation();
-    if (e.key === "Escape") {
-      e.preventDefault();
-      onClose();
-      return;
-    }
-    if (e.key !== "Tab" || !box) return;
-    const stops = [...box.querySelectorAll<HTMLElement>("button, input")];
-    const at = stops.indexOf(document.activeElement as HTMLElement);
-    const next = e.shiftKey ? at - 1 : at + 1;
-    if (at < 0 || next < 0 || next >= stops.length) {
-      e.preventDefault();
-      stops.at(e.shiftKey ? -1 : 0)?.focus();
-    }
-  }
 
   async function showLicences() {
     tab = "licences";
@@ -94,25 +73,20 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={onKey} />
-
-<div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && onClose()}>
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="about-title" bind:this={box}>
-    <header>
-      <img src={icon} alt="" width="64" height="64" />
-      <div>
-        <h2 id="about-title">PLC Ladder Simulator Pro</h2>
-        <p>
-          <strong>Wersja {info?.version ?? "…"}</strong>
-          {#if info?.debug}<span class="tia-badge warn">DEBUG</span>{/if}
-        </p>
-        <p class="sub">Edytor LAD i symulator PLC z Modbus TCP i dostępem dla AI przez MCP</p>
-      </div>
-      <button type="button" class="close" aria-label="Zamknij" onclick={onClose}>×</button>
-    </header>
+<Dialog
+  title="PLC Ladder Simulator Pro"
+  subtitle="Edytor LAD i symulator PLC z Modbus TCP i dostępem dla AI przez MCP"
+  width={640}
+  {onClose}
+>
+  <div class="version">
+    <img src={icon} alt="" width="48" height="48" />
+    <strong>Wersja {info?.version ?? "…"}</strong>
+    {#if info?.debug}<span class="tia-badge warn">DEBUG</span>{/if}
+  </div>
 
     <div class="tabs" role="tablist">
-      <button type="button" role="tab" aria-selected={tab === "about"} onclick={() => (tab = "about")}
+      <button type="button" role="tab" data-autofocus aria-selected={tab === "about"} onclick={() => (tab = "about")}
         >Informacje</button
       >
       <button type="button" role="tab" aria-selected={tab === "licences"} onclick={showLicences}
@@ -183,79 +157,30 @@
       {#if error}<p class="error" role="alert">{error}</p>{/if}
     </div>
 
-    <footer>
-      <button type="button" class="tia-btn" title="Bez ścieżek i danych osobowych" onclick={copy}
-        >{copied ? "✓ Skopiowano" : "Kopiuj dane do zgłoszenia"}</button
-      >
-      <button type="button" class="tia-btn tia-btn-primary" onclick={onClose}>Zamknij</button>
-    </footer>
-  </div>
-</div>
+  {#snippet footer()}
+    <button type="button" class="tia-btn" title="Bez ścieżek i danych osobowych" onclick={copy}
+      >{copied ? "✓ Skopiowano" : "Kopiuj dane do zgłoszenia"}</button
+    >
+    <button type="button" class="tia-btn tia-btn-primary" onclick={onClose}>Zamknij</button>
+  {/snippet}
+</Dialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 99500;
-    background: rgba(15, 25, 35, 0.5);
+  .version {
     display: flex;
     align-items: center;
-    justify-content: center;
-    padding: 16px;
+    gap: 12px;
+    font-size: 14px;
   }
-  .dlg {
-    width: min(640px, 100%);
-    max-height: min(600px, 100%);
-    display: flex;
-    flex-direction: column;
-    background: #f4f6f8;
-    border: 1px solid #7a8a99;
-    border-radius: 6px;
-    overflow: hidden;
-    box-shadow: 0 16px 50px rgba(0, 0, 0, 0.35);
-    font-size: 12px;
-  }
-  header {
-    display: flex;
-    gap: 16px;
-    align-items: center;
-    padding: 16px;
-    color: #fff;
-    background: linear-gradient(135deg, #2a4a62, #12293b);
-  }
-  h2,
   p,
   dl,
   dd,
   ul {
     margin: 0;
   }
-  h2 {
-    font-size: 19px;
-  }
-  header p {
-    margin-top: 4px;
-  }
-  header .sub {
-    color: #b9cbd8;
-  }
-  header .tia-badge {
-    margin-left: 6px;
-  }
-  .close {
-    margin-left: auto;
-    align-self: flex-start;
-    background: none;
-    border: none;
-    color: #fff;
-    font-size: 22px;
-    line-height: 1;
-    cursor: pointer;
-  }
   .tabs {
     display: flex;
-    background: #dfe7ec;
-    border-bottom: 1px solid #c5ccd2;
+    border-bottom: 1px solid var(--border);
   }
   .tabs button {
     border: none;
@@ -267,11 +192,9 @@
   .tabs [aria-selected="true"] {
     font-weight: 700;
     border-bottom-color: var(--tia-blue-dark);
-    background: #f4f6f8;
+    background: var(--bg-card-2);
   }
   .body {
-    padding: 16px;
-    overflow: auto;
     display: grid;
     gap: 14px;
     align-content: start;
@@ -299,7 +222,7 @@
     gap: 8px;
   }
   .warning {
-    background: #fff8e1;
+    background: var(--amber-soft);
     border-left: 4px solid var(--tia-warn);
     padding: 9px 12px;
   }
@@ -320,7 +243,7 @@
     cursor: pointer;
   }
   li > button:hover {
-    background: #e8eef2;
+    background: var(--bg-card-2);
   }
   li span {
     float: right;
@@ -330,7 +253,7 @@
     padding: 8px;
     display: grid;
     gap: 6px;
-    background: #fff;
+    background: var(--bg-card);
   }
   pre {
     margin: 0;
@@ -338,13 +261,5 @@
     overflow: auto;
     white-space: pre-wrap;
     font-size: 11px;
-  }
-  footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 10px 16px;
-    border-top: 1px solid #c5ccd2;
-    background: #e8eef2;
   }
 </style>

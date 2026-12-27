@@ -43,6 +43,9 @@ v1 builds are **unsigned** (expect Gatekeeper / SmartScreen prompts). Details: [
 
 ## Features
 
+- **Project-centric workspace** — multiple independent projects with stable `ProjectId`, favorites, drag & drop, one-click switching, versioned `.plcproj` v2 with v1 migration, atomic save/backup recovery and Auto Save ([details](./docs/PROJECT_CENTRIC_IDE.md))
+- **Main entry point calling real PLC programs** — `Main → Transport`, `Operator`, `Auxiliary`; missing/duplicate/cyclic calls are detected before RUN ([details](./docs/PROJECT_CENTRIC_IDE.md))
+- **Premium Light / Dark / System UI** — compact toolbar, Project Navigator, editor tabs, docked/floating Watch/Force panel, status bar ([screenshots](./docs/screenshots/) · [quality report](./docs/QUALITY_REPORT.md))
 - **Graphical LAD editor** — rungs, drag-and-drop, multi-coil stack, address dialog (I/Q/M/R, `R1.x`)
 - **Bit logic** — NO / NC contacts, rising / falling edge, coil, negated coil, **SET / RESET**
 - **Parallel OR branches** on rungs
@@ -84,6 +87,8 @@ UI (Svelte 5) ──invoke/events──▶ Tauri commands
 ```
 
 - Full layout: **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)**
+- Project-centric IDE, `.plcproj` lifecycle: **[docs/PROJECT_CENTRIC_IDE.md](./docs/PROJECT_CENTRIC_IDE.md)**
+- Test/security/performance report: **[docs/QUALITY_REPORT.md](./docs/QUALITY_REPORT.md)**
 - Modbus map & diagnostics: **[docs/MODBUS.md](./docs/MODBUS.md)**
 - Installers & tags: **[docs/RELEASES.md](./docs/RELEASES.md)**
 - AI over MCP: reads tags, writes ladder programs and Modbus maps that you approve (prototype): **[docs/INDUSTRIAL_MCP.md](./docs/INDUSTRIAL_MCP.md)**

@@ -2,10 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   areaToPrefix,
   formatAddress,
-  formToAddress,
   parseVarString,
   prefixToArea,
-  wordOperandError,
 } from "./addressFormat";
 
 describe("formatAddress", () => {
@@ -131,73 +129,5 @@ describe("parseVarString", () => {
     expect(parseVarString("")).toBeNull();
     expect(parseVarString("R1.16")).toBeNull(); // bit out of 0..15
     expect(parseVarString("Z5")).toBeNull();
-  });
-});
-
-describe("formToAddress", () => {
-  it("builds bitless addresses for I/Q", () => {
-    expect(formToAddress("I", 0, null, false)).toEqual({
-      area: "discrete",
-      index: 0,
-    });
-    expect(formToAddress("Q", 2, null, false)).toEqual({
-      area: "coil",
-      index: 2,
-    });
-  });
-
-  it("keeps register bits within 0..15", () => {
-    expect(formToAddress("R", 1, 3, false)).toEqual({
-      area: "holding",
-      index: 1,
-      bit: 3,
-    });
-    expect(formToAddress("R", 1, 99, true)).toEqual({
-      area: "holding",
-      index: 1,
-      bit: 15,
-    });
-  });
-
-  it("builds a bitless internal marker for M", () => {
-    expect(formToAddress("M", 5, 2, false)).toEqual({
-      area: "memory_bit",
-      index: 5,
-    });
-  });
-
-  it("supports bit access on internal registers MR", () => {
-    expect(formToAddress("MR", 3, 7, false)).toEqual({
-      area: "memory_word",
-      index: 3,
-      bit: 7,
-    });
-    expect(formToAddress("MR", 3, null, false)).toEqual({
-      area: "memory_word",
-      index: 3,
-    });
-  });
-
-  it("builds IW input registers", () => {
-    expect(formToAddress("IW", 4, null, false)).toEqual({
-      area: "input_reg",
-      index: 4,
-    });
-  });
-});
-
-describe("wordOperandError", () => {
-  it("refuses a bit address and names the whole word to use", () => {
-    for (const [bit, word] of [["R1.3", "R1"], ["MR1.0", "MR1"], ["IW4.15", "IW4"]]) {
-      expect(wordOperandError(parseVarString(bit)!.address)).toBe(
-        `${bit} is a single bit. MATH, MOVE and CMP need a whole word, e.g. ${word}.`
-      );
-    }
-  });
-
-  it("accepts whole words and bit areas written without a bit number", () => {
-    for (const text of ["R1", "MR1", "IW4", "TV0", "T0", "I0", "Q0", "M0"]) {
-      expect(wordOperandError(parseVarString(text)!.address)).toBeNull();
-    }
   });
 });

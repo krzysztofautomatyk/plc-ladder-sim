@@ -1,0 +1,38 @@
+{
+  "contract": "1.0.0",
+  "flavor": "core",
+  "milestone": null,
+  "phases": [
+    {
+      "number": "1",
+      "name": "Punkt odniesienia i awarie silnika",
+      "status": "complete"
+    },
+    {
+      "number": "1.1",
+      "name": "Naprawa podatności zależności",
+      "status": "complete"
+    },
+    {
+      "number": "2",
+      "name": "Zerowanie Q przy FAULT i STOP",
+      "status": "in_progress"
+    },
+    {
+      "number": "3",
+      "name": "Widoczne awarie dziennika audytu",
+      "status": "pending"
+    },
+    {
+      "number": "4",
+      "name": "Audyt i testy zmian stanu",
+      "status": "pending"
+    }
+  ],
+  "next": {
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step (verify)",
+    "reason": "Phase 3 of 5 · 40% · ready to verify"
+  },
+  "updated_at": "2026-12-24T17:51:49.673Z"
+}

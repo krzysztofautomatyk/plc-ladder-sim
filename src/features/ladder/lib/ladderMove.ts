@@ -15,7 +15,8 @@
  * 6. Coils stay on the right rail; ▲/▼ reorder the coil stack.
  */
 import type { LadderElement, ParallelNode, Rung, RungNode } from "../../../shared/lib/types";
-import { isCoilNode } from "./ladderEdit";
+import { uid } from "../../../shared/lib/demoProgram";
+import { isCoilNode, makeParallelGroup } from "./ladderEdit";
 
 export type MoveDir = "left" | "right" | "up" | "down";
 
@@ -600,6 +601,55 @@ function exitParallel(
   return orderContactsThenCoils(next);
 }
 
+function nodeAt(
+  elements: RungNode[],
+  orBranches: LadderElement[][],
+  loc: ElementLoc,
+): LadderElement | null {
+  if (loc.kind === "or") return orBranches[loc.branch]?.[loc.index] ?? null;
+  if (loc.kind === "series") {
+    const node = elements[loc.index];
+    return node && node.type !== "parallel" ? node : null;
+  }
+  const group = elements[loc.groupIndex];
+  if (!group || group.type !== "parallel") return null;
+  return group.branches[loc.branch]?.[loc.index] ?? null;
+}
+
+function removeElementAt(
+  elements: RungNode[],
+  orBranches: LadderElement[][],
+  loc: ElementLoc,
+): { elements: RungNode[]; or_branches: LadderElement[][] } {
+  if (loc.kind === "or") {
+    const branches = orBranches
+      .map((b, bi) => (bi === loc.branch ? b.filter((_, i) => i !== loc.index) : b))
+      .filter((b) => b.length > 0);
+    return { elements, or_branches: branches };
+  }
+  if (loc.kind === "series") {
+    return {
+      elements: elements.filter((_, i) => i !== loc.index),
+      or_branches: orBranches,
+    };
+  }
+  const next: RungNode[] = [];
+  for (const n of elements) {
+    if (n.type !== "parallel" || n.id !== loc.groupId) {
+      next.push(n);
+      continue;
+    }
+    const branches = n.branches
+      .map((b, bi) => (bi === loc.branch ? b.filter((_, i) => i !== loc.index) : b))
+      .filter((b) => b.length > 0);
+    if (branches.length === 0) continue;
+    // One branch left: keep the rung flat instead of a pointless 1-branch group.
+    if (branches.length === 1) next.push(...branches[0]);
+    else next.push({ ...n, branches });
+  }
+  return { elements: next, or_branches: orBranches };
+}
+
 /** Convenience: apply move to a full Rung. */
 export function moveInRungModel(rung: Rung, id: string, dir: MoveDir, opts?: MoveOpts): Rung {
   const result = moveInRung(rung.elements ?? [], rung.or_branches ?? [], id, dir, opts);
@@ -609,25 +659,6 @@ export function moveInRungModel(rung: Rung, id: string, dir: MoveDir, opts?: Mov
     elements: result.elements,
     or_branches: result.or_branches,
   };
-}
-
-/** Describe a move for status-bar feedback (PL/EN short). */
-export function describeMove(
-  before: { elements: RungNode[]; or_branches: LadderElement[][] },
-  after: { elements: RungNode[]; or_branches: LadderElement[][] },
-  id: string,
-  dir: MoveDir
-): string {
-  const a = findInRung(before.elements, before.or_branches, id);
-  const b = findInRung(after.elements, after.or_branches, id);
-  if (!a || !b) return `Move ${dir}`;
-  if (a.kind !== b.kind) {
-    if (b.kind === "or") return "→ entered leading OR";
-    if (b.kind === "par") return "→ entered parallel ∥";
-    if (a.kind === "or") return "→ exited OR to series";
-    if (a.kind === "par") return "→ exited parallel ∥ to series";
-  }
-  return `Moved ${dir}`;
 }
 
 // Keep deepClone helper available for tests that need isolation

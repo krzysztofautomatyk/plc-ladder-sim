@@ -1,34 +1,37 @@
 <script lang="ts">
   /**
-   * Host cell for one ladder instruction: labels + click chrome + glyph from registry.
-   * Each instruction lives in ../elements/<name>/{definition,glyph}.
+   * One instruction on the diagram: labels, glyph from the registry, selection and
+   * the zones that take a dragged element. The wire always enters 46px below the
+   * top edge, so contacts, blocks and branches line up by themselves.
    */
   import type { LadderElement } from "../../../shared/lib/types";
   import { formatAddress } from "../lib/addressFormat";
+  import { fieldsOf, TYPE_NAMES } from "../lib/elementFields";
+  import { ladder } from "../lib/ladderEditing.svelte";
+  import type { CellSlots } from "../lib/ladderPlace";
   import { resolveStrokes } from "../lib/strokeColors";
-  import {
-    getRegistryEntry,
-    isCoilType,
-    isFbType,
-  } from "../elements";
+  import { getRegistryEntry, isCoilType, isFbType } from "../elements";
+  import { provideCell } from "./shared/cellContext";
+  import InlineValue from "./shared/InlineValue.svelte";
 
   interface Props {
     element: LadderElement;
     active: boolean;
     powerIn?: boolean;
     energized?: boolean;
-    compact?: boolean;
     /** Optional symbolic name shown above the element (e.g. BTN_START). */
     label?: string;
-    /** Show ← → move controls (false for wires if desired). */
-    canMove?: boolean;
-    onRemove: () => void;
-    onMoveLeft?: () => void;
-    onMoveRight?: () => void;
-    onMoveUp?: () => void;
-    onMoveDown?: () => void;
-    onChange: (el: LadderElement) => void;
-    onEdit?: () => void;
+    /** The program can be edited here. Without it the cell is only a drawing. */
+    editable?: boolean;
+    /** Simulation mode: clicking forces the value instead of editing the program. */
+    simulation?: boolean;
+    forced?: boolean;
+    /** Faults found while editing. */
+    issues?: string[];
+    /** Where a dragged element would go; "none" refuses it here. */
+    slots?: CellSlots | "none";
+    onSimulate?: () => void;
+    onReleaseForce?: () => void;
   }
 
   let {
@@ -36,20 +39,15 @@
     active,
     powerIn = false,
     energized = false,
-    compact = false,
     label = "",
-    canMove = true,
-    onRemove,
-    onMoveLeft,
-    onMoveRight,
-    onMoveUp,
-    onMoveDown,
-    onEdit,
+    editable = false,
+    simulation = false,
+    forced = false,
+    issues = [],
+    slots,
+    onSimulate,
+    onReleaseForce,
   }: Props = $props();
-
-  const hasAnyMove = $derived(
-    !!(onMoveLeft || onMoveRight || onMoveUp || onMoveDown)
-  );
 
   const entry = $derived(getRegistryEntry(element.type));
   const def = $derived(entry.def);
@@ -57,39 +55,91 @@
 
   const isCoil = $derived(isCoilType(element.type));
   const isFb = $derived(isFbType(element.type));
+  const isWire = $derived(element.type === "wire");
 
-  const strokes = $derived(
-    resolveStrokes({
-      active,
-      powerIn,
-      energized,
-      isCoil,
-    })
-  );
+  const strokes = $derived(resolveStrokes({ active, powerIn, energized, isCoil }));
 
   const lit = $derived(active || energized);
   /** Left rail stub hot when power arrives; right follows element conduction / coil force. */
   const leftHot = $derived(powerIn || active);
-  const rightHot = $derived(
-    isCoil ? energized || active : active
-  );
-  /** Wire stubs bridge cell edge → glyph (glyphs are narrower than the cell). */
-  const showThru = $derived(element.type !== "wire");
+  const rightHot = $derived(isCoil ? energized || active : active);
 
-  const topLabel = $derived(
-    def.topLabel(element, formatAddress)
-  );
-  const bottomLabel = $derived(
-    def.bottomLabel(element, formatAddress)
-  );
+  const topLabel = $derived(def.topLabel(element, formatAddress));
+  const bottomLabel = $derived(def.bottomLabel(element, formatAddress));
 
-  function openEdit(e: Event) {
-    // Never open editor when the user is using move/delete chrome
-    const t = e.target as HTMLElement | null;
-    if (t?.closest?.("button, .move-pad, .del")) return;
+  const selected = $derived(editable && ladder.selected.has(element.id));
+  const dragged = $derived(ladder.drag?.ids.includes(element.id) ?? false);
+  const field = $derived(
+    editable && ladder.inline?.elementId === element.id ? ladder.inline.field : null,
+  );
+  const name = $derived([TYPE_NAMES[element.type], label, topLabel].filter(Boolean).join(" "));
+
+  provideCell({
+    get element() {
+      return element;
+    },
+    get editable() {
+      return editable;
+    },
+    get field() {
+      return field;
+    },
+    get powerIn() {
+      return leftHot;
+    },
+    get powerOut() {
+      return rightHot;
+    },
+    start: (key) => ladder.startInline(element.id, key),
+  });
+
+  const typing = (e: Event) => !!(e.target as HTMLElement | null)?.closest?.(".inline-value");
+  const adds = (e: MouseEvent) => e.shiftKey || e.metaKey || e.ctrlKey;
+
+  function onClick(e: MouseEvent) {
+    if (typing(e)) {
+      e.stopPropagation();
+      return;
+    }
+    if (simulation) {
+      e.stopPropagation();
+      onSimulate?.();
+    } else if (editable) {
+      e.stopPropagation();
+      ladder.select(element.id, adds(e) ? "toggle" : "single");
+    }
+  }
+
+  function onDblClick(e: MouseEvent) {
+    if (!editable || typing(e) || adds(e)) return;
+    e.stopPropagation();
+    ladder.openProperties(element.id);
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (e.target !== e.currentTarget) return;
+    if (e.key !== "Enter" && e.key !== " ") return;
     e.preventDefault();
     e.stopPropagation();
-    onEdit?.();
+    if (simulation) onSimulate?.();
+    else if (!editable) return;
+    else if (e.key === "Enter") ladder.openProperties(element.id);
+    else ladder.select(element.id, "toggle");
+  }
+
+  /** Tab moves the selection too; a click has its own rules. */
+  function onFocus(e: FocusEvent) {
+    const cell = e.currentTarget as HTMLElement;
+    if (!editable || e.target !== cell || selected || !cell.matches(":focus-visible")) return;
+    ladder.select(element.id);
+  }
+
+  function editAddress(e: MouseEvent) {
+    if (adds(e)) return;
+    const first = fieldsOf(element.type)[0];
+    if (!first) return;
+    e.stopPropagation();
+    ladder.startInline(element.id, first.key);
   }
 </script>
 
@@ -98,101 +148,71 @@
   class:lit
   class:energized
   class:fb={isFb}
-  class:compact
-  class:wire-only={element.type === "wire"}
+  class:wire-only={isWire}
   class:coil={isCoil}
   class:edge={def.cellClass === "edge"}
-  onclick={openEdit}
-  ondblclick={openEdit}
-  onkeydown={(e) => {
-    if (e.key === "Enter" || e.key === " ") openEdit(e);
+  class:editable
+  class:simulation
+  class:forced
+  class:selected
+  class:dragged
+  class:editing={field !== null}
+  class:bad={issues.length > 0}
+  draggable="false"
+  data-element-id={element.id}
+  data-forced={forced ? "true" : undefined}
+  data-slot={slots === "none" ? "" : undefined}
+  onpointerdown={(e) => {
+    if (editable && !typing(e)) ladder.dragElement(e, element.id);
   }}
-  role="button"
-  tabindex="0"
-  title="Click to edit · hover for move pad ‹ › ▲ ▼"
+  onclick={onClick}
+  ondblclick={onDblClick}
+  onkeydown={onKey}
+  onfocus={onFocus}
+  {...editable || simulation ? { role: "button", tabindex: 0 } : { role: "img" }}
+  aria-label={name}
+  aria-pressed={editable ? selected : undefined}
+  title={simulation
+    ? forced
+      ? "Wymuszone. Kliknij, aby zmienić wartość; F zwalnia"
+      : "Kliknij, aby wymusić wartość"
+    : undefined}
 >
-  {#if canMove && hasAnyMove}
-    <!--
-      2×2 pad above glyph. Only stopPropagation (never preventDefault on
-      pointerdown) so the button click still fires and the cell edit does not open.
-    -->
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (the click only stops propagation, the buttons inside act) -->
-    <div
-      class="move-pad"
-      role="group"
-      aria-label="Move element"
-      onpointerdown={(e) => e.stopPropagation()}
-      onclick={(e) => e.stopPropagation()}
+  {#if simulation && forced}
+    <button
+      type="button"
+      class="force-badge"
+      title="Wymuszone. Kliknij, aby zwolnić"
+      aria-label="Zwolnij wymuszenie"
+      onclick={(e) => {
+        e.stopPropagation();
+        onReleaseForce?.();
+      }}>F</button
     >
-      <span class="mv-spacer"></span>
-      <button
-        type="button"
-        class="mv"
-        title="▲ Branch up (OR / ∥) · coil stack up"
-        disabled={!onMoveUp}
-        onclick={(e) => {
-          e.stopPropagation();
-          onMoveUp?.();
-        }}
-        onpointerdown={(e) => e.stopPropagation()}>▲</button
-      >
-      <span class="mv-spacer"></span>
-      <button
-        type="button"
-        class="mv"
-        title="‹ Left · enter leading OR / ∥ · swap in branch"
-        disabled={!onMoveLeft}
-        onclick={(e) => {
-          e.stopPropagation();
-          onMoveLeft?.();
-        }}
-        onpointerdown={(e) => e.stopPropagation()}>‹</button
-      >
-      <button
-        type="button"
-        class="mv"
-        title="▼ Branch down (OR / ∥) · coil stack down"
-        disabled={!onMoveDown}
-        onclick={(e) => {
-          e.stopPropagation();
-          onMoveDown?.();
-        }}
-        onpointerdown={(e) => e.stopPropagation()}>▼</button
-      >
-      <button
-        type="button"
-        class="mv"
-        title="› Right · enter ∥ · exit OR at block edge · swap"
-        disabled={!onMoveRight}
-        onclick={(e) => {
-          e.stopPropagation();
-          onMoveRight?.();
-        }}
-        onpointerdown={(e) => e.stopPropagation()}>›</button
-      >
-    </div>
   {/if}
-  <button
-    type="button"
-    class="del"
-    onclick={(e) => {
-      e.stopPropagation();
-      onRemove();
-    }}
-    onpointerdown={(e) => e.stopPropagation()}
-    title="Delete">×</button
-  >
+  {#if issues.length}
+    <span class="issue" role="img" title={issues.join("\n")} aria-label={issues.join(" ")}>!</span>
+  {/if}
 
-  {#if label}
+  {#if label && (field === null || isFb)}
     <div class="label sym" title={label}>{label}</div>
   {/if}
 
-  {#if topLabel && !isFb && element.type !== "wire"}
-    <div class="label top" class:hot={lit} class:has-sym={!!label}>{topLabel}</div>
-  {/if}
-
-  <!-- Continuity rails: fill empty space between cell edge and glyph (TIA solid bus) -->
-  {#if showThru}
+  {#if !isFb && !isWire}
+    {#if field !== null}
+      <div class="label top typing"><InlineValue {element} {field} /></div>
+    {:else if editable}
+      <button
+        type="button"
+        class="label top"
+        class:hot={lit}
+        tabindex="-1"
+        title="Kliknij, aby zmienić adres"
+        onclick={editAddress}>{topLabel}</button
+      >
+    {:else}
+      <div class="label top" class:hot={lit}>{topLabel}</div>
+    {/if}
     <i class="thru left" class:hot={leftHot} aria-hidden="true"></i>
     <i class="thru right" class:hot={rightHot} aria-hidden="true"></i>
   {/if}
@@ -212,40 +232,35 @@
   {#if bottomLabel && !isFb}
     <div class="label bot" class:hot={lit}>{bottomLabel}</div>
   {/if}
+
+  {#if slots && slots !== "none"}
+    <div class="zones" class:stacked={slots.stacked} class:split={!!slots.beside}>
+      <i class="zone" data-slot={slots.before} class:over={ladder.over === slots.before}></i>
+      {#if slots.beside}
+        <i class="zone beside" data-slot={slots.beside} class:over={ladder.over === slots.beside}></i>
+      {/if}
+      <i class="zone" data-slot={slots.after} class:over={ladder.over === slots.after}></i>
+    </div>
+  {/if}
 </div>
 
 <style>
   .cell {
-    /* --gw = glyph body width; rails fill (cell − glyph) / 2 on each side */
+    /* Glyph width; the wire stubs fill the rest of the cell on both sides. */
     --gw: 56px;
     position: relative;
-    height: 110px;
-    width: 92px;
+    box-sizing: border-box;
+    width: 88px;
+    height: 80px;
     flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 2;
-    cursor: pointer;
-    border-radius: 2px;
-    overflow: visible;
-  }
-  .cell:hover {
-    outline: 1px dashed #0078a8;
-    outline-offset: 1px;
-    z-index: 8;
-  }
-  .cell:focus-visible {
-    outline: 2px solid #0078a8;
+    border-radius: 4px;
+    cursor: default;
   }
   .cell.fb {
-    --gw: 130px;
-    width: 148px;
-    height: 132px;
-  }
-  .cell.coil {
-    --gw: 56px;
-    width: 88px;
+    width: max-content;
+    height: auto;
+    min-height: 80px;
+    padding: 16px 0 8px;
   }
   .cell.wire-only {
     --gw: 28px;
@@ -253,188 +268,218 @@
   }
   .cell.edge {
     --gw: 64px;
-    width: 96px;
   }
-  .cell.compact {
-    height: 100px;
-    width: 88px;
+  .cell.editable {
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
   }
-  .cell.compact.coil {
-    width: 84px;
+  .cell.simulation {
+    cursor: pointer;
+  }
+  .cell.editable:hover,
+  .cell.simulation:hover {
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+  }
+  .cell:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+  }
+  .cell.bad {
+    box-shadow: inset 0 0 0 1.5px var(--red);
+    background: var(--red-soft);
+  }
+  .cell.selected {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .cell.dragged {
+    opacity: 0.35;
+  }
+  .cell.editing {
+    z-index: 60;
+    cursor: default;
   }
 
-  /*
-   * Horizontal power rails through the cell.
-   * Glyphs are ~56–64px and centered; without these stubs the bus breaks
-   * into short dashes between contacts (empty cell margins).
-   * +2px overshoots into the glyph so the join is seamless.
-   */
+  .force-badge {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    z-index: 9;
+    width: 20px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--amber);
+    border-radius: 3px;
+    background: var(--amber);
+    color: #1a1a1a;
+    font-size: 10px;
+    font-weight: 900;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .force-badge:hover {
+    filter: brightness(1.1);
+  }
+  .issue {
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    z-index: 9;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--red);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 900;
+    line-height: 16px;
+    text-align: center;
+    cursor: help;
+  }
+
   .thru {
     position: absolute;
-    top: 50%;
+    top: 45px;
     height: 2px;
-    margin-top: -1px;
-    background: #1a1a1a;
-    z-index: 1;
+    /* 2px overshoot into the glyph makes the join seamless. */
+    width: calc((100% - var(--gw)) / 2 + 2px);
+    background: var(--wire);
     pointer-events: none;
   }
   .thru.left {
     left: 0;
-    width: calc((100% - var(--gw)) / 2 + 2px);
   }
   .thru.right {
     right: 0;
-    width: calc((100% - var(--gw)) / 2 + 2px);
   }
   .thru.hot {
-    background: #00a651;
-    box-shadow: 0 0 3px rgba(0, 166, 81, 0.45);
-  }
-  /*
-   * Blue = coil/output ON in process image — ONLY on coils.
-   * Never paint contact right-stubs blue (that looked like a “blue gap”
-   * after a green closed contact).
-   */
-  .cell.coil.energized .thru.right {
-    background: #1565c0;
-    box-shadow: 0 0 3px rgba(21, 101, 192, 0.4);
+    background: var(--wire-hot);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--wire-hot) 45%, transparent);
   }
 
-  /* Cross pad — sits fully inside wider cell, › always visible */
-  .move-pad {
+  .glyph {
     position: absolute;
-    top: 2px;
+    top: 46px;
     left: 50%;
-    transform: translateX(-50%);
-    z-index: 7;
-    display: grid;
-    grid-template-columns: 22px 22px 22px;
-    grid-template-rows: 20px 20px;
-    gap: 2px;
-    opacity: 0;
-    pointer-events: none;
-    padding: 2px;
-    background: rgba(255, 255, 255, 0.95);
-    border: 1px solid #c5ccd2;
-    border-radius: 3px;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
-  .mv-spacer {
-    width: 22px;
-    height: 20px;
-  }
-  .mv,
-  .del {
-    border: 1px solid #9aa3ab;
-    background: #fff;
-    color: #333;
-    width: 22px;
-    height: 20px;
-    font-size: 12px;
-    line-height: 1;
-    padding: 0;
-    cursor: pointer;
-    border-radius: 2px;
-    font-weight: 800;
-    pointer-events: auto;
-  }
-  .del {
-    position: absolute;
-    top: 2px;
-    right: 2px;
-    z-index: 7;
-    opacity: 0;
-    color: #888;
-  }
-  .cell:hover .del,
-  .cell:hover .move-pad,
-  .cell:focus-within .del,
-  .cell:focus-within .move-pad {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .mv:hover:not(:disabled) {
-    color: #005f87;
-    border-color: #0078a8;
-    background: #e8f4fc;
-  }
-  .mv:disabled {
-    opacity: 0.3;
-    cursor: default;
-    color: #aaa;
-  }
-  .del:hover {
-    color: #c00000;
-    border-color: #c00000;
+  .cell.fb .glyph {
+    position: static;
+    transform: none;
   }
 
   .label {
     position: absolute;
     left: 50%;
     transform: translateX(-50%);
-    font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
-    font-size: 11px;
-    font-weight: 700;
-    color: #003d5c;
-    white-space: nowrap;
-    max-width: 98px;
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: 0 4px;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 14px;
+    color: var(--text-strong);
     z-index: 3;
-    line-height: 1.15;
-  }
-  .label.top {
-    bottom: calc(50% + 18px);
-  }
-  .label.top.has-sym {
-    bottom: calc(50% + 12px);
-    font-size: 10px;
-  }
-  .label.bot {
-    top: calc(50% + 18px);
-    font-size: 9.5px;
-    font-weight: 500;
-    color: #5a6570;
   }
   .label.sym {
-    bottom: calc(50% + 28px);
+    top: 2px;
     font-size: 10px;
     font-weight: 800;
-    color: #6b2d9b;
     letter-spacing: 0.02em;
-    max-width: 120px;
-    background: rgba(255, 255, 255, 0.92);
-    padding: 0 3px;
-    border-radius: 2px;
-    z-index: 4;
   }
-  .cell.fb .label.sym {
-    bottom: calc(50% + 52px);
+  .label.top {
+    top: 15px;
   }
-  .cell.coil .label.sym {
-    bottom: calc(50% + 28px);
+  button.label {
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    cursor: text;
+  }
+  button.label:hover {
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .label.typing {
+    top: 9px;
+    max-width: none;
+    padding: 0;
+    overflow: visible;
+    white-space: normal;
+  }
+  .label.bot {
+    top: 64px;
+    font-size: 9.5px;
+    font-weight: 500;
+    color: var(--text-muted);
   }
   .label.hot {
-    color: #007a3d;
+    color: var(--green-text);
   }
   .cell.energized .label.top {
-    color: #1565c0;
+    color: var(--green-text);
     font-weight: 800;
   }
-  .cell.energized.coil {
-    filter: drop-shadow(0 0 4px rgba(21, 101, 192, 0.55));
+  .cell.energized.coil .glyph {
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--wire-hot) 55%, transparent));
   }
 
-  .glyph {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 36px;
-    background: transparent;
-    z-index: 2;
+  /* Drag & drop: left third = before, right third = after, middle = in parallel. */
+  .zones {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
   }
-  .cell.fb .glyph {
-    height: auto;
+  .zones.split {
+    grid-template-columns: 30% 40% 30%;
+  }
+  .zones.stacked {
+    grid-template-columns: none;
+    grid-template-rows: 1fr 1fr;
+  }
+  .stacked .zone.over:first-child {
+    box-shadow: 0 -3px 0 var(--green);
+  }
+  .stacked .zone.over:last-child {
+    box-shadow: 0 3px 0 var(--green);
+  }
+  /* The branch that would appear below the element. */
+  .zone.beside {
+    position: relative;
+  }
+  .zone.beside::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 2px;
+    width: 9px;
+    height: 9px;
+    margin-left: -5px;
+    border: 2px solid var(--green);
+    border-radius: 2px;
+    box-sizing: border-box;
+    background: var(--bg-card);
+  }
+  .zone.beside.over::before {
+    content: "";
+    position: absolute;
+    inset: 46px -70% 5px;
+    border: 3px solid var(--green);
+    border-top: 0;
+    border-radius: 0 0 4px 4px;
+  }
+  .zone.beside.over::after {
+    background: var(--green);
   }
 </style>

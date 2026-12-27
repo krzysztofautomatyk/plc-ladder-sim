@@ -1,0 +1,112 @@
+<script lang="ts">
+  /**
+   * One value typed on the diagram. Enter accepts, Tab goes on to the next value
+   * of the block, Escape leaves the old one. Refused text stays with its reason.
+   */
+  import type { LadderElement } from "../../../../shared/lib/types";
+  import { plc } from "../../../../shared/stores/plc.svelte";
+  import { fieldsOf, fieldText, refusal } from "../../lib/elementFields";
+  import { ladder } from "../../lib/ladderEditing.svelte";
+  import ValueInput from "./ValueInput.svelte";
+
+  let { element, field }: { element: LadderElement; field: string } = $props();
+
+  const def = $derived(fieldsOf(element.type).find((f) => f.key === field));
+  // svelte-ignore state_referenced_locally (the box starts from the value and then belongs to the user)
+  let text = $state(fieldText(element, field));
+  let error = $state("");
+  let done = false;
+  let box = $state<HTMLSpanElement>();
+
+  function focusCell() {
+    box?.closest<HTMLElement>("[data-element-id]")?.focus({ preventScroll: true });
+  }
+
+  function accept(next = false) {
+    if (done) return;
+    // Before the commit, which can take this box off the page.
+    done = true;
+    const cell = box?.closest<HTMLElement>("[data-element-id]");
+    error = ladder.commitInline(text, next) ?? "";
+    if (error) done = false;
+    else if (!ladder.inline) cell?.focus({ preventScroll: true });
+  }
+
+  function onKey(e: KeyboardEvent) {
+    e.stopPropagation();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      accept();
+    } else if (e.key === "Tab" && !e.shiftKey) {
+      e.preventDefault();
+      accept(true);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      done = true;
+      focusCell();
+      ladder.cancelInline();
+    }
+  }
+
+  /** A click elsewhere accepts good text; bad text is dropped, but not silently. */
+  function onBlur() {
+    if (done) return;
+    done = true;
+    const reason = ladder.commitInline(text);
+    if (!reason) return;
+    ladder.cancelInline();
+    plc.message = `Nie zmieniono wartości. ${reason}`;
+  }
+</script>
+
+{#if def}
+  <span class="inline-value" bind:this={box}>
+    <ValueInput
+      bind:value={
+        () => text,
+        (v) => {
+          text = v;
+          error = "";
+        }
+      }
+      kind={def.kind}
+      label={def.label}
+      inline
+      invalid={!!error}
+      onPick={accept}
+      onRefuse={(typed) => (error = refusal(element, field, typed, ladder.fieldContext()))}
+      onkeydown={onKey}
+      onblur={onBlur}
+    />
+    {#if error}<span class="why" role="alert">{error}</span>{/if}
+  </span>
+{/if}
+
+<style>
+  .inline-value {
+    position: relative;
+    display: block;
+    width: 78px;
+  }
+  .why {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 71;
+    width: max-content;
+    max-width: 240px;
+    padding: 5px 8px;
+    border: 1px solid var(--red);
+    border-radius: 6px;
+    background: var(--bg-card);
+    box-shadow: var(--shadow-md);
+    color: var(--red-text);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: normal;
+    text-align: left;
+  }
+</style>

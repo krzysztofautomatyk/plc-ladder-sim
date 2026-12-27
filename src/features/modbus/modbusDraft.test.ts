@@ -341,7 +341,7 @@ describe("unsaved map marker", () => {
 });
 
 describe("the one question about unsaved edits", () => {
-  const MAP = "Modbus map (not saved)";
+  const MAP = "Mapa Modbus (niezapisana)";
 
   /** The shared draft, which is the one the guard knows. */
   async function shared() {

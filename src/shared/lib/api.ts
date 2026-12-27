@@ -7,9 +7,11 @@ import type {
   AuditReport,
   AuditStatus,
   CommandResult,
+  ForceRecord,
   LadderProgram,
   LogEntry,
   McpCheck,
+  MemArea,
   McpDecision,
   McpProposal,
   McpRole,
@@ -38,6 +40,11 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<C
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
+
+const mockForces: ForceRecord[] = [];
+let mockSymbols: PlcSymbol[] = [];
+const sameForce = (a: ForceRecord, b: ForceRecord) =>
+  a.area === b.area && a.index === b.index && (a.bit ?? null) === (b.bit ?? null);
 
 function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandResult<T> {
   // No process image in the browser, and an error keeps hand-toggled values.
@@ -79,6 +86,22 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
       typeof localStorage !== "undefined" ? localStorage.getItem("plc-sim-project") : null;
     return { ok: true, data: json as T };
   }
+  if (cmd === "save_workspace_file") {
+    const json = String(_args?.json ?? "");
+    if (typeof localStorage !== "undefined") {
+      try {
+        localStorage.setItem("plc-sim-workspace", json);
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
+    }
+    return { ok: true, data: "localStorage" as T };
+  }
+  if (cmd === "load_workspace_file") {
+    const json =
+      typeof localStorage !== "undefined" ? localStorage.getItem("plc-sim-workspace") : null;
+    return { ok: true, data: json as T };
+  }
   console.warn(`[mock] ${cmd}`, _args);
   if (cmd === "get_status") {
     return {
@@ -101,7 +124,11 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
     };
   }
   if (cmd === "get_symbols") {
-    return { ok: true, data: { symbols: [] } as T };
+    return { ok: true, data: { symbols: mockSymbols } as T };
+  }
+  if (cmd === "set_symbols") {
+    mockSymbols = (_args?.symbols ?? []) as PlcSymbol[];
+    return { ok: true, data: { symbols: mockSymbols } as T };
   }
   if (cmd === "get_modbus_map") {
     return {
@@ -121,6 +148,37 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
   }
   if (cmd === "clear_logs") {
     return { ok: true, data: 0 as T };
+  }
+  if (cmd === "get_forces") {
+    return { ok: true, data: [...mockForces] as T };
+  }
+  if (cmd === "set_force_value") {
+    const rec: ForceRecord = {
+      area: _args?.area as MemArea,
+      index: Number(_args?.index ?? 0),
+      bit: _args?.bit == null ? undefined : Number(_args.bit),
+      value: Number(_args?.value ?? 0),
+    };
+    const at = mockForces.findIndex((f) => sameForce(f, rec));
+    if (at >= 0) mockForces[at] = rec;
+    else mockForces.push(rec);
+    return { ok: true, data: rec as T };
+  }
+  if (cmd === "release_force_value") {
+    const target: ForceRecord = {
+      area: _args?.area as MemArea,
+      index: Number(_args?.index ?? 0),
+      bit: _args?.bit == null ? undefined : Number(_args.bit),
+      value: 0,
+    };
+    const at = mockForces.findIndex((f) => sameForce(f, target));
+    if (at >= 0) mockForces.splice(at, 1);
+    return { ok: true, data: (at >= 0) as T };
+  }
+  if (cmd === "release_all_forces") {
+    const n = mockForces.length;
+    mockForces.length = 0;
+    return { ok: true, data: n as T };
   }
   if (cmd === "get_memory_config" || cmd === "set_memory_config") {
     const def = { inputs: 128, outputs: 128, markers: 1024, data16: 1024, data32: 0, internal16: 1024, timers: 64, counters: 64 };
@@ -153,6 +211,12 @@ export const api = {
     invoke<boolean>("set_memory_bit", { address, value }),
   setMemoryWord: (address: number, value: number) =>
     invoke<number>("set_memory_word", { address, value }),
+  getForces: () => invoke<ForceRecord[]>("get_forces"),
+  setForceValue: (area: MemArea, index: number, bit: number | null, value: number) =>
+    invoke<ForceRecord>("set_force_value", { area, index, bit, value }),
+  releaseForceValue: (area: MemArea, index: number, bit: number | null) =>
+    invoke<boolean>("release_force_value", { area, index, bit }),
+  releaseAllForces: () => invoke<number>("release_all_forces"),
   exportJson: () => invoke<string>("export_program_json"),
   importJson: (json: string) => invoke<ProgramInfo>("import_program_json", { json }),
   exportBytecode: () => invoke<string>("export_program_bytecode"),
@@ -201,6 +265,8 @@ export const api = {
   showSavedFile: () => invoke<null>("show_saved_file"),
   saveProject: (json: string) => invoke<string>("save_project_file", { json }),
   loadSavedProject: () => invoke<string | null>("load_project_file"),
+  saveWorkspace: (json: string) => invoke<string>("save_workspace_file", { json }),
+  loadWorkspace: () => invoke<string | null>("load_workspace_file"),
   setUnsavedChanges: (unsaved: boolean) =>
     invoke<null>("set_unsaved_changes", { unsaved }),
   discardAndClose: () => invoke<null>("discard_and_close"),

@@ -396,7 +396,7 @@ describe("restoring on startup", () => {
 });
 
 describe("watch / force table editing", () => {
-  it("supports 2/4/6/8 columns, resizable widths, sections and items", async () => {
+  it("supports 1–10 columns, resizable widths, sections and items", async () => {
     const { plc } = await fresh();
     plc.symbols = [tag];
     const tableId = plc.addWatchTable("Moja");
@@ -404,6 +404,13 @@ describe("watch / force table editing", () => {
     plc.setWatchColumns(tableId, 8);
     expect(plc.watchTables.at(-1)?.columns).toBe(8);
     expect(plc.watchTables.at(-1)?.columnWidths).toHaveLength(8);
+    plc.setWatchColumns(tableId, 10);
+    expect(plc.watchTables.at(-1)?.columns).toBe(10);
+    expect(plc.watchTables.at(-1)?.columnWidths).toHaveLength(10);
+    plc.setWatchColumns(tableId, 1);
+    expect(plc.watchTables.at(-1)?.columns).toBe(1);
+    expect(plc.watchTables.at(-1)?.columnWidths).toHaveLength(1);
+    plc.setWatchColumns(tableId, 4);
     plc.setWatchColumnWidth(tableId, 1, 333);
     expect(plc.watchTables.at(-1)?.columnWidths[1]).toBe(333);
     plc.setWatchColumnWidth(tableId, 1, 5);

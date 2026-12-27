@@ -15,8 +15,8 @@ vi.mock("../shared/lib/api", () => ({
   listenFault: vi.fn(async () => () => {}),
 }));
 
-const PROGRAM = "Ladder program (not exported)";
-const TAGS = "PLC tags (not saved)";
+const PROGRAM = "Program (niewyeksportowany)";
+const TAGS = "Tagi PLC (niezapisane)";
 const NOT_REPORTED = "Unsaved changes not reported, the window may close without asking.";
 
 const done = { ok: true as const, data: null };
