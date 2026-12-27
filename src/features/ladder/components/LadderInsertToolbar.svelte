@@ -1,193 +1,193 @@
 <script lang="ts">
   /**
-   * Classic ladder instruction toolbar (icon strip) — insert into the selected
-   * network / OR branch. Mirrors the palette but as a horizontal quick-insert bar.
+   * Instructions in groups. A click inserts after the selected element; dragging
+   * shows where the instruction can go. The bar wraps, so nothing is cut off.
    */
-  import type { PaletteKind } from "../../../shared/lib/types";
   import type { ElementType } from "../elements/_shared/types";
   import { getRegistryEntry } from "../elements";
+  import { COIL_TYPES, CONTACT_TYPES, COUNTER_TYPES, TIMER_TYPES, TYPE_NAMES } from "../lib/elementFields";
+  import { ladder } from "../lib/ladderEditing.svelte";
   import { shortcutFor } from "../lib/shortcuts";
 
-  interface Props {
-    onInsert: (kind: PaletteKind) => void;
-    onInsertParallel: () => void;
-    onAddNetwork: () => void;
-    onDeleteNetwork: () => void;
-  }
-  let { onInsert, onInsertParallel, onAddNetwork, onDeleteNetwork }: Props = $props();
-
-  const bitTools: ElementType[] = [
-    "contact_no",
-    "contact_nc",
-    "contact_rising",
-    "contact_falling",
-    "coil",
-    "coil_negated",
-    "coil_set",
-    "coil_reset",
-    "wire",
+  const drawn: { title: string; kinds: readonly ElementType[] }[] = [
+    { title: "Styki", kinds: CONTACT_TYPES },
+    { title: "Cewki", kinds: COIL_TYPES },
   ];
-  const fbTools: { kind: ElementType; label: string }[] = [
-    { kind: "ton", label: "TON" },
-    { kind: "tof", label: "TOF" },
-    { kind: "rto", label: "RTO" },
-    { kind: "ctu", label: "CTU" },
-    { kind: "ctd", label: "CTD" },
-    { kind: "math", label: "MATH" },
-    { kind: "move", label: "MOVE" },
-    { kind: "compare", label: "CMP" },
+  const named: { title: string; kinds: readonly ElementType[] }[] = [
+    { title: "Timery", kinds: TIMER_TYPES },
+    { title: "Liczniki", kinds: COUNTER_TYPES },
+    { title: "Obliczenia", kinds: ["math", "move", "compare"] },
   ];
 
-  const stroke = {
-    strokeIn: "var(--text-muted)",
-    strokeOut: "var(--text-muted)",
-    strokeBody: "var(--text-muted)",
-    fillCoil: "none" as string | undefined,
-    sw: 1.6,
+  const TEXTS: Partial<Record<ElementType, string>> = { math: "MATH", move: "MOVE", compare: "CMP" };
+
+  const ink = "var(--text)";
+  const hint = (kind: ElementType) => {
+    const key = shortcutFor(kind);
+    return `${TYPE_NAMES[kind]}${key ? ` (klawisz ${key.toUpperCase()})` : ""}. Kliknij albo przeciągnij na schemat.`;
   };
 </script>
 
-<div class="ins-bar">
-  <div class="grp">
-    {#each bitTools as kind}
-      {@const entry = getRegistryEntry(kind)}
-      {@const Glyph = entry.Glyph}
-      {@const preview = entry.def.create()}
-      {@const key = shortcutFor(kind)}
-      <button
-        type="button"
-        class="tool"
-        title={`${entry.def.label}${key ? ` — key: ${key}` : ""}`}
-        onclick={() => onInsert(kind)}
-      >
-        <span class="g" class:wire={kind === "wire"}>
-          <Glyph
-            element={preview}
-            strokeIn={stroke.strokeIn}
-            strokeOut={stroke.strokeOut}
-            strokeBody={stroke.strokeBody}
-            fillCoil={stroke.fillCoil}
-            sw={stroke.sw}
-            active={false}
-          />
-        </span>
-        {#if key}<kbd>{key}</kbd>{/if}
-      </button>
-    {/each}
-  </div>
-
+{#snippet tool(kind: ElementType, text = "")}
+  {@const entry = getRegistryEntry(kind)}
+  {@const Glyph = entry.Glyph}
+  {@const key = shortcutFor(kind)}
   <button
     type="button"
-    class="tool or-tool"
-    title="Add a leading parallel OR branch (seal-in) — key: o"
-    onclick={() => onInsert("or_branch")}
+    class="tool"
+    class:txt={!!text}
+    title={hint(kind)}
+    aria-label={TYPE_NAMES[kind]}
+    onpointerdown={(e) => ladder.dragInstruction(e, kind)}
+    onclick={() => ladder.insert(kind)}
   >
-    <span class="or-ico">⟇</span>
-    <span class="or-lbl">OR branch</span>
-    <kbd>o</kbd>
+    {#if text}
+      {text}
+    {:else}
+      <span class="g">
+        <Glyph
+          element={entry.def.create()}
+          strokeIn={ink}
+          strokeOut={ink}
+          strokeBody={ink}
+          fillCoil="none"
+          sw={2.4}
+          active={false}
+        />
+      </span>
+    {/if}
+    {#if key}<kbd>{key.toUpperCase()}</kbd>{/if}
   </button>
+{/snippet}
 
-  <button
-    type="button"
-    class="tool or-tool"
-    title="Insert an inline parallel block anywhere in the rung"
-    onclick={() => onInsertParallel()}
-  >
-    <span class="or-ico">▚</span>
-    <span class="or-lbl">Parallel</span>
-  </button>
+<div class="ins-wrap">
+<div class="ins-bar" role="toolbar" aria-label="Instrukcje">
+  {#each drawn as g (g.title)}
+    <div class="grp" role="group" aria-label={g.title}>
+      <span class="cap">{g.title}</span>
+      <div class="tools">
+        {#each g.kinds as kind (kind)}{@render tool(kind)}{/each}
+      </div>
+    </div>
+  {/each}
 
-  <div class="grp fb">
-    {#each fbTools as t}
+  <div class="grp" role="group" aria-label="Gałęzie">
+    <span class="cap">Gałęzie</span>
+    <div class="tools">
       <button
         type="button"
         class="tool txt"
-        title={getRegistryEntry(t.kind).def.label}
-        onclick={() => onInsert(t.kind)}>{t.label}</button
+        title="Dodaje gałąź równoległą do zaznaczonych elementów (klawisz O)"
+        onclick={() => ladder.addBranch()}>Gałąź<kbd>O</kbd></button
       >
-    {/each}
+      <button
+        type="button"
+        class="tool txt"
+        title="Wstawia gotowy blok: dwa styki równolegle"
+        onclick={() => ladder.insertBlock()}>Blok</button
+      >
+      {@render tool("wire", "Przewód")}
+    </div>
   </div>
 
-  <div class="spacer"></div>
+  {#each named as g (g.title)}
+    <div class="grp" role="group" aria-label={g.title}>
+      <span class="cap">{g.title}</span>
+      <div class="tools">
+        {#each g.kinds as kind (kind)}{@render tool(kind, TEXTS[kind] ?? kind.toUpperCase())}{/each}
+      </div>
+    </div>
+  {/each}
 
-  <button type="button" class="tool net" title="Insert new network" onclick={onAddNetwork}
-    >＋ Network</button
-  >
-  <button
-    type="button"
-    class="tool net danger"
-    title="Delete selected network"
-    onclick={onDeleteNetwork}>🗑 Network</button
-  >
+  <div class="grp" role="group" aria-label="Sieć">
+    <span class="cap">Sieć</span>
+    <div class="tools">
+      <button
+        type="button"
+        class="tool txt"
+        title="Wstawia nową sieć pod wybraną (klawisz N)"
+        onclick={() => ladder.addNetwork("below")}>＋ Nowa<kbd>N</kbd></button
+      >
+    </div>
+  </div>
+</div>
 </div>
 
 <style>
+  .ins-wrap {
+    container-type: inline-size;
+    flex-shrink: 0;
+  }
   .ins-bar {
     display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 3px;
-    padding: 4px 8px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 5px 0;
+    padding: 4px 6px 5px;
     background: var(--bg-panel);
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
     z-index: 6;
     box-shadow: var(--shadow-sm);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .ins-bar::-webkit-scrollbar {
-    display: none;
   }
   .grp {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: 2px;
-    padding: 0 4px;
-    border-left: 1px solid var(--border-subtle);
+    padding: 0 8px;
+    border-right: 1px solid var(--border-subtle);
   }
-  .grp.fb {
-    flex-wrap: nowrap;
+  .grp:last-child {
+    border-right: 0;
   }
-  .grp {
-    flex-shrink: 0;
+  .cap {
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text-muted);
+  }
+  .tools {
+    display: flex;
+    gap: 3px;
   }
   .tool {
-    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    justify-content: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 6px;
     border: 1px solid var(--border);
+    border-radius: 5px;
     background: var(--bg-card);
-    border-radius: 3px;
-    padding: 2px 5px;
-    min-height: 30px;
-    cursor: pointer;
     color: var(--text);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
   }
   .tool:hover {
     border-color: var(--accent);
     background: var(--accent-soft);
   }
-  .tool:active {
-    background: var(--bg-active);
+  .tool:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
   .g {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 34px;
-    height: 24px;
-    overflow: hidden;
-    transform: scale(0.66);
-    transform-origin: center;
+    width: 36px;
+    height: 22px;
   }
-  .g.wire {
-    width: 22px;
+  .g :global(svg) {
+    width: 36px;
+    height: 22px;
   }
   kbd {
     font-family: var(--font-mono);
-    font-size: 9px;
+    font-size: 9.5px;
     line-height: 1;
     color: var(--text-muted);
     background: var(--bg-card-2);
@@ -196,36 +196,15 @@
     border-radius: 3px;
     padding: 1px 3px;
   }
-  .or-tool {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--amber-text);
-  }
-  .or-ico {
-    font-size: 15px;
-    line-height: 1;
-    color: var(--amber);
+  /* Little room: the groups lose their names, not their instructions. */
+  @container (max-width: 960px) {
+    .cap,
+    kbd {
+      display: none;
+    }
   }
   .tool.txt {
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 700;
-    font-family: var(--font-mono);
-    color: var(--accent-text);
-    min-width: 40px;
-    justify-content: center;
-  }
-  .tool.net {
-    font-size: 11px;
-    font-weight: 600;
-  }
-  .tool.danger {
-    color: var(--red-text);
-  }
-  .tool.danger:hover {
-    border-color: var(--red-text);
-    background: var(--red-soft);
-  }
-  .spacer {
-    flex: 1 1 auto;
   }
 </style>

@@ -21,6 +21,10 @@ const onMountCalls = vi.hoisted(() => [] as Array<() => unknown>);
 vi.mock("svelte", async (original) => ({
   ...(await original<typeof import("svelte")>()),
   onMount: (run: () => unknown) => void onMountCalls.push(run),
+  // The original belongs to the runtime from before `resetModules`, where no
+  // component is being rendered. The ladder cells only use this for editing.
+  setContext: (_key: unknown, value: unknown) => value,
+  getContext: () => undefined,
 }));
 
 const status = (over: Partial<AuditStatus> = {}): AuditStatus => ({

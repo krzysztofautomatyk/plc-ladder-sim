@@ -3,6 +3,7 @@
   import type { ElementRenderProps } from "../_shared/types";
   import type { LadderElement } from "../../../../shared/lib/types";
   import { formatAddress } from "../../lib/addressFormat";
+  import { timeText } from "../../lib/elementFields";
   import { readTimerEt, readTimerQ } from "../../lib/memoryRead";
   import { plc } from "../../../../shared/stores/plc.svelte";
 
@@ -28,13 +29,14 @@
 <FunctionBlockBox
   title="RTO"
   subtitle={`T${element.timer_index}`}
+  subtitleField="timer_index"
   online={online}
   rows={[
-    { k: "PT", v: `${element.preset_ms}` },
+    { k: "PT", v: timeText(element.preset_ms), field: "preset_ms" },
     { k: "ET", v: "ms", val: `${et}`, live: true },
     { k: "Q", v: "", val: tq ? "1" : "0", live: true },
-    { k: "→", v: element.done_address ? formatAddress(element.done_address) : "—" },
-    { k: "R", v: element.reset_address ? formatAddress(element.reset_address) : "—" },
+    { k: "→", v: element.done_address ? formatAddress(element.done_address) : "—", field: "done_address" },
+    { k: "R", v: element.reset_address ? formatAddress(element.reset_address) : "—", field: "reset_address" },
   ]}
   hot={active || tq}
 />

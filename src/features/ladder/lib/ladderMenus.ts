@@ -1,0 +1,100 @@
+/** Commands under the right mouse button, for an element and for a network. */
+import type { MenuSection } from "../../../shared/components/ContextMenu.svelte";
+import { DELETE_KEY, withAlt, withMod } from "../../../shared/lib/keys";
+import { plc } from "../../../shared/stores/plc.svelte";
+import { fieldsOf, TYPE_NAMES, typeFamily } from "./elementFields";
+import { ladder } from "./ladderEditing.svelte";
+
+function clipboardItems(): MenuSection {
+  return {
+    items: [
+      { label: "Wytnij", keys: withMod("X"), run: () => ladder.cut() },
+      { label: "Kopiuj", keys: withMod("C"), run: () => ladder.copy() },
+      { label: "Wklej", keys: withMod("V"), disabled: !ladder.canPaste, run: () => ladder.paste() },
+      { label: "Powiel", keys: withMod("D"), run: () => ladder.duplicate() },
+      { label: "Usuń", keys: DELETE_KEY, danger: true, run: () => ladder.remove() },
+    ],
+  };
+}
+
+export function elementMenu(id: string): MenuSection[] {
+  const el = ladder.element(id);
+  if (!el) return [];
+  const one = ladder.selection.length === 1;
+  const family = typeFamily(el.type);
+  const field = fieldsOf(el.type)[0];
+  const siblings = ladder.siblings(id);
+  return [
+    {
+      items: one
+        ? [
+            { label: "Właściwości…", keys: "Enter", run: () => ladder.openProperties(id) },
+            ...(field
+              ? [{ label: `Zmień: ${field.label}`, keys: "F2", run: () => ladder.startInline(id, field.key) }]
+              : []),
+          ]
+        : [],
+    },
+    clipboardItems(),
+    {
+      items: [
+        { label: "Dodaj gałąź równoległą", keys: "O", run: () => ladder.addBranch() },
+        ...(siblings.branch.length > 1
+          ? [{ label: "Zaznacz całą gałąź", run: () => ladder.selectMany(siblings.branch) }]
+          : []),
+        ...(siblings.group.length > 1
+          ? [{ label: "Zaznacz całą grupę", run: () => ladder.selectMany(siblings.group) }]
+          : []),
+      ],
+    },
+    {
+      title: "Zmień typ",
+      items:
+        one && family.length > 1
+          ? family.map((type) => ({
+              label: TYPE_NAMES[type],
+              checked: type === el.type,
+              run: () => ladder.setType(id, type),
+            }))
+          : [],
+    },
+  ];
+}
+
+export function networkMenu(rungId: string): MenuSection[] {
+  const rungs = plc.program.rungs;
+  const at = rungs.findIndex((r) => r.id === rungId);
+  const collapsed = ladder.collapsed.has(rungId);
+  return [
+    {
+      items: [
+        { label: "Wstaw sieć powyżej", run: () => ladder.addNetwork("above", rungId) },
+        { label: "Wstaw sieć poniżej", keys: "N", run: () => ladder.addNetwork("below", rungId) },
+      ],
+    },
+    clipboardItems(),
+    {
+      items: [
+        {
+          label: "Przenieś w górę",
+          keys: withAlt("↑"),
+          disabled: at <= 0,
+          run: () => ladder.moveNetworks("up"),
+        },
+        {
+          label: "Przenieś w dół",
+          keys: withAlt("↓"),
+          disabled: at === rungs.length - 1,
+          run: () => ladder.moveNetworks("down"),
+        },
+      ],
+    },
+    {
+      items: [
+        { label: collapsed ? "Rozwiń" : "Zwiń", run: () => ladder.toggleCollapsed(rungId) },
+        { label: "Zwiń wszystkie", run: () => ladder.collapseAll(true) },
+        { label: "Rozwiń wszystkie", run: () => ladder.collapseAll(false) },
+      ],
+    },
+  ];
+}

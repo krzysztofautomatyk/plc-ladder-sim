@@ -73,7 +73,6 @@
   }
 
   const label = (_id: string, el?: LadderElement) => (el ? plc.labelForElement(el, tags) : "");
-  const nothing = () => {};
 </script>
 
 <section class="proposal" aria-label="Propozycja AI">
@@ -140,25 +139,6 @@
             active={false}
             isElementActive={() => false}
             labelFor={label}
-            canMove={() => false}
-            onSelect={nothing}
-            onSelectBranch={nothing}
-            onSelectParallelBranch={nothing}
-            onAddParallelBranch={nothing}
-            onRemoveParallelBranch={nothing}
-            onRemoveParallelGroup={nothing}
-            onRemove={nothing}
-            onComment={nothing}
-            onAddKind={nothing}
-            onRemoveElement={nothing}
-            onMove={nothing}
-            onChangeElement={nothing}
-            onAddOrBranch={nothing}
-            onRemoveOrBranch={nothing}
-            onAddToOrBranch={nothing}
-            onRemoveFromOrBranch={nothing}
-            onChangeOrElement={nothing}
-            onEditElement={nothing}
           />
         {/each}
       </div>

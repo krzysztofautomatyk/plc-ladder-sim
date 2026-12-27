@@ -48,18 +48,13 @@ import {
 import { createElement } from "../../features/ladder/elements";
 import { withFreeInstanceNumber } from "../../features/ladder/lib/instanceNumbers";
 import {
-  addParallelBranch,
   addToParallelBranch,
   insertBeforeCoils,
-  makeParallelGroup,
-  removeNodeById,
-  removeParallelBranch as removeParallelBranchOp,
   updateNodeById,
 } from "../../features/ladder/lib/ladderEdit";
 import {
   canMoveInRung,
   findInRung,
-  moveElementParallel,
   moveInRung,
   type MoveDir,
 } from "../../features/ladder/lib/ladderMove";
@@ -1505,23 +1500,6 @@ class PlcStore {
     };
   }
 
-  removeOrBranch(rungId: string, branchIdx: number) {
-    this.program = {
-      ...this.program,
-      rungs: this.program.rungs.map((r) => {
-        if (r.id !== rungId) return r;
-        const rr = ensureOr(r);
-        return {
-          ...rr,
-          or_branches: rr.or_branches.filter((_, i) => i !== branchIdx),
-        };
-      }),
-    };
-    if (this.selectedRungId === rungId && this.selectedBranch === branchIdx) {
-      this.selectedBranch = null;
-    }
-  }
-
   addToOrBranch(rungId: string, branchIdx: number, kind: PaletteKind) {
     // Coils and OR-branch tokens never belong inside a parallel contact branch.
     if (kind === "or_branch" || isCoilKind(kind)) return;
@@ -1541,22 +1519,6 @@ class PlcStore {
     };
   }
 
-  removeFromOrBranch(rungId: string, branchIdx: number, elementId: string) {
-    this.program = {
-      ...this.program,
-      rungs: this.program.rungs.map((r) => {
-        if (r.id !== rungId) return r;
-        const rr = ensureOr(r);
-        return {
-          ...rr,
-          or_branches: rr.or_branches.map((b, i) =>
-            i === branchIdx ? b.filter((e) => e.id !== elementId) : b
-          ),
-        };
-      }),
-    };
-  }
-
   updateOrElement(rungId: string, branchIdx: number, element: LadderElement) {
     this.program = {
       ...this.program,
@@ -1570,17 +1532,6 @@ class PlcStore {
           ),
         };
       }),
-    };
-  }
-
-  removeElement(rungId: string, elementId: string) {
-    this.program = {
-      ...this.program,
-      rungs: this.program.rungs.map((r) =>
-        r.id === rungId
-          ? { ...ensureOr(r), elements: removeNodeById(r.elements, elementId) }
-          : r
-      ),
     };
   }
 
@@ -1636,31 +1587,6 @@ class PlcStore {
         return { ...rr, elements: moved.elements, or_branches: moved.or_branches };
       }),
     };
-  }
-
-  /** Drag & drop: place one element in parallel with another in the same rung. */
-  moveElementParallel(rungId: string, draggedId: string, targetId: string) {
-    const r = this.program.rungs.find((x) => x.id === rungId);
-    if (!r) return;
-    const result = moveElementParallel(
-      r.elements ?? [],
-      r.or_branches ?? [],
-      draggedId,
-      targetId,
-    );
-    if (!result) return;
-    this.program = {
-      ...this.program,
-      rungs: this.program.rungs.map((x) =>
-        x.id === rungId
-          ? { ...ensureOr(x), elements: result.elements, or_branches: result.or_branches }
-          : x,
-      ),
-    };
-    this.selectedRungId = rungId;
-    this.selectedBranch = null;
-    this.selectedParallel = null;
-    this.message = "Element ustawiony równolegle";
   }
 
   /** Whether a direction is available for the element (for button enable state). */
@@ -1929,84 +1855,6 @@ class PlcStore {
       this.addElement(rungId, kind);
       this.message = `Inserted ${kind}`;
     }
-  }
-
-  /** Insert an inline parallel block (two seed branches) into the series. */
-  addParallelBlock() {
-    if (this.view !== "ladder") this.setView("ladder");
-    const rungId = this.ensureTargetRung();
-    if (!rungId) return;
-    const group = makeParallelGroup(uid("par"), [
-      [createElement("contact_no") as LadderElement],
-      [createElement("contact_no") as LadderElement],
-    ]);
-    this.program = {
-      ...this.program,
-      rungs: this.program.rungs.map((r) =>
-        r.id === rungId ? { ...ensureOr(r), elements: insertBeforeCoils(r.elements, group) } : r
-      ),
-    };
-    this.selectedBranch = null;
-    this.selectedParallel = { groupId: group.id, branch: 0 };
-    this.message = "Inserted parallel block — select a branch and add contacts";
-  }
-
-  /** Add a new branch to an inline parallel group. */
-  addBranchToParallel(rungId: string, groupId: string) {
-    this.program = {
-      ...this.program,
-      rungs: this.program.rungs.map((r) =>
-        r.id === rungId
-          ? {
-              ...ensureOr(r),
-              elements: addParallelBranch(
-                r.elements,
-                groupId,
-                createElement("contact_no") as LadderElement
-              ),
-            }
-          : r
-      ),
-    };
-    const r = this.program.rungs.find((x) => x.id === rungId);
-    const grp = r?.elements.find((n) => n.type === "parallel" && n.id === groupId);
-    this.selectedParallel = {
-      groupId,
-      branch: grp && grp.type === "parallel" ? grp.branches.length - 1 : 0,
-    };
-  }
-
-  /** Remove one branch of an inline parallel group (drops the group if emptied). */
-  removeParallelBranch(rungId: string, groupId: string, branch: number) {
-    this.program = {
-      ...this.program,
-      rungs: this.program.rungs.map((r) =>
-        r.id === rungId
-          ? { ...ensureOr(r), elements: removeParallelBranchOp(r.elements, groupId, branch) }
-          : r
-      ),
-    };
-    if (this.selectedParallel?.groupId === groupId) this.selectedParallel = null;
-  }
-
-  /** Remove an entire inline parallel group. */
-  removeParallelGroup(rungId: string, groupId: string) {
-    this.program = {
-      ...this.program,
-      rungs: this.program.rungs.map((r) =>
-        r.id === rungId ? { ...ensureOr(r), elements: removeNodeById(r.elements, groupId) } : r
-      ),
-    };
-    if (this.selectedParallel?.groupId === groupId) this.selectedParallel = null;
-  }
-
-  /** Delete the selected network (if any). */
-  deleteSelectedNetwork() {
-    const id = this.selectedRungId;
-    if (!id) return;
-    this.removeRung(id);
-    this.selectedBranch = null;
-    this.selectedParallel = null;
   }
 
   // ── Watch / Force tables ─────────────────────────────────────────────────

@@ -32,8 +32,8 @@
   title="MOVE"
   online={online}
   rows={[
-    { k: "IN", v: src.addr, val: src.val, live: true },
-    { k: "OUT", v: dst.addr, val: dst.val, live: true },
+    { k: "IN", v: src.addr, val: src.val, live: true, field: "source" },
+    { k: "OUT", v: dst.addr, val: dst.val, live: true, field: "dest" },
   ]}
   hot={active}
 />

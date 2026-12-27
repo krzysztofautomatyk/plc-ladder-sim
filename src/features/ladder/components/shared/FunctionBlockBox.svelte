@@ -3,6 +3,9 @@
    * Function-block glyph for timers, counters, math, move and compare —
    * compact instruction box with parameter rows and live process values.
    */
+  import InlineValue from "./InlineValue.svelte";
+  import { useCell } from "./cellContext";
+
   interface Row {
     k: string;
     /** Address label (e.g. R100) or full "R100=350" if value omitted. */
@@ -11,32 +14,55 @@
     val?: string;
     /** Highlight live process-image values during RUN. */
     live?: boolean;
+    /** Name of the value in `elementFields`, when it can be typed here. */
+    field?: string;
   }
   interface Props {
     title: string;
     subtitle?: string;
+    /** As `field` of a row, for the instance number in the header. */
+    subtitleField?: string;
     rows: Row[];
     hot?: boolean;
     /** When true, show online styling even if not power-flow hot. */
     online?: boolean;
   }
-  let { title, subtitle = "", rows, hot = false, online = false }: Props = $props();
+  let { title, subtitle = "", subtitleField, rows, hot = false, online = false }: Props = $props();
+
+  const cell = useCell();
+
+  function edit(e: MouseEvent, field: string) {
+    e.stopPropagation();
+    cell?.start(field);
+  }
 </script>
+
+{#snippet value(text: string, field: string | undefined)}
+  {#if cell && field && cell.field === field}
+    <InlineValue element={cell.element} {field} />
+  {:else if cell?.editable && field}
+    <button type="button" class="addr" tabindex="-1" title="Kliknij, aby zmienić" onclick={(e) => edit(e, field)}
+      >{text}</button
+    >
+  {:else}
+    <span class="addr">{text}</span>
+  {/if}
+{/snippet}
 
 <div class="fb-wrap" class:hot class:online>
   <i class="stub left"></i>
   <div class="fb">
     <div class="fb-h">
       <span class="mn">{title}</span>
-      {#if subtitle}<span class="sub">{subtitle}</span>{/if}
+      {#if subtitle}<span class="sub">{@render value(subtitle, subtitleField)}</span>{/if}
       {#if online}<span class="live-dot" title="Live process values">●</span>{/if}
     </div>
     <div class="fb-b">
-      {#each rows as r (r.k + r.v + (r.val ?? ""))}
+      {#each rows as r (r.k)}
         <div class="fb-row" class:live={r.live}>
           <span class="k">{r.k}</span>
           <span class="mid">
-            <span class="addr">{r.v}</span>
+            {@render value(r.v, r.field)}
             {#if r.val != null && r.val !== ""}
               <span class="val" title="Live value">{r.val}</span>
             {/if}
@@ -49,13 +75,15 @@
 </div>
 
 <style>
+  /* The wire enters at the first row, 30px below the top edge of the box. */
   .fb-wrap {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
   }
   .stub {
-    width: 10px;
+    width: 12px;
     height: 2px;
+    margin-top: 29px;
     background: var(--wire);
     flex-shrink: 0;
   }
@@ -65,12 +93,12 @@
     box-shadow: 0 0 4px color-mix(in srgb, var(--wire-hot) 40%, transparent);
   }
   .fb {
-    min-width: 132px;
+    min-width: 136px;
+    box-sizing: border-box;
     border: 1.5px solid var(--border-strong);
     background: var(--bg-card);
     border-radius: 6px;
     box-shadow: var(--shadow-sm);
-    overflow: hidden;
   }
   .fb-wrap.hot .fb,
   .fb-wrap.online .fb {
@@ -79,11 +107,13 @@
   }
   .fb-h {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: center;
     gap: 6px;
-    padding: 2px 6px;
-    border-bottom: 1.5px solid var(--border);
+    height: 18px;
+    box-sizing: border-box;
+    padding: 0 6px;
+    border-radius: 4px 4px 0 0;
     background: linear-gradient(180deg, #2563eb, #1d4ed8);
     color: #fff;
   }
@@ -117,7 +147,6 @@
   .fb-wrap.hot .fb-h,
   .fb-wrap.online .fb-h {
     background: linear-gradient(180deg, #16a34a, #15803d);
-    border-bottom-color: var(--green);
   }
   .fb-b {
     padding: 3px 0;
@@ -129,8 +158,9 @@
     gap: 8px;
     font-family: var(--font-mono);
     font-size: 9.5px;
-    line-height: 1.45;
-    padding: 1px 7px;
+    height: 17px;
+    box-sizing: border-box;
+    padding: 0 7px;
   }
   .fb-row .k {
     color: var(--text-muted);
@@ -160,7 +190,29 @@
     border-radius: 3px;
     min-width: 2.4em;
     text-align: right;
-    line-height: 1.5;
+    line-height: 1.3;
+  }
+  button.addr {
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: transparent;
+    font: inherit;
+    font-weight: 700;
+    line-height: 1.2;
+    padding: 0 3px;
+    margin-right: -4px;
+    cursor: text;
+  }
+  button.addr:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .sub .addr {
+    color: inherit;
+  }
+  .sub button.addr:hover {
+    border-color: #dbeafe;
+    background: rgba(255, 255, 255, 0.18);
   }
   .fb-row.live .addr {
     color: var(--accent-text);

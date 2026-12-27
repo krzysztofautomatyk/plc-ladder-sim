@@ -40,8 +40,8 @@
   title={CMP_LABEL[element.op] ?? element.op}
   online={online}
   rows={[
-    { k: "IN1", v: a.addr, val: a.val, live: true },
-    { k: "IN2", v: b.addr, val: b.val, live: true },
+    { k: "IN1", v: a.addr, val: a.val, live: true, field: "a" },
+    { k: "IN2", v: b.addr, val: b.val, live: true, field: "b" },
   ]}
   hot={active}
 />

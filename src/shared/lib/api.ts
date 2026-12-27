@@ -42,6 +42,7 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<C
 }
 
 const mockForces: ForceRecord[] = [];
+let mockSymbols: PlcSymbol[] = [];
 const sameForce = (a: ForceRecord, b: ForceRecord) =>
   a.area === b.area && a.index === b.index && (a.bit ?? null) === (b.bit ?? null);
 
@@ -123,7 +124,11 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
     };
   }
   if (cmd === "get_symbols") {
-    return { ok: true, data: { symbols: [] } as T };
+    return { ok: true, data: { symbols: mockSymbols } as T };
+  }
+  if (cmd === "set_symbols") {
+    mockSymbols = (_args?.symbols ?? []) as PlcSymbol[];
+    return { ok: true, data: { symbols: mockSymbols } as T };
   }
   if (cmd === "get_modbus_map") {
     return {

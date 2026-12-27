@@ -28,12 +28,14 @@
 <FunctionBlockBox
   title="CTD"
   subtitle={`C${element.counter_index}`}
+  subtitleField="counter_index"
   online={online}
   rows={[
-    { k: "PV", v: `${element.preset}` },
+    { k: "PV", v: `${element.preset}`, field: "preset" },
     { k: "CV", v: "", val: `${cv}`, live: true },
     { k: "Q", v: "", val: cq ? "1" : "0", live: true },
-    { k: "→", v: element.done_address ? formatAddress(element.done_address) : "—" },
+    { k: "→", v: element.done_address ? formatAddress(element.done_address) : "—", field: "done_address" },
+    { k: "LD", v: element.load_address ? formatAddress(element.load_address) : "—", field: "load_address" },
   ]}
   hot={active || cq}
 />

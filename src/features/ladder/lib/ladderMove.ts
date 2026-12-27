@@ -650,56 +650,6 @@ function removeElementAt(
   return { elements: next, or_branches: orBranches };
 }
 
-/**
- * Drag-and-drop: place `draggedId` in parallel with `targetId` somewhere else
- * in the same network.
- * - target in series → new inline parallel group [target, dragged]
- * - target already in a parallel group → dragged becomes another branch
- * - target in the leading OR block → dragged becomes another OR branch
- */
-export function moveElementParallel(
-  elements: RungNode[],
-  orBranches: LadderElement[][],
-  draggedId: string,
-  targetId: string,
-): { elements: RungNode[]; or_branches: LadderElement[][] } | null {
-  if (!draggedId || !targetId || draggedId === targetId) return null;
-  const draggedLoc = findInRung(elements, orBranches, draggedId);
-  const targetLoc = findInRung(elements, orBranches, targetId);
-  if (!draggedLoc || !targetLoc) return null;
-  const draggedEl = nodeAt(elements, orBranches, draggedLoc);
-  const targetEl = nodeAt(elements, orBranches, targetLoc);
-  if (!draggedEl || !targetEl) return null;
-  if (isCoilNode(draggedEl) || isCoilNode(targetEl)) return null;
-  if (draggedEl.type === "wire" || targetEl.type === "wire") return null;
-
-  const removed = removeElementAt(elements, orBranches, draggedLoc);
-  const nextTarget = findInRung(removed.elements, removed.or_branches, targetId);
-  if (!nextTarget) return null;
-
-  if (nextTarget.kind === "or") {
-    return {
-      elements: removed.elements,
-      or_branches: [...removed.or_branches, [draggedEl]],
-    };
-  }
-
-  if (nextTarget.kind === "par") {
-    const next = removed.elements.map((n) => {
-      if (n.type !== "parallel" || n.id !== nextTarget.groupId) return n;
-      return { ...n, branches: [...n.branches, [draggedEl]] };
-    });
-    return { elements: next, or_branches: removed.or_branches };
-  }
-
-  const targetNode = removed.elements[nextTarget.index];
-  if (!targetNode || targetNode.type === "parallel") return null;
-  const group = makeParallelGroup(uid("par"), [[targetNode], [draggedEl]]);
-  const next = [...removed.elements];
-  next.splice(nextTarget.index, 1, group);
-  return { elements: next, or_branches: removed.or_branches };
-}
-
 /** Convenience: apply move to a full Rung. */
 export function moveInRungModel(rung: Rung, id: string, dir: MoveDir, opts?: MoveOpts): Rung {
   const result = moveInRung(rung.elements ?? [], rung.or_branches ?? [], id, dir, opts);

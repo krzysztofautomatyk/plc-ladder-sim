@@ -6,11 +6,13 @@
    */
   import { onMount, untrack } from "svelte";
   import { listenCloseRequested } from "../shared/lib/api";
+  import { DELETE_KEY, withMod } from "../shared/lib/keys";
   import { plc } from "../shared/stores/plc.svelte";
   import { mcp } from "../shared/stores/mcp.svelte";
   import { unsaved } from "../shared/stores/unsaved.svelte";
   import type { AppView } from "../shared/lib/types";
   import { ElementPropertiesDialog, LadderEditor } from "../features/ladder";
+  import { ladder } from "../features/ladder/lib/ladderEditing.svelte";
   import MainProgramView from "../features/ladder/components/MainProgramView.svelte";
   import ProgramCallsDialog from "../features/ladder/components/ProgramCallsDialog.svelte";
   import UsageSearchDialog from "../features/ladder/components/UsageSearchDialog.svelte";
@@ -351,6 +353,20 @@
       if (!el) ioPopover = null;
     }
   }
+
+  const ladderEditMenu = $derived.by(() => {
+    const open = plc.view === "ladder" && !isMain;
+    const chosen = open && ladder.hasSelection;
+    const edit = chosen && !ladder.readOnly;
+    return [
+      { label: "Cut", icon: "x", keys: withMod("X"), enabled: edit, run: () => ladder.cut() },
+      { label: "Copy", icon: "copy", keys: withMod("C"), enabled: chosen, run: () => ladder.copy() },
+      { label: "Paste", icon: "download", keys: withMod("V"), enabled: open && ladder.canPaste, run: () => ladder.paste() },
+      { label: "Duplicate", icon: "layers", keys: withMod("D"), enabled: edit, run: () => ladder.duplicate() },
+      { label: "Delete", icon: "trash", keys: DELETE_KEY, enabled: edit, run: () => ladder.remove() },
+      { label: "Select All", icon: "grid", keys: withMod("A"), enabled: open, run: () => ladder.selectAll() },
+    ] as const;
+  });
 
   async function runMenu(action: () => unknown | Promise<unknown>) {
     openMenu = null;
@@ -702,6 +718,13 @@
             <button type="button" role="menuitem" disabled={redoStack.length === 0} onclick={() => runMenu(redo)}>
               <Icon name="redo" size={14} /> Redo <span class="shortcut">⇧⌘Z</span>
             </button>
+            <div class="menu-sep"></div>
+            {#each ladderEditMenu as item (item.label)}
+              <button type="button" role="menuitem" disabled={!item.enabled} onclick={() => runMenu(item.run)}>
+                <Icon name={item.icon} size={14} />
+                {item.label} <span class="shortcut">{item.keys}</span>
+              </button>
+            {/each}
             <div class="menu-sep"></div>
             <button
               type="button"

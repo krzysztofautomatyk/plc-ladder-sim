@@ -1,9 +1,13 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
   import type { Address, LadderElement } from "../../../shared/lib/types";
   import { readMemoryBit, readMemoryValue } from "../lib/memoryRead";
   import { kindForKey } from "../lib/shortcuts";
-  import type { MoveDir } from "../lib/ladderMove";
+  import { fieldsOf } from "../lib/elementFields";
+  import { nextCell, type ArrowDir } from "../lib/cellNav";
+  import { ladder } from "../lib/ladderEditing.svelte";
+  import { elementMenu, networkMenu } from "../lib/ladderMenus";
   import {
     elementForceMatches,
     forceTarget,
@@ -15,16 +19,36 @@
   import LadderInsertToolbar from "./LadderInsertToolbar.svelte";
   import ProgramCallsDialog from "./ProgramCallsDialog.svelte";
   import SimulationDialog from "./SimulationDialog.svelte";
+  import ContextMenu, { type MenuRequest } from "../../../shared/components/ContextMenu.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
+  import { isTyping } from "../../../shared/lib/keys";
 
   let callsOpen = $state(false);
   let zoomPct = $state(100);
   let mode = $state<"edit" | "simulation">("edit");
   let simDialog = $state<LadderElement | null>(null);
 
+  // Leaving the editor also leaves the simulation mode.
+  onMount(() => {
+    ladder.readOnly = false;
+    return () => {
+      ladder.readOnly = false;
+      ladder.inline = null;
+    };
+  });
+
+  const issueText = $derived(
+    ladder.issues.length
+      ? `Błędy w programie: ${ladder.issues.length}. Kliknij, aby przejść do następnego.`
+      : "",
+  );
+
   function setMode(next: "edit" | "simulation") {
     if (mode === next) return;
     mode = next;
+    ladder.readOnly = next === "simulation";
+    ladder.inline = null;
+    ladder.clear();
     plc.closeElementEditor();
     simDialog = null;
     plc.message =
@@ -94,25 +118,147 @@
     return readMemoryBit(plc.memory, addr);
   }
 
+  // ── Keyboard ───────────────────────────────────────────────────────────────
+
+  const ARROWS: Record<string, ArrowDir> = {
+    ArrowLeft: "left",
+    ArrowRight: "right",
+    ArrowUp: "up",
+    ArrowDown: "down",
+  };
+  const COMMANDS: Record<string, () => void> = {
+    c: () => ladder.copy(),
+    x: () => ladder.cut(),
+    v: () => ladder.paste(),
+    d: () => ladder.duplicate(),
+    a: () => ladder.selectAll(),
+  };
+
+  /** Keys belong to the diagram unless another part of the window has the focus. */
+  function keysAreOurs(target: EventTarget | null): boolean {
+    if (plc.view !== "ladder" || isTyping(target)) return false;
+    if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return false;
+    return !(target as HTMLElement | null)?.closest?.(".nav-panel, .watch-dock, .watch-floating");
+  }
+
+  const cells = () =>
+    [...document.querySelectorAll<HTMLElement>(".editor-canvas [data-element-id]")];
+
+  function goTo(dir: ArrowDir) {
+    const all = cells();
+    const inNetwork = (c: HTMLElement) =>
+      c.closest<HTMLElement>("[data-rung-id]")?.dataset.rungId === plc.selectedRungId;
+    const from = ladder.selection.at(-1);
+    const id = from
+      ? nextCell(
+          all.map((c) => {
+            const { left, top, right, bottom } = c.getBoundingClientRect();
+            return { id: c.dataset.elementId!, left, top, right, bottom };
+          }),
+          from,
+          dir,
+        )
+      : (all.find(inNetwork) ?? all[0])?.dataset.elementId;
+    if (!id) return;
+    ladder.select(id);
+    const cell = all.find((c) => c.dataset.elementId === id)!;
+    cell.focus({ preventScroll: true });
+    cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  /** Time of the last clipboard key, to know a DOM event that repeats it. */
+  let clipKeyAt = 0;
+
   function onKey(e: KeyboardEvent) {
-    if (mode === "simulation") return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (plc.view !== "ladder") return;
-    const t = e.target as HTMLElement | null;
-    if (t) {
-      const tag = t.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t.isContentEditable)
-        return;
-    }
-    const kind = kindForKey(e.key);
-    if (kind) {
+    if (e.defaultPrevented || !keysAreOurs(e.target)) return;
+    const letter = e.key.toLowerCase();
+    if (e.metaKey || e.ctrlKey) {
+      const command = COMMANDS[letter];
+      if (!command || e.altKey || e.shiftKey) return;
+      if (mode === "simulation" && letter !== "c" && letter !== "a") return;
+      // Marked text, e.g. of a message, is copied as text.
+      if (letter === "c" && window.getSelection()?.toString()) return;
       e.preventDefault();
-      plc.insertInstruction(kind);
+      clipKeyAt = e.timeStamp;
+      command();
+      return;
     }
+    if (e.key === "Escape") {
+      ladder.clear();
+      return;
+    }
+    const dir = ARROWS[e.key];
+    if (dir) {
+      e.preventDefault();
+      if (e.altKey) ladder.move(dir);
+      else goTo(dir);
+      return;
+    }
+    if (mode === "simulation" || e.altKey) return;
+    const one = ladder.selection.length === 1 ? ladder.element(ladder.selection[0]!) : null;
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      ladder.remove();
+    } else if (e.key === "F2" && one) {
+      e.preventDefault();
+      const field = fieldsOf(one.type)[0];
+      if (field) ladder.startInline(one.id, field.key);
+    } else if (e.key === "Enter" && one && e.target === document.body) {
+      e.preventDefault();
+      ladder.openProperties(one.id);
+    } else if (letter === "n") {
+      e.preventDefault();
+      ladder.addNetwork("below");
+    } else {
+      const kind = kindForKey(e.key);
+      if (!kind) return;
+      e.preventDefault();
+      ladder.insert(kind);
+    }
+  }
+
+  /** The Edit menu of the desktop window sends these without a key press. */
+  function onClipboard(e: ClipboardEvent, command: () => void) {
+    if (e.timeStamp - clipKeyAt < 300 || !keysAreOurs(e.target)) return;
+    if (window.getSelection()?.toString()) return;
+    if (mode === "simulation" && e.type !== "copy") return;
+    e.preventDefault();
+    command();
+  }
+
+  // ── Menu ───────────────────────────────────────────────────────────────────
+
+  let menu = $state.raw<MenuRequest | null>(null);
+
+  function openNetworkMenu(rungId: string, x: number, y: number) {
+    if (!ladder.networks.includes(rungId)) ladder.selectNetwork(rungId);
+    menu = { x, y, label: "Polecenia sieci", sections: networkMenu(rungId) };
+  }
+
+  function onContextMenu(e: MouseEvent) {
+    const at = e.target as HTMLElement;
+    if (isTyping(at)) return;
+    e.preventDefault();
+    if (mode === "simulation") return;
+    const id = at.closest<HTMLElement>("[data-element-id]")?.dataset.elementId;
+    const rungId = at.closest<HTMLElement>("[data-rung-id]")?.dataset.rungId;
+    // From the keyboard there is no pointer: open the menu at the element.
+    const box = at.getBoundingClientRect();
+    const x = e.clientX || box.left + 20;
+    const y = e.clientY || box.top + 50;
+    if (id) {
+      if (!ladder.selected.has(id)) ladder.select(id);
+      menu = { x, y, label: "Polecenia elementu", sections: elementMenu(id) };
+    } else if (rungId) openNetworkMenu(rungId, x, y);
   }
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window
+  onkeydown={onKey}
+  oncopy={(e) => onClipboard(e, COMMANDS.c!)}
+  oncut={(e) => onClipboard(e, COMMANDS.x!)}
+  onpaste={(e) => onClipboard(e, COMMANDS.v!)}
+/>
 
 <div class="editor-root">
   <div class="editor-toolbar">
@@ -120,24 +266,35 @@
       <span class="prog-ico"><Icon name="layers" size={14} /></span>
       <span class="prog-name">{plc.program.name}</span>
       <span class="lang">LAD</span>
-      <span class="hint">{plc.program.rungs.length} networks</span>
+      <span class="hint">Sieci: {plc.program.rungs.length}</span>
     </div>
     <div class="mode-switch" role="group" aria-label="Tryb programu">
       <button
         type="button"
         class:active={mode === "edit"}
         aria-pressed={mode === "edit"}
-        title="Edycja programu — kliknięcie elementu otwiera właściwości"
+        title="Edycja programu"
         onclick={() => setMode("edit")}>✎ Edycja</button
       >
       <button
         type="button"
         class:active={mode === "simulation"}
         aria-pressed={mode === "simulation"}
-        title="Symulacja — program tylko do odczytu; klikaj cewki, bity i bloki, aby wymuszać wartości"
+        title="Symulacja: program tylko do odczytu; klikaj cewki, bity i bloki, aby wymuszać wartości"
         onclick={() => setMode("simulation")}>▶ Symulacja</button
       >
     </div>
+    {#if issueText}
+      <button
+        type="button"
+        class="tia-btn issues"
+        title={issueText}
+        aria-label={issueText}
+        onclick={() => ladder.showNextIssue()}
+      >
+        <Icon name="warning" size={14} /> Błędy: {ladder.issues.length}
+      </button>
+    {/if}
     {#if plc.forces.length > 0}
       <button
         type="button"
@@ -147,37 +304,27 @@
         >⏏ Zwolnij wymuszenia ({plc.forces.length})</button
       >
     {/if}
-    <label class="ver-wrap" title="Program version">
+    <label class="ver-wrap" title="Wersja programu">
       <span>v</span>
       <input
         class="ver"
         bind:value={plc.program.version}
-        title="Version"
+        aria-label="Wersja programu"
         disabled={mode === "simulation"}
       />
     </label>
-    <div class="zoom-ctl" role="group" aria-label="Editor zoom">
-      <button type="button" class="zoom-btn" title="Zoom out" aria-label="Zoom out" disabled={zoomPct <= 50} onclick={() => zoomBy(-10)}>−</button>
-      <button type="button" class="zoom-val" title="Reset zoom" aria-label="Reset zoom" onclick={() => (zoomPct = 100)}>{zoomPct}%</button>
-      <button type="button" class="zoom-btn" title="Zoom in" aria-label="Zoom in" disabled={zoomPct >= 200} onclick={() => zoomBy(10)}>+</button>
+    <div class="zoom-ctl" role="group" aria-label="Powiększenie">
+      <button type="button" class="zoom-btn" title="Pomniejsz" aria-label="Pomniejsz" disabled={zoomPct <= 50} onclick={() => zoomBy(-10)}>−</button>
+      <button type="button" class="zoom-val" title="Powiększenie 100%" aria-label="Powiększenie 100%" onclick={() => (zoomPct = 100)}>{zoomPct}%</button>
+      <button type="button" class="zoom-btn" title="Powiększ" aria-label="Powiększ" disabled={zoomPct >= 200} onclick={() => zoomBy(10)}>+</button>
     </div>
-    {#if mode === "edit"}
-      <button type="button" class="tia-btn" onclick={() => plc.addRung()}>
-        <Icon name="plus" size={14} /> Network
-      </button>
-    {/if}
-    <button type="button" class="tia-btn" onclick={() => (callsOpen = true)} title="Programs called by this program">
-      <Icon name="layers" size={14} /> Calls{plc.activeProgram.calls.length ? ` (${plc.activeProgram.calls.length})` : ""}
+    <button type="button" class="tia-btn" onclick={() => (callsOpen = true)} title="Programy wywoływane przez ten program">
+      <Icon name="layers" size={14} /> Wywołania{plc.activeProgram.calls.length ? ` (${plc.activeProgram.calls.length})` : ""}
     </button>
   </div>
 
   {#if mode === "edit"}
-    <LadderInsertToolbar
-      onInsert={(k) => plc.insertInstruction(k)}
-      onInsertParallel={() => plc.addParallelBlock()}
-      onAddNetwork={() => plc.addRung()}
-      onDeleteNetwork={() => plc.deleteSelectedNetwork()}
-    />
+    <LadderInsertToolbar />
   {:else}
     <div class="sim-bar">
       <span class="sim-dot"></span>
@@ -189,16 +336,24 @@
     </div>
   {/if}
 
-  <div class="editor-canvas" style="zoom:{zoomPct / 100}">
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Escape clears the selection too) -->
+  <div
+    class="editor-canvas"
+    style="zoom:{zoomPct / 100}"
+    oncontextmenu={onContextMenu}
+    onclick={(e) => {
+      if (e.target === e.currentTarget) ladder.clear();
+    }}
+  >
     {#if plc.program.rungs.length === 0}
       <div class="empty">
         <div class="empty-card">
           <span class="empty-ico"><Icon name="layers" size={24} /></span>
-          <h3>Empty program</h3>
+          <h3>Pusty program</h3>
           {#if mode === "edit"}
-            <p>Add a network and insert contacts, coils, timers and function blocks from the toolbar above (or use keyboard shortcuts 1–8).</p>
-            <button type="button" class="tia-btn tia-btn-primary" onclick={() => plc.addRung()}>
-              <Icon name="plus" size={14} /> Add network
+            <p>Dodaj sieć, a potem wstawiaj styki, cewki, timery i bloki z paska powyżej albo klawiszami 1–8.</p>
+            <button type="button" class="tia-btn tia-btn-primary" onclick={() => ladder.addNetwork()}>
+              <Icon name="plus" size={14} /> Dodaj sieć
             </button>
           {:else}
             <p>Brak sieci do symulacji. Przełącz na <strong>Edycję</strong>, aby dodać program.</p>
@@ -219,38 +374,35 @@
           labelFor={(id, el) => (el ? plc.labelForElement(el) : plc.labelFor(id))}
           online={plc.status?.run_state === "run" || plc.status?.running === true}
           error={plc.compileError?.rungIds.includes(rung.id) ? plc.compileError.text : ""}
+          issues={ladder.issueTexts}
+          editable={mode === "edit"}
           simulation={mode === "simulation"}
           forces={plc.forces}
           onSimulateElement={simulateElement}
           onReleaseElementForce={(el) => void releaseElementForce(el)}
-          onDropParallel={(draggedId, targetId) =>
-            plc.moveElementParallel(rung.id, draggedId, targetId)}
-          onSelect={() => plc.selectRung(rung.id)}
-          onSelectBranch={(bi) => plc.selectBranch(rung.id, bi)}
-          onSelectParallelBranch={(gid, bi) => plc.selectParallelBranch(rung.id, gid, bi)}
-          onAddParallelBranch={(gid) => plc.addBranchToParallel(rung.id, gid)}
-          onRemoveParallelBranch={(gid, bi) => plc.removeParallelBranch(rung.id, gid, bi)}
-          onRemoveParallelGroup={(gid) => plc.removeParallelGroup(rung.id, gid)}
-          onRemove={() => plc.removeRung(rung.id)}
           onComment={(c) => plc.updateRungComment(rung.id, c)}
-          onAddKind={(k) => plc.addElement(rung.id, k)}
-          onRemoveElement={(id) => plc.removeElement(rung.id, id)}
-          onMove={(id, dir: MoveDir) => plc.moveInRung(rung.id, id, dir)}
-          canMove={(id, dir: MoveDir) => plc.canMoveInRung(rung.id, id, dir)}
-          onChangeElement={(el) => plc.updateElement(rung.id, el)}
-          onAddOrBranch={() => plc.addOrBranch(rung.id)}
-          onRemoveOrBranch={(bi) => plc.removeOrBranch(rung.id, bi)}
-          onAddToOrBranch={(bi, k) => plc.addToOrBranch(rung.id, bi, k)}
-          onRemoveFromOrBranch={(bi, id) => plc.removeFromOrBranch(rung.id, bi, id)}
-          onChangeOrElement={(bi, el) => plc.updateOrElement(rung.id, bi, el)}
-          onEditElement={(el: LadderElement, orBranch: number | null) =>
-            plc.openElementEditor(rung.id, el, orBranch)}
+          onMenu={(button) => {
+            const box = button.getBoundingClientRect();
+            openNetworkMenu(rung.id, box.left, box.bottom + 4);
+          }}
         />
       {/each}
-      <div class="canvas-end">— end of {plc.program.name} —</div>
+      <div class="canvas-end">— koniec programu {plc.program.name} —</div>
     {/if}
   </div>
 </div>
+
+{#if ladder.drag}
+  <div class="ghost" style="left:{ladder.dragAt.x + 14}px; top:{ladder.dragAt.y + 12}px" aria-hidden="true">
+    {ladder.copying && !ladder.drag.kind ? "＋ " : ""}{ladder.drag.label}
+  </div>
+{/if}
+
+{#if menu}
+  {#key menu}
+    <ContextMenu {...menu} onClose={() => (menu = null)} />
+  {/key}
+{/if}
 
 {#if callsOpen}
   <ProgramCallsDialog programId={plc.activeProgram.id} onClose={() => (callsOpen = false)} />
@@ -376,6 +528,32 @@
   .mode-switch button.active:hover {
     background: var(--accent-hover);
     color: var(--accent-contrast);
+  }
+  .issues {
+    color: var(--red-text);
+    border-color: var(--red);
+    background: var(--red-soft);
+    white-space: nowrap;
+  }
+  .ghost {
+    position: fixed;
+    z-index: 900;
+    padding: 4px 9px;
+    border: 1px solid var(--green);
+    border-radius: 6px;
+    background: var(--bg-card);
+    box-shadow: var(--shadow-md);
+    color: var(--text-strong);
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  :global(body.lad-dragging),
+  :global(body.lad-dragging *) {
+    cursor: grabbing !important;
+    user-select: none;
+    -webkit-user-select: none;
   }
   .force-release {
     color: var(--amber-text);
