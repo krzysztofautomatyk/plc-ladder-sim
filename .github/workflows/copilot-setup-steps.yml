@@ -1,16 +1,8 @@
 name: "Copilot Setup Steps"
 
-# Runs automatically when this file changes (for easy validation) and can be
-# triggered manually from the repository's "Actions" tab. GitHub Copilot's cloud
-# agent runs the `copilot-setup-steps` job before it starts working on a task.
+# Started by hand only: nothing of this repository runs on GitHub by itself.
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - .github/workflows/copilot-setup-steps.yml
-  pull_request:
-    paths:
-      - .github/workflows/copilot-setup-steps.yml
 
 jobs:
   # The job MUST be named `copilot-setup-steps` or Copilot will not pick it up.
