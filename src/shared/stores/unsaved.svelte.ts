@@ -3,7 +3,8 @@
  * asked before an action throws them away. Each source registers itself, so the
  * store can protect the draft of a view without importing that view.
  */
-export type UnsavedId = "program" | "tags" | "modbusMap" | "allocation" | "watchTables";
+const IDS = ["program", "watchTables", "tags", "modbusMap", "allocation"] as const;
+export type UnsavedId = (typeof IDS)[number];
 
 export interface UnsavedSource {
   label: string;
@@ -23,9 +24,9 @@ class Unsaved {
     this.sources.set(id, source);
   }
 
-  /** Labels of every source that holds unsaved edits. */
+  /** Labels of every source that holds unsaved edits, in one order for any import order. */
   get dirtyLabels(): string[] {
-    return this.labelsOf([...this.sources.keys()]);
+    return this.labelsOf([...IDS]);
   }
 
   /** Every source is asked, so that a reader depends on all of them. */

@@ -9,6 +9,8 @@
   import { onlyAllowed } from "../../shared/lib/onlyAllowed";
   import { formatAddress, parseVarString, type ParsedVar } from "../ladder/lib/addressFormat";
   import { addressRule } from "../ladder/lib/fieldTyping";
+  import { ladder } from "../ladder/lib/ladderEditing.svelte";
+  import { readMemoryValue } from "../ladder/lib/memoryRead";
   import {
     defaultWatchColors,
     fitColumnWidths,
@@ -105,35 +107,15 @@
   }
 
   function isWord(parsed: ParsedVar): boolean {
-    if (parsed.bit != null) return false;
+    if (parsed.bit != null || parsed.prefix === "T" || parsed.prefix === "C") return false;
     const area = parsed.address.area;
     return area === "holding" || area === "memory_word" || area === "input_reg";
   }
 
   function valueOf(parsed: ParsedVar): boolean | number {
-    const m = plc.memory;
-    const a = parsed.address;
-    const bit = a.bit ?? null;
-    switch (a.area) {
-      case "discrete":
-        return Boolean(m.discrete_inputs?.[a.index]);
-      case "coil":
-        return Boolean(m.coils?.[a.index]);
-      case "memory_bit":
-        return Boolean(m.memory_bits?.[a.index]);
-      case "holding": {
-        const w = m.holding_registers?.[a.index] ?? 0;
-        return bit == null ? w : Boolean((w >> bit) & 1);
-      }
-      case "memory_word": {
-        const w = m.memory_words?.[a.index] ?? 0;
-        return bit == null ? w : Boolean((w >> bit) & 1);
-      }
-      case "input_reg": {
-        const w = m.input_registers?.[a.index] ?? 0;
-        return bit == null ? w : Boolean((w >> bit) & 1);
-      }
-    }
+    // The bit of a timer or counter is kept in a register of its bank.
+    const value = readMemoryValue(plc.memory, parsed.address);
+    return isWord(parsed) ? value : value !== 0;
   }
 
   function canToggleInput(parsed: ParsedVar): boolean {
@@ -294,7 +276,12 @@
   }}
 />
 
-<div class="wf-view" class:work-mode={plc.watchMode === "work"}>
+<div
+  class="wf-view"
+  class:work-mode={plc.watchMode === "work"}
+  class:wf-drop={ladder.overWatch === ""}
+  data-watch-section=""
+>
   <div class="wf-mode-bar">
     <span class="wf-mode-title">
       Watch / Force
@@ -475,7 +462,11 @@
         {/if}
 
         {#each table.sections as section, si (section.id)}
-          <section class="wf-section">
+          <section
+            class="wf-section"
+            class:wf-drop={ladder.overWatch === section.id}
+            data-watch-section={section.id}
+          >
             <div class="wf-sec-head" class:sec-hidden={section.collapsed === true}>
               {#if plc.watchMode === "edit"}
                 <span class="wf-order">
@@ -798,7 +789,7 @@
               {/each}
               {#if section.items.length === 0 && plc.watchMode === "edit"}
                 <div class="wf-empty" style="grid-column:1 / -1">
-                  Brak zmiennych w tej sekcji — wpisz tag lub adres poniżej.
+                  Brak zmiennych w tej sekcji. Wpisz tag lub adres poniżej albo przeciągnij element ze schematu.
                 </div>
               {/if}
             </div>
@@ -843,6 +834,10 @@
     height: 100%;
     min-height: 0;
     background: var(--tia-paper);
+  }
+  .wf-drop {
+    outline: 2px solid var(--green);
+    outline-offset: -2px;
   }
   .wf-mode-bar {
     display: flex;

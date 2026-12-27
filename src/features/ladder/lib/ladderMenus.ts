@@ -17,9 +17,15 @@ function clipboardItems(): MenuSection {
   };
 }
 
+/** What can be done while the program is only watched. */
+function watchItems(): MenuSection {
+  return { items: [{ label: "Dodaj do Watch", keys: "A", run: () => ladder.addToWatch() }] };
+}
+
 export function elementMenu(id: string): MenuSection[] {
   const el = ladder.element(id);
   if (!el) return [];
+  if (ladder.readOnly) return [watchItems()];
   const one = ladder.selection.length === 1;
   const family = typeFamily(el.type);
   const field = fieldsOf(el.type)[0];
@@ -35,6 +41,7 @@ export function elementMenu(id: string): MenuSection[] {
           ]
         : [],
     },
+    watchItems(),
     clipboardItems(),
     {
       items: [
@@ -65,7 +72,9 @@ export function networkMenu(rungId: string): MenuSection[] {
   const rungs = plc.program.rungs;
   const at = rungs.findIndex((r) => r.id === rungId);
   const collapsed = ladder.collapsed.has(rungId);
+  if (ladder.readOnly) return [watchItems()];
   return [
+    watchItems(),
     {
       items: [
         { label: "Wstaw sieć powyżej", run: () => ladder.addNetwork("above", rungId) },

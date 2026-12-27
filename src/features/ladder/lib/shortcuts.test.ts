@@ -26,6 +26,10 @@ describe("instruction shortcuts", () => {
     }
   });
 
+  it("leaves the keys of the editor commands alone", () => {
+    for (const key of ["a", "n", "g", "?"]) expect(kindForKey(key)).toBeUndefined();
+  });
+
   it("uses unique keys", () => {
     const keys = Object.keys(INSTRUCTION_SHORTCUTS);
     expect(new Set(keys).size).toBe(keys.length);

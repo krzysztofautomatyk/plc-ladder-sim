@@ -10,13 +10,16 @@ import { validateProgramGraph } from "../../../shared/lib/projectPrograms";
 import { plc } from "../../../shared/stores/plc.svelte";
 import { createElement, isCoilType } from "../elements";
 import { newId } from "../elements/_shared/id";
+import { symbolDraft } from "../../symbols/symbolDraft.svelte";
 import { formatAddress } from "./addressFormat";
 import {
   convertElement,
   fieldsOf,
+  tagSymbol,
   TYPE_NAMES,
   writeField,
   type FieldContext,
+  type NewTag,
 } from "./elementFields";
 import {
   clipElements,
@@ -41,6 +44,7 @@ import {
   type DropSlot,
   type Fragment,
 } from "./ladderPlace";
+import { watchAddresses } from "./watchPick";
 
 export type SelectMode = "single" | "toggle";
 
@@ -81,6 +85,8 @@ class LadderEditing {
   dragAt = $state({ x: 0, y: 0 });
   /** Key of the slot under the pointer. */
   over = $state<string | null>(null);
+  /** Watch section under the pointer; "" is the rest of that panel. */
+  overWatch = $state<string | null>(null);
   copying = $state(false);
 
   /** Element or group id → its network, in the open program. */
@@ -510,8 +516,21 @@ class LadderEditing {
     this.inline = { elementId, field };
   }
 
-  /** Accept typed text. Returns why it was refused, else null. */
-  commitInline(text: string, next = false): string | null {
+  /** The value that Tab goes to: in this element, else in the next one of the network. */
+  private neighbour(at: { elementId: string; field: string }, step: 1 | -1) {
+    const rung = this.rungOf(at.elementId);
+    const all = (rung ? rungElements(rung) : []).flatMap((e) =>
+      fieldsOf(e.type).map((f) => ({ elementId: e.id, field: f.key })),
+    );
+    const i = all.findIndex((x) => x.elementId === at.elementId && x.field === at.field);
+    return i < 0 ? null : (all[i + step] ?? null);
+  }
+
+  /**
+   * Accept typed text. Returns why it was refused, else null. `step` goes on to
+   * the next value (1) or back to the previous one (-1).
+   */
+  commitInline(text: string, step: 0 | 1 | -1 = 0): string | null {
     const at = this.inline;
     const el = at && this.element(at.elementId);
     if (!at || !el) {
@@ -521,9 +540,10 @@ class LadderEditing {
     const before = $state.snapshot(el) as LadderElement;
     const result = writeField(before, at.field, text, this.fieldContext());
     if (!result.ok) return result.error;
-    const fields = fieldsOf(el.type);
-    const following = fields[fields.findIndex((f) => f.key === at.field) + 1];
-    this.inline = next && following ? { elementId: el.id, field: following.key } : null;
+    const following = step ? this.neighbour(at, step) : null;
+    if (following && following.elementId !== el.id) this.select(following.elementId);
+    this.inline = following;
+    if (result.tag) void this.addTags([result.tag]);
     if (JSON.stringify(result.element) !== JSON.stringify(before)) {
       this.replace(result.element);
       void this.load();
@@ -535,9 +555,18 @@ class LadderEditing {
     this.inline = null;
   }
 
+  /** Tags that were named together with an address. */
+  private async addTags(tags: NewTag[]) {
+    if (tags.length === 0) return;
+    const error = await symbolDraft.addTags(tags.map(tagSymbol));
+    const text = tags.map((t) => `${t.name} = ${formatAddress(t.address)}`).join(", ");
+    plc.message = error ? `Nie dodano tagu ${text}: ${error}` : `Dodano tag: ${text}`;
+  }
+
   /** Result of the properties dialog. */
-  applyDialog(el: LadderElement, label: string) {
+  applyDialog(el: LadderElement, label: string, tags: NewTag[] = []) {
     this.replace(el, label);
+    void this.addTags(tags);
     plc.closeElementEditor();
     void this.load();
   }
@@ -555,6 +584,42 @@ class LadderEditing {
   private async load() {
     await tick();
     await plc.pushProgram();
+  }
+
+  // ── Watch table ──────────────────────────────────────────────────────────
+
+  /** Elements of the selection, or of the chosen networks. */
+  private chosenElements(): LadderElement[] {
+    const nets = new Set(this.networks);
+    return plc.program.rungs
+      .flatMap((r) => (nets.has(r.id) ? rungElements(r) : rungElements(r).filter((e) => this.selected.has(e.id))));
+  }
+
+  /** Show the signals of the selection in the open Watch table. */
+  addToWatch(sectionId?: string, elements = this.chosenElements()) {
+    if (elements.length === 0) {
+      plc.message = "Najpierw zaznacz element lub nagłówek sieci.";
+      return;
+    }
+    const addresses = watchAddresses(elements);
+    if (addresses.length === 0) {
+      plc.message = "Ten element nie ma żadnego adresu do obserwowania.";
+      return;
+    }
+    const done = plc.addWatchAddresses(addresses, sectionId);
+    if (!done) return;
+    if (plc.watchDock === "hidden") plc.setWatchDock("docked", true);
+    const old = done.skipped.length ? ` · już były: ${done.skipped.join(", ")}` : "";
+    plc.message = done.added.length
+      ? `Dodano do Watch: ${done.added.join(", ")}${old}`
+      : `W tabeli Watch już są: ${done.skipped.join(", ")}`;
+    void this.showWatchSection(done.sectionId);
+  }
+
+  private async showWatchSection(id: string) {
+    await tick();
+    if (typeof document === "undefined") return;
+    document.querySelector(`[data-watch-section="${id}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
   // ── Networks ─────────────────────────────────────────────────────────────
@@ -625,7 +690,6 @@ class LadderEditing {
 
   /** `group` holds every element of the parallel group that was grabbed by its bus. */
   dragElement(e: PointerEvent, id: string, group?: string[]) {
-    if (this.readOnly) return;
     const el = this.element(id);
     if (!el) return;
     this.trackPointer(e, () => {
@@ -694,9 +758,14 @@ class LadderEditing {
       this.dragAt = { x: e.clientX, y: e.clientY };
       this.copying = e.altKey || e.ctrlKey;
       const under = document.elementFromPoint(e.clientX, e.clientY);
-      this.over = under?.closest<HTMLElement>("[data-slot]")?.dataset.slot ?? null;
+      this.over = (!this.readOnly && under?.closest<HTMLElement>("[data-slot]")?.dataset.slot) || null;
+      const watch = this.drag?.ids.length ? under?.closest<HTMLElement>("[data-watch-section]") : null;
+      this.overWatch = watch?.dataset.watchSection ?? null;
+      scroll = 0;
       if (!canvas) return;
       const box = canvas.getBoundingClientRect();
+      // The panel next to the diagram is not its edge.
+      if (e.clientX < box.left || e.clientX > box.right) return;
       const above = box.top + SCROLL_EDGE - e.clientY;
       const below = e.clientY - (box.bottom - SCROLL_EDGE);
       scroll = above > 0 ? -Math.min(above, SCROLL_EDGE) / 3 : below > 0 ? Math.min(below, SCROLL_EDGE) / 3 : 0;
@@ -719,14 +788,19 @@ class LadderEditing {
       window.removeEventListener("keydown", key, true);
       if (frame) cancelAnimationFrame(frame);
       scroll = 0;
-      const { drag, over, copying } = this;
+      const { drag, over, overWatch, copying } = this;
       if (!drag) return;
       document.body.classList.remove("lad-dragging");
       this.drag = null;
       this.over = null;
+      this.overWatch = null;
       this.copying = false;
       swallowClick();
-      if (commit && over) this.drop(over, copying, drag);
+      if (!commit) return;
+      if (overWatch !== null) {
+        const ids = new Set(drag.ids);
+        this.addToWatch(overWatch, plc.program.rungs.flatMap(rungElements).filter((x) => ids.has(x.id)));
+      } else if (over) this.drop(over, copying, drag);
     };
     const up = () => end(true);
     const cancel = () => end(false);

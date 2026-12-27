@@ -198,6 +198,14 @@
       else goTo(dir);
       return;
     }
+    if (letter === "a" && !e.altKey) {
+      e.preventDefault();
+      // In the simulation a click forces a value, so the element with the focus counts.
+      const cell = (e.target as HTMLElement).closest<HTMLElement>("[data-element-id]");
+      if (mode === "simulation" && cell) ladder.select(cell.dataset.elementId!);
+      ladder.addToWatch();
+      return;
+    }
     if (mode === "simulation" || e.altKey) return;
     const one = ladder.selection.length === 1 ? ladder.element(ladder.selection[0]!) : null;
     if (e.key === "Delete" || e.key === "Backspace") {
@@ -251,7 +259,6 @@
     const at = e.target as HTMLElement;
     if (isTyping(at)) return;
     e.preventDefault();
-    if (mode === "simulation") return;
     const id = at.closest<HTMLElement>("[data-element-id]")?.dataset.elementId;
     const rungId = at.closest<HTMLElement>("[data-rung-id]")?.dataset.rungId;
     // From the keyboard there is no pointer: open the menu at the element.
@@ -350,7 +357,8 @@
       <strong>Symulacja</strong>
       <span class="sim-help">
         Program tylko do odczytu · kliknij cewkę lub bit, aby wymusić 0/1 · kliknij blok, timer
-        lub rejestr, aby zmienić wartość · <b>F</b> = zwolnij wymuszenie
+        lub rejestr, aby zmienić wartość · <b>F</b> = zwolnij wymuszenie · <b>A</b> lub przeciągnięcie
+        = dodaj do Watch
       </span>
     </div>
   {/if}

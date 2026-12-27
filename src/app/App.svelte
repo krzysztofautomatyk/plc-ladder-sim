@@ -367,6 +367,7 @@
       { label: "Paste", icon: "download", keys: withMod("V"), enabled: open && ladder.canPaste, run: () => ladder.paste() },
       { label: "Duplicate", icon: "layers", keys: withMod("D"), enabled: edit, run: () => ladder.duplicate() },
       { label: "Delete", icon: "trash", keys: DELETE_KEY, enabled: edit, run: () => ladder.remove() },
+      { label: "Add to Watch", icon: "eye", keys: "A", enabled: chosen, run: () => ladder.addToWatch() },
       { label: "Select All", icon: "grid", keys: withMod("A"), enabled: open, run: () => ladder.selectAll() },
     ] as const;
   });
@@ -1458,7 +1459,7 @@
     label={plc.labelFor(plc.editingElement.id)}
     subtitle={`${plc.program.name}, Network ${plc.program.rungs.findIndex((r) => r.id === plc.editingRungId) + 1}`}
     onClose={() => plc.closeElementEditor()}
-    onApply={(el, label) => ladder.applyDialog(el, label)}
+    onApply={(el, label, tags) => ladder.applyDialog(el, label, tags)}
   />
 {/if}
 

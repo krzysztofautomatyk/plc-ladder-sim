@@ -194,3 +194,61 @@ describe("dropping", () => {
     expect(shape()).toEqual(["contact_no ton contact_no"]);
   });
 });
+
+describe("typing from one value to the next", () => {
+  it("goes with Tab through the network and back", async () => {
+    const { ladder, all } = await open(rung("r", c("a"), ton("t", 0), q("q")));
+    ladder.startInline("a", "address");
+    ladder.commitInline("I3", 1);
+    expect(ladder.inline).toEqual({ elementId: "t", field: "preset_ms" });
+    expect(ladder.selection).toEqual(["t"]);
+    ladder.commitInline("5s", -1);
+    expect(ladder.inline).toEqual({ elementId: "a", field: "address" });
+    ladder.startInline("q", "address");
+    ladder.commitInline("Q2", 1);
+    expect(ladder.inline).toBeNull();
+    expect(all()).toMatchObject([{ address: { index: 3 } }, { preset_ms: 5000 }, { address: { index: 2 } }]);
+  });
+});
+
+describe("the Watch table from the diagram", () => {
+  const items = (plc: Awaited<ReturnType<typeof open>>["plc"]) =>
+    plc.currentWatchTable!.sections.map((s) => [s.name, ...s.items.map((i) => i.address)]);
+
+  it("takes every signal of a timer once and shows the panel", async () => {
+    const { plc, ladder } = await open(rung("r", c("a", 1), c("b", 1), { ...ton("t", 3), done_address: { area: "memory_bit", index: 7 } } as LadderElement));
+    plc.watchTables = [];
+    plc.setWatchDock("hidden", true);
+    ladder.selectAll();
+    ladder.addToWatch();
+    expect(items(plc)).toEqual([["Sekcja 1", "I1", "TV3", "T3", "M7"]]);
+    expect(plc.watchDock).toBe("docked");
+    ladder.addToWatch();
+    expect(items(plc)[0]).toHaveLength(5);
+    expect(plc.message).toContain("już są");
+  });
+
+  it("puts them in their own section next to the user's ones, or where they were dropped", async () => {
+    const { plc, ladder } = await open(rung("r", c("a", 1), c("b", 2), c("d", 3)));
+    plc.watchTables = [];
+    plc.openWatchTable();
+    const table = plc.currentWatchTable!;
+    plc.addWatchItem(table.id, table.sections[0]!.id, "Q9");
+    ladder.select("a");
+    ladder.addToWatch();
+    ladder.select("b");
+    ladder.addToWatch();
+    ladder.select("d");
+    ladder.addToWatch(plc.currentWatchTable!.sections[0]!.id);
+    expect(items(plc)).toEqual([["Sekcja 1", "Q9", "I3"], ["Z drabinki", "I1", "I2"]]);
+  });
+
+  it("takes whole networks, also in the simulation", async () => {
+    const { plc, ladder } = await open(rung("r", c("a", 1)), rung("s", c("b", 2), q("q")));
+    plc.watchTables = [];
+    ladder.readOnly = true;
+    ladder.selectNetwork("s");
+    ladder.addToWatch();
+    expect(items(plc)).toEqual([["Sekcja 1", "I2", "Q0"]]);
+  });
+});

@@ -17,8 +17,13 @@ export const INSTRUCTION_SHORTCUTS: Record<string, PaletteKind> = {
   o: "or_branch",
   w: "wire",
   t: "ton",
+  f: "tof",
+  r: "rto",
   c: "ctu",
+  d: "ctd",
   m: "math",
+  v: "move",
+  k: "compare",
 };
 
 /** The shortcut key that inserts a given instruction, if any. */

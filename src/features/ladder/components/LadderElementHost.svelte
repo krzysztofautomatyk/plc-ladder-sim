@@ -163,7 +163,7 @@
   data-forced={forced ? "true" : undefined}
   data-slot={slots === "none" ? "" : undefined}
   onpointerdown={(e) => {
-    if (editable && !typing(e)) ladder.dragElement(e, element.id);
+    if ((editable || simulation) && !typing(e)) ladder.dragElement(e, element.id);
   }}
   onclick={onClick}
   ondblclick={onDblClick}

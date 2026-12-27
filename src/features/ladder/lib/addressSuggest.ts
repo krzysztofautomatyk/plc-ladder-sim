@@ -6,6 +6,8 @@ export interface Suggestion {
   address: string;
   name: string;
   comment: string;
+  /** Not a tag but an address that nothing uses yet. */
+  free?: boolean;
 }
 
 export const isBitTag = (s: PlcSymbol) =>

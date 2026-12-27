@@ -1,13 +1,15 @@
 <script lang="ts">
   /**
    * Text box for one value of an instruction. For addresses it lists matching
-   * tags: ↓ and ↑ choose, Enter takes the chosen one.
+   * tags and the first free address: ↓ and ↑ choose, Enter takes the chosen one.
    */
   import { onMount } from "svelte";
   import { plc } from "../../../../shared/stores/plc.svelte";
   import { suggestAddresses, type Suggestion } from "../../lib/addressSuggest";
-  import type { FieldKind } from "../../lib/elementFields";
+  import { addressError, newTagError, symbolAt, type FieldKind } from "../../lib/elementFields";
   import { fieldRule } from "../../lib/fieldTyping";
+  import { parseVarString } from "../../lib/addressFormat";
+  import { freeAddress, freePrefixes, takenIndexes, type FreePrefix } from "../../lib/freeAddress";
   import { onlyAllowed } from "../../../../shared/lib/onlyAllowed";
 
   interface Props {
@@ -22,6 +24,8 @@
     inline?: boolean;
     /** Gets the focus when a dialog opens. */
     autofocus?: boolean;
+    /** Areas whose first free address is offered before anything is typed. */
+    usual?: FreePrefix[];
     /** After a tag was taken from the list. */
     onPick?: () => void;
     /** Gets the text that the field did not let in. */
@@ -39,6 +43,7 @@
     placeholder = "",
     inline = false,
     autofocus = false,
+    usual = [],
     onPick,
     onRefuse,
     onkeydown,
@@ -56,7 +61,22 @@
   const list = $derived.by((): Suggestion[] => {
     if (!open || (kind !== "bit" && kind !== "word")) return [];
     // The text that was there first is not a search yet: offer everything.
-    return suggestAddresses(typed ? value : "", plc.symbols, kind);
+    const query = typed ? value : "";
+    const prefixes = freePrefixes(query, kind, usual);
+    const taken = prefixes.length ? takenIndexes(plc.programs, plc.symbols) : null;
+    const free = prefixes.flatMap((p): Suggestion[] => {
+      const address = freeAddress(p, taken!, plc.memoryConfig);
+      return address ? [{ address, name: "pierwszy wolny", comment: "", free: true }] : [];
+    });
+    return [...free, ...suggestAddresses(query, plc.symbols, kind)];
+  });
+
+  /** A good address without a tag: say how to name it on the way. */
+  const canName = $derived.by(() => {
+    if (!open || !typed || (kind !== "bit" && kind !== "word")) return "";
+    const address = parseVarString(value)?.address;
+    if (!address || symbolAt(plc.symbols, address) || addressError(address, kind, plc.memoryConfig)) return "";
+    return newTagError({ address, name: "_" }, []) === null ? value.trim().toUpperCase() : "";
   });
 
   onMount(() => {
@@ -129,6 +149,9 @@
       onblur?.();
     }}
   />
+  {#if canName && !list.length}
+    <span class="tip"><code>{canName}</code> spacja nazwa = nowy tag</span>
+  {/if}
   {#if list.length}
     <ul id="{uid}-list" role="listbox" aria-label="Tagi">
       {#each list as s, i (s.address + s.name)}
@@ -145,7 +168,7 @@
           }}
         >
           <code>{s.address}</code>
-          <span class="name">{s.name}</span>
+          <span class={s.free ? "free" : "name"}>{s.name}</span>
           {#if s.comment && !inline}<small>{s.comment}</small>{/if}
         </li>
       {/each}
@@ -189,6 +212,26 @@
     font-size: 11px;
     text-align: center;
     border-radius: 3px;
+  }
+  .tip {
+    position: absolute;
+    top: calc(100% + 3px);
+    left: 0;
+    z-index: 70;
+    width: max-content;
+    padding: 5px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    background: var(--bg-card);
+    box-shadow: var(--shadow-md);
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .free {
+    color: var(--text-muted);
+    font-style: italic;
   }
   ul {
     position: absolute;

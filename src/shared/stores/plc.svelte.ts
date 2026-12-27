@@ -130,6 +130,9 @@ type EngineState = Pick<
 /** The scan runtime could not be built. Other fault codes come from a scan. */
 const RUNTIME_FAULT_CODE = 100;
 
+/** Section for signals that were added from the diagram. */
+const WATCH_FROM_LADDER = "Z drabinki";
+
 /** How often the process image is read while the engine does not run. */
 const IDLE_REFRESH_MS = 500;
 
@@ -2072,6 +2075,44 @@ class PlcStore {
     }));
     this.message = `Dodano ${address} do tabeli Watch/Force`;
     return true;
+  }
+
+  /**
+   * Puts addresses in a section of the open table. Without a section they go to
+   * the one for signals from the diagram, which is made when it is missing.
+   * Addresses that the table already has are left out.
+   */
+  addWatchAddresses(
+    addresses: string[],
+    wanted?: string,
+  ): { sectionId: string; added: string[]; skipped: string[] } | null {
+    this.ensureSelectedWatchTable();
+    const table = this.currentWatchTable;
+    if (!table) return null;
+    const known = new Set(table.sections.flatMap((s) => s.items.map((i) => i.address.toUpperCase())));
+    const added = addresses.filter((a) => !known.has(a.toUpperCase()));
+    const skipped = addresses.filter((a) => known.has(a.toUpperCase()));
+    const target =
+      table.sections.find((s) => s.id === wanted) ??
+      table.sections.find((s) => s.name === WATCH_FROM_LADDER) ??
+      // A table that is still empty needs no second section.
+      (table.sections.every((s) => s.items.length === 0) ? table.sections[0] : undefined);
+    const sectionId = target?.id ?? uid("ws");
+    if (added.length === 0) return { sectionId, added, skipped };
+    const items = added.map((address): WatchItem => {
+      const at = parseVarString(address)?.address;
+      const tag = at && this.symbols.find((s) => s.area === at.area && s.index === at.index);
+      return { id: uid("wi"), address, ...(tag ? { tagId: tag.id } : {}) };
+    });
+    this.updateWatchTable(table.id, (t) => ({
+      ...t,
+      sections: target
+        ? t.sections.map((s) =>
+            s.id === target.id ? { ...s, collapsed: false, items: [...s.items, ...items] } : s,
+          )
+        : [...t.sections, { id: sectionId, name: WATCH_FROM_LADDER, items }],
+    }));
+    return { sectionId, added, skipped };
   }
 
   addAllSymbolsToWatchTable(tableId: string) {
