@@ -26,6 +26,13 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WindowEvent};
 use tracing::{error, info};
 use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
+// Gives the unit-test program the Windows manifest of the application, without
+// which it does not start. The application gets it from `tauri_build`; see
+// `build.rs`.
+#[cfg(all(test, target_os = "windows", target_env = "msvc"))]
+#[link(name = "resource", kind = "dylib")]
+extern "C" {}
+
 /// The application is closing. The process ends right after this, without any
 /// `Drop`, so what still waits for the audit trail is recorded here.
 fn on_exit<R: Runtime>(app: &AppHandle<R>) {
