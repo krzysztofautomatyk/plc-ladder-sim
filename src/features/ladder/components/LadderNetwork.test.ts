@@ -46,6 +46,25 @@ describe("LadderNetwork", () => {
   });
 });
 
+describe("Function block", () => {
+  it("shows the timer number and one value box in every row", () => {
+    const ton: LadderElement = { type: "ton", id: "t", timer_index: 7, preset_ms: 2000 };
+    const out = html({ rung: { ...rung, or_branches: [], elements: [ton] } });
+    expect(out).toMatch(/class="sub[^"]*"><span class="addr[^"]*">T7</);
+    expect(out.match(/class="val[ "]/g)).toHaveLength(4);
+  });
+
+  it("has a live wire only where the power is", () => {
+    const ton: LadderElement = { type: "ton", id: "t", timer_index: 0, preset_ms: 2000 };
+    const stubs = (on: boolean) =>
+      html({ rung: { ...rung, or_branches: [], elements: [ton] }, isElementActive: () => on }).match(
+        /class="stub[^"]*hot/g,
+      )?.length ?? 0;
+    expect(stubs(false)).toBe(0);
+    expect(stubs(true)).toBe(2);
+  });
+});
+
 describe("ElementPropertiesDialog", () => {
   const dialog = (element: LadderElement) =>
     render(ElementPropertiesDialog, {

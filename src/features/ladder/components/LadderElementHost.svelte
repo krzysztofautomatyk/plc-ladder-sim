@@ -84,6 +84,12 @@
     get field() {
       return field;
     },
+    get powerIn() {
+      return leftHot;
+    },
+    get powerOut() {
+      return rightHot;
+    },
     start: (key) => ladder.startInline(element.id, key),
   });
 

@@ -8,6 +8,9 @@ export interface CellEdit {
   readonly editable: boolean;
   /** The value that is typed right now. */
   readonly field: string | null;
+  /** Power reaches the element, and leaves it. */
+  readonly powerIn: boolean;
+  readonly powerOut: boolean;
   start: (field: string) => void;
 }
 

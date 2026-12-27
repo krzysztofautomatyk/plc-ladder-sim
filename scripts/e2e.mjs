@@ -283,6 +283,20 @@ try {
   };
   await cell("c_i1_stop").waitFor();
   const original = await cellsOf(0);
+  const crooked = await page.evaluate(() => {
+    const out = [];
+    const box = (e) => e.getBoundingClientRect();
+    for (const net of document.querySelectorAll("[data-rung-id]")) {
+      const end = box([...net.querySelectorAll(".rail")].at(-1)).left;
+      if ([...net.querySelectorAll(".gap, .cell")].some((e) => box(e).right > end + 1)) out.push("wire past the rail");
+    }
+    for (const block of document.querySelectorAll(".editor-canvas .fb")) {
+      const edges = [...block.querySelectorAll(".val")].map((v) => `${Math.round(box(v).left)}-${Math.round(box(v).right)}`);
+      if (new Set(edges).size !== 1) out.push(`uneven value boxes: ${block.innerText}`);
+    }
+    return out;
+  });
+  check(crooked.length === 0, `wires end at the rail and value boxes line up ${crooked.join("; ")}`);
   await cell("c_i1_stop").click();
   check((await page.locator('[aria-modal="true"]').count()) === 0, "a click selects an element and opens no dialog");
   await page.keyboard.press("Enter");

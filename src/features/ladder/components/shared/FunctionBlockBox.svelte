@@ -50,28 +50,28 @@
 {/snippet}
 
 <div class="fb-wrap" class:hot class:online>
-  <i class="stub left"></i>
+  <i class="stub" class:hot={cell?.powerIn}></i>
   <div class="fb">
     <div class="fb-h">
       <span class="mn">{title}</span>
       {#if subtitle}<span class="sub">{@render value(subtitle, subtitleField)}</span>{/if}
-      {#if online}<span class="live-dot" title="Live process values">●</span>{/if}
+      {#if online}<span class="live-dot" title="Wartości na żywo">●</span>{/if}
     </div>
     <div class="fb-b">
       {#each rows as r (r.k)}
         <div class="fb-row" class:live={r.live}>
           <span class="k">{r.k}</span>
-          <span class="mid">
-            {@render value(r.v, r.field)}
-            {#if r.val != null && r.val !== ""}
-              <span class="val" title="Live value">{r.val}</span>
-            {/if}
-          </span>
+          {#if r.val != null && r.val !== ""}
+            <span class="mid">{@render value(r.v, r.field)}</span>
+            <span class="val live" title="Bieżąca wartość">{r.val}</span>
+          {:else}
+            <span class="val">{@render value(r.v, r.field)}</span>
+          {/if}
         </div>
       {/each}
     </div>
   </div>
-  <i class="stub right"></i>
+  <i class="stub" class:hot={cell?.powerOut}></i>
 </div>
 
 <style>
@@ -87,8 +87,7 @@
     background: var(--wire);
     flex-shrink: 0;
   }
-  .fb-wrap.hot .stub,
-  .fb-wrap.online .stub {
+  .stub.hot {
     background: var(--wire-hot);
     box-shadow: 0 0 4px color-mix(in srgb, var(--wire-hot) 40%, transparent);
   }
@@ -123,11 +122,16 @@
     font-weight: 800;
     letter-spacing: 0.06em;
   }
+  /* The instance number has to be readable in every state of the block. */
   .fb-h .sub {
+    padding: 0 4px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.28);
     font-family: var(--font-mono);
-    font-size: 9px;
-    font-weight: 700;
-    color: #dbeafe;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 14px;
+    color: #fff;
   }
   .live-dot {
     font-size: 8px;
@@ -146,33 +150,35 @@
   }
   .fb-wrap.hot .fb-h,
   .fb-wrap.online .fb-h {
-    background: linear-gradient(180deg, #16a34a, #15803d);
+    background: linear-gradient(180deg, #15803d, #166534);
   }
+  /*
+   * One grid for all rows: name, address, value. Every value box fills the last
+   * column, so the boxes of a block share both edges. The column has room for
+   * 65535 and does not move while the values change.
+   */
   .fb-b {
-    padding: 3px 0;
-  }
-  .fb-row {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(48px, auto);
+    grid-auto-rows: 17px;
     align-items: center;
-    gap: 8px;
+    column-gap: 6px;
+    padding: 3px 7px;
     font-family: var(--font-mono);
     font-size: 9.5px;
-    height: 17px;
-    box-sizing: border-box;
-    padding: 0 7px;
+  }
+  .fb-row {
+    display: contents;
   }
   .fb-row .k {
+    grid-column: 1;
     color: var(--text-muted);
     font-weight: 600;
-    flex-shrink: 0;
   }
   .mid {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    min-width: 0;
-    justify-content: flex-end;
+    grid-column: 2;
+    justify-self: end;
+    min-width: max-content;
   }
   .addr {
     color: var(--text-strong);
@@ -180,17 +186,23 @@
     white-space: nowrap;
   }
   .val {
+    grid-column: 3;
+    height: 15px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 0 4px;
+    font-size: 10.5px;
     font-weight: 800;
-    font-size: 11px;
     font-variant-numeric: tabular-nums;
+    line-height: 13px;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .val.live {
     color: var(--accent-text);
     background: var(--accent-soft);
-    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-    padding: 0 5px;
-    border-radius: 3px;
-    min-width: 2.4em;
-    text-align: right;
-    line-height: 1.3;
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
   }
   button.addr {
     border: 1px solid transparent;
@@ -200,29 +212,52 @@
     font-weight: 700;
     line-height: 1.2;
     padding: 0 3px;
-    margin-right: -4px;
     cursor: text;
   }
   button.addr:hover {
     border-color: var(--accent);
     background: var(--accent-soft);
   }
+  /* The whole box takes the click. */
+  .val:has(> button) {
+    padding: 0;
+  }
+  .val > button.addr {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    padding: 0 4px;
+    font-weight: 800;
+    line-height: 13px;
+    text-align: right;
+  }
+  .val:has(> button:hover) {
+    border-color: var(--accent);
+  }
+  /* The typed text is wider than the box and grows to the left. */
+  .val:has(> :global(.inline-value)) {
+    height: auto;
+    border: 0;
+    padding: 0;
+    margin-left: -30px;
+  }
   .sub .addr {
     color: inherit;
   }
   .sub button.addr:hover {
-    border-color: #dbeafe;
+    border-color: #fff;
     background: rgba(255, 255, 255, 0.18);
   }
   .fb-row.live .addr {
     color: var(--accent-text);
   }
-  .fb-wrap.hot .addr,
-  .fb-wrap.online .addr {
+  .fb-wrap.hot .fb-row.live .addr,
+  .fb-wrap.online .fb-row.live .addr {
     color: var(--green-text);
   }
-  .fb-wrap.hot .val,
-  .fb-wrap.online .val {
+  .fb-wrap.hot .val.live,
+  .fb-wrap.online .val.live {
     color: var(--green-text);
     background: var(--green-soft);
     border-color: color-mix(in srgb, var(--green) 45%, transparent);

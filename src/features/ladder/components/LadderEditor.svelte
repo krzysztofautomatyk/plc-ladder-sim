@@ -226,6 +226,14 @@
     command();
   }
 
+  /** Text is marked with the mouse; without it, it is Select All of the Edit menu. */
+  let mouseDown = false;
+  function onSelectStart(e: Event) {
+    if (mouseDown || !keysAreOurs(document.activeElement)) return;
+    e.preventDefault();
+    ladder.selectAll();
+  }
+
   // ── Menu ───────────────────────────────────────────────────────────────────
 
   let menu = $state.raw<MenuRequest | null>(null);
@@ -258,7 +266,10 @@
   oncopy={(e) => onClipboard(e, COMMANDS.c!)}
   oncut={(e) => onClipboard(e, COMMANDS.x!)}
   onpaste={(e) => onClipboard(e, COMMANDS.v!)}
+  onmousedown={() => (mouseDown = true)}
+  onmouseup={() => (mouseDown = false)}
 />
+<svelte:document onselectstart={onSelectStart} />
 
 <div class="editor-root">
   <div class="editor-toolbar">

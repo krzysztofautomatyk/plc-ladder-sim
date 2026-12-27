@@ -509,18 +509,21 @@
   /*
    * A piece of wire between elements. Its box is as tall as a contact, so it
    * takes a drop; the wire is drawn on the axis, 46px from the top.
+   * It has a width and no flex-basis: WebKit leaves the basis of an empty item
+   * out of the width of the branch around it.
    */
   .gap {
     position: relative;
     display: block;
-    flex: 0 0 16px;
+    flex: 0 0 auto;
+    width: 16px;
     height: 80px;
   }
   .gap.grow {
-    flex: 1 0 16px;
+    flex-grow: 1;
   }
   .flow > .gap.grow {
-    flex-basis: 40px;
+    width: 40px;
   }
   .gap::before {
     content: "";

@@ -26,4 +26,14 @@ vitest 653/653, svelte-check 0/0, build, e2e 36 kontroli (Chrome), próby na ży
 - Bez zagnieżdżonych gałęzi w gałęzi.
 - Zwinięcie sieci trwa do zamknięcia aplikacji.
 - Menu główne, nawigator i widok Main są nadal po angielsku.
-- Nie sprawdzone w oknie Tauri, w tym polecenia schowka z natywnego menu.
+- Undo i Redo z paska menu macOS nie cofają zmian w schemacie; robią to skróty i menu Edit w oknie.
+
+## Próba w oknie desktopowym (macOS, WebKit)
+Osobna kopia z własnym identyfikatorem i danymi. Znalezione i poprawione:
+- Przewody wystawały za prawą szynę i za złącze gałęzi: WebKit nie liczy `flex-basis` pustego elementu do szerokości.
+- Select All z menu Edit zaznaczał tekst okna zamiast elementów.
+- Numer timera był nieczytelny w trybie pracy, a pola w bloku miały różne szerokości (uwagi użytkownika).
+- Końcówka przewodu za blokiem była zielona także bez zasilania.
+
+Sprawdzone: przeciąganie, F2, podpowiedzi, właściwości, menu sieci, skróty i menu Edit (Cut, Copy, Paste, Select All). Schowek systemowy bez zmian.
+Po poprawkach: vitest 655/655, svelte-check 0/0, e2e 37 kontroli.
