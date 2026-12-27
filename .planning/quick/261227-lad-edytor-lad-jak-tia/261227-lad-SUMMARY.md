@@ -1,0 +1,29 @@
+---
+phase: quick-261227-lad
+plan: 01
+status: complete
+completed: 2026-12-27
+requirements: [QUICK-261227-lad]
+---
+
+# Edytor LAD jak w TIA Portal
+
+## Zrobione
+1. Zaznaczanie: klik, Shift+klik, strzałki; dwuklik lub Enter otwiera właściwości.
+2. Przeciąganie z zielonymi miejscami wstawienia, także do gałęzi, innej sieci i z paska.
+3. Schowek dla elementów i sieci, także między programami; wolne numery T/C.
+4. Układ na jednej osi przewodu, bez nakładania.
+5. Właściwości: jedno pole adresu, podpowiedzi tagów, sprawdzanie w trakcie pisania.
+6. Edycja adresu, PT i PV na schemacie.
+7. Wspólny Dialog dla wszystkich okien, po polsku, bez confirm i prompt przeglądarki.
+8. Menu elementu i sieci: wstaw, przenieś, zwiń, zmień typ.
+9. Pasek z grupami i zawijaniem, błędy przy elemencie i przycisk „Błędy”.
+
+## Sprawdzenie
+vitest 653/653, svelte-check 0/0, build, e2e 36 kontroli (Chrome), próby na żywo w jasnym i ciemnym motywie oraz w oknie 1024x700. Rust bez zmian, więc cargo nie było uruchamiane.
+
+## Ograniczenia
+- Bez zagnieżdżonych gałęzi w gałęzi.
+- Zwinięcie sieci trwa do zamknięcia aplikacji.
+- Menu główne, nawigator i widok Main są nadal po angielsku.
+- Nie sprawdzone w oknie Tauri, w tym polecenia schowka z natywnego menu.

@@ -163,6 +163,7 @@ Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 | 261227-mcp | Konfiguracja, klienci i diagnostyka MCP w oknie | 2026-12-27 | cf5b841 | [261227-mcp-konfiguracja-mcp-w-oknie](./quick/261227-mcp-konfiguracja-mcp-w-oknie/) |
 | 261227-eng | AI pisze przez MCP program i mapę Modbus, użytkownik je zatwierdza | 2026-12-27 | ba99a5d | [261227-eng-programowanie-przez-mcp](./quick/261227-eng-programowanie-przez-mcp/) |
 | 261227-rel | Wersja 1.1.0: O programie, widoczny zapis plików, scalone zależności, wydanie z lokalnego runnera | 2026-12-27 | release/1.1.0 | [261227-rel-wersja-1-1-0](./quick/261227-rel-wersja-1-1-0/) |
+| 261227-lad | Edytor LAD jak w TIA Portal: zaznaczanie, przeciąganie, schowek, edycja na schemacie, spójne okna, menu sieci i błędy przy elemencie | 2026-12-27 | 356c5ac | [261227-lad-edytor-lad-jak-tia](./quick/261227-lad-edytor-lad-jak-tia/) |
 
 ### Roadmap Evolution
 
