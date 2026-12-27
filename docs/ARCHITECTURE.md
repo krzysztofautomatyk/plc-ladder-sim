@@ -21,7 +21,7 @@
 │       │                                                  │
 │  ┌────┴─────┐    ┌──────────────┐    ┌───────────────┐  │
 │  │ Compiler │───▶│ Scan Engine  │───▶│  PlcMemory    │  │
-│  │ AST→BC   │    │ Tokio interval│    │ Arc + locks   │  │
+│  │ AST→BC   │    │ own OS thread │    │ Arc + locks   │  │
 │  └──────────┘    └──────────────┘    └───────┬───────┘  │
 │                                              │          │
 │                                    ┌─────────▼────────┐ │
@@ -181,6 +181,14 @@ refinement:
 - `PlcMemory::snapshot()` takes all process-image locks together so the image
   exposed to the UI / Modbus is **coherent** across areas. Live UI uses
   `snapshot_ui()` (256 bits / 128 words / 32 IR) shared by the scan loop and IPC.
+- **Scan period:** scans are due one cycle apart, so a late start does not move the
+  following ones. After an overrun the next scan starts at once and the period is
+  counted from it; missed scans are not made up for. Windows 10 older than version
+  1803 has no high-resolution timer, so short cycles take up to about 16 ms there.
+- **Timers (TON, TOF, RTO)** count the time that passed since the previous scan, not
+  the cycle setting, so they keep their preset when scans are late. The first scan of a
+  run counts as one cycle. One scan adds at most 1000 ms and a longer gap leaves a
+  warning in the log, so waking the computer from sleep does not finish every timer.
 
 ## Outputs on STOP and FAULT
 
