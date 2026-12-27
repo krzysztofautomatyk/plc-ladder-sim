@@ -28,7 +28,7 @@ src/                         # Svelte 5 + TS frontend
 src-tauri/src/               # Rust backend
 ├── lib.rs / main.rs / commands.rs / audit.rs
 └── plc/                     # memory, compiler, engine, modbus, modbus_map, symbols
-.github/workflows/           # ci.yml, release.yml, copilot-setup-steps.yml
+.github/workflows/           # copilot-setup-steps.yml (CI and releases are local: scripts/)
 docs/                        # ARCHITECTURE.md, MODBUS.md, SETUP.md, RELEASES.md
 ```
 

@@ -14,35 +14,39 @@ Exact file names include the version, e.g. `PLC Ladder Simulator Pro_1.0.0_…`.
 
 ## How they are built
 
-Workflow: [`.github/workflows/release.yml`](../.github/workflows/release.yml)
+On the maintainer's own computers. Nothing runs on GitHub: there is no release or CI workflow.
 
-| Trigger | Effect |
-|---------|--------|
-| Run by hand (`workflow_dispatch`) | Installers in a **draft** release, which you check and publish |
-| Pushed tag `v*` | Everything is built on GitHub and **published at once** |
+| Script | Does |
+|--------|------|
+| `pwsh scripts/ci.ps1` | The checks of every change |
+| `pwsh scripts/release.ps1` | Windows here, Linux in WSL, into a **draft** release |
+| `node scripts/release.mjs build` / `upload` / `publish` | The single steps, also used on a Mac |
 
-The version comes from `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, which must agree. The text of the release is `docs/release-notes/v<version>.md`. The last job adds `SHA256SUMS.txt`.
+The version comes from `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, which must agree. The text of the release is `docs/release-notes/v<version>.md`.
 
-macOS (Apple silicon and Intel) and Linux are built on GitHub. Windows is built on GitHub or on your own computer.
+### Once
 
-## Create a release (maintainers)
+- **Signing key** `~/.tauri/plc-ladder-sim.key`. Its public half is in `tauri.conf.json`. Keep a copy in a safe place: without it, installed applications accept no further update. Never commit it.
+- **Linux (WSL)**: `wsl -d Ubuntu-22.04 -- bash scripts/setup-linux.sh`
+- **Mac**: Node.js, Rust (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`), `gh auth login`, and a copy of the signing key at the same place.
 
-1. Raise the version in the three files above and in both lock files, write the release notes, and merge to `main`.
-2. Start the workflow:
+### A release
+
+1. Raise the version in the three files and both lock files, write the release notes, merge to `main` and push.
+2. On Windows: `pwsh scripts/release.ps1` (`-SkipLinux` for Windows only).
+3. Check the draft, then `node scripts/release.mjs publish`. This creates the tag.
+4. For macOS, whenever the Mac is on: check out the tag, then
 
    ```bash
-   gh workflow run release.yml -f windows_runner=plc-release   # Windows on this computer
-   gh workflow run release.yml                                 # everything on GitHub
+   node scripts/release.mjs build
+   node scripts/release.mjs upload
    ```
 
-3. With `plc-release`, lend this computer for the Windows job:
+   This adds the Mac installers to the same release and to its `latest.json`.
 
-   ```powershell
-   pwsh scripts/local-runner.ps1 -Source C:\actions-runner
-   ```
+## Updates in the application
 
-   `-Source` is a folder with the [GitHub runner](https://github.com/actions/runner/releases) and is needed only the first time. The script registers a runner for one job and removes it again. Do not leave a runner registered: the repository is public, and a pull request of a stranger could run its code on your computer.
-4. Check the draft under [Releases](https://github.com/krzysztofautomatyk/plc-ladder-sim/releases) and press **Publish**. This creates the tag. The workflow sees that the release is there and builds nothing again.
+The application reads `latest.json` of the latest release at start and every six hours (Help → *Sprawdź aktualizacje…*; the user may switch the automatic check off). It tells about a newer version; the user downloads and installs it. A package whose signature does not match the built-in public key is refused. Installing stops the simulation and is refused while there are unsaved edits. Versions up to 1.3.0 have no updater: the next version has to be installed by hand once.
 
 ## Unsigned builds (v1)
 
@@ -62,7 +66,3 @@ npm run tauri:build
 ```
 
 Output under `src-tauri/target/release/bundle/` (platform-specific subfolders: `dmg`, `msi`, `deb`, …).
-
-## Auto-updater
-
-Not enabled in v1.0. Future work may add Tauri updater + signed artifacts.

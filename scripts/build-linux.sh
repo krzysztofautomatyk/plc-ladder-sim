@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Linux installers, built in WSL or on a Linux machine. Started from the
+# repository; the build runs in a copy on the Linux disk, which is much faster
+# than /mnt/c, and the files come back into release-assets/.
+set -euo pipefail
+source "$HOME/.cargo/env" 2>/dev/null || true
+
+repo=$(git rev-parse --show-toplevel)
+work="$HOME/plc-release-build"
+key=${TAURI_SIGNING_PRIVATE_KEY:-}
+
+# In WSL the key of the Windows account is used.
+if [ -z "$key" ] && command -v wslpath >/dev/null; then
+  windows_home=$(wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')")
+  key=$(cat "$windows_home/.tauri/plc-ladder-sim.key")
+fi
+
+mkdir -p "$work"
+# What is committed, and nothing else.
+git -C "$repo" -c safe.directory="$repo" archive HEAD | tar -x -C "$work"
+cd "$work"
+rm -rf release-assets
+TAURI_SIGNING_PRIVATE_KEY="$key" node scripts/release.mjs build
+
+mkdir -p "$repo/release-assets"
+cp release-assets/* "$repo/release-assets/"

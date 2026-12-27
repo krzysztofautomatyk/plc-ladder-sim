@@ -10,7 +10,7 @@ export default defineConfig({
   plugins: [svelte()],
   define: { __BUILD__: JSON.stringify({ commit: "0123456789abcdef", changed: false, date: "2026-12-27T10:00:00Z" }) },
   test: {
-    include: ["src/**/*.{test,spec}.ts"],
+    include: ["src/**/*.{test,spec}.ts", "scripts/**/*.test.ts"],
     environment: "node",
     reporters: "default",
     // Tests that reset modules import the store or the whole App inside the test.

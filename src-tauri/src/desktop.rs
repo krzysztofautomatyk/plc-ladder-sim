@@ -208,7 +208,11 @@ fn save_atomic(folder: &Path, name: &str, content: &str) -> Result<String, Strin
         let backup_tmp = folder.join(format!("{name}.bak.tmp"));
         let result = (|| -> std::io::Result<()> {
             std::fs::copy(&path, &backup_tmp)?;
-            std::fs::File::open(&backup_tmp)?.sync_all()?;
+            // Opened for writing: Windows refuses to flush a read-only handle.
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&backup_tmp)?
+                .sync_all()?;
             match std::fs::rename(&backup_tmp, &backup) {
                 Ok(()) => Ok(()),
                 Err(first) => {

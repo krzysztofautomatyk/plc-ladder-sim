@@ -14,6 +14,7 @@ vi.mock("../../shared/lib/api", () => ({
   listenMemory: vi.fn(),
   listenFault: vi.fn(),
   listenCloseRequested: vi.fn(),
+  listenUpdateProgress: vi.fn(async () => () => {}),
 }));
 
 /** What the components would run in a window; rendering to HTML mounts nothing. */

@@ -4,7 +4,7 @@
 # =============================================================================
 [package]
 name = "plc-ladder-sim"
-version = "1.3.0"
+version = "1.4.0"
 description = "PLC Ladder Simulator Pro — desktop LAD editor/simulator with Modbus TCP slave"
 authors = ["PLC Ladder Simulator contributors"]
 edition = "2021"
@@ -51,6 +51,8 @@ rmcp = { version = "=3.17.0", default-features = false, features = ["transport-s
 hyper = { version = "1", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 http-body-util = { version = "0.1" }
+# Signed updates from the GitHub releases. 2.10 matches the Tauri of the lock file.
+tauri-plugin-updater = "~2.10"
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

@@ -21,6 +21,7 @@ use crate::plc::symbols::{
     SymbolTableSnapshot,
 };
 use crate::plc::trace::{TracePoint, TraceRead};
+use crate::updates::{UpdateInfo, Updates};
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::{Manager, State};
@@ -972,6 +973,70 @@ pub fn discard_and_close(window: tauri::Window, guard: State<'_, CloseGuard>) ->
         Ok(()) => CommandResult::ok(()),
         Err(e) => CommandResult::err(e.to_string()),
     }
+}
+
+#[tauri::command]
+pub async fn check_update<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CommandResult<Option<UpdateInfo>> {
+    let updates = app.state::<Updates>();
+    answer(updates.check(&app).await)
+}
+
+#[tauri::command]
+pub async fn download_update<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CommandResult<UpdateInfo> {
+    let updates = app.state::<Updates>();
+    answer(updates.download(&app).await)
+}
+
+/// Stops the simulation, installs the downloaded package and starts the new
+/// version. Refused while there are unsaved edits or nothing is downloaded.
+#[tauri::command]
+pub async fn install_update<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> CommandResult<()> {
+    let updates = app.state::<Updates>();
+    let done = install_with(
+        &app.state::<CloseGuard>(),
+        &app.state::<AppState>(),
+        &app.package_info().version.to_string(),
+        updates.ready(),
+        || updates.install(),
+    );
+    match done {
+        // Windows does not come here: its installer has ended the process.
+        Ok(()) => app.restart(),
+        Err(e) => CommandResult::err(e),
+    }
+}
+
+fn install_with(
+    guard: &CloseGuard,
+    state: &AppState,
+    from: &str,
+    ready: Option<String>,
+    install: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if guard.has_unsaved() {
+        return Err("there are unsaved changes".into());
+    }
+    let to = ready.ok_or("the update is not downloaded yet")?;
+    // Outputs off before anything else happens to the program.
+    state.engine.stop();
+    state.audit.record(
+        "operator",
+        "UPDATE_INSTALL",
+        format!("from={from} to={to}"),
+        state.memory.program_hash(),
+    );
+    install().inspect_err(|e| {
+        state.audit.record(
+            "system",
+            "UPDATE_FAILED",
+            e.clone(),
+            state.memory.program_hash(),
+        );
+    })
 }
 
 fn current_status(state: &AppState) -> SimStatus {

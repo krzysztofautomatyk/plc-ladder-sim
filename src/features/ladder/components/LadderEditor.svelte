@@ -22,7 +22,7 @@
   import WhyPanel from "./WhyPanel.svelte";
   import ContextMenu, { type MenuRequest } from "../../../shared/components/ContextMenu.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
-  import { isTyping } from "../../../shared/lib/keys";
+  import { isMod, isTyping } from "../../../shared/lib/keys";
   import { onlyAllowed } from "../../../shared/lib/onlyAllowed";
   import { VERSION_RULE } from "../../../shared/lib/typingRules";
 
@@ -179,6 +179,8 @@
     if (e.defaultPrevented || !keysAreOurs(e.target)) return;
     const letter = e.key.toLowerCase();
     if (e.metaKey || e.ctrlKey) {
+      // Win/Super, Control on a Mac and AltGr are not the command modifier.
+      if (!isMod(e)) return;
       if (e.shiftKey && !e.altKey && letter === "d") {
         e.preventDefault();
         ladder.openDialog("copies");

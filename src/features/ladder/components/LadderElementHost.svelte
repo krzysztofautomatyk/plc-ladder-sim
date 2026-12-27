@@ -4,6 +4,7 @@
    * the zones that take a dragged element. The wire always enters 46px below the
    * top edge, so contacts, blocks and branches line up by themselves.
    */
+  import { isModClick } from "../../../shared/lib/keys";
   import type { LadderElement } from "../../../shared/lib/types";
   import { formatAddress } from "../lib/addressFormat";
   import { fieldsOf, TYPE_NAMES } from "../lib/elementFields";
@@ -94,7 +95,7 @@
   });
 
   const typing = (e: Event) => !!(e.target as HTMLElement | null)?.closest?.(".inline-value");
-  const adds = (e: MouseEvent) => e.shiftKey || e.metaKey || e.ctrlKey;
+  const adds = (e: MouseEvent) => e.shiftKey || isModClick(e);
 
   function onClick(e: MouseEvent) {
     if (typing(e)) {

@@ -7,6 +7,7 @@
    * With `editable` it takes selection and drag & drop through `ladder`.
    * Without it (simulation, preview of a proposal) it is a drawing.
    */
+  import { isModClick } from "../../../shared/lib/keys";
   import type {
     Address,
     ForceRecord,
@@ -146,7 +147,7 @@
 
   function selectNetwork(e: MouseEvent) {
     e.stopPropagation();
-    ladder.selectNetwork(rung.id, e.shiftKey || e.metaKey || e.ctrlKey ? "toggle" : "single");
+    ladder.selectNetwork(rung.id, e.shiftKey || isModClick(e) ? "toggle" : "single");
   }
 
   function targetBranch(e: MouseEvent, groupId: string | null, branch: number) {
