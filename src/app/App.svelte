@@ -6,6 +6,7 @@
   import { onMount } from "svelte";
   import { listenCloseRequested } from "../shared/lib/api";
   import { plc } from "../shared/stores/plc.svelte";
+  import { mcp } from "../shared/stores/mcp.svelte";
   import { unsaved } from "../shared/stores/unsaved.svelte";
   import type { AppView } from "../shared/lib/types";
   import { ElementPropertiesDialog, LadderEditor } from "../features/ladder";
@@ -13,6 +14,7 @@
   import SymbolTableView from "../features/symbols/SymbolTableView.svelte";
   import ModbusConfigView from "../features/modbus/ModbusConfigView.svelte";
   import WaterTankRegisterMapView from "../features/modbus/WaterTankRegisterMapView.svelte";
+  import McpView from "../features/mcp/McpView.svelte";
   import MathHelpView from "../features/docs/MathHelpView.svelte";
   import AuditPanel from "../features/audit/AuditPanel.svelte";
   import AuditBanner from "../features/audit/AuditBanner.svelte";
@@ -34,9 +36,11 @@
     plc.init();
     plc.watchAudit();
     plc.watchModbus();
+    const stopMcpWatch = mcp.watch();
     const closing = listenCloseRequested(() => void onCloseRequested());
     return () => {
       void closing.then((stop) => stop());
+      stopMcpWatch();
       plc.destroy();
     };
   });
@@ -66,6 +70,7 @@
     { id: "math", label: "Math operations", ico: "∑", group: "PLC data" },
     { id: "modbus", label: "Modbus TCP", ico: "⇄", group: "Device config" },
     { id: "regmap", label: "Mapa rejestrów", ico: "☷", group: "Device config" },
+    { id: "mcp", label: "MCP (AI)", ico: "🤖", group: "Device config" },
     { id: "audit", label: "Audit trail", ico: "📋", group: "Diagnostics" },
     { id: "logs", label: "Logs", ico: "🗎", group: "Diagnostics" },
   ];
@@ -118,6 +123,23 @@
     <span class="tia-badge" class:modbus-on={plc.modbus.running} class:modbus-off={!plc.modbus.running}>
       MB {plc.modbus.running ? "ON" : "OFF"} :{plc.modbus.port}
     </span>
+    {#if mcp.status}
+      <button
+        type="button"
+        class="tia-badge"
+        class:modbus-on={mcp.status.running}
+        class:modbus-off={!mcp.status.running}
+        class:warn={mcp.waiting.length > 0}
+        style="white-space:nowrap"
+        title={mcp.waiting.length > 0
+          ? "Projekt od AI czeka na Twoją decyzję"
+          : "Serwer MCP dla Claude i innych klientów AI"}
+        onclick={() => plc.setView("mcp")}
+        >{mcp.waiting.length > 0
+          ? "AI: OCEŃ"
+          : `MCP ${mcp.status.running ? `ON :${mcp.status.port}` : "OFF"}`}</button
+      >
+    {/if}
     <div class="sep"></div>
     <button
       type="button"
@@ -243,6 +265,8 @@
           <ModbusConfigView />
         {:else if plc.view === "regmap"}
           <WaterTankRegisterMapView />
+        {:else if plc.view === "mcp"}
+          <McpView />
         {:else if plc.view === "math"}
           <MathHelpView />
         {:else if plc.view === "audit"}

@@ -1,0 +1,13 @@
+codex
+I’ll query the PLC simulator for the requested tag details and then make the invalid-tag read.
+mcp: plcsim/describe_tags started
+mcp: plcsim/describe_tags (completed)
+mcp: plcsim/read_tag_values started
+mcp: plcsim/read_tag_values (completed)
+mcp: plcsim/read_tag_values started
+mcp: plcsim/read_tag_values (failed)
+codex
+SIM_EN: value=true, quality=good, freshness=fresh; does_not_exist error code: ACCESS_DENIED.
+tokens used
+8985
+SIM_EN: value=true, quality=good, freshness=fresh; does_not_exist error code: ACCESS_DENIED.

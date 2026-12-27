@@ -7,8 +7,9 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{fence, AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Instant;
 
 /// Default process-image sizes (IEC-style addressable ranges).
 pub const COIL_COUNT: usize = 4096;
@@ -118,6 +119,45 @@ pub struct PlcMemory {
     program_version: parking_lot::RwLock<String>,
     fault_code: AtomicU32,
     fault_message: parking_lot::RwLock<String>,
+
+    /// Updates of the image that touch several areas, such as a scan, begun and
+    /// ended. A reader that sees them equal and unchanged has read one state.
+    updates_started: AtomicU64,
+    updates_finished: AtomicU64,
+    created: Instant,
+    /// End of the last scan in microseconds since `created`; 0 when none has
+    /// finished since the engine last started or left RUN.
+    last_scan_end: AtomicU64,
+}
+
+/// One update of the process image, from `begin_update` until it is dropped.
+#[must_use = "the update ends when this is dropped"]
+pub struct ImageUpdate<'a>(&'a PlcMemory);
+
+impl Drop for ImageUpdate<'_> {
+    fn drop(&mut self) {
+        self.0.updates_finished.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointValue {
+    Bit(bool),
+    Word(u16),
+}
+
+/// Chosen points of the process image, all from the same state of it.
+#[derive(Debug)]
+pub struct PointRead {
+    /// In the order of the request.
+    pub values: Vec<Result<PointValue, MemoryError>>,
+    pub run_state: PlcRunState,
+    pub fault_code: u16,
+    pub scan_count: u64,
+    pub last_scan_us: u64,
+    /// Time since the last scan ended; none if no scan has finished since the
+    /// engine last started or left RUN.
+    pub scan_age: Option<std::time::Duration>,
 }
 
 impl Default for PlcMemory {
@@ -148,11 +188,68 @@ impl PlcMemory {
             program_version: parking_lot::RwLock::new(String::from("0.0.0")),
             fault_code: AtomicU32::new(0),
             fault_message: parking_lot::RwLock::new(String::new()),
+            updates_started: AtomicU64::new(0),
+            updates_finished: AtomicU64::new(0),
+            created: Instant::now(),
+            last_scan_end: AtomicU64::new(0),
         }
     }
 
     pub fn into_arc(self) -> Arc<Self> {
         Arc::new(self)
+    }
+
+    /// Marks an update that touches several areas. It never waits, for readers
+    /// or for another update.
+    pub fn begin_update(&self) -> ImageUpdate<'_> {
+        self.updates_started.fetch_add(1, Ordering::SeqCst);
+        // The writes that follow must not become visible before the mark; some of
+        // them are relaxed atomics without a lock.
+        fence(Ordering::SeqCst);
+        ImageUpdate(self)
+    }
+
+    /// Reads the points if no update runs meanwhile, else gives nothing and the
+    /// caller tries again. An update never waits for this, apart from the lock of
+    /// one area for the time of one value.
+    pub fn read_points(&self, points: &[(super::compiler::MemArea, u16)]) -> Option<PointRead> {
+        use super::compiler::MemArea;
+
+        // In this order: `finished` never exceeds `started`, so equal numbers
+        // mean that nothing was running when the second one was read.
+        let finished = self.updates_finished.load(Ordering::SeqCst);
+        let started = self.updates_started.load(Ordering::SeqCst);
+        if started != finished {
+            return None;
+        }
+        let values = points
+            .iter()
+            .map(|&(area, index)| match area {
+                MemArea::Coil => self.get_coil(index).map(PointValue::Bit),
+                MemArea::Discrete => self.get_discrete(index).map(PointValue::Bit),
+                MemArea::MemoryBit => self.get_memory_bit(index).map(PointValue::Bit),
+                MemArea::Holding => self.get_holding(index).map(PointValue::Word),
+                MemArea::InputReg => self.get_input_reg(index).map(PointValue::Word),
+                MemArea::MemoryWord => self.get_memory_word(index).map(PointValue::Word),
+            })
+            .collect();
+        let scan_end = self.last_scan_end.load(Ordering::SeqCst);
+        let read = PointRead {
+            values,
+            run_state: self.run_state(),
+            fault_code: self.fault_code(),
+            scan_count: self.scan_count(),
+            last_scan_us: self.last_scan_us(),
+            scan_age: (scan_end != 0).then(|| {
+                self.created
+                    .elapsed()
+                    .saturating_sub(std::time::Duration::from_micros(scan_end))
+            }),
+        };
+        // The counterpart of the fence in `begin_update`: no read above may slip
+        // past the check below.
+        fence(Ordering::SeqCst);
+        (self.updates_started.load(Ordering::SeqCst) == started).then_some(read)
     }
 
     // -------------------------------------------------------------------------
@@ -397,10 +494,18 @@ impl PlcMemory {
     pub fn increment_scan(&self, scan_us: u64) {
         self.scan_count.fetch_add(1, Ordering::Relaxed);
         self.last_scan_us.store(scan_us, Ordering::Relaxed);
+        let now = u64::try_from(self.created.elapsed().as_micros()).unwrap_or(u64::MAX);
+        self.last_scan_end.store(now.max(1), Ordering::SeqCst);
         let count = self.scan_count.load(Ordering::Relaxed);
         let _ = self.set_input_reg(2, (count & 0xFFFF) as u16);
         let _ = self.set_input_reg(3, ((count >> 16) & 0xFFFF) as u16);
         let _ = self.set_input_reg(4, scan_us.min(u16::MAX as u64) as u16);
+    }
+
+    /// The image no longer comes from one finished scan: a scan broke off, Q was
+    /// cleared after the last one, or a new run begins on what an earlier one left.
+    pub fn forget_last_scan(&self) {
+        self.last_scan_end.store(0, Ordering::SeqCst);
     }
 
     pub fn scan_count(&self) -> u64 {
@@ -451,6 +556,7 @@ impl PlcMemory {
 
     /// Reset process image (does not clear program metadata).
     pub fn reset_process_image(&self) {
+        let _update = self.begin_update();
         {
             let mut c = self.coils.write();
             c.fill(false);
@@ -493,6 +599,7 @@ impl PlcMemory {
         }
         self.scan_count.store(0, Ordering::Relaxed);
         self.last_scan_us.store(0, Ordering::Relaxed);
+        self.forget_last_scan();
         self.clear_fault();
         self.set_run_state(PlcRunState::Stop);
         let cycle = self.cycle_ms();

@@ -1,0 +1,1 @@
+"result":"SIM_EN = `true`, quality `good`, freshness `fresh` (acquisition age 22 ms); druga kwerenda dla `does_not_exist` zwróciła kod błędu `ACCESS_DENIED`."

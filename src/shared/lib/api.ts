@@ -8,6 +8,11 @@ import type {
   CommandResult,
   LadderProgram,
   LogEntry,
+  McpCheck,
+  McpDecision,
+  McpProposal,
+  McpRole,
+  McpStatus,
   MemoryConfig,
   MemoryConfigInfo,
   MemorySnapshot,
@@ -58,6 +63,8 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
       } as T,
     };
   }
+  // No server in the browser either.
+  if (cmd.endsWith("_mcp_status")) return { ok: false, error: "no MCP server in the browser" };
   console.warn(`[mock] ${cmd}`, _args);
   if (cmd === "get_status") {
     return {
@@ -156,6 +163,17 @@ export const api = {
   getModbusMap: () => invoke<ModbusMapSnapshot>("get_modbus_map"),
   setModbusMap: (map: ModbusMapSnapshot) =>
     invoke<ModbusMapSnapshot>("set_modbus_map", { map }),
+  getMcpStatus: () => invoke<McpStatus>("get_mcp_status"),
+  startMcp: () => invoke<McpStatus>("start_mcp"),
+  stopMcp: () => invoke<McpStatus>("stop_mcp"),
+  setMcpPort: (port: number) => invoke<McpStatus>("set_mcp_port", { port }),
+  addMcpClient: (id: string, role: McpRole, tags: string[], days: number) =>
+    invoke<{ token: string; status: McpStatus }>("add_mcp_client", { id, role, tags, days }),
+  removeMcpClient: (id: string) => invoke<McpStatus>("remove_mcp_client", { id }),
+  testMcp: (token: string | null) => invoke<McpCheck[]>("test_mcp", { token }),
+  getMcpProposals: () => invoke<McpProposal[]>("get_mcp_proposals"),
+  decideMcpProposal: (id: string, step: McpDecision, note: string) =>
+    invoke<McpProposal[]>("decide_mcp_proposal", { id, step, note }),
   getLogs: (limit = 500, level = "trace") =>
     invoke<LogEntry[]>("get_logs", { limit, level }),
   clearLogs: () => invoke<number>("clear_logs"),

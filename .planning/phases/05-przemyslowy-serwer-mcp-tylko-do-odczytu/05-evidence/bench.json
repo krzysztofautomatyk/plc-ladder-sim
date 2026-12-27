@@ -1,0 +1,401 @@
+{
+  "environment": {
+    "date": "2026-12-27T01:23:39.447Z",
+    "cpu": "Intel(R) Core(TM) i7-8700K CPU @ 3.70GHz",
+    "logicalCores": 12,
+    "memoryGiB": 31.9,
+    "os": "Windows_NT 10.0.22631",
+    "node": "v26.15.0",
+    "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+    "build": "cargo test --release (lto, opt-level 3)",
+    "secondsPerRun": 5,
+    "repeats": 3,
+    "callers": 10,
+    "tagsInTable": 4096,
+    "cycleMs": 10
+  },
+  "report": [
+    {
+      "name": "no server",
+      "latencyMs": null,
+      "serviceMs": null,
+      "outcomes": {},
+      "maxReplyBytes": null,
+      "completedPerSecond": null,
+      "cpuPercentOfOneCore": [
+        0,
+        0,
+        0
+      ],
+      "memoryMiB": [
+        3.09,
+        3.09,
+        3.09
+      ],
+      "handles": [
+        127,
+        127,
+        127
+      ],
+      "scansPerSecond": [
+        59.79,
+        60.08,
+        60.17
+      ],
+      "scanPeriodUs": {
+        "n": 898,
+        "p50": 16607,
+        "p95": 18482,
+        "p99": 19623,
+        "max": 31157
+      },
+      "scanLengthUs": {
+        "n": 901,
+        "p50": 26,
+        "p95": 39,
+        "p99": 54,
+        "max": 71
+      }
+    },
+    {
+      "name": "server idle",
+      "latencyMs": null,
+      "serviceMs": null,
+      "outcomes": {},
+      "maxReplyBytes": null,
+      "completedPerSecond": null,
+      "cpuPercentOfOneCore": [
+        0,
+        0,
+        0
+      ],
+      "memoryMiB": [
+        4.08,
+        6.95,
+        6.95
+      ],
+      "handles": [
+        142,
+        156,
+        156
+      ],
+      "scansPerSecond": [
+        60.06,
+        60.18,
+        60.18
+      ],
+      "scanPeriodUs": {
+        "n": 900,
+        "p50": 16613,
+        "p95": 18254,
+        "p99": 19228,
+        "max": 21041
+      },
+      "scanLengthUs": {
+        "n": 903,
+        "p50": 25,
+        "p95": 39,
+        "p99": 61,
+        "max": 177
+      }
+    },
+    {
+      "name": "10 tags, 20/s",
+      "latencyMs": {
+        "n": 300,
+        "p50": 8.01,
+        "p95": 15.03,
+        "p99": 15.42,
+        "max": 15.54
+      },
+      "serviceMs": {
+        "n": 300,
+        "p50": 1.51,
+        "p95": 2.17,
+        "p99": 2.41,
+        "max": 3.18
+      },
+      "outcomes": {
+        "ok": 300
+      },
+      "maxReplyBytes": 6870,
+      "completedPerSecond": [
+        20.19,
+        20.17,
+        20.14
+      ],
+      "cpuPercentOfOneCore": [
+        0.29,
+        0,
+        0
+      ],
+      "memoryMiB": [
+        4.36,
+        6.94,
+        6.94
+      ],
+      "handles": [
+        142,
+        156,
+        156
+      ],
+      "scansPerSecond": [
+        60.17,
+        60.09,
+        60.02
+      ],
+      "scanPeriodUs": {
+        "n": 891,
+        "p50": 16559,
+        "p95": 18568,
+        "p99": 19537,
+        "max": 23008
+      },
+      "scanLengthUs": {
+        "n": 894,
+        "p50": 26,
+        "p95": 40,
+        "p99": 59,
+        "max": 1668
+      }
+    },
+    {
+      "name": "100 tags, 20/s",
+      "latencyMs": {
+        "n": 300,
+        "p50": 11.49,
+        "p95": 13.11,
+        "p99": 13.73,
+        "max": 14.46
+      },
+      "serviceMs": {
+        "n": 300,
+        "p50": 2.34,
+        "p95": 3.3,
+        "p99": 3.72,
+        "max": 4.62
+      },
+      "outcomes": {
+        "ok": 300
+      },
+      "maxReplyBytes": 66270,
+      "completedPerSecond": [
+        20.16,
+        20.16,
+        20.15
+      ],
+      "cpuPercentOfOneCore": [
+        0.29,
+        0,
+        0
+      ],
+      "memoryMiB": [
+        4.12,
+        7.05,
+        7.05
+      ],
+      "handles": [
+        142,
+        156,
+        156
+      ],
+      "scansPerSecond": [
+        60.07,
+        60.07,
+        60.04
+      ],
+      "scanPeriodUs": {
+        "n": 891,
+        "p50": 16547,
+        "p95": 18390,
+        "p99": 19331,
+        "max": 22222
+      },
+      "scanLengthUs": {
+        "n": 894,
+        "p50": 26,
+        "p95": 40,
+        "p99": 51,
+        "max": 179
+      }
+    },
+    {
+      "name": "10 tags, 90/s",
+      "latencyMs": {
+        "n": 1350,
+        "p50": 7.35,
+        "p95": 14.46,
+        "p99": 16.14,
+        "max": 17.62
+      },
+      "serviceMs": {
+        "n": 1350,
+        "p50": 1.52,
+        "p95": 2.1,
+        "p99": 2.4,
+        "max": 2.94
+      },
+      "outcomes": {
+        "ok": 1350
+      },
+      "maxReplyBytes": 6870,
+      "completedPerSecond": [
+        90.05,
+        90.18,
+        90.19
+      ],
+      "cpuPercentOfOneCore": [
+        0.87,
+        0.87,
+        0.58
+      ],
+      "memoryMiB": [
+        4.72,
+        7.44,
+        6.45
+      ],
+      "handles": [
+        146,
+        156,
+        156
+      ],
+      "scansPerSecond": [
+        60.03,
+        60.12,
+        60.12
+      ],
+      "scanPeriodUs": {
+        "n": 897,
+        "p50": 16604,
+        "p95": 18352,
+        "p99": 19287,
+        "max": 23068
+      },
+      "scanLengthUs": {
+        "n": 900,
+        "p50": 26,
+        "p95": 41,
+        "p99": 60,
+        "max": 213
+      }
+    },
+    {
+      "name": "10 tags, 400/s (over the limit)",
+      "latencyMs": {
+        "n": 1799,
+        "p50": 11.55,
+        "p95": 15.78,
+        "p99": 16.67,
+        "max": 18.25
+      },
+      "serviceMs": {
+        "n": 1799,
+        "p50": 1.79,
+        "p95": 2.48,
+        "p99": 2.83,
+        "max": 3.5
+      },
+      "outcomes": {
+        "429": 4201,
+        "ok": 1799
+      },
+      "maxReplyBytes": 6870,
+      "completedPerSecond": [
+        119.79,
+        119.89,
+        119.7
+      ],
+      "cpuPercentOfOneCore": [
+        0.58,
+        1.74,
+        1.16
+      ],
+      "memoryMiB": [
+        6.87,
+        6.15,
+        6.72
+      ],
+      "handles": [
+        156,
+        156,
+        156
+      ],
+      "scansPerSecond": [
+        59.99,
+        60.14,
+        60.04
+      ],
+      "scanPeriodUs": {
+        "n": 899,
+        "p50": 16572,
+        "p95": 18411,
+        "p99": 19442,
+        "max": 23161
+      },
+      "scanLengthUs": {
+        "n": 902,
+        "p50": 26,
+        "p95": 39,
+        "p99": 60,
+        "max": 80
+      }
+    }
+  ],
+  "checks": [
+    {
+      "name": "10 tags p95 <= 50 ms",
+      "pass": true,
+      "value": 15.03
+    },
+    {
+      "name": "10 tags p99 <= 100 ms",
+      "pass": true,
+      "value": 15.42
+    },
+    {
+      "name": "100 tags p99 <= 250 ms",
+      "pass": true,
+      "value": 13.73
+    },
+    {
+      "name": "100 tags reply <= 128 KiB",
+      "pass": true,
+      "value": 66270
+    },
+    {
+      "name": "every call within the limit succeeds",
+      "pass": true,
+      "value": "ok only"
+    },
+    {
+      "name": "calls over the limit get 429 and nothing else",
+      "pass": true,
+      "value": "{\"429\":4201,\"ok\":1799}"
+    },
+    {
+      "name": "memory with the server <= +100 MiB",
+      "pass": true,
+      "value": 4.42
+    },
+    {
+      "name": "the engine scans in every run (>= 50/s)",
+      "pass": true,
+      "value": 60.06
+    },
+    {
+      "name": "p99 time between scans <= no server + 2 ms",
+      "pass": true,
+      "value": "19537 us, no server 19623 us"
+    },
+    {
+      "name": "p99 length of a scan <= no server + 0.5 ms",
+      "pass": true,
+      "value": "60 us, no server 54 us"
+    },
+    {
+      "name": "scans per second under load >= 98% of no server",
+      "pass": true,
+      "value": "60.06 of 60.01"
+    }
+  ]
+}

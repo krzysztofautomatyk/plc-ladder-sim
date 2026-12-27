@@ -3,6 +3,7 @@
 //! calls `AuditTrail::open` unless it gives it a folder of its own.
 
 use super::*;
+use crate::industrial_mcp::Workshop;
 use crate::plc::memconfig::MemoryConfig;
 use crate::plc::modbus::tests::{assert_gate_order, connect, free_port, transact, write_r0};
 use crate::plc::modbus_map::{ModbusMap, WriteProtectMode};
@@ -14,7 +15,7 @@ use tauri::Manager;
 
 /// Commands that change the state of the simulator: each one leaves an entry and
 /// has a test of the change.
-const STATE_CHANGING: [&str; 23] = [
+const STATE_CHANGING: [&str; 29] = [
     "update_program",
     "load_demo_program",
     "import_program_json",
@@ -36,12 +37,18 @@ const STATE_CHANGING: [&str; 23] = [
     "set_modbus_port",
     "set_modbus_write_enabled",
     "set_modbus_map",
+    "start_mcp",
+    "stop_mcp",
+    "set_mcp_port",
+    "add_mcp_client",
+    "remove_mcp_client",
+    "decide_mcp_proposal",
     "set_memory_config",
     "clear_logs",
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 18] = [
+const OTHER: [&str; 21] = [
     "check_program",
     "get_memory_snapshot",
     "get_status",
@@ -56,6 +63,9 @@ const OTHER: [&str; 18] = [
     "get_symbols",
     "get_modbus_status",
     "get_modbus_map",
+    "get_mcp_status",
+    "test_mcp",
+    "get_mcp_proposals",
     "get_logs",
     "get_memory_config",
     "set_unsaved_changes",
@@ -114,12 +124,29 @@ fn app() -> tauri::App<MockRuntime> {
     let app = mock_app();
     let memory = PlcMemory::new().into_arc();
     let audit = AuditTrail::new();
+    let symbols = SymbolTable::new();
+    let engine = PlcEngine::new(Arc::clone(&memory));
+    let modbus = ModbusController::new(Arc::clone(&memory), ModbusMap::new(), Arc::clone(&audit));
+    let mem_config = crate::plc::memconfig::MemoryConfigStore::new();
+    let workshop = Workshop::new(
+        Arc::clone(&engine),
+        Arc::clone(&symbols),
+        modbus.map(),
+        Arc::clone(&mem_config),
+        Arc::clone(&memory),
+    );
     app.manage(AppState {
-        engine: PlcEngine::new(Arc::clone(&memory)),
-        modbus: ModbusController::new(Arc::clone(&memory), ModbusMap::new(), Arc::clone(&audit)),
+        engine,
+        mcp: McpController::new(
+            Arc::clone(&memory),
+            Arc::clone(&symbols),
+            Arc::clone(&audit),
+            workshop,
+        ),
+        modbus,
         audit,
-        symbols: SymbolTable::new(),
-        mem_config: crate::plc::memconfig::MemoryConfigStore::new(),
+        symbols,
+        mem_config,
         memory,
     });
     app.manage(CloseGuard::default());
@@ -1222,4 +1249,47 @@ fn export_audit_report_answers_with_its_own_entry() {
     assert_eq!(report.entry_count, 2);
     assert_eq!(report.entries.len(), 2);
     assert_eq!(entries(&state), [operator("SET_COIL", "Q5=true"), export]);
+}
+
+#[test]
+fn mcp_commands_change_the_server_and_are_recorded() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let dir = std::env::temp_dir().join(format!("plc-mcp-{}", uuid::Uuid::new_v4()));
+    state.mcp.open(dir.join("mcp_config.json"));
+    let port = free_port();
+    let all = || vec!["*".to_string()];
+
+    assert!(!start_mcp(app.state()).ok);
+    assert!(!set_mcp_port(app.state(), 0).ok);
+    assert_eq!(set_mcp_port(app.state(), port).data.unwrap().port, port);
+    let added = add_mcp_client(app.state(), "claude".into(), Role::Viewer, all(), 30);
+    let token = added.data.unwrap().token;
+    assert!(!add_mcp_client(app.state(), "claude".into(), Role::Viewer, all(), 30).ok);
+    assert!(start_mcp(app.state()).data.unwrap().running);
+    assert!(get_mcp_status(app.state()).data.unwrap().running);
+    assert_eq!(test_mcp(app.state(), Some(token)).data.unwrap().len(), 8);
+    assert!(!stop_mcp(app.state()).data.unwrap().running);
+    assert!(!remove_mcp_client(app.state(), "nobody".into()).ok);
+    let left = remove_mcp_client(app.state(), "claude".into())
+        .data
+        .unwrap();
+    assert!(serde_json::to_value(&left).unwrap()["clients"] == serde_json::json!([]));
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    let own: Vec<String> = entries(&state)
+        .into_iter()
+        .filter(|(actor, _, _)| actor == "operator")
+        .map(|(_, action, _)| action)
+        .collect();
+    let expected = [
+        "MCP_START_FAILED",
+        "MCP_SET_PORT",
+        "MCP_ADD_CLIENT",
+        "MCP_START",
+        "MCP_TEST",
+        "MCP_STOP",
+        "MCP_REMOVE_CLIENT",
+    ];
+    assert_eq!(own, expected);
 }

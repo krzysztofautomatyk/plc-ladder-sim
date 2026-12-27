@@ -8,6 +8,8 @@
   import type { MappingType, MemArea, ModbusMapEntry, ModbusTable } from "../../shared/lib/types";
   import { uid } from "../../shared/lib/demoProgram";
   import { copyToClipboard } from "../../shared/lib/copyToClipboard";
+  import { downloadText } from "../../shared/lib/downloadText";
+  import { registerCsv, registerRows } from "./registerTable";
   import { defaultLength, modbusDraft as draft, normalizeEntry } from "./modbusDraft.svelte";
 
   const mapDirty = $derived(draft.isMapDirty(plc.modbusMap));
@@ -289,6 +291,14 @@
           >
             {copySuccess ? "✓ Skopiowano JSON!" : "📋 Kopiuj konfigurację (JSON)"}
           </button>
+          <button
+            type="button"
+            class="tia-btn"
+            title="Tabela rejestrów zapisanej mapy, dla SCADA lub Excela"
+            onclick={() =>
+              downloadText("mapa-modbus.csv", registerCsv(registerRows(plc.modbusMap, plc.symbols)))}
+            >⬇ CSV</button
+          >
           <button type="button" class="tia-btn" onclick={addEntry}>+ Rule</button>
           <button type="button" class="tia-btn tia-btn-primary" onclick={saveMap}>Save map</button>
         </div>

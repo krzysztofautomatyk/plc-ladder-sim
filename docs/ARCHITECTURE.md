@@ -89,6 +89,7 @@ src-tauri/src/
 ├── commands.rs
 ├── close_guard.rs
 ├── audit.rs
+├── industrial_mcp/        # MCP server for AI clients, off by default (docs/INDUSTRIAL_MCP.md)
 └── plc/
     ├── memory.rs
     ├── compiler.rs
@@ -96,6 +97,7 @@ src-tauri/src/
     ├── frame_guard.rs
     ├── modbus.rs
     ├── modbus_map.rs
+    ├── notation.rs         # ladder networks as text
     ├── write_log.rs        # audit entries and counts of Modbus writes
     └── symbols.rs
 ```
@@ -221,7 +223,8 @@ held in memory and written to `audit_trail.jsonl` in the app data folder
 entry before it and the entry's time, actor, action, detail, program hash and
 sequence number. The hash has no key.
 
-The actor of an entry is `operator`, `system` or `modbus`. `operator` means the
+The actor of an entry is `operator`, `system`, `modbus` or, for the optional
+[industrial MCP server](INDUSTRIAL_MCP.md#audit-log), `mcp` or `mcp:<id>`. `operator` means the
 application window, not a particular person.
 
 **What leaves an entry:**

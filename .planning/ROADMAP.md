@@ -19,6 +19,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Zerowanie Q przy FAULT i STOP** - Zatrzymany silnik zawsze zostawia wyjścia Q wyzerowane, a ręczne wymuszenie nadal działa (completed 2026-12-25)
 - [x] **Phase 3: Widoczne awarie dziennika audytu** - Błąd zapisu, odczytu lub łańcucha audytu zawsze daje ostrzeżenie i nie zatrzymuje symulacji (completed 2026-12-25)
 - [x] **Phase 4: Audyt i testy zmian stanu** - Każda zmiana stanu z aplikacji i z Modbus zostawia ślad, a komendy zmieniające stan mają testy (completed 2026-12-25)
+- [x] **Phase 5: Przemysłowy serwer MCP tylko do odczytu** - Klient MCP czyta tagi symulatora bez możliwości zapisu i bez wpływu na skan (completed 2026-12-27)
 
 ## Phase Details
 
@@ -141,10 +142,33 @@ Plans:
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 04-04-PLAN.md — Dokumentacja dziennika, komplet kontroli i próba w prawdziwym oknie z klientem Modbus (AUDIT-04, AUDIT-05, TEST-01, TEST-02, TEST-03)
 
+### Phase 5: Przemysłowy serwer MCP tylko do odczytu
+**Goal**: Autoryzowany klient MCP czyta tagi symulatora przez oficjalny SDK `rmcp`, z jawną świeżością i jakością danych. Serwer niczego nie zapisuje, nie dodaje odpytywania PLC i jest domyślnie wyłączony.
+**Depends on**: Phase 4
+**Requirements**: MCP-01, MCP-02, MCP-03, MCP-04, MCP-05, MCP-06, MCP-07, MCP-08, MCP-09, MCP-10
+**Success Criteria** (what must be TRUE):
+  1. Zwykłe wydanie nie zawiera `rmcp`; z cechą `industrial-mcp`, ale bez pliku konfiguracji, żaden port nie jest otwarty.
+  2. `tools/list` zwraca najwyżej 4 narzędzia tylko do odczytu, a żadne wywołanie MCP nie zmienia obrazu procesu, programu, tagów ani ustawień Modbus.
+  3. Brak tokenu, zły token, token wygasły, obcy Host i każdy Origin dają odmowę; tag spoza zakresu odrzuca całą paczkę bez zdradzania, czy istnieje.
+  4. Wartości w jednej odpowiedzi pochodzą z jednego, zakończonego skanu i mają wiek liczony od tego skanu; FAULT nie podaje wartości jako bieżących.
+  5. Klient z protokołem 2025-11-25 i klient z 2026-07-28 wykonują pełny scenariusz; zainstalowany klient MCP odczytuje tag z działającej aplikacji.
+  6. Benchmark podaje CPU, RAM i latency oraz porównuje czas skanu z MCP i bez MCP.
+**Plans**: 3/3 plans complete
+
+Plans:
+**Wave 1**
+- [x] 05-01-PLAN.md — Serwer MCP od konfiguracji po odczyt tagów, z autoryzacją, spójnym odczytem, audytem i testami (MCP-01..MCP-07, MCP-10)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 05-02-PLAN.md — Benchmarki CPU, RAM i latency oraz próba zgodności z klientami MCP w prawdziwej aplikacji (MCP-08, MCP-09)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 05-03-PLAN.md — Niezależny audyt, naprawa ustaleń, dokumentacja, komplet kontroli i raport końcowy (MCP-01..MCP-10)
+
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4
+Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4 → 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
@@ -153,3 +177,4 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4
 | 2. Zerowanie Q przy FAULT i STOP | 4/4 | Complete    | 2026-12-25 |
 | 3. Widoczne awarie dziennika audytu | 4/4 | Complete    | 2026-12-25 |
 | 4. Audyt i testy zmian stanu | 4/4 | Complete    | 2026-12-25 |
+| 5. Przemysłowy serwer MCP tylko do odczytu | 3/3 | Complete    | 2026-12-27 |

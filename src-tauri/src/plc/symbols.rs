@@ -60,6 +60,11 @@ impl SymbolTable {
         self.symbols.read().clone()
     }
 
+    /// Looks at the table without copying it.
+    pub fn inspect<T>(&self, look: impl FnOnce(&[PlcSymbol]) -> T) -> T {
+        look(&self.symbols.read())
+    }
+
     /// Puts in a whole table and gives back the one it replaced, under one
     /// lock, so that two saves at once cannot describe the same change.
     pub fn replace(&self, symbols: Vec<PlcSymbol>) -> Vec<PlcSymbol> {
