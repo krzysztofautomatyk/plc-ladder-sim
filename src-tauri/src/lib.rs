@@ -170,6 +170,8 @@ pub fn run() {
             commands::release_force_value,
             commands::release_all_forces,
             commands::get_forces,
+            commands::set_trace_points,
+            commands::read_trace,
             commands::export_program_json,
             commands::import_program_json,
             commands::export_program_bytecode,

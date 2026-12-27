@@ -1,0 +1,159 @@
+[
+  {
+    "id": "start_stop",
+    "name": "Start/stop z podtrzymaniem",
+    "note": "Start załącza wyjście, które potem trzyma się samo. Stop je wyłącza i ma pierwszeństwo.",
+    "names": {"discrete:0": "Przycisk Start", "discrete:1": "Przycisk Stop", "coil:0": "Wyjście"},
+    "labels": {},
+    "rungs": [
+      {
+        "id": "ss1",
+        "comment": "Start/stop z podtrzymaniem",
+        "enabled": true,
+        "or_branches": [
+          [{"type": "contact_no", "id": "ss_start", "address": {"area": "discrete", "index": 0}}],
+          [{"type": "contact_no", "id": "ss_hold", "address": {"area": "coil", "index": 0}}]
+        ],
+        "elements": [
+          {"type": "contact_nc", "id": "ss_stop", "address": {"area": "discrete", "index": 1}},
+          {"type": "coil", "id": "ss_out", "address": {"area": "coil", "index": 0}}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "blink",
+    "name": "Miganie",
+    "note": "Dopóki zezwolenie jest włączone, wyjście świeci i gaśnie. Oba czasy ustawiasz osobno.",
+    "names": {"discrete:0": "Zezwolenie", "coil:0": "Lampka", "bl_off": "Czas zgaszenia", "bl_on": "Czas świecenia"},
+    "labels": {},
+    "rungs": [
+      {
+        "id": "bl1",
+        "comment": "Miganie: czas zgaszenia",
+        "enabled": true,
+        "or_branches": [],
+        "elements": [
+          {"type": "contact_no", "id": "bl_en", "address": {"area": "discrete", "index": 0}},
+          {"type": "contact_nc", "id": "bl_t1", "address": {"area": "holding", "index": 2051}},
+          {"type": "ton", "id": "bl_off", "preset_ms": 500, "timer_index": 0, "done_address": null}
+        ]
+      },
+      {
+        "id": "bl2",
+        "comment": "Miganie: czas świecenia",
+        "enabled": true,
+        "or_branches": [],
+        "elements": [
+          {"type": "contact_no", "id": "bl_t0", "address": {"area": "holding", "index": 2049}},
+          {"type": "ton", "id": "bl_on", "preset_ms": 500, "timer_index": 1, "done_address": null}
+        ]
+      },
+      {
+        "id": "bl3",
+        "comment": "Miganie: lampka",
+        "enabled": true,
+        "or_branches": [],
+        "elements": [
+          {"type": "contact_no", "id": "bl_l", "address": {"area": "holding", "index": 2049}},
+          {"type": "coil", "id": "bl_out", "address": {"area": "coil", "index": 0}}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "two_pumps",
+    "name": "Dwie pompy na zmianę",
+    "note": "Każde następne włączenie uruchamia drugą pompę, więc obie zużywają się równo.",
+    "names": {
+      "discrete:0": "Praca",
+      "coil:0": "Pompa 1",
+      "coil:1": "Pompa 2",
+      "memory_bit:0": "Kolej pompy 2",
+      "memory_bit:1": "Impuls końca pracy"
+    },
+    "labels": {},
+    "rungs": [
+      {
+        "id": "tp1",
+        "comment": "Dwie pompy: impuls na koniec pracy",
+        "enabled": true,
+        "or_branches": [],
+        "elements": [
+          {"type": "contact_falling", "id": "tp_end", "address": {"area": "discrete", "index": 0}},
+          {"type": "coil", "id": "tp_pulse", "address": {"area": "memory_bit", "index": 1}}
+        ]
+      },
+      {
+        "id": "tp2",
+        "comment": "Dwie pompy: zmiana kolejności",
+        "enabled": true,
+        "or_branches": [
+          [
+            {"type": "contact_no", "id": "tp_p1", "address": {"area": "memory_bit", "index": 1}},
+            {"type": "contact_nc", "id": "tp_t1", "address": {"area": "memory_bit", "index": 0}}
+          ],
+          [
+            {"type": "contact_nc", "id": "tp_p2", "address": {"area": "memory_bit", "index": 1}},
+            {"type": "contact_no", "id": "tp_t2", "address": {"area": "memory_bit", "index": 0}}
+          ]
+        ],
+        "elements": [{"type": "coil", "id": "tp_turn", "address": {"area": "memory_bit", "index": 0}}]
+      },
+      {
+        "id": "tp3",
+        "comment": "Pompa 1",
+        "enabled": true,
+        "or_branches": [],
+        "elements": [
+          {"type": "contact_no", "id": "tp_r1", "address": {"area": "discrete", "index": 0}},
+          {"type": "contact_nc", "id": "tp_s1", "address": {"area": "memory_bit", "index": 0}},
+          {"type": "coil", "id": "tp_q1", "address": {"area": "coil", "index": 0}}
+        ]
+      },
+      {
+        "id": "tp4",
+        "comment": "Pompa 2",
+        "enabled": true,
+        "or_branches": [],
+        "elements": [
+          {"type": "contact_no", "id": "tp_r2", "address": {"area": "discrete", "index": 0}},
+          {"type": "contact_no", "id": "tp_s2", "address": {"area": "memory_bit", "index": 0}},
+          {"type": "coil", "id": "tp_q2", "address": {"area": "coil", "index": 1}}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "counter",
+    "name": "Licznik z kasowaniem",
+    "note": "Liczy włączenia wejścia. Po osiągnięciu wartości załącza wyjście, a kasowanie zaczyna od zera.",
+    "names": {
+      "discrete:0": "Zliczane wejście",
+      "discrete:1": "Kasowanie",
+      "coil:0": "Osiągnięto",
+      "ct_ctu": "Do ilu liczyć"
+    },
+    "labels": {},
+    "rungs": [
+      {
+        "id": "ct1",
+        "comment": "Licznik z kasowaniem",
+        "enabled": true,
+        "or_branches": [],
+        "elements": [
+          {"type": "contact_no", "id": "ct_in", "address": {"area": "discrete", "index": 0}},
+          {
+            "type": "ctu",
+            "id": "ct_ctu",
+            "preset": 10,
+            "counter_index": 0,
+            "done_address": null,
+            "reset_address": {"area": "discrete", "index": 1}
+          },
+          {"type": "coil", "id": "ct_out", "address": {"area": "coil", "index": 0}}
+        ]
+      }
+    ]
+  }
+]

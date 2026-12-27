@@ -6,6 +6,8 @@ export interface Suggestion {
   address: string;
   name: string;
   comment: string;
+  /** Not a tag but an address that nothing uses yet. */
+  free?: boolean;
 }
 
 export const isBitTag = (s: PlcSymbol) =>
@@ -15,7 +17,7 @@ export const isBitTag = (s: PlcSymbol) =>
 export function suggestAddresses(
   query: string,
   symbols: PlcSymbol[],
-  kind: "bit" | "word",
+  kind: "bit" | "word" | "any",
   limit = 8,
 ): Suggestion[] {
   const q = query.trim().toLowerCase();
@@ -30,7 +32,7 @@ export function suggestAddresses(
     return s.comment.toLowerCase().includes(q) ? 4 : -1;
   };
   return symbols
-    .filter((s) => isBitTag(s) === (kind === "bit"))
+    .filter((s) => kind === "any" || isBitTag(s) === (kind === "bit"))
     .map((s) => ({ s, r: rank(s) }))
     .filter((x) => x.r >= 0)
     .sort((a, b) => a.r - b.r || a.s.index - b.s.index)

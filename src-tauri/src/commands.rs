@@ -20,6 +20,7 @@ use crate::plc::symbols::{
     address_text, describe_changes, describe_tag, describe_tags, PlcSymbol, SymbolTable,
     SymbolTableSnapshot,
 };
+use crate::plc::trace::{TracePoint, TraceRead};
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::{Manager, State};
@@ -383,6 +384,22 @@ pub fn release_all_forces(state: State<'_, AppState>) -> CommandResult<usize> {
 #[tauri::command]
 pub fn get_forces(state: State<'_, AppState>) -> CommandResult<Vec<ForceRecord>> {
     CommandResult::ok(state.memory.forces())
+}
+
+/// Choose the signals of the time chart; an empty list ends the recording. It
+/// only reads the process image, so there is no audit entry.
+#[tauri::command]
+pub fn set_trace_points(state: State<'_, AppState>, points: Vec<TracePoint>) -> CommandResult<u64> {
+    match state.engine.trace.choose(&state.memory, points) {
+        Ok(id) => CommandResult::ok(id),
+        Err(e) => CommandResult::err(e.to_string()),
+    }
+}
+
+/// Samples of the time chart from number `from` on.
+#[tauri::command]
+pub fn read_trace(state: State<'_, AppState>, from: u64) -> CommandResult<TraceRead> {
+    CommandResult::ok(state.engine.trace.read(from))
 }
 
 fn force_text(area: MemArea, index: u16, bit: Option<u8>) -> String {

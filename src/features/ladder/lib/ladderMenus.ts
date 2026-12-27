@@ -1,9 +1,10 @@
 /** Commands under the right mouse button, for an element and for a network. */
 import type { MenuSection } from "../../../shared/components/ContextMenu.svelte";
-import { DELETE_KEY, withAlt, withMod } from "../../../shared/lib/keys";
+import { DELETE_KEY, withAlt, withMod, withModShift } from "../../../shared/lib/keys";
 import { plc } from "../../../shared/stores/plc.svelte";
 import { fieldsOf, TYPE_NAMES, typeFamily } from "./elementFields";
 import { ladder } from "./ladderEditing.svelte";
+import { saveAsTemplate } from "./saveTemplate";
 
 function clipboardItems(): MenuSection {
   return {
@@ -17,9 +18,30 @@ function clipboardItems(): MenuSection {
   };
 }
 
+/** What can be done while the program is only watched. */
+function watchItems(id?: string): MenuSection {
+  return {
+    items: [
+      { label: "Dlaczego nie działa?", keys: "?", run: () => ladder.askWhy(id) },
+      { label: "Dodaj do Watch", keys: "A", run: () => ladder.addToWatch() },
+      { label: "Pokaż na wykresie", run: () => ladder.showOnChart() },
+    ],
+  };
+}
+
+function reuseItems(): MenuSection {
+  return {
+    items: [
+      { label: "Zamień adres…", keys: withModShift("F"), run: () => ladder.openDialog("replace") },
+      { label: "Kopie z kolejnymi adresami…", keys: withModShift("D"), run: () => ladder.openDialog("copies") },
+    ],
+  };
+}
+
 export function elementMenu(id: string): MenuSection[] {
   const el = ladder.element(id);
   if (!el) return [];
+  if (ladder.readOnly) return [watchItems(id)];
   const one = ladder.selection.length === 1;
   const family = typeFamily(el.type);
   const field = fieldsOf(el.type)[0];
@@ -35,7 +57,9 @@ export function elementMenu(id: string): MenuSection[] {
           ]
         : [],
     },
+    watchItems(id),
     clipboardItems(),
+    reuseItems(),
     {
       items: [
         { label: "Dodaj gałąź równoległą", keys: "O", run: () => ladder.addBranch() },
@@ -65,14 +89,23 @@ export function networkMenu(rungId: string): MenuSection[] {
   const rungs = plc.program.rungs;
   const at = rungs.findIndex((r) => r.id === rungId);
   const collapsed = ladder.collapsed.has(rungId);
+  if (ladder.readOnly) return [watchItems()];
   return [
+    watchItems(),
     {
       items: [
         { label: "Wstaw sieć powyżej", run: () => ladder.addNetwork("above", rungId) },
         { label: "Wstaw sieć poniżej", keys: "N", run: () => ladder.addNetwork("below", rungId) },
+        { label: "Wstaw gotową sieć…", keys: "G", run: () => ladder.openDialog("templates") },
       ],
     },
     clipboardItems(),
+    {
+      items: [
+        ...reuseItems().items,
+        { label: "Zapisz jako gotową sieć…", run: () => void saveAsTemplate() },
+      ],
+    },
     {
       items: [
         {

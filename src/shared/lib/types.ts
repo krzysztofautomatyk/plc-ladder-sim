@@ -130,6 +130,8 @@ export interface WorkspaceFile {
   version: 1;
   projects: ProjectFile[];
   favorites: string[];
+  /** Saved networks (`LadderTemplate`), checked when they are read. */
+  templates?: unknown[];
   lastProjectId: string | null;
   theme?: ThemeMode;
 }
@@ -166,6 +168,25 @@ export interface ForceRecord {
   /** Bit 0–15 inside a word area; absent for whole words and bit areas. */
   bit?: number | null;
   value: number;
+}
+
+/** A signal of the time chart. */
+export interface TracePoint {
+  area: MemArea;
+  index: number;
+  bit: number | null;
+}
+
+/** Samples of the time chart, one of every scan. */
+export interface TraceRead {
+  /** Changes with every choice of signals. */
+  id: number;
+  next: number;
+  more: boolean;
+  ms: number[];
+  /** Positions in `ms` before which the PLC did not run. */
+  starts: number[];
+  values: (number | null)[][];
 }
 
 export interface SimStatus {

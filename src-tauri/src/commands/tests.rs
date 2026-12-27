@@ -51,11 +51,13 @@ const STATE_CHANGING: [&str; 32] = [
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 30] = [
+const OTHER: [&str; 32] = [
     "check_program",
     "get_memory_snapshot",
     "get_status",
     "get_forces",
+    "set_trace_points",
+    "read_trace",
     "export_program_json",
     "export_program_bytecode",
     "export_audit_report",
@@ -1242,6 +1244,25 @@ fn set_memory_config_refusal_changes_nothing() {
 }
 
 /// The window reads the freshness of its message from the report it gets back.
+#[test]
+fn trace_records_the_chosen_signals_and_refuses_an_address_outside_the_memory() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let point = |index| TracePoint {
+        area: MemArea::Coil,
+        index,
+        bit: None,
+    };
+    let id = set_trace_points(app.state(), vec![point(0)]).data.unwrap();
+    let refused = set_trace_points(app.state(), vec![point(u16::MAX)]);
+    assert!(!refused.ok);
+    assert!(refused.error.unwrap().contains("out of range"));
+    let read = read_trace(app.state(), 0).data.unwrap();
+    assert_eq!((read.id, read.values.len()), (id, 1));
+    // Nothing in the simulator changed, so nothing is logged.
+    assert!(entries(&state).is_empty());
+}
+
 #[test]
 fn force_commands_record_each_change_and_refuse_bad_data() {
     let app = app();

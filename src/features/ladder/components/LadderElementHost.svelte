@@ -158,12 +158,13 @@
   class:dragged
   class:editing={field !== null}
   class:bad={issues.length > 0}
+  class:blocks={ladder.blocking.has(element.id)}
   draggable="false"
   data-element-id={element.id}
   data-forced={forced ? "true" : undefined}
   data-slot={slots === "none" ? "" : undefined}
   onpointerdown={(e) => {
-    if (editable && !typing(e)) ladder.dragElement(e, element.id);
+    if ((editable || simulation) && !typing(e)) ladder.dragElement(e, element.id);
   }}
   onclick={onClick}
   ondblclick={onDblClick}
@@ -289,6 +290,11 @@
   .cell.bad {
     box-shadow: inset 0 0 0 1.5px var(--red);
     background: var(--red-soft);
+  }
+  /* The cause that "Dlaczego nie działa?" names. */
+  .cell.blocks {
+    background: var(--amber-soft);
+    box-shadow: inset 0 0 0 2px var(--amber);
   }
   .cell.selected {
     background: var(--accent-soft);

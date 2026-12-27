@@ -5,18 +5,23 @@
  */
 import { tick } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
-import type { LadderElement, PaletteKind, Rung } from "../../../shared/lib/types";
+import type { Address, LadderElement, PaletteKind, PlcSymbol, Rung } from "../../../shared/lib/types";
 import { validateProgramGraph } from "../../../shared/lib/projectPrograms";
 import { plc } from "../../../shared/stores/plc.svelte";
 import { createElement, isCoilType } from "../elements";
 import { newId } from "../elements/_shared/id";
+import { symbolDraft } from "../../symbols/symbolDraft.svelte";
+import { trend } from "../../watch/trend.svelte";
 import { formatAddress } from "./addressFormat";
+import type { ReplacePlan } from "./addressReplace";
 import {
   convertElement,
   fieldsOf,
+  tagSymbol,
   TYPE_NAMES,
   writeField,
   type FieldContext,
+  type NewTag,
 } from "./elementFields";
 import {
   clipElements,
@@ -25,6 +30,7 @@ import {
   freshNetworks,
   LABEL_KEY,
   type LadderClip,
+  type Pasted,
 } from "./ladderClipboard";
 import { instanceOwner, lintPrograms, type LadderIssue } from "./ladderLint";
 import { isCoilNode, makeParallelGroup } from "./ladderEdit";
@@ -41,6 +47,12 @@ import {
   type DropSlot,
   type Fragment,
 } from "./ladderPlace";
+import { makeCopies, type CopyPlan } from "./shiftedCopies";
+import { watchAddresses } from "./watchPick";
+import { blockingIds, findElement, whyOff, type WhyPlace } from "./whyOff";
+
+/** Larger commands with a window of their own. */
+export type LadderDialog = "replace" | "templates" | "copies";
 
 export type SelectMode = "single" | "toggle";
 
@@ -74,13 +86,18 @@ class LadderEditing {
   inline = $state<{ elementId: string; field: string } | null>(null);
   /** Networks shown as a header only. Kept for the session, not in the project. */
   readonly collapsed = new SvelteSet<string>();
+  dialog = $state<LadderDialog | null>(null);
   /** Simulation mode: the program is read-only. */
   readOnly = $state(false);
+  /** Elements asked about, the current one last: each one led to the next. */
+  private asked = $state.raw<string[]>([]);
 
   drag = $state.raw<LadderDrag | null>(null);
   dragAt = $state({ x: 0, y: 0 });
   /** Key of the slot under the pointer. */
   over = $state<string | null>(null);
+  /** Watch section under the pointer; "" is the rest of that panel. */
+  overWatch = $state<string | null>(null);
   copying = $state(false);
 
   /** Element or group id → its network, in the open program. */
@@ -115,6 +132,24 @@ class LadderEditing {
     }
     return map;
   });
+
+  /** Why the element asked about is off, live; `null` when nothing is asked. */
+  readonly why = $derived.by(() => {
+    const id = this.asked.at(-1);
+    if (!id) return null;
+    return whyOff(id, {
+      programs: plc.programs,
+      mainProgramId: plc.mainProgramId,
+      symbols: plc.symbols,
+      memory: plc.memory,
+      forces: plc.forces,
+      runState: plc.status?.run_state ?? "stop",
+      behind: plc.logicBehind,
+      active: (x) => plc.isActive(x),
+    });
+  });
+  /** What to mark on the diagram as the cause. */
+  readonly blocking = $derived(new Set(this.why ? blockingIds(this.why.steps) : []));
 
   // ── Lookup ───────────────────────────────────────────────────────────────
 
@@ -164,6 +199,8 @@ class LadderEditing {
     else if (this.selected.has(id)) this.chosen = this.selection.filter((x) => x !== id);
     else this.chosen = [...this.selection, id];
     plc.selectRung(rung.id);
+    // The open answer follows the selection.
+    if (mode === "single" && this.asked.length && this.asked.at(-1) !== id) this.asked = [id];
   }
 
   /** A whole branch or parallel group. */
@@ -284,14 +321,7 @@ class LadderEditing {
     if (clip.kind === "networks") {
       const pasted = freshNetworks(clip.rungs, clip.labels, plc.programs);
       renumbered = pasted.renumbered;
-      const rungs = this.rungs;
-      const after = this.networks.length ? this.networks : [plc.selectedRungId];
-      const last = Math.max(...after.map((id) => rungs.findIndex((r) => r.id === id)));
-      const at = last < 0 ? rungs.length : last + 1;
-      this.apply([...rungs.slice(0, at), ...pasted.content, ...rungs.slice(at)], pasted.labels);
-      this.chosen = [];
-      this.chosenNetworks = pasted.content.map((r) => r.id);
-      plc.selectRung(pasted.content[0]!.id);
+      this.insertNetworks(pasted);
     } else {
       const pasted = freshFragment(clip.part, clip.labels, plc.programs);
       renumbered = pasted.renumbered;
@@ -303,6 +333,18 @@ class LadderEditing {
     }
     const numbers = renumbered.length ? ` · nowe numery: ${renumbered.join(", ")}` : "";
     plc.message = `${verb}: ${this.clipText(clip)}${numbers}`;
+  }
+
+  /** Below the chosen networks, else below the current one. */
+  private insertNetworks({ content, labels }: Pasted<Rung[]>) {
+    const rungs = this.rungs;
+    const after = this.networks.length ? this.networks : [plc.selectedRungId];
+    const last = Math.max(...after.map((id) => rungs.findIndex((r) => r.id === id)));
+    const at = last < 0 ? rungs.length : last + 1;
+    this.apply([...rungs.slice(0, at), ...content, ...rungs.slice(at)], labels);
+    this.chosen = [];
+    this.chosenNetworks = content.map((r) => r.id);
+    plc.selectRung(content[0]!.id);
   }
 
   /** Insert a ready fragment, making a network when there is none. */
@@ -510,8 +552,21 @@ class LadderEditing {
     this.inline = { elementId, field };
   }
 
-  /** Accept typed text. Returns why it was refused, else null. */
-  commitInline(text: string, next = false): string | null {
+  /** The value that Tab goes to: in this element, else in the next one of the network. */
+  private neighbour(at: { elementId: string; field: string }, step: 1 | -1) {
+    const rung = this.rungOf(at.elementId);
+    const all = (rung ? rungElements(rung) : []).flatMap((e) =>
+      fieldsOf(e.type).map((f) => ({ elementId: e.id, field: f.key })),
+    );
+    const i = all.findIndex((x) => x.elementId === at.elementId && x.field === at.field);
+    return i < 0 ? null : (all[i + step] ?? null);
+  }
+
+  /**
+   * Accept typed text. Returns why it was refused, else null. `step` goes on to
+   * the next value (1) or back to the previous one (-1).
+   */
+  commitInline(text: string, step: 0 | 1 | -1 = 0): string | null {
     const at = this.inline;
     const el = at && this.element(at.elementId);
     if (!at || !el) {
@@ -521,9 +576,10 @@ class LadderEditing {
     const before = $state.snapshot(el) as LadderElement;
     const result = writeField(before, at.field, text, this.fieldContext());
     if (!result.ok) return result.error;
-    const fields = fieldsOf(el.type);
-    const following = fields[fields.findIndex((f) => f.key === at.field) + 1];
-    this.inline = next && following ? { elementId: el.id, field: following.key } : null;
+    const following = step ? this.neighbour(at, step) : null;
+    if (following && following.elementId !== el.id) this.select(following.elementId);
+    this.inline = following;
+    if (result.tag) void this.addTags([result.tag]);
     if (JSON.stringify(result.element) !== JSON.stringify(before)) {
       this.replace(result.element);
       void this.load();
@@ -535,9 +591,22 @@ class LadderEditing {
     this.inline = null;
   }
 
+  /** Tags that were named together with an address. */
+  private addTags(tags: NewTag[]) {
+    return this.addSymbols(tags.map(tagSymbol));
+  }
+
+  private async addSymbols(tags: PlcSymbol[]) {
+    if (tags.length === 0) return;
+    const error = await symbolDraft.addTags(tags);
+    const text = tags.map((t) => `${t.name} = ${t.address_display}`).join(", ");
+    plc.message = error ? `Nie dodano tagu ${text}: ${error}` : `Dodano tag: ${text}`;
+  }
+
   /** Result of the properties dialog. */
-  applyDialog(el: LadderElement, label: string) {
+  applyDialog(el: LadderElement, label: string, tags: NewTag[] = []) {
     this.replace(el, label);
+    void this.addTags(tags);
     plc.closeElementEditor();
     void this.load();
   }
@@ -555,6 +624,182 @@ class LadderEditing {
   private async load() {
     await tick();
     await plc.pushProgram();
+  }
+
+  // ── Larger commands ──────────────────────────────────────────────────────
+
+  openDialog(dialog: LadderDialog) {
+    if (this.blocked()) return;
+    if (plc.activeProgram.kind === "main" && dialog !== "replace") return;
+    this.inline = null;
+    if (dialog === "copies" && this.sourceNetworks().length === 0) {
+      plc.message = "Najpierw zaznacz sieć, która ma mieć kopie.";
+      return;
+    }
+    this.dialog = dialog;
+  }
+
+  /** The chosen networks, else those of the chosen elements, else the current one. */
+  sourceNetworks(): Rung[] {
+    const ids = new Set<string | null>(
+      this.networks.length
+        ? this.networks
+        : this.selection.length
+          ? this.selection.map((id) => this.owners.get(id)!)
+          : [plc.selectedRungId],
+    );
+    return this.rungs.filter((r) => ids.has(r.id));
+  }
+
+  /** Their labels, by element id. */
+  labelsOf(rungs: Rung[]): Record<string, string> {
+    return Object.fromEntries(
+      rungs.flatMap(rungElements).flatMap(({ id }) => {
+        const label = plc.program.metadata?.[LABEL_KEY + id];
+        return label ? [[id, label]] : [];
+      }),
+    );
+  }
+
+  /** First address of the selection, to begin a replacement with. */
+  get firstAddress(): string {
+    const el = this.selection.length ? this.element(this.selection[0]!) : null;
+    return el ? (watchAddresses([el]).at("timer_index" in el || "counter_index" in el ? 1 : 0) ?? "") : "";
+  }
+
+  replaceAddress(plan: ReplacePlan, from: Address, to: Address, moveTag: boolean, inWatch: boolean) {
+    if (this.blocked() || plan.error) return;
+    const [old, next] = [formatAddress(from), formatAddress(to)];
+    plc.replaceRungs(plan.changes);
+    if (inWatch) {
+      // T0 stands for the whole timer: its measured time gets the new number too.
+      const [a, b] = [old, next].map((x) => x.match(/^([TC])V?(\d+)$/));
+      const pairs =
+        a && b && a[1] === b[1]
+          ? ["", "V"].map((v) => [`${a[1]}${v}${a[2]}`, `${b[1]}${v}${b[2]}`] as const)
+          : [[old, next] as const];
+      for (const [was, is] of pairs) plc.replaceWatchAddress(was, is);
+    }
+    this.dialog = null;
+    const done = `Zamieniono ${old} na ${next}: ${counted(plan.places.length, "miejsce", "miejsca", "miejsc")}`;
+    plc.message = done;
+    void this.finishReplace(moveTag ? plan.tag : null, to, done);
+  }
+
+  private async finishReplace(tag: PlcSymbol | null, to: Address, done: string) {
+    if (tag) {
+      const error = await symbolDraft.moveTag(tag.id, to.area, to.index);
+      plc.message = error ? `${done}. Tag ${tag.name} został na miejscu: ${error}` : `${done}, razem z tagiem ${tag.name}`;
+    }
+    await this.load();
+  }
+
+  insertTemplate(name: string, rungs: Rung[], labels: Record<string, string>, tags: NewTag[]) {
+    if (this.blocked()) return;
+    if (plc.view !== "ladder") plc.setView("ladder");
+    this.insertClip({ kind: "networks", rungs, labels }, name);
+    this.dialog = null;
+    void this.addTags(tags);
+    void this.load();
+  }
+
+  insertCopies(plan: CopyPlan) {
+    if (this.blocked() || plan.errors.length) return;
+    // The copies go below the originals, whatever part of them was chosen.
+    this.chosenNetworks = this.sourceNetworks().map((r) => r.id);
+    const made = makeCopies(plan, plc.programs);
+    this.insertNetworks(made);
+    this.dialog = null;
+    const numbers = made.renumbered.length ? ` · nowe numery: ${made.renumbered.join(", ")}` : "";
+    plc.message = `Dodano kopie: ${networksText(made.content.length)}${numbers}`;
+    void this.addSymbols(plan.tags);
+    void this.load();
+  }
+
+  // ── Why is it off? ───────────────────────────────────────────────────────
+
+  /** About the element, else the selected one, else the coil of the current network. */
+  askWhy(id = this.selection.at(-1)) {
+    const rung = plc.program.rungs.find((r) => r.id === (this.networks[0] ?? plc.selectedRungId));
+    const all = rung ? rungElements(rung) : [];
+    const about = id ?? (all.find(isCoilNode) ?? all.at(-1))?.id;
+    if (!about || !this.element(about)) {
+      plc.message = "Najpierw zaznacz cewkę albo inny element.";
+      return;
+    }
+    if (plc.view !== "ladder") plc.setView("ladder");
+    this.inline = null;
+    this.asked = [about];
+  }
+
+  closeWhy() {
+    this.asked = [];
+  }
+
+  /** Go to an element that the answer names, and ask about that one. */
+  followWhy(to: Pick<WhyPlace, "programId" | "elementId">) {
+    this.showAsked([...this.asked, to.elementId]);
+  }
+
+  get canGoBack(): boolean {
+    return this.asked.length > 1;
+  }
+
+  backWhy() {
+    if (this.canGoBack) this.showAsked(this.asked.slice(0, -1));
+  }
+
+  private showAsked(trail: string[]) {
+    const id = trail.at(-1)!;
+    const spot = findElement(plc.programs, id);
+    if (!spot) return;
+    this.collapsed.delete(spot.rung.id);
+    plc.jumpToRung(spot.unit.id, spot.rung.id, id);
+    this.asked = trail;
+    this.select(id);
+  }
+
+  // ── Watch table ──────────────────────────────────────────────────────────
+
+  /** Elements of the selection, or of the chosen networks. */
+  private chosenElements(): LadderElement[] {
+    const nets = new Set(this.networks);
+    return plc.program.rungs
+      .flatMap((r) => (nets.has(r.id) ? rungElements(r) : rungElements(r).filter((e) => this.selected.has(e.id))));
+  }
+
+  /** Show the signals of the selection in the open Watch table. */
+  addToWatch(sectionId?: string, elements = this.chosenElements()) {
+    if (elements.length === 0) {
+      plc.message = "Najpierw zaznacz element lub nagłówek sieci.";
+      return;
+    }
+    const addresses = watchAddresses(elements);
+    if (addresses.length === 0) {
+      plc.message = "Ten element nie ma żadnego adresu do obserwowania.";
+      return;
+    }
+    const done = plc.addWatchAddresses(addresses, sectionId);
+    if (!done) return;
+    if (plc.watchDock === "hidden") plc.setWatchDock("docked", true);
+    const old = done.skipped.length ? ` · już były: ${done.skipped.join(", ")}` : "";
+    plc.message = done.added.length
+      ? `Dodano do Watch: ${done.added.join(", ")}${old}`
+      : `W tabeli Watch już są: ${done.skipped.join(", ")}`;
+    void this.showWatchSection(done.sectionId);
+  }
+
+  /** The signals of the selection on the time chart, and in Watch with it. */
+  showOnChart(elements = this.chosenElements()) {
+    this.addToWatch(undefined, elements);
+    const addresses = watchAddresses(elements);
+    if (addresses.length) trend.show(addresses);
+  }
+
+  private async showWatchSection(id: string) {
+    await tick();
+    if (typeof document === "undefined") return;
+    document.querySelector(`[data-watch-section="${id}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
   // ── Networks ─────────────────────────────────────────────────────────────
@@ -625,7 +870,6 @@ class LadderEditing {
 
   /** `group` holds every element of the parallel group that was grabbed by its bus. */
   dragElement(e: PointerEvent, id: string, group?: string[]) {
-    if (this.readOnly) return;
     const el = this.element(id);
     if (!el) return;
     this.trackPointer(e, () => {
@@ -694,9 +938,14 @@ class LadderEditing {
       this.dragAt = { x: e.clientX, y: e.clientY };
       this.copying = e.altKey || e.ctrlKey;
       const under = document.elementFromPoint(e.clientX, e.clientY);
-      this.over = under?.closest<HTMLElement>("[data-slot]")?.dataset.slot ?? null;
+      this.over = (!this.readOnly && under?.closest<HTMLElement>("[data-slot]")?.dataset.slot) || null;
+      const watch = this.drag?.ids.length ? under?.closest<HTMLElement>("[data-watch-section]") : null;
+      this.overWatch = watch?.dataset.watchSection ?? null;
+      scroll = 0;
       if (!canvas) return;
       const box = canvas.getBoundingClientRect();
+      // The panel next to the diagram is not its edge.
+      if (e.clientX < box.left || e.clientX > box.right) return;
       const above = box.top + SCROLL_EDGE - e.clientY;
       const below = e.clientY - (box.bottom - SCROLL_EDGE);
       scroll = above > 0 ? -Math.min(above, SCROLL_EDGE) / 3 : below > 0 ? Math.min(below, SCROLL_EDGE) / 3 : 0;
@@ -719,14 +968,19 @@ class LadderEditing {
       window.removeEventListener("keydown", key, true);
       if (frame) cancelAnimationFrame(frame);
       scroll = 0;
-      const { drag, over, copying } = this;
+      const { drag, over, overWatch, copying } = this;
       if (!drag) return;
       document.body.classList.remove("lad-dragging");
       this.drag = null;
       this.over = null;
+      this.overWatch = null;
       this.copying = false;
       swallowClick();
-      if (commit && over) this.drop(over, copying, drag);
+      if (!commit) return;
+      if (overWatch !== null) {
+        const ids = new Set(drag.ids);
+        this.addToWatch(overWatch, plc.program.rungs.flatMap(rungElements).filter((x) => ids.has(x.id)));
+      } else if (over) this.drop(over, copying, drag);
     };
     const up = () => end(true);
     const cancel = () => end(false);

@@ -425,6 +425,69 @@ try {
   await typeInto(cycle, cycleBefore);
   await cycle.press("Enter");
 
+  // ── Fast programming: names, copies, ready networks, Watch, why, chart ───
+  const nets = page.locator("[data-rung-id]");
+  const netCount = () => nets.count();
+  const netText = async (i) => (await nets.nth(i).innerText()).replace(/\s+/g, " ");
+  const dialog = (name) => page.getByRole("dialog", { name });
+  const noDialog = () => page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'));
+
+  await cell("c_i0").click();
+  await page.keyboard.press("n");
+  await page.locator(".inline-value input").waitFor();
+  await page.keyboard.type("I7 Krancowka");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Q7");
+  await page.keyboard.press("Enter");
+  await nets.nth(1).filter({ hasText: "Q7" }).filter({ hasText: "Krancowk" }).waitFor();
+  check(true, "a network is typed with Tab, and its input gets a new tag");
+
+  const typed = await cellsOf(1);
+  await cell(typed.at(-1)).click();
+  await page.keyboard.press("?");
+  const why = page.getByRole("region", { name: "Dlaczego nie działa?" });
+  await why.waitFor();
+  const reasons = (await why.innerText()).replace(/\s+/g, " ");
+  check(reasons.includes("PLC stoi") && reasons.includes("I7 = 0, a ten styk przewodzi przy 1"), `"?" names what blocks a coil (${reasons})`);
+  check((await page.locator(".cell.blocks").count()) === 1, "the blocking contact is marked on the diagram");
+  await page.keyboard.press("a");
+  const added = page.locator(".toast-message", { hasText: "Dodano do Watch: Q7" });
+  await added.waitFor();
+  check(true, "A adds the selected signal to Watch");
+  const [note, panel] = [await added.boundingBox(), await why.boundingBox()];
+  check(note.y + note.height <= panel.y, "a message does not cover the answer");
+  await page.keyboard.press("Escape");
+  await why.waitFor({ state: "detached" });
+  check(true, "Escape closes the answer");
+
+  const before = await netCount();
+  await page.keyboard.press("ControlOrMeta+Shift+d");
+  await dialog("Kopie z kolejnymi adresami").waitFor();
+  await page.keyboard.press("Enter");
+  await noDialog();
+  check((await netCount()) === before + 1 && /I8.*Q8/.test(await netText(2)), `a copy goes to the next addresses (${await netText(2)})`);
+
+  await page.keyboard.press("ControlOrMeta+Shift+f");
+  const replace = dialog("Zamień adres");
+  await replace.waitFor();
+  await replace.getByLabel("Zamień", { exact: true }).fill("Q8");
+  await replace.getByLabel("Na", { exact: true }).fill("Q12");
+  await replace.getByRole("button", { name: "Zamień (1)" }).click();
+  await noDialog();
+  check((await netText(2)).includes("Q12"), "an address is replaced after its places were shown");
+
+  await page.keyboard.press("g");
+  await dialog("Gotowe sieci").waitFor();
+  await dialog("Gotowe sieci").getByRole("button", { name: "Wstaw", exact: true }).click();
+  await noDialog();
+  check((await netCount()) > before + 1, "a ready network is inserted");
+
+  await page.locator(".wf-mode-bar").getByRole("button", { name: "Wykres" }).click();
+  const chart = page.getByRole("region", { name: "Wykres sygnałów w czasie" });
+  await chart.waitFor();
+  check((await chart.locator(".name").count()) > 0 && (await chart.innerText()).includes("Naciśnij Start PLC"), "the chart opens with the signals of the table");
+  await page.locator(".wf-mode-bar").getByRole("button", { name: "Wykres" }).click();
+
   // ── Themes Light / Dark / System ─────────────────────────────────────────
   async function setTheme(label) {
     await page.locator(".app-menu-btn", { hasText: /^View$/ }).click();

@@ -1,6 +1,6 @@
 /** Commands of the ladder editor on a real store with a refused backend. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LadderElement, Rung } from "../../../shared/lib/types";
+import type { Address, LadderElement, Rung } from "../../../shared/lib/types";
 
 vi.mock("../../../shared/lib/api", () => ({
   api: new Proxy({}, { get: () => vi.fn(async () => ({ ok: false, error: "offline" })) }),
@@ -192,5 +192,138 @@ describe("dropping", () => {
     const { ladder, shape } = await open(rung("r", c("a"), c("b")));
     ladder.drop(key({ rungId: "r", kind: "series", index: 1 }), false, { ...drag, ids: [], kind: "ton" });
     expect(shape()).toEqual(["contact_no ton contact_no"]);
+  });
+});
+
+describe("typing from one value to the next", () => {
+  it("goes with Tab through the network and back", async () => {
+    const { ladder, all } = await open(rung("r", c("a"), ton("t", 0), q("q")));
+    ladder.startInline("a", "address");
+    ladder.commitInline("I3", 1);
+    expect(ladder.inline).toEqual({ elementId: "t", field: "preset_ms" });
+    expect(ladder.selection).toEqual(["t"]);
+    ladder.commitInline("5s", -1);
+    expect(ladder.inline).toEqual({ elementId: "a", field: "address" });
+    ladder.startInline("q", "address");
+    ladder.commitInline("Q2", 1);
+    expect(ladder.inline).toBeNull();
+    expect(all()).toMatchObject([{ address: { index: 3 } }, { preset_ms: 5000 }, { address: { index: 2 } }]);
+  });
+});
+
+describe("the Watch table from the diagram", () => {
+  const items = (plc: Awaited<ReturnType<typeof open>>["plc"]) =>
+    plc.currentWatchTable!.sections.map((s) => [s.name, ...s.items.map((i) => i.address)]);
+
+  it("takes every signal of a timer once and shows the panel", async () => {
+    const { plc, ladder } = await open(rung("r", c("a", 1), c("b", 1), { ...ton("t", 3), done_address: { area: "memory_bit", index: 7 } } as LadderElement));
+    plc.watchTables = [];
+    plc.setWatchDock("hidden", true);
+    ladder.selectAll();
+    ladder.addToWatch();
+    expect(items(plc)).toEqual([["Sekcja 1", "I1", "TV3", "T3", "M7"]]);
+    expect(plc.watchDock).toBe("docked");
+    ladder.addToWatch();
+    expect(items(plc)[0]).toHaveLength(5);
+    expect(plc.message).toContain("już są");
+  });
+
+  it("puts them in their own section next to the user's ones, or where they were dropped", async () => {
+    const { plc, ladder } = await open(rung("r", c("a", 1), c("b", 2), c("d", 3)));
+    plc.watchTables = [];
+    plc.openWatchTable();
+    const table = plc.currentWatchTable!;
+    plc.addWatchItem(table.id, table.sections[0]!.id, "Q9");
+    ladder.select("a");
+    ladder.addToWatch();
+    ladder.select("b");
+    ladder.addToWatch();
+    ladder.select("d");
+    ladder.addToWatch(plc.currentWatchTable!.sections[0]!.id);
+    expect(items(plc)).toEqual([["Sekcja 1", "Q9", "I3"], ["Z drabinki", "I1", "I2"]]);
+  });
+
+  it("takes whole networks, also in the simulation", async () => {
+    const { plc, ladder } = await open(rung("r", c("a", 1)), rung("s", c("b", 2), q("q")));
+    plc.watchTables = [];
+    ladder.readOnly = true;
+    ladder.selectNetwork("s");
+    ladder.addToWatch();
+    expect(items(plc)).toEqual([["Sekcja 1", "I2", "Q0"]]);
+  });
+});
+
+describe("larger commands", () => {
+  const at = (area: "coil" | "discrete" | "memory_bit", index: number) => ({ area, index });
+
+  it("replace an address in all programs and in Watch at once", async () => {
+    const { plc, ladder, all } = await open(rung("r", c("a", 3), q("q")));
+    const { planReplace } = await import("./addressReplace");
+    plc.mainProgram.program = { ...plc.mainProgram.program, rungs: [rung("m", c("mc", 3))] };
+    plc.watchTables = [];
+    plc.symbols = [];
+    ladder.select("a");
+    ladder.addToWatch();
+    ladder.openDialog("replace");
+    expect(ladder.firstAddress).toBe("I3");
+    const plan = planReplace(plc.programs, at("discrete", 3), at("discrete", 5), {}, [], plc.memoryConfig);
+    ladder.replaceAddress(plan, at("discrete", 3), at("discrete", 5), true, true);
+    expect(all()[0]).toMatchObject({ address: { index: 5 } });
+    expect(plc.mainProgram.program.rungs[0]!.elements[0]).toMatchObject({ address: { index: 5 } });
+    expect(plc.currentWatchTable!.sections[0]!.items.map((i) => i.address)).toEqual(["I5"]);
+    expect(plc.message).toBe("Zamieniono I3 na I5: 2 miejsca");
+    expect(ladder.dialog).toBeNull();
+  });
+
+  it("put copies below their original", async () => {
+    const { plc, ladder } = await open(rung("r", c("a"), q("q")), rung("s", c("x")));
+    const { planCopies } = await import("./shiftedCopies");
+    ladder.select("a");
+    const source = { rungs: ladder.sourceNetworks(), labels: {} };
+    const steps = { "discrete:0": 1, "coil:0": 1 };
+    ladder.insertCopies(planCopies(source, 2, steps, false, plc.programs, [], plc.memoryConfig));
+    expect(plc.program.rungs.map((r) => r.comment)).toEqual(["r", "r (2)", "r (3)", "s"]);
+    expect(ladder.networks).toHaveLength(2);
+  });
+
+  it("do not open in the simulation", async () => {
+    const { ladder } = await open(rung("r", c("a")));
+    ladder.readOnly = true;
+    ladder.openDialog("templates");
+    expect(ladder.dialog).toBeNull();
+  });
+});
+
+describe("why is it off", () => {
+  const net = (id: string, from: Address, to: Address): Rung =>
+    rung(id, { type: "contact_no", id: `${id}-c`, address: from }, { type: "coil", id: `${id}-q`, address: to });
+  const m1: Address = { area: "memory_bit", index: 1 };
+  const nets = () => [
+    net("r", m1, { area: "coil", index: 0 }),
+    net("s", { area: "discrete", index: 5 }, m1),
+  ];
+
+  it("asks about the coil of the current network and goes to where the bit is set, and back", async () => {
+    const { plc, ladder } = await open(...nets());
+    ladder.askWhy();
+    expect(ladder.why?.elementId).toBe("r-q");
+    expect([...ladder.blocking]).toEqual(["r-c"]);
+    const step = ladder.why!.steps[0]!;
+    ladder.followWhy("places" in step ? step.places[0]! : (null as never));
+    expect([ladder.why?.elementId, plc.selectedRungId, ...ladder.selection]).toEqual(["s-q", "s", "s-q"]);
+    expect([...ladder.blocking]).toEqual(["s-c"]);
+    ladder.backWhy();
+    expect([ladder.why?.elementId, ladder.canGoBack]).toEqual(["r-q", false]);
+  });
+
+  it("follows the selection while it is open, and works in the simulation", async () => {
+    const { ladder } = await open(...nets());
+    ladder.readOnly = true;
+    ladder.askWhy("r-q");
+    ladder.select("s-q");
+    expect(ladder.why?.elementId).toBe("s-q");
+    ladder.closeWhy();
+    ladder.select("r-q");
+    expect(ladder.why).toBeNull();
   });
 });

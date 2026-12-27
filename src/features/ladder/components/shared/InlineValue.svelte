@@ -1,11 +1,12 @@
 <script lang="ts">
   /**
    * One value typed on the diagram. Enter accepts, Tab goes on to the next value
-   * of the block, Escape leaves the old one. Refused text stays with its reason.
+   * of the network (Shift+Tab back), Escape leaves the old one. Refused text stays with its reason.
    */
   import type { LadderElement } from "../../../../shared/lib/types";
   import { plc } from "../../../../shared/stores/plc.svelte";
-  import { fieldsOf, fieldText, refusal } from "../../lib/elementFields";
+  import { COIL_TYPES, fieldsOf, fieldText, refusal } from "../../lib/elementFields";
+  import type { FreePrefix } from "../../lib/freeAddress";
   import { ladder } from "../../lib/ladderEditing.svelte";
   import ValueInput from "./ValueInput.svelte";
 
@@ -22,12 +23,19 @@
     box?.closest<HTMLElement>("[data-element-id]")?.focus({ preventScroll: true });
   }
 
-  function accept(next = false) {
+  /** Where a free address is most often looked for. */
+  const usual = $derived.by((): FreePrefix[] => {
+    if ((COIL_TYPES as readonly string[]).includes(element.type)) return ["Q", "M"];
+    if (field === "dest") return ["R"];
+    return field === "done_address" ? ["M"] : [];
+  });
+
+  function accept(step: 0 | 1 | -1 = 0) {
     if (done) return;
     // Before the commit, which can take this box off the page.
     done = true;
     const cell = box?.closest<HTMLElement>("[data-element-id]");
-    error = ladder.commitInline(text, next) ?? "";
+    error = ladder.commitInline(text, step) ?? "";
     if (error) done = false;
     else if (!ladder.inline) cell?.focus({ preventScroll: true });
   }
@@ -37,9 +45,9 @@
     if (e.key === "Enter") {
       e.preventDefault();
       accept();
-    } else if (e.key === "Tab" && !e.shiftKey) {
+    } else if (e.key === "Tab") {
       e.preventDefault();
-      accept(true);
+      accept(e.shiftKey ? -1 : 1);
     } else if (e.key === "Escape") {
       e.preventDefault();
       done = true;
@@ -73,7 +81,8 @@
       label={def.label}
       inline
       invalid={!!error}
-      onPick={accept}
+      onPick={() => accept()}
+      {usual}
       onRefuse={(typed) => (error = refusal(element, field, typed, ladder.fieldContext()))}
       onkeydown={onKey}
       onblur={onBlur}

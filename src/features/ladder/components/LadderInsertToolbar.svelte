@@ -108,6 +108,12 @@
         title="Wstawia nową sieć pod wybraną (klawisz N)"
         onclick={() => ladder.addNetwork("below")}>＋ Nowa<kbd>N</kbd></button
       >
+      <button
+        type="button"
+        class="tool txt"
+        title="Start/stop, miganie, dwie pompy na zmianę, licznik i sieci zapisane przez Ciebie (klawisz G)"
+        onclick={() => ladder.openDialog("templates")}>Gotowe…<kbd>G</kbd></button
+      >
     </div>
   </div>
 </div>

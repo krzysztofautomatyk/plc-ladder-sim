@@ -87,6 +87,34 @@ export class SymbolDraft {
     if (error === null) this.load(plc.symbols);
     return error;
   }
+
+  /** Changes the saved tags at once. Rows that wait for Save table keep waiting. */
+  private async change(edit: (rows: PlcSymbol[]) => PlcSymbol[]): Promise<string | null> {
+    const all = edit($state.snapshot(plc.symbols) as PlcSymbol[]);
+    const { seen, rows } = this;
+    const waiting = this.isDirty();
+    if (waiting) {
+      // Before the call: the view syncs as soon as the store has the new tags.
+      this.seen = content(all);
+      this.rows = edit(rows);
+    }
+    const error = await plc.saveSymbols(cleaned(all));
+    if (error !== null && waiting) {
+      this.seen = seen;
+      this.rows = rows;
+    }
+    return error;
+  }
+
+  addTags(tags: PlcSymbol[]): Promise<string | null> {
+    return this.change((rows) => [...rows, ...tags]);
+  }
+
+  moveTag(id: string, area: MemArea, index: number): Promise<string | null> {
+    return this.change((rows) =>
+      rows.map((r) => (r.id === id ? { ...r, area, index, address_display: displayFor(area, index) } : r)),
+    );
+  }
 }
 
 /** The draft of the view; one for the whole session of the app. */

@@ -22,6 +22,7 @@
     writeField,
     writeFields,
     type FieldDef,
+    type NewTag,
   } from "../lib/elementFields";
   import { COMPARE_OPS, MATH_OPS, TYPE_HELP } from "../lib/elementHelp";
   import { ladder } from "../lib/ladderEditing.svelte";
@@ -33,7 +34,7 @@
     label?: string;
     subtitle?: string;
     onClose: () => void;
-    onApply: (el: LadderElement, label: string) => void;
+    onApply: (el: LadderElement, label: string, tags: NewTag[]) => void;
   }
   let { element, label = "", subtitle = "", onClose, onApply }: Props = $props();
 
@@ -67,8 +68,12 @@
     }
     if (f.kind !== "bit" && f.kind !== "word") return "";
     const address = (result.element as unknown as Record<string, Parameters<typeof formatAddress>[0]>)[f.key]!;
+    const fresh = result.tags.find(
+      (t) => t.address.area === address.area && t.address.index === address.index,
+    );
+    if (fresh) return `${formatAddress(address)} · nowy tag ${fresh.name}`;
     const tag = symbolAt(plc.symbols, address);
-    const name = tag ? [tag.name, tag.comment].filter(Boolean).join(" · ") : "Brak tagu dla tego adresu";
+    const name = tag ? [tag.name, tag.comment].filter(Boolean).join(" · ") : "Brak tagu. Dopisz nazwę po spacji, aby go utworzyć";
     return `${formatAddress(address)} · ${name}`;
   }
 
@@ -92,7 +97,7 @@
       document.getElementById(`${uid}-${bad.key}`)?.focus();
       return;
     }
-    onApply(result.element, caption);
+    onApply(result.element, caption, result.tags);
   }
 
   /** Arrow keys choose in a row of radio buttons. */
@@ -207,6 +212,8 @@
         <dd>zmierzony czas, stan licznika</dd>
         <dt>Start</dt>
         <dd>nazwa z tablicy tagów</dd>
+        <dt>I5 Start</dt>
+        <dd>adres i jego nowy tag, do 10 znaków</dd>
       </dl>
     </details>
   {/if}

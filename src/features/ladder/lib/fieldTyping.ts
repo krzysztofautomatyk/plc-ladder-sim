@@ -3,7 +3,16 @@ import type { MemoryConfig, PlcSymbol } from "../../../shared/lib/types";
 import { fromStart, numberRule, type TypingRule } from "../../../shared/lib/typingRules";
 import { COUNTER_HR_BASE, TIMER_HR_BASE } from "./addressFormat";
 import { isBitTag } from "./addressSuggest";
-import { INPUT_REGISTERS, MAX_MS, parseTime, type FieldKind } from "./elementFields";
+import {
+  addressError,
+  INPUT_REGISTERS,
+  MAX_MS,
+  newTagError,
+  parseTime,
+  splitNamed,
+  TAG_NAME_LENGTH,
+  type FieldKind,
+} from "./elementFields";
 
 type Range = [first: number, end: number];
 
@@ -69,14 +78,39 @@ function tagPossible(text: string, kind: "bit" | "word" | "any", symbols: PlcSym
   });
 }
 
+/** "I5 St" on the way to a new tag. */
+function newTagPossible(
+  text: string,
+  kind: "bit" | "word",
+  symbols: PlcSymbol[],
+  memory: MemoryConfig,
+): boolean {
+  if (!/^\S+ \S*$/.test(text)) return false;
+  const typed = text.endsWith(" ") ? "" : text.split(" ")[1]!;
+  if (!/^(?:[\p{L}_][\p{L}\d_]*)?$/u.test(typed) || typed.length > TAG_NAME_LENGTH) return false;
+  // The name is not finished: only the address can be wrong already.
+  const named = splitNamed(`${text.split(" ")[0]} _`);
+  if (!named || addressError(named.address, kind, memory)) return false;
+  const old = symbols.find((s) => s.area === named.address.area && s.index === named.address.index);
+  return old
+    ? old.name.toLowerCase().startsWith(typed.toLowerCase())
+    : newTagError({ ...named, name: "_" }, []) === null;
+}
+
+/** With `naming` an address may be followed by the name of a new tag. */
 export function addressRule(
   kind: "bit" | "word" | "any",
   symbols: PlcSymbol[],
   memory: MemoryConfig,
+  naming = false,
 ): TypingRule {
   return {
     accepts: fromStart(
-      (text) => text === "" || addressPossible(text, kind, memory) || tagPossible(text, kind, symbols),
+      (text) =>
+        text === "" ||
+        addressPossible(text, kind, memory) ||
+        tagPossible(text, kind, symbols) ||
+        (naming && kind !== "any" && newTagPossible(text, kind, symbols, memory)),
     ),
     zero: /^%?(TV|CV|MR|IW|MW|T|C|I|Q|M|R)0$/i,
   };
@@ -105,7 +139,7 @@ export function fieldRule(kind: FieldKind, symbols: PlcSymbol[], memory: MemoryC
   switch (kind) {
     case "bit":
     case "word":
-      return addressRule(kind, symbols, memory);
+      return addressRule(kind, symbols, memory, true);
     case "time":
       return TIME_RULE;
     case "count":

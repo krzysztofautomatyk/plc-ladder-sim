@@ -10,6 +10,7 @@ use super::compiler::{CmpOp, CompiledProgram, Instruction, MathOp, MemArea};
 use super::memory::{MemorySnapshot, PlcMemory, PlcRunState};
 #[cfg(test)]
 use super::memory::{COUNTER_HR_BASE, TIMER_HR_BASE};
+use super::trace::Trace;
 use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -250,6 +251,8 @@ pub struct PlcEngine {
     scan_gate: Mutex<()>,
     /// Live active element set (last scan)
     last_active: RwLock<HashSet<String>>,
+    /// Samples for the time chart. Its lock is taken under `scan_gate`.
+    pub trace: Trace,
 }
 
 impl PlcEngine {
@@ -261,6 +264,7 @@ impl PlcEngine {
             stop_flag: AtomicBool::new(false),
             scan_gate: Mutex::new(()),
             last_active: RwLock::new(HashSet::new()),
+            trace: Trace::default(),
         })
     }
 
@@ -424,6 +428,9 @@ impl PlcEngine {
             Some((code, message)) => self.memory.raise_fault(code, message),
             None => self.memory.set_run_state(PlcRunState::Stop),
         }
+        // The chart ends with the outputs cleared, as they are now.
+        self.trace.record(&self.memory);
+        self.trace.pause();
     }
 
     /// One scan, or the end of the loop. The stop request and the run state are
@@ -443,7 +450,10 @@ impl PlcEngine {
             return ScanStep::Stopped;
         }
         match self.execute_scan(elapsed_ms, timers, counters, edges) {
-            Ok(tick) => ScanStep::Scanned(tick),
+            Ok(tick) => {
+                self.trace.record(&self.memory);
+                ScanStep::Scanned(tick)
+            }
             Err(e) => {
                 self.leave_run(Some((e.code(), e.to_string())));
                 ScanStep::Faulted(e)
@@ -1758,6 +1768,39 @@ mod tests {
             assert!(Instant::now() < end, "condition not reached");
             std::thread::yield_now();
         }
+    }
+
+    #[test]
+    fn trace_has_every_scan_and_the_outputs_cleared_by_stop() {
+        let (mem, eng) = coil_q0_engine();
+        let q0 = crate::plc::trace::TracePoint {
+            area: MemArea::Coil,
+            index: 0,
+            bit: None,
+        };
+        eng.trace.choose(&mem, vec![q0]).unwrap();
+        let (tx, _rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        wait_until(|| mem.scan_count() >= 3);
+        eng.stop();
+        wait_idle(&eng);
+
+        let read = eng.trace.read(0);
+        let scans = mem.scan_count() as usize;
+        let mut expected = vec![Some(1); scans];
+        expected.push(Some(0));
+        assert_eq!(read.values, vec![expected]);
+        assert_eq!(read.starts, vec![0]);
+        assert!(read.ms.is_sorted());
+
+        // A second run follows a break, and STOP outside RUN adds nothing.
+        eng.stop();
+        assert_eq!(eng.trace.read(0).next, read.next);
+        let (tx, _rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        wait_until(|| mem.scan_count() as usize > scans);
+        eng.stop();
+        assert_eq!(eng.trace.read(read.next).starts, vec![0]);
     }
 
     /// One rung: an always powered coil Q0.
@@ -4529,6 +4572,106 @@ mod tests {
                 "{name} with preset {PRESET:?} took {took:?}"
             );
         }
+    }
+
+    /// One of the networks that the editor offers ready to insert.
+    fn ready_networks(id: &str) -> OfflineRun {
+        let all: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../src/features/ladder/lib/readyNetworks.json"
+        ))
+        .unwrap();
+        let one = all
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == id)
+            .unwrap();
+        let program = LadderProgram {
+            rungs: serde_json::from_value(one["rungs"].clone()).unwrap(),
+            ..LadderProgram::default()
+        };
+        OfflineRun::new(compile(program).unwrap())
+    }
+
+    #[test]
+    fn ready_start_stop_holds_and_stop_wins() {
+        let mut run = ready_networks("start_stop");
+        let mut after = |start, stop| {
+            run.put(MemArea::Discrete, 0, start);
+            run.put(MemArea::Discrete, 1, stop);
+            run.scan(10).unwrap();
+            run.memory().get_coil(0).unwrap()
+        };
+        assert!(!after(0, 0));
+        assert!(after(1, 0));
+        assert!(after(0, 0));
+        assert!(!after(1, 1));
+        assert!(!after(0, 0));
+    }
+
+    #[test]
+    fn ready_blink_changes_every_half_second() {
+        let mut run = ready_networks("blink");
+        let mut lit_for = |enabled| {
+            run.put(MemArea::Discrete, 0, enabled);
+            let mut runs: Vec<(bool, u32)> = Vec::new();
+            for _ in 0..300 {
+                run.scan(10).unwrap();
+                let lit = run.memory().get_coil(0).unwrap();
+                match runs.last_mut() {
+                    Some((last, n)) if *last == lit => *n += 10,
+                    _ => runs.push((lit, 10)),
+                }
+            }
+            runs
+        };
+        assert_eq!(lit_for(0), [(false, 3000)]);
+        let runs = lit_for(1);
+        assert!(runs.len() >= 5, "{runs:?}");
+        // The last one is cut off by the end of the test.
+        for (lit, ms) in &runs[..runs.len() - 1] {
+            assert!((480..=520).contains(ms), "{lit} for {ms} ms in {runs:?}");
+        }
+    }
+
+    #[test]
+    fn ready_two_pumps_take_turns() {
+        let mut run = ready_networks("two_pumps");
+        let mut pumps = |on| {
+            run.put(MemArea::Discrete, 0, on);
+            for _ in 0..5 {
+                run.scan(10).unwrap();
+            }
+            let coil = |n| run.memory().get_coil(n).unwrap();
+            (coil(0), coil(1))
+        };
+        assert_eq!(pumps(0), (false, false));
+        assert_eq!(pumps(1), (true, false));
+        assert_eq!(pumps(0), (false, false));
+        assert_eq!(pumps(1), (false, true));
+        assert_eq!(pumps(0), (false, false));
+        assert_eq!(pumps(1), (true, false));
+    }
+
+    #[test]
+    fn ready_counter_counts_to_ten_and_starts_again() {
+        let mut run = ready_networks("counter");
+        let mut count = |times, reset| {
+            run.put(MemArea::Discrete, 1, reset);
+            for _ in 0..times {
+                for level in [1, 0] {
+                    run.put(MemArea::Discrete, 0, level);
+                    run.scan(10).unwrap();
+                }
+            }
+            run.memory().get_coil(0).unwrap()
+        };
+        assert!(!count(9, 0));
+        assert!(count(1, 0));
+        assert!(count(1, 0));
+        assert!(!count(1, 1));
+        assert!(!count(9, 0));
+        assert!(count(1, 0));
     }
 
     /// Micro-benchmark of the deterministic scan loop without a clock thread.

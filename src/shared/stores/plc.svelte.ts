@@ -47,6 +47,7 @@ import {
 } from "../lib/watchTables";
 import { createElement } from "../../features/ladder/elements";
 import { withFreeInstanceNumber } from "../../features/ladder/lib/instanceNumbers";
+import { parseTemplates, type LadderTemplate } from "../../features/ladder/lib/templates";
 import {
   addToParallelBranch,
   insertBeforeCoils,
@@ -130,6 +131,9 @@ type EngineState = Pick<
 /** The scan runtime could not be built. Other fault codes come from a scan. */
 const RUNTIME_FAULT_CODE = 100;
 
+/** Section for signals that were added from the diagram. */
+const WATCH_FROM_LADDER = "Z drabinki";
+
 /** How often the process image is read while the engine does not run. */
 const IDLE_REFRESH_MS = 500;
 
@@ -176,6 +180,8 @@ class PlcStore {
   /** Workspace catalog: all projects, favorites and last-open project. */
   projects = $state<ProjectFile[]>([]);
   favorites = $state<string[]>([]);
+  /** Networks saved for later use; they belong to the workspace, not to a project. */
+  templates = $state.raw<LadderTemplate[]>([]);
   lastProjectId = $state<string | null>(null);
   activeProjectId = $state<string | null>(null);
   theme = $state<ThemeMode>("system");
@@ -271,6 +277,8 @@ class PlcStore {
   private savedContent = $state(programsContent(this.programs));
   /** Content that the backend last accepted, `null` when unknown. */
   private acceptedContent: string | null = null;
+  /** Logic of all programs at the last load, `null` when unknown. */
+  private loadedLogic = $state.raw<string | null>(null);
 
   /** Watch / Force tables live at project level (Project tree → Watch / Force). */
   watchTables = $state<WatchTable[]>(createDefaultWatchTables([]));
@@ -566,6 +574,7 @@ class PlcStore {
   /** Every load goes through here, or the footer keeps the previous program's hash. */
   private applyProgramInfo(info: ProgramInfo | null | undefined) {
     this.compileError = null;
+    this.loadedLogic = null;
     if (!info || !this.status) return;
     this.status = { ...this.status, program_hash: info.hash, program_version: info.version };
   }
@@ -586,6 +595,11 @@ class PlcStore {
   /** An edit is unsaved until it is exported: RUN and "load" do not keep the program. */
   get programDirty(): boolean {
     return programsContent(this.programs) !== this.savedContent;
+  }
+
+  /** The editor has logic that the PLC did not get. */
+  get logicBehind(): boolean {
+    return this.loadedLogic !== null && programsLogic(this.programs) !== this.loadedLogic;
   }
 
   /** A single program that arrived from outside the editor: Main → that program. */
@@ -632,6 +646,7 @@ class PlcStore {
     if (res.ok && res.data) {
       this.message = `Program loaded · ${res.data.instruction_count} instr · ${res.data.hash.slice(0, 12)}…`;
       this.applyProgramInfo(res.data);
+      this.loadedLogic = programsLogic(units);
     } else if (!res.ok) {
       this.message = this.loadErrorText(res.error);
       this.markCompileError(sent, res.error ?? "", this.message, flattened.rungSource);
@@ -1797,6 +1812,32 @@ class PlcStore {
     }
   }
 
+  /** New networks for some programs in one step, so one Undo takes them back. */
+  replaceRungs(changes: ReadonlyMap<string, Rung[]>) {
+    this.programs = this.programs.map((p) => {
+      const rungs = changes.get(p.id);
+      return rungs ? { ...p, program: { ...p.program, rungs } } : p;
+    });
+  }
+
+  /** Watch items of an address without a tag; those with one follow the tag. */
+  replaceWatchAddress(from: string, to: string) {
+    for (const table of this.watchTables) {
+      const items = table.sections.flatMap((s) => s.items);
+      if (!items.some((i) => i.address === from) || items.some((i) => i.address === to)) continue;
+      this.updateWatchTable(table.id, (t) => ({
+        ...t,
+        sections: t.sections.map((s) => ({
+          ...s,
+          items: s.items.map((i) => {
+            const tagged = i.tagId && this.symbols.some((x) => x.id === i.tagId);
+            return i.address === from && !tagged ? { ...i, address: to } : i;
+          }),
+        })),
+      }));
+    }
+  }
+
   // ── Watch / Force tables ─────────────────────────────────────────────────
 
   private updateWatchTable(id: string, change: (table: WatchTable) => WatchTable) {
@@ -2074,6 +2115,44 @@ class PlcStore {
     return true;
   }
 
+  /**
+   * Puts addresses in a section of the open table. Without a section they go to
+   * the one for signals from the diagram, which is made when it is missing.
+   * Addresses that the table already has are left out.
+   */
+  addWatchAddresses(
+    addresses: string[],
+    wanted?: string,
+  ): { sectionId: string; added: string[]; skipped: string[] } | null {
+    this.ensureSelectedWatchTable();
+    const table = this.currentWatchTable;
+    if (!table) return null;
+    const known = new Set(table.sections.flatMap((s) => s.items.map((i) => i.address.toUpperCase())));
+    const added = addresses.filter((a) => !known.has(a.toUpperCase()));
+    const skipped = addresses.filter((a) => known.has(a.toUpperCase()));
+    const target =
+      table.sections.find((s) => s.id === wanted) ??
+      table.sections.find((s) => s.name === WATCH_FROM_LADDER) ??
+      // A table that is still empty needs no second section.
+      (table.sections.every((s) => s.items.length === 0) ? table.sections[0] : undefined);
+    const sectionId = target?.id ?? uid("ws");
+    if (added.length === 0) return { sectionId, added, skipped };
+    const items = added.map((address): WatchItem => {
+      const at = parseVarString(address)?.address;
+      const tag = at && this.symbols.find((s) => s.area === at.area && s.index === at.index);
+      return { id: uid("wi"), address, ...(tag ? { tagId: tag.id } : {}) };
+    });
+    this.updateWatchTable(table.id, (t) => ({
+      ...t,
+      sections: target
+        ? t.sections.map((s) =>
+            s.id === target.id ? { ...s, collapsed: false, items: [...s.items, ...items] } : s,
+          )
+        : [...t.sections, { id: sectionId, name: WATCH_FROM_LADDER, items }],
+    }));
+    return { sectionId, added, skipped };
+  }
+
   addAllSymbolsToWatchTable(tableId: string) {
     const table = this.watchTables.find((t) => t.id === tableId);
     if (!table) return;
@@ -2346,6 +2425,7 @@ class PlcStore {
       version: 1,
       projects: $state.snapshot(this.projects) as ProjectFile[],
       favorites: [...this.favorites],
+      ...(this.templates.length ? { templates: this.templates } : {}),
       lastProjectId: this.activeProjectId ?? this.lastProjectId,
       theme: this.theme,
     };
@@ -2634,6 +2714,7 @@ class PlcStore {
       version: 1,
       projects,
       favorites,
+      templates: parseTemplates(r.templates),
       lastProjectId: last,
       theme,
     };
@@ -2657,6 +2738,7 @@ class PlcStore {
     const target = ws.projects.find((p) => p.id === targetId) ?? ws.projects[0]!;
     this.projects = ws.projects;
     this.favorites = ws.favorites;
+    this.templates = parseTemplates(ws.templates);
     this.theme = ws.theme ?? "system";
     const errors = await this.restoreProjectFile(target);
     if (errors.length) {
@@ -2711,6 +2793,15 @@ class PlcStore {
     this.activeProjectId = current.id ?? this.projectId;
     this.lastProjectId = this.activeProjectId;
     await this.persistWorkspace(false);
+  }
+
+  /** Keeps the saved networks on disk at once, without the open project's edits. */
+  async saveTemplates(templates: LadderTemplate[]): Promise<string | null> {
+    const before = this.templates;
+    this.templates = templates;
+    const error = await this.persistWorkspace(false);
+    if (error !== null) this.templates = before;
+    return error;
   }
 
   uniqueProjectName(base: string, excludeId?: string): string {
@@ -2967,6 +3058,17 @@ function programContent(program: LadderProgram): string {
         .map((key) => [key, fields[key]])
     );
   });
+}
+
+/** What the scan depends on: no comments, labels or names. */
+function programsLogic(units: PlcProgramUnit[]): string {
+  return JSON.stringify(
+    units.map(({ id, calls, program }) => [
+      id,
+      calls,
+      program.rungs.map((r) => [r.id, r.enabled !== false, r.or_branches ?? [], r.elements]),
+    ]),
+  );
 }
 
 const COIL_TYPES = new Set(["coil", "coil_negated", "coil_set", "coil_reset"]);

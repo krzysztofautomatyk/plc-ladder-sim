@@ -98,6 +98,7 @@ src-tauri/src/
     ├── modbus.rs
     ├── modbus_map.rs
     ├── notation.rs         # ladder networks as text
+    ├── trace.rs            # chosen signals from every scan, for the chart
     ├── write_log.rs        # audit entries and counts of Modbus writes
     └── symbols.rs
 ```
@@ -110,6 +111,7 @@ src-tauri/src/
 | `check_program` | Compile without loading; Export uses it |
 | `start_simulation` / `stop_simulation` | Scan control |
 | `get_memory_snapshot` | Process image |
+| `set_trace_points` / `read_trace` | Signals recorded on every scan, for the Watch chart |
 | `set_cycle_ms` | 5–100 ms scan period |
 | `set_discrete_input` | Force I bits from UI |
 | `set_coil` | Force an output Q (the Process image view offers this outside RUN) |

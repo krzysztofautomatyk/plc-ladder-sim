@@ -227,3 +227,33 @@ describe("Water Tank with an edited tag table", () => {
     expect(unsaved.anyDirty).toBe(true);
   });
 });
+
+describe("tags added from the diagram", () => {
+  const pump: PlcSymbol = { ...tag, id: "s_i5", name: "Pompa", index: 5, address_display: "I5" };
+
+  it("are saved at once and leave the unsaved rows of the table unsaved", async () => {
+    const { plc } = await import("../../shared/stores/plc.svelte");
+    const { symbolDraft } = await import("./symbolDraft.svelte");
+    await plc.saveSymbols([tag]);
+    symbolDraft.sync(plc.symbols);
+    symbolDraft.rows[0]!.comment = "changed";
+    expect(await symbolDraft.addTags([pump])).toBeNull();
+    symbolDraft.sync(plc.symbols);
+    expect(plc.symbols.map((s) => [s.name, s.comment])).toEqual([["Start_PB", tag.comment], ["Pompa", pump.comment]]);
+    expect(symbolDraft.rows.map((s) => [s.name, s.comment])).toEqual([["Start_PB", "changed"], ["Pompa", pump.comment]]);
+    expect(symbolDraft.isDirty()).toBe(true);
+  });
+
+  it("disappear from the rows when the backend refuses them", async () => {
+    const { plc } = await import("../../shared/stores/plc.svelte");
+    const { symbolDraft } = await import("./symbolDraft.svelte");
+    const { api } = await import("../../shared/lib/api");
+    await plc.saveSymbols([tag]);
+    symbolDraft.sync(plc.symbols);
+    symbolDraft.rows[0]!.comment = "changed";
+    vi.mocked(api.setSymbols).mockResolvedValueOnce({ ok: false, data: null, error: "no" } as never);
+    expect(await symbolDraft.addTags([pump])).toBe("no");
+    symbolDraft.sync(plc.symbols);
+    expect(symbolDraft.rows.map((s) => [s.name, s.comment])).toEqual([["Start_PB", "changed"]]);
+  });
+});

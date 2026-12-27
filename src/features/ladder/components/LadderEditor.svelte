@@ -19,6 +19,7 @@
   import LadderInsertToolbar from "./LadderInsertToolbar.svelte";
   import ProgramCallsDialog from "./ProgramCallsDialog.svelte";
   import SimulationDialog from "./SimulationDialog.svelte";
+  import WhyPanel from "./WhyPanel.svelte";
   import ContextMenu, { type MenuRequest } from "../../../shared/components/ContextMenu.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { isTyping } from "../../../shared/lib/keys";
@@ -38,6 +39,7 @@
     return () => {
       ladder.readOnly = false;
       ladder.inline = null;
+      ladder.closeWhy();
     };
   });
 
@@ -177,6 +179,11 @@
     if (e.defaultPrevented || !keysAreOurs(e.target)) return;
     const letter = e.key.toLowerCase();
     if (e.metaKey || e.ctrlKey) {
+      if (e.shiftKey && !e.altKey && letter === "d") {
+        e.preventDefault();
+        ladder.openDialog("copies");
+        return;
+      }
       const command = COMMANDS[letter];
       if (!command || e.altKey || e.shiftKey) return;
       if (mode === "simulation" && letter !== "c" && letter !== "a") return;
@@ -188,7 +195,8 @@
       return;
     }
     if (e.key === "Escape") {
-      ladder.clear();
+      if (ladder.why) ladder.closeWhy();
+      else ladder.clear();
       return;
     }
     const dir = ARROWS[e.key];
@@ -196,6 +204,15 @@
       e.preventDefault();
       if (e.altKey) ladder.move(dir);
       else goTo(dir);
+      return;
+    }
+    if ((letter === "a" && !e.altKey) || e.key === "?") {
+      e.preventDefault();
+      // In the simulation a click forces a value, so the element with the focus counts.
+      const cell = (e.target as HTMLElement).closest<HTMLElement>("[data-element-id]");
+      if (mode === "simulation" && cell) ladder.select(cell.dataset.elementId!);
+      if (letter === "a") ladder.addToWatch();
+      else ladder.askWhy();
       return;
     }
     if (mode === "simulation" || e.altKey) return;
@@ -213,6 +230,9 @@
     } else if (letter === "n") {
       e.preventDefault();
       ladder.addNetwork("below");
+    } else if (letter === "g") {
+      e.preventDefault();
+      ladder.openDialog("templates");
     } else {
       const kind = kindForKey(e.key);
       if (!kind) return;
@@ -251,7 +271,6 @@
     const at = e.target as HTMLElement;
     if (isTyping(at)) return;
     e.preventDefault();
-    if (mode === "simulation") return;
     const id = at.closest<HTMLElement>("[data-element-id]")?.dataset.elementId;
     const rungId = at.closest<HTMLElement>("[data-rung-id]")?.dataset.rungId;
     // From the keyboard there is no pointer: open the menu at the element.
@@ -337,6 +356,16 @@
       <button type="button" class="zoom-val" title="Powiększenie 100%" aria-label="Powiększenie 100%" onclick={() => (zoomPct = 100)}>{zoomPct}%</button>
       <button type="button" class="zoom-btn" title="Powiększ" aria-label="Powiększ" disabled={zoomPct >= 200} onclick={() => zoomBy(10)}>+</button>
     </div>
+    <button
+      type="button"
+      class="tia-btn"
+      class:tia-btn-primary={!!ladder.why}
+      title="Pokazuje, co blokuje zaznaczoną cewkę lub inny element (klawisz ?)"
+      aria-pressed={!!ladder.why}
+      onclick={() => (ladder.why ? ladder.closeWhy() : ladder.askWhy())}
+    >
+      <Icon name="help" size={14} /> Dlaczego?
+    </button>
     <button type="button" class="tia-btn" onclick={() => (callsOpen = true)} title="Programy wywoływane przez ten program">
       <Icon name="layers" size={14} /> Wywołania{plc.activeProgram.calls.length ? ` (${plc.activeProgram.calls.length})` : ""}
     </button>
@@ -350,7 +379,8 @@
       <strong>Symulacja</strong>
       <span class="sim-help">
         Program tylko do odczytu · kliknij cewkę lub bit, aby wymusić 0/1 · kliknij blok, timer
-        lub rejestr, aby zmienić wartość · <b>F</b> = zwolnij wymuszenie
+        lub rejestr, aby zmienić wartość · <b>F</b> = zwolnij wymuszenie · <b>A</b> lub przeciągnięcie
+        = dodaj do Watch · <b>?</b> = dlaczego nie działa
       </span>
     </div>
   {/if}
@@ -371,9 +401,14 @@
           <h3>Pusty program</h3>
           {#if mode === "edit"}
             <p>Dodaj sieć, a potem wstawiaj styki, cewki, timery i bloki z paska powyżej albo klawiszami 1–8.</p>
-            <button type="button" class="tia-btn tia-btn-primary" onclick={() => ladder.addNetwork()}>
-              <Icon name="plus" size={14} /> Dodaj sieć
-            </button>
+            <div class="empty-actions">
+              <button type="button" class="tia-btn tia-btn-primary" onclick={() => ladder.addNetwork()}>
+                <Icon name="plus" size={14} /> Dodaj sieć
+              </button>
+              <button type="button" class="tia-btn" onclick={() => ladder.openDialog("templates")}>
+                Gotowe sieci…
+              </button>
+            </div>
           {:else}
             <p>Brak sieci do symulacji. Przełącz na <strong>Edycję</strong>, aby dodać program.</p>
           {/if}
@@ -409,6 +444,7 @@
       <div class="canvas-end">— koniec programu {plc.program.name} —</div>
     {/if}
   </div>
+  {#if ladder.why}<WhyPanel answer={ladder.why} />{/if}
 </div>
 
 {#if ladder.drag}
@@ -696,6 +732,10 @@
     background: var(--accent-soft);
     color: var(--accent-text);
     margin-bottom: 4px;
+  }
+  .empty-actions {
+    display: flex;
+    gap: 8px;
   }
   .empty-card h3 {
     margin: 0;

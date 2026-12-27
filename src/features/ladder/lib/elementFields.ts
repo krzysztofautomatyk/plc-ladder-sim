@@ -3,6 +3,7 @@
  * diagram and in the properties dialog, so both accept and refuse the same.
  */
 import type { Address, LadderElement, MemArea, MemoryConfig, PlcSymbol } from "../../../shared/lib/types";
+import { newId } from "../elements/_shared/id";
 import { formatAddress, parseVarString } from "./addressFormat";
 
 export type FieldKind = "bit" | "word" | "time" | "count" | "timer" | "counter";
@@ -23,7 +24,15 @@ export interface FieldContext {
   instanceOwner: (el: LadderElement, number: number) => string | null;
 }
 
-export type FieldResult = { ok: true; element: LadderElement } | { ok: false; error: string };
+/** A tag typed together with its address, e.g. "I5 Start". */
+export interface NewTag {
+  address: Address;
+  name: string;
+}
+
+export type FieldResult =
+  | { ok: true; element: LadderElement; tag?: NewTag }
+  | { ok: false; error: string };
 
 type ElementType = LadderElement["type"];
 
@@ -167,6 +176,21 @@ export function symbolAt(symbols: PlcSymbol[], a: Address | null): PlcSymbol | n
   return symbols.find((s) => s.area === a.area && s.index === a.index) ?? null;
 }
 
+/** Row of the tag table for a tag that was typed on the diagram. */
+export function tagSymbol({ address, name }: NewTag): PlcSymbol {
+  const { area, index } = address;
+  const bit = area === "discrete" || area === "coil" || area === "memory_bit";
+  return {
+    id: newId("tag"),
+    name,
+    area,
+    index,
+    data_type: bit ? "bool" : "word",
+    comment: "",
+    address_display: formatAddress({ area, index }),
+  };
+}
+
 /** An address typed as such, or as the name of a tag. */
 export function resolveAddress(raw: string, symbols: PlcSymbol[]): Address | null {
   const parsed = parseVarString(raw);
@@ -212,6 +236,37 @@ export function addressError(a: Address, kind: "bit" | "word", memory: MemoryCon
   return null;
 }
 
+/** Labels on the diagram have this many characters, and so do the names of tags. */
+export const TAG_NAME_LENGTH = 10;
+
+const TAG_NAME = /^[\p{L}_][\p{L}\d_]*$/u;
+
+/** Address and name of "I5 Start"; null when the text is something else. */
+export function splitNamed(text: string): { address: Address; name: string } | null {
+  const m = text.match(/^\s*(%?[a-z]+\d+(?:\.\d+)?)\s+(\S.*?)\s*$/i);
+  const parsed = m && parseVarString(m[1]!);
+  return parsed ? { address: parsed.address, name: m[2]! } : null;
+}
+
+/** Why this address cannot get a tag of this name, else null. */
+export function newTagError({ address, name }: NewTag, symbols: PlcSymbol[]): string | null {
+  const at = formatAddress(address);
+  if (address.bit != null) return `${at} to jeden bit rejestru. Tag dostaje cały rejestr.`;
+  if (inStatusBank(address)) return `${at} należy do timera albo licznika i nie dostaje tagu.`;
+  const old = symbolAt(symbols, address);
+  if (old && old.name.toLowerCase() !== name.toLowerCase()) {
+    return `${at} ma już tag „${old.name}”. Zmienisz go w PLC Tags.`;
+  }
+  if (!TAG_NAME.test(name) || parseVarString(name)) {
+    return "Nazwa tagu to litery, cyfry i _, zaczyna się od litery i nie wygląda jak adres.";
+  }
+  if (name.length > TAG_NAME_LENGTH) return `Nazwa tagu ma najwyżej ${TAG_NAME_LENGTH} znaków.`;
+  const other = symbols.find((s) => s.name.toLowerCase() === name.toLowerCase());
+  return other && other !== old
+    ? `Tag „${other.name}” już jest, pod adresem ${formatAddress({ area: other.area, index: other.index })}.`
+    : null;
+}
+
 /** Why a timer or counter cannot have this number, else null. */
 export function instanceError(
   el: LadderElement,
@@ -228,12 +283,19 @@ export function instanceError(
   return owner ? `${letter}${number} jest już zajęty: ${owner}.` : null;
 }
 
-function parseField(
-  el: LadderElement,
-  def: FieldDef,
+/** One typed value, with a tag when its address got a name on the way. */
+export type ReadValue = { value: unknown; tag?: NewTag } | { error: string };
+
+/** A value that belongs to no element yet. */
+export function readValue(
+  def: { label: string; kind: "bit" | "word" | "time" | "count" },
   raw: string,
   ctx: FieldContext,
-): { value: unknown } | { error: string } {
+): ReadValue {
+  return parseField(null, { key: "", ...def }, raw, ctx);
+}
+
+function parseField(el: LadderElement | null, def: FieldDef, raw: string, ctx: FieldContext): ReadValue {
   const text = raw.trim();
   if (!text || text === "—") {
     return def.optional ? { value: null } : { error: `${def.label}: wpisz wartość.` };
@@ -241,13 +303,19 @@ function parseField(
   switch (def.kind) {
     case "bit":
     case "word": {
-      const address = resolveAddress(text, ctx.symbols);
+      const known = resolveAddress(text, ctx.symbols);
+      const named = known ? null : splitNamed(text);
+      const address = known ?? named?.address;
       if (!address) {
         const example = def.kind === "bit" ? "I0, Q1, M2, R1.5" : "R10, IW4, TV0";
         return { error: `Nie ma takiego adresu ani tagu: „${text}”. Przykłady: ${example}.` };
       }
       const error = addressError(address, def.kind, ctx.memory);
-      return error ? { error } : { value: address };
+      if (error) return { error };
+      if (!named) return { value: address };
+      const refused = newTagError(named, ctx.symbols);
+      if (refused) return { error: refused };
+      return symbolAt(ctx.symbols, address) ? { value: address } : { value: address, tag: named };
     }
     case "time": {
       const ms = parseTime(text);
@@ -266,7 +334,7 @@ function parseField(
       const letter = def.kind === "timer" ? "T" : "C";
       const m = text.toUpperCase().match(new RegExp(`^${letter}?(\\d+)$`));
       if (!m) return { error: `Podaj numer, np. ${letter}0.` };
-      const error = instanceError(el, def.kind, Number(m[1]), ctx);
+      const error = el && instanceError(el, def.kind, Number(m[1]), ctx);
       return error ? { error } : { value: Number(m[1]) };
     }
   }
@@ -278,12 +346,13 @@ export function writeField(el: LadderElement, key: string, raw: string, ctx: Fie
   if (!def) return { ok: false, error: "Ten element nie ma takiej wartości." };
   const parsed = parseField(el, def, raw, ctx);
   if ("error" in parsed) return { ok: false, error: parsed.error };
-  return { ok: true, element: { ...el, [key]: parsed.value } as LadderElement };
+  return { ok: true, element: { ...el, [key]: parsed.value } as LadderElement, tag: parsed.tag };
 }
 
 /** Why a field did not let this text in. */
 export function refusal(el: LadderElement, key: string, raw: string, ctx: FieldContext): string {
-  const result = writeField(el, key, raw, ctx);
+  // After a space comes the name of a new tag; ask as if it had begun.
+  const result = writeField(el, key, /\S\s$/.test(raw) ? `${raw}x` : raw, ctx);
   return result.ok ? "Tej wartości nie można tu wpisać." : result.error;
 }
 
@@ -292,15 +361,21 @@ export function writeFields(
   el: LadderElement,
   texts: Record<string, string>,
   ctx: FieldContext,
-): { element: LadderElement; errors: Record<string, string> } {
+): { element: LadderElement; errors: Record<string, string>; tags: NewTag[] } {
   const errors: Record<string, string> = {};
+  const tags: NewTag[] = [];
   let element = el;
   for (const def of FIELDS[el.type]) {
-    const result = writeField(element, def.key, texts[def.key] ?? "", ctx);
-    if (result.ok) element = result.element;
-    else errors[def.key] = result.error;
+    // A tag named in one field is known in the next one.
+    const symbols = [...ctx.symbols, ...tags.map(tagSymbol)];
+    const result = writeField(element, def.key, texts[def.key] ?? "", { ...ctx, symbols });
+    if (!result.ok) errors[def.key] = result.error;
+    else {
+      element = result.element;
+      if (result.tag) tags.push(result.tag);
+    }
   }
-  return { element, errors };
+  return { element, errors, tags };
 }
 
 /** Change the type inside its family and keep everything both types have. */

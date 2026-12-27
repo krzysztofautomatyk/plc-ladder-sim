@@ -4,7 +4,7 @@
 
 Desktopowy edytor i symulator LAD (Ladder Diagram) działający w czasie rzeczywistym, z wbudowanym slave'em Modbus TCP. Narzędzie szkoleniowe i laboratoryjne (Tauri v2, rdzeń w Rust, UI w Svelte 5). Nie jest certyfikowanym sterownikiem bezpieczeństwa.
 
-Etap utwardzał istniejącą aplikację bez nowych funkcji. Wyjątek zlecony przez użytkownika 2026-12-27: faza 5, serwer MCP, oraz tryb, w którym AI proponuje program i mapę Modbus.
+Etap utwardzał istniejącą aplikację bez nowych funkcji. Wyjątek zlecony przez użytkownika 2026-12-27: faza 5, serwer MCP, oraz tryb, w którym AI proponuje program i mapę Modbus. Drugi wyjątek z tego samego dnia: edytor LAD i szybsze programowanie (261227-lad, 261227-szy).
 
 ## Core Value
 

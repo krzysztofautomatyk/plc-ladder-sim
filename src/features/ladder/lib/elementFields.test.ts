@@ -96,3 +96,43 @@ describe("tag suggestions", () => {
     expect(names("i1", "bit")).toEqual(["Stop"]);
   });
 });
+
+describe("a tag named together with its address", () => {
+  const start = { id: "s", name: "Start", area: "discrete" as const, index: 1, data_type: "bool" as const, comment: "", address_display: "I1" };
+  const at = { ...ctx, symbols: [start] };
+  const contact = { type: "contact_no", id: "c", address: { area: "discrete", index: 0 } } as LadderElement;
+  const write = (raw: string) => writeField(contact, "address", raw, at);
+
+  it("takes the address and reports the new tag", () => {
+    expect(write("i5 Pompa")).toEqual({
+      ok: true,
+      element: { ...contact, address: { area: "discrete", index: 5 } },
+      tag: { address: { area: "discrete", index: 5 }, name: "Pompa" },
+    });
+  });
+
+  it("asks for no tag that is already there", () => {
+    expect(write("I1 start")).toMatchObject({ ok: true, tag: undefined });
+  });
+
+  it.each([
+    ["I1 Pompa", "ma już tag „Start”"],
+    ["I5 Start", "już jest, pod adresem I1"],
+    ["I5 M3", "nie wygląda jak adres"],
+    ["I5 2x", "zaczyna się od litery"],
+    ["I5 Start_Pompa", "najwyżej 10"],
+    ["R5.3 Bit", "jeden bit rejestru"],
+    ["T1 Czas", "należy do timera"],
+  ])("refuses %s", (raw, why) => {
+    const r = write(raw);
+    expect(r.ok ? "" : r.error).toContain(why);
+  });
+
+  it("knows a tag from an earlier field of the same dialog", () => {
+    const math = { type: "move", id: "m", source: { area: "holding", index: 0 }, dest: { area: "holding", index: 1 } } as LadderElement;
+    const both = writeFields(math, { source: "R5 Poziom", dest: "R6 Poziom" }, at);
+    expect(both.tags.map((t) => t.name)).toEqual(["Poziom"]);
+    expect(both.errors.dest).toContain("już jest");
+    expect(writeFields(math, { source: "R5 Poziom", dest: "Poziom" }, at).errors).toEqual({});
+  });
+});
