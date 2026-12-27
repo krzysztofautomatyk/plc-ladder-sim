@@ -163,25 +163,26 @@ try {
   );
 
   // Create cycle: Operator → Transport (Main already calls Transport).
+  const callsDialog = page.getByRole("dialog", { name: /^Wywołania programu/ });
+  const closeCalls = () => callsDialog.getByRole("button", { name: "Gotowe" }).click();
   async function openCalls(programName) {
     await navProgram(programName).click();
-    await page.locator(".editor-toolbar button", { hasText: "Calls" }).click();
-    await page.locator(".calls-dialog").waitFor();
+    await page.locator(".editor-toolbar button", { hasText: "Wywołania" }).click();
+    await callsDialog.waitFor();
   }
   async function toggleCall(targetName) {
-    await page.locator(".calls-dialog .call-pick", { hasText: targetName }).first().click();
+    await callsDialog.locator(".call-pick", { hasText: targetName }).first().click();
   }
   await openCalls("Operator");
   await toggleCall("Transport");
-  await page.locator(".calls-dialog").waitFor();
-  await page.locator(".calls-dialog .force-x").click();
+    await closeCalls();
 
   // Transport → Operator closes the cycle.
   await openCalls("Transport");
   await toggleCall("Operator");
-  await page.locator(".calls-dialog .call-errors", { hasText: "Cyclic call" }).waitFor();
+  await callsDialog.locator(".call-errors", { hasText: "wywołują się w kółko" }).waitFor();
   check(true, "Program Calls dialog detects a cyclic call");
-  await page.locator(".calls-dialog .force-x").click();
+  await closeCalls();
 
   await navProgram("Main").click();
   await page.locator(".graph-errors", { hasText: "Cyclic call" }).waitFor();
@@ -196,10 +197,10 @@ try {
   // Fix the cycle: remove both extra calls.
   await openCalls("Transport");
   await toggleCall("Operator");
-  await page.locator(".calls-dialog .force-x").click();
+  await closeCalls();
   await openCalls("Operator");
   await toggleCall("Transport");
-  await page.locator(".calls-dialog .force-x").click();
+  await closeCalls();
   await navProgram("Main").click();
   await page.locator(".main-view").waitFor();
   check((await page.locator(".graph-errors").count()) === 0, "fixing calls clears Main graph errors");
@@ -263,6 +264,78 @@ try {
   await page.locator('button[title="Dock Watch / Force on the right"]').click();
   await page.locator(".watch-dock").waitFor();
   check(true, "Watch/Force panel can be undocked and docked again");
+
+  // ── Ladder editor: select, drag, clipboard, inline edit, errors ──────────
+  await page.locator(".fav-item", { hasText: "Demo Start Stop" }).click();
+  await page.locator(".nav-project-heading strong", { hasText: "Demo Start Stop" }).waitFor();
+  await navProgram("Demo_Start_Stop").click();
+  const cell = (id) => page.locator(`.editor-canvas [data-element-id="${id}"]`);
+  const cellsOf = (n) =>
+    page.locator("[data-rung-id]").nth(n).locator("[data-element-id]").evaluateAll((all) => all.map((c) => c.dataset.elementId));
+  const settled = async (n, test, what) => {
+    const end = Date.now() + 3000;
+    while (Date.now() < end) {
+      const ids = await cellsOf(n);
+      if (test(ids)) return ids;
+      await sleep(50);
+    }
+    throw new Error(`E2E assertion failed: ${what}; network has ${(await cellsOf(n)).join(" ")}`);
+  };
+  await cell("c_i1_stop").waitFor();
+  const original = await cellsOf(0);
+  await cell("c_i1_stop").click();
+  check((await page.locator('[aria-modal="true"]').count()) === 0, "a click selects an element and opens no dialog");
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: /Styk rozwierny/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'));
+  check(true, "Enter opens the element properties and Escape closes them");
+
+  const from = await cell("c_i1_stop").boundingBox();
+  const to = await cell("c_q0_ton").boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 20, from.y + from.height / 2 + 20, { steps: 4 });
+  await page.mouse.move(to.x + 4, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await settled(1, (ids) => ids.includes("c_i1_stop"), "drag moves a contact to another network");
+  check(!(await cellsOf(0)).includes("c_i1_stop"), "drag moves a contact to another network");
+  await page.keyboard.press("ControlOrMeta+z");
+  await settled(0, (ids) => ids.join() === original.join(), "Undo restores a drag");
+  check(true, "Undo restores a drag");
+
+  await cell("ton_0").click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.keyboard.press("ControlOrMeta+v");
+  await settled(1, (ids) => ids.length === 3, "copy and paste adds a timer");
+  check(
+    (await page.locator("[data-rung-id]").nth(1).innerText()).includes("T1"),
+    "a pasted timer gets a free number",
+  );
+  await page.keyboard.press("Delete");
+  await settled(1, (ids) => ids.length === 2, "Delete removes the selection");
+  check(true, "Delete removes the selection");
+
+  await cell("c_i0").click();
+  await page.keyboard.press("F2");
+  await page.keyboard.type("I9");
+  await page.keyboard.press("Enter");
+  await cell("c_i0").filter({ hasText: "I9" }).waitFor();
+  check(true, "F2 edits the address on the diagram");
+
+  await page.keyboard.press("n");
+  await settled(1, (ids) => ids.length === 2 && !ids.includes("ton_0"), "N adds a network below");
+  await page.keyboard.press("Escape");
+  for (const id of await cellsOf(1)) {
+    await cell(id).click();
+    await page.keyboard.press("Delete");
+  }
+  await page.locator(".editor-toolbar button", { hasText: "Błędy: 1" }).waitFor();
+  check(true, "an empty network is reported while editing");
+  await page.locator("[data-rung-id]").nth(1).locator('[title="Polecenia dla sieci"]').click();
+  await page.getByRole("menuitem", { name: /^Usuń/ }).click();
+  await page.waitForFunction(() => !document.querySelector(".editor-toolbar .issues"));
+  check((await cellsOf(1)).includes("ton_0"), "the network menu deletes a network");
 
   // ── Themes Light / Dark / System ─────────────────────────────────────────
   async function setTheme(label) {

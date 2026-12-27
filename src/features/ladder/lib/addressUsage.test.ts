@@ -160,30 +160,30 @@ describe("program address usage", () => {
       rungId: "r1",
       network: 1,
       rungComment: "Start pump",
-      role: "NO contact",
+      role: "Styk zwierny (NO)",
       addressDisplay: "I0",
     });
     expect(find("prog_a", "c_or")?.rungComment).toBe("Start pump");
     expect(find("prog_a", "q0")?.elementLabel).toBe("PUMP_RUN");
     expect(find("prog_a", "m1", "MATH ADD A")?.address).toEqual(R(1));
     expect(find("prog_a", "m1", "MATH ADD B")?.address).toEqual(R(2));
-    expect(find("prog_a", "m1", "MATH ADD result")?.address).toEqual(MR(5));
-    expect(find("prog_a", "mv1", "MOVE source")?.addressDisplay).toBe("MR5.2");
-    expect(find("prog_a", "mv1", "MOVE destination")?.address).toEqual(R(30));
-    expect(find("prog_a", "cmp1", "Compare A")?.address).toEqual(R(30));
-    expect(find("prog_a", "cmp1", "Compare B")?.address).toEqual(R(31));
+    expect(find("prog_a", "m1", "MATH ADD wynik")?.address).toEqual(MR(5));
+    expect(find("prog_a", "mv1", "MOVE wejście")?.addressDisplay).toBe("MR5.2");
+    expect(find("prog_a", "mv1", "MOVE wyjście")?.address).toEqual(R(30));
+    expect(find("prog_a", "cmp1", "Porównanie A")?.address).toEqual(R(30));
+    expect(find("prog_a", "cmp1", "Porównanie B")?.address).toEqual(R(31));
     expect(find("prog_a", "q3")).toMatchObject({ rungId: "r3", rungEnabled: false });
 
-    expect(find("prog_b", "p_b")?.role).toBe("Falling edge contact");
-    expect(find("prog_b", "ton0", "Timer T2 instance")?.addressDisplay).toBe("T2");
-    expect(find("prog_b", "ton0", "Done output")?.addressDisplay).toBe("Q5");
-    expect(find("prog_b", "rto1", "Reset input")?.addressDisplay).toBe("I9");
-    expect(find("prog_b", "ctu4", "Counter C4 instance")?.addressDisplay).toBe("C4");
-    expect(find("prog_b", "ctu4", "Reset input")?.addressDisplay).toBe("I10");
-    expect(find("prog_b", "ctd5", "Load input")?.addressDisplay).toBe("I11");
-    expect(find("prog_b", "ctd5", "Done output")).toBeUndefined();
-    expect(find("prog_b", "qneg")?.role).toBe("Negated coil");
-    expect(find("prog_b", "qrst")?.role).toBe("Reset coil");
+    expect(find("prog_b", "p_b")?.role).toBe("Zbocze opadające");
+    expect(find("prog_b", "ton0", "Timer T2")?.addressDisplay).toBe("T2");
+    expect(find("prog_b", "ton0", "Wyjście Q")?.addressDisplay).toBe("Q5");
+    expect(find("prog_b", "rto1", "Wejście R")?.addressDisplay).toBe("I9");
+    expect(find("prog_b", "ctu4", "Licznik C4")?.addressDisplay).toBe("C4");
+    expect(find("prog_b", "ctu4", "Wejście R")?.addressDisplay).toBe("I10");
+    expect(find("prog_b", "ctd5", "Wejście LD")?.addressDisplay).toBe("I11");
+    expect(find("prog_b", "ctd5", "Wyjście Q")).toBeUndefined();
+    expect(find("prog_b", "qneg")?.role).toBe("Cewka zanegowana");
+    expect(find("prog_b", "qrst")?.role).toBe("Kasuj (RESET)");
     expect(usage.usages.some((u) => u.elementId === "w1")).toBe(false);
   });
 
@@ -225,12 +225,12 @@ describe("program address usage", () => {
     // Timer addresses match the timer block instance; direct contacts on T2 would match too.
     const t2 = searchProgramUsage(usage, "T2");
     expect(t2.map((u) => u.elementId)).toEqual(["ton0"]);
-    expect(t2.map((u) => u.role)).toEqual(["Timer T2 instance"]);
+    expect(t2.map((u) => u.role)).toEqual(["Timer T2"]);
     expect(searchProgramUsage(usage, "TV2").some((u) => u.elementId === "ton0")).toBe(false);
 
     // Counter bank alias resolves to the counter instance too.
     expect(searchProgramUsage(usage, "C4").map((u) => u.role)).toEqual([
-      "Counter C4 instance",
+      "Licznik C4",
     ]);
     expect(timerValueAddress(2)).toEqual({ area: "holding", index: 2052 });
     expect(counterValueAddress(4)).toEqual({ area: "holding", index: 3080 });
@@ -252,7 +252,7 @@ describe("program address usage", () => {
       "q0",
     ]);
     expect(searchProgramUsage(usage, "math and move").map((u) => u.elementId)).toContain("m1");
-    expect(searchProgramUsage(usage, "MOVE source").map((u) => u.elementId)).toEqual(["mv1"]);
+    expect(searchProgramUsage(usage, "MOVE wejście").map((u) => u.elementId)).toEqual(["mv1"]);
     expect(searchProgramUsage(usage, "", symbols)).toEqual([]);
     expect(searchProgramUsage(usage, "does-not-exist", symbols)).toEqual([]);
   });

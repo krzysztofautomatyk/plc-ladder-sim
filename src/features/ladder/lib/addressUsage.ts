@@ -32,7 +32,7 @@ export interface AddressUsage {
   elementKind: LadderElement["type"];
   /** Per-element label override from `program.metadata["lbl:<id>"]`. */
   elementLabel: string;
-  /** What this instruction does with the address (Contact NO, MOVE source…). */
+  /** What this instruction does with the address (styk NO, wejście MOVE…). */
   role: string;
   address: Address;
   addressDisplay: string;
@@ -61,80 +61,80 @@ interface AddressUse {
 function elementUses(el: LadderElement): AddressUse[] {
   switch (el.type) {
     case "contact_no":
-      return [{ address: el.address, role: "NO contact" }];
+      return [{ address: el.address, role: "Styk zwierny (NO)" }];
     case "contact_nc":
-      return [{ address: el.address, role: "NC contact" }];
+      return [{ address: el.address, role: "Styk rozwierny (NC)" }];
     case "contact_rising":
-      return [{ address: el.address, role: "Rising edge contact" }];
+      return [{ address: el.address, role: "Zbocze narastające" }];
     case "contact_falling":
-      return [{ address: el.address, role: "Falling edge contact" }];
+      return [{ address: el.address, role: "Zbocze opadające" }];
     case "coil":
-      return [{ address: el.address, role: "Coil" }];
+      return [{ address: el.address, role: "Cewka" }];
     case "coil_negated":
-      return [{ address: el.address, role: "Negated coil" }];
+      return [{ address: el.address, role: "Cewka zanegowana" }];
     case "coil_set":
-      return [{ address: el.address, role: "Set coil" }];
+      return [{ address: el.address, role: "Ustaw (SET)" }];
     case "coil_reset":
-      return [{ address: el.address, role: "Reset coil" }];
+      return [{ address: el.address, role: "Kasuj (RESET)" }];
     case "ton":
     case "tof": {
       const uses: AddressUse[] = [
         {
           address: timerDoneAddress(el.timer_index),
-          role: `Timer T${el.timer_index} instance`,
+          role: `Timer T${el.timer_index}`,
         },
       ];
-      if (el.done_address) uses.push({ address: el.done_address, role: "Done output" });
+      if (el.done_address) uses.push({ address: el.done_address, role: "Wyjście Q" });
       return uses;
     }
     case "rto": {
       const uses: AddressUse[] = [
         {
           address: timerDoneAddress(el.timer_index),
-          role: `Timer T${el.timer_index} instance`,
+          role: `Timer T${el.timer_index}`,
         },
       ];
-      if (el.done_address) uses.push({ address: el.done_address, role: "Done output" });
-      if (el.reset_address) uses.push({ address: el.reset_address, role: "Reset input" });
+      if (el.done_address) uses.push({ address: el.done_address, role: "Wyjście Q" });
+      if (el.reset_address) uses.push({ address: el.reset_address, role: "Wejście R" });
       return uses;
     }
     case "ctu": {
       const uses: AddressUse[] = [
         {
           address: counterDoneAddress(el.counter_index),
-          role: `Counter C${el.counter_index} instance`,
+          role: `Licznik C${el.counter_index}`,
         },
       ];
-      if (el.done_address) uses.push({ address: el.done_address, role: "Done output" });
-      if (el.reset_address) uses.push({ address: el.reset_address, role: "Reset input" });
+      if (el.done_address) uses.push({ address: el.done_address, role: "Wyjście Q" });
+      if (el.reset_address) uses.push({ address: el.reset_address, role: "Wejście R" });
       return uses;
     }
     case "ctd": {
       const uses: AddressUse[] = [
         {
           address: counterDoneAddress(el.counter_index),
-          role: `Counter C${el.counter_index} instance`,
+          role: `Licznik C${el.counter_index}`,
         },
       ];
-      if (el.done_address) uses.push({ address: el.done_address, role: "Done output" });
-      if (el.load_address) uses.push({ address: el.load_address, role: "Load input" });
+      if (el.done_address) uses.push({ address: el.done_address, role: "Wyjście Q" });
+      if (el.load_address) uses.push({ address: el.load_address, role: "Wejście LD" });
       return uses;
     }
     case "math":
       return [
         { address: el.a, role: `MATH ${el.op.toUpperCase()} A` },
         { address: el.b, role: `MATH ${el.op.toUpperCase()} B` },
-        { address: el.dest, role: `MATH ${el.op.toUpperCase()} result` },
+        { address: el.dest, role: `MATH ${el.op.toUpperCase()} wynik` },
       ];
     case "move":
       return [
-        { address: el.source, role: "MOVE source" },
-        { address: el.dest, role: "MOVE destination" },
+        { address: el.source, role: "MOVE wejście" },
+        { address: el.dest, role: "MOVE wyjście" },
       ];
     case "compare":
       return [
-        { address: el.a, role: "Compare A" },
-        { address: el.b, role: "Compare B" },
+        { address: el.a, role: "Porównanie A" },
+        { address: el.b, role: "Porównanie B" },
       ];
     case "wire":
       return [];

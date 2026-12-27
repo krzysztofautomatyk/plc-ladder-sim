@@ -70,6 +70,20 @@ separators, consistent SVG icons (`src/shared/components/Icon.svelte`), tooltips
 and keyboard shortcuts (`⌘/Ctrl+S`, `⌘/Ctrl+Shift+S`, `⌘/Ctrl+N`, `⌘/Ctrl+O`,
 `⌘/Ctrl+Z`, `⇧⌘/Ctrl+Z`, `Escape`).
 
+Ladder editor (LAD), edit mode:
+
+| Action | How |
+|---|---|
+| Select | Click; `Shift`+click for more; arrows walk; `⌘/Ctrl+A` all |
+| Move | Drag to a green mark, also into a branch or another network; `⌥/Alt`+arrows |
+| Clipboard | `⌘/Ctrl+X`, `C`, `V`, `D` (duplicate), `Delete`; elements and whole networks, also between programs |
+| Properties | Double click or `Enter`; `F2` edits the address on the diagram |
+| Insert | Toolbar click or drag, or its key; `O` adds a parallel branch, `N` a network |
+| Menu | Right click on an element or network, or `⋯` in the network header |
+
+Pasted timers and counters get free numbers. Faults that the compiler would
+refuse are marked on the element while editing; **Błędy** jumps to the next one.
+
 Layout: menu (File, Edit, View, Project, Tools, Communication, Help) · compact
 toolbar (New, Open, Save, Undo/Redo, Start/Stop PLC, Watch/Force, Modbus TCP
 ON/OFF, MCP AI ON/OFF, Modbus Map, Demo, Import/Export, Diagnostics, Help, cycle

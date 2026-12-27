@@ -163,8 +163,7 @@
   ondblclick={onDblClick}
   onkeydown={onKey}
   onfocus={onFocus}
-  role="button"
-  tabindex="0"
+  {...editable || simulation ? { role: "button", tabindex: 0 } : { role: "img" }}
   aria-label={name}
   aria-pressed={editable ? selected : undefined}
   title={simulation

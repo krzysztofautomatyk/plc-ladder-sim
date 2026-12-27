@@ -268,22 +268,7 @@
       <span class="lang">LAD</span>
       <span class="hint">Sieci: {plc.program.rungs.length}</span>
     </div>
-    <div class="mode-switch" role="group" aria-label="Tryb programu">
-      <button
-        type="button"
-        class:active={mode === "edit"}
-        aria-pressed={mode === "edit"}
-        title="Edycja programu"
-        onclick={() => setMode("edit")}>✎ Edycja</button
-      >
-      <button
-        type="button"
-        class:active={mode === "simulation"}
-        aria-pressed={mode === "simulation"}
-        title="Symulacja: program tylko do odczytu; klikaj cewki, bity i bloki, aby wymuszać wartości"
-        onclick={() => setMode("simulation")}>▶ Symulacja</button
-      >
-    </div>
+    <!-- Buttons that come and go stay left, so that the rest does not move. -->
     {#if issueText}
       <button
         type="button"
@@ -304,6 +289,22 @@
         >⏏ Zwolnij wymuszenia ({plc.forces.length})</button
       >
     {/if}
+    <div class="mode-switch" role="group" aria-label="Tryb programu">
+      <button
+        type="button"
+        class:active={mode === "edit"}
+        aria-pressed={mode === "edit"}
+        title="Edycja programu"
+        onclick={() => setMode("edit")}>✎ Edycja</button
+      >
+      <button
+        type="button"
+        class:active={mode === "simulation"}
+        aria-pressed={mode === "simulation"}
+        title="Symulacja: program tylko do odczytu; klikaj cewki, bity i bloki, aby wymuszać wartości"
+        onclick={() => setMode("simulation")}>▶ Symulacja</button
+      >
+    </div>
     <label class="ver-wrap" title="Wersja programu">
       <span>v</span>
       <input
@@ -430,11 +431,7 @@
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
     z-index: 5;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .editor-toolbar::-webkit-scrollbar {
-    display: none;
+    flex-wrap: wrap;
   }
   .block-title {
     display: flex;

@@ -26,6 +26,20 @@
       : [],
   );
 
+  /** The graph messages are shared with the English Main view and the logs. */
+  const POLISH: [RegExp, string][] = [
+    [/^Cyclic call: (.+)$/, "Programy wywołują się w kółko: $1"],
+    [/^Program (".+") is called more than once$/, "Program $1 jest wywoływany więcej niż raz"],
+    [/^Program (".+") is not called from Main$/, "Program $1 nie jest wywoływany z Main, więc nie działa"],
+    [/^(.+) calls (".+") more than once$/, "$1 wywołuje $2 więcej niż raz"],
+    [/^(.+) calls missing program (".+")$/, "$1 wywołuje program $2, którego nie ma"],
+    [/^(.+) cannot call Main \(entry point\)$/, "$1 nie może wywołać Main"],
+  ];
+  function inPolish(error: string): string {
+    const rule = POLISH.find(([pattern]) => pattern.test(error));
+    return rule ? error.replace(rule[0], rule[1]) : error;
+  }
+
   function toggle(targetId: string) {
     if (!unit) return;
     if (unit.calls.includes(targetId)) plc.removeProgramCall(unit.id, targetId);
@@ -64,7 +78,7 @@
           <div class="err-title"><Icon name="warning" size={14} /> Błędne wywołania</div>
           <ul>
             {#each errors as err}
-              <li>{err}</li>
+              <li>{inPolish(err)}</li>
             {/each}
           </ul>
         </div>
