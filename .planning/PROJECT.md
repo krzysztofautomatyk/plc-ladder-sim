@@ -4,7 +4,7 @@
 
 Desktopowy edytor i symulator LAD (Ladder Diagram) działający w czasie rzeczywistym, z wbudowanym slave'em Modbus TCP. Narzędzie szkoleniowe i laboratoryjne (Tauri v2, rdzeń w Rust, UI w Svelte 5). Nie jest certyfikowanym sterownikiem bezpieczeństwa.
 
-Obecny etap to utwardzenie istniejącej aplikacji, bez dodawania nowych funkcji.
+Etap utwardzał istniejącą aplikację bez nowych funkcji. Wyjątek zlecony przez użytkownika 2026-12-27: faza 5, prototyp serwera MCP tylko do odczytu.
 
 ## Core Value
 
@@ -35,6 +35,7 @@ Zachowanie symulatora jest przewidywalne także wtedy, gdy coś zawodzi: błąd 
 - ✓ Dokumentacja opisuje, czego łańcuch audytu nie wykrywa — Phase 3
 - ✓ Każda zmiana stanu z aplikacji zostawia wpis w dzienniku z autorem, adresem lub nazwą i wartością — Phase 4
 - ✓ Zapisy klienta Modbus są w dzienniku: pierwszy zapis i odmowa jako wpisy, kolejne jako liczba — Phase 4
+- ✓ Klient MCP czyta tagi symulatora przez opcjonalny serwer tylko do odczytu, domyślnie wyłączony i nieobecny w zwykłym wydaniu — Phase 5
 - ✓ 23 komendy Tauri zmieniające stan mają testy: sukces, błędne dane, wpis w audycie — Phase 4
 
 ### Active
@@ -43,7 +44,8 @@ Brak. Wszystkie wymagania tego etapu są zrealizowane.
 
 ### Out of Scope
 
-- Nowe instrukcje, języki PLC i inne nowe funkcje — etap dotyczy wyłącznie utwardzenia
+- Nowe instrukcje, języki PLC i inne nowe funkcje (poza fazą 5) — etap dotyczy utwardzenia
+- Zapis przez MCP, historia, dostęp z sieci, prawdziwe sterowniki — poza prototypem z fazy 5
 - HMAC lub klucz dla łańcucha audytu — wystarcza niezawodność; ograniczenie ochrony zostanie opisane
 - Certyfikacja bezpieczeństwa — projekt pozostaje narzędziem szkoleniowym
 - Aktualizacje zależności z gałęzi dependabot — osobny temat, nie należy do tego etapu
@@ -81,6 +83,7 @@ Brak. Wszystkie wymagania tego etapu są zrealizowane.
 | Wymuszenia z aplikacji i zmiany symboli trafiają do audytu | Każda zmiana stanu ma być odnotowana | ✓ Phase 4 |
 | Po zerowaniu Q wolno je wymusić przy stojącym silniku | Testowanie wyjść na postoju ma nadal działać | ✓ Phase 2 |
 | Stan timera i licznika należy do bloku (id i numer), nie do samego numeru | Nowy blok nie może załączyć wyjścia stanem usuniętego | ✓ Phase 2 |
+| Serwer MCP w procesie aplikacji, za cechą `industrial-mcp`, na oficjalnym `rmcp` | Odczyt z istniejącej pamięci bez odpytywania; zwykłe wydanie bez nowych zależności | ✓ Phase 5 |
 | 10 ostrzeżeń `cargo audit` przyjętych w `src-tauri/.cargo/audit.toml` zamiast aktualizacji do Tauri 2.13 | Wąska zmiana usuwa wszystkie podatności; aktualizacja Tauri wymaga sprawdzenia na Linuksie i Windows | ✓ Phase 01.1 |
 
 ## Evolution
@@ -101,4 +104,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-25 after Phase 4*
+*Last updated: 2026-12-27 after Phase 5*

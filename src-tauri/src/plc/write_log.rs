@@ -58,30 +58,41 @@ impl Kind {
 }
 
 /// What `Tally::note` asks the caller to record.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Noted {
+#[derive(Debug, PartialEq, Eq)]
+pub struct Noted<K = Kind> {
     /// Counts that became due, to be recorded before anything else.
-    pub counts: Vec<(Kind, u64)>,
+    pub counts: Vec<(K, u64)>,
     /// The event started a series, so it gets an entry of its own.
     pub first: bool,
 }
 
+// Not derived: that would ask for a default `K` as well.
+impl<K> Default for Noted<K> {
+    fn default() -> Self {
+        Self {
+            counts: Vec::new(),
+            first: false,
+        }
+    }
+}
+
 /// The events of one kind since its first one.
-struct Series {
-    kind: Kind,
+struct Series<K> {
+    kind: K,
     /// When the next count is due.
     due: Instant,
     /// Events since the last entry of this series.
     waiting: u64,
 }
 
-/// The series of all kinds. It reads no clock and knows no audit trail.
-pub struct Tally {
+/// The series of all kinds. It reads no clock and knows no audit trail. `K` is
+/// what tells the series apart; its values must be few, as each keeps a series.
+pub struct Tally<K = Kind> {
     period: Duration,
-    series: Vec<Series>,
+    series: Vec<Series<K>>,
 }
 
-impl Tally {
+impl<K: Copy + PartialEq> Tally<K> {
     pub fn new(period: Duration) -> Self {
         Self {
             period,
@@ -95,7 +106,7 @@ impl Tally {
 
     /// Counts that are due at `now`. A series that is due and counted nothing
     /// ends, so its next event is a first one again.
-    pub fn tick(&mut self, now: Instant) -> Vec<(Kind, u64)> {
+    pub fn tick(&mut self, now: Instant) -> Vec<(K, u64)> {
         let next = self.next_due(now);
         let mut counts = Vec::new();
         self.series.retain_mut(|series| {
@@ -113,7 +124,7 @@ impl Tally {
     }
 
     /// Takes `amount` events of `kind`.
-    pub fn note(&mut self, kind: Kind, amount: u64, now: Instant) -> Noted {
+    pub fn note(&mut self, kind: K, amount: u64, now: Instant) -> Noted<K> {
         let counts = self.tick(now);
         let due = self.next_due(now);
         let first = match self.series.iter_mut().find(|s| s.kind == kind) {
@@ -134,7 +145,7 @@ impl Tally {
     }
 
     /// Every count that waits; all series end.
-    pub fn flush(&mut self) -> Vec<(Kind, u64)> {
+    pub fn flush(&mut self) -> Vec<(K, u64)> {
         self.series
             .drain(..)
             .filter(|s| s.waiting > 0)

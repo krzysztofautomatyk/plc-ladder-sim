@@ -70,6 +70,7 @@ npm run dev
 | `TAURI_DEV_HOST` | Vite HMR host (optional) |
 | `PLC_MCP_TOKEN` | Bearer token of the dev MCP server, 32+ characters (`dev-mcp` builds only) |
 | `PLC_MCP_PORT` | Port of the dev MCP server (default `5030`) |
+| `PLC_INDUSTRIAL_MCP_CONFIG` | Configuration file of the read-only [industrial MCP server](INDUSTRIAL_MCP.md) (`industrial-mcp` builds only) |
 
 ```bash
 RUST_LOG=debug npm run tauri:dev

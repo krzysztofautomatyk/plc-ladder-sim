@@ -186,6 +186,8 @@ pub struct PlcEngine {
     /// Held for the whole of a scan and for every exit from RUN, so that no
     /// scan writes coils after they were cleared. Lock order: `scan_gate`, then
     /// `program`, then the memory areas. No event is sent while it is held.
+    /// Whoever takes it also marks an update of the image (`begin_update`), so
+    /// that a reader without the gate can tell a finished scan from a running one.
     scan_gate: Mutex<()>,
     /// Live active element set (last scan)
     last_active: RwLock<HashSet<String>>,
@@ -268,8 +270,11 @@ impl PlcEngine {
             return Err(EngineError::AlreadyRunning);
         }
         self.stop_flag.store(false, Ordering::SeqCst);
-        self.memory.clear_fault();
-        self.memory.set_run_state(PlcRunState::Run);
+        {
+            let _update = self.memory.begin_update();
+            self.memory.clear_fault();
+            self.memory.set_run_state(PlcRunState::Run);
+        }
 
         let engine = Arc::clone(self);
         let job: ScanJob = Box::new(move || {
@@ -310,6 +315,7 @@ impl PlcEngine {
                 {
                     // Through `leave_run`, so an earlier STOP stays a STOP.
                     let _gate = self.scan_gate.lock();
+                    let _update = self.memory.begin_update();
                     self.leave_run(Some((100, format!("runtime: {e}"))));
                 }
                 self.send_final_events(&events);
@@ -326,6 +332,7 @@ impl PlcEngine {
     fn finish_scan_thread(&self, release: impl FnOnce()) {
         {
             let _gate = self.scan_gate.lock();
+            let _update = self.memory.begin_update();
             self.leave_run(None);
         }
         release();
@@ -338,6 +345,7 @@ impl PlcEngine {
         // gate again at once and would starve STOP if it could not see this.
         self.stop_flag.store(true, Ordering::SeqCst);
         let _gate = self.scan_gate.lock();
+        let _update = self.memory.begin_update();
         self.leave_run(None);
     }
 
@@ -351,6 +359,7 @@ impl PlcEngine {
         if self.memory.run_state() != PlcRunState::Run {
             return;
         }
+        self.memory.forget_last_scan();
         self.memory.clear_coils();
         match fault {
             Some((code, message)) => self.memory.raise_fault(code, message),
@@ -368,6 +377,7 @@ impl PlcEngine {
         edges: &mut HashMap<String, bool>,
     ) -> ScanStep {
         let _gate = self.scan_gate.lock();
+        let _update = self.memory.begin_update();
         if self.stop_flag.load(Ordering::SeqCst) || self.memory.run_state() != PlcRunState::Run {
             // `stop` may still be waiting for the gate.
             self.leave_run(None);

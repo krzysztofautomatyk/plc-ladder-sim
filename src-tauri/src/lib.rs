@@ -8,6 +8,8 @@ mod close_guard;
 mod commands;
 #[cfg(all(feature = "dev-mcp", debug_assertions))]
 mod dev_mcp;
+#[cfg(feature = "industrial-mcp")]
+mod industrial_mcp;
 mod logbuf;
 mod plc;
 
@@ -32,6 +34,8 @@ fn on_exit<R: Runtime>(app: &AppHandle<R>) {
     if let Some(state) = app.try_state::<AppState>() {
         state.modbus.shut_down();
     }
+    #[cfg(feature = "industrial-mcp")]
+    industrial_mcp::shut_down(app);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -39,8 +43,10 @@ pub fn run() {
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("info,plc_ladder_sim_lib=debug"));
 
-    tracing_subscriber::registry()
-        .with(filter)
+    let subscribers = tracing_subscriber::registry().with(filter);
+    #[cfg(feature = "industrial-mcp")]
+    let subscribers = subscribers.with(industrial_mcp::sdk_log_filter());
+    subscribers
         .with(fmt::layer().with_target(true).with_thread_ids(true))
         .with(logbuf::layer())
         .init();
@@ -120,6 +126,9 @@ pub fn run() {
 
             #[cfg(all(feature = "dev-mcp", debug_assertions))]
             dev_mcp::start_from_env(app.handle().clone());
+
+            #[cfg(feature = "industrial-mcp")]
+            industrial_mcp::start_from_env(app.handle());
 
             Ok(())
         })
