@@ -9,7 +9,7 @@
  * complete a release that is published already. See docs/RELEASES.md.
  */
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -63,7 +63,8 @@ const npm = (command, args, env) =>
   run(command, args, { env, shell: process.platform === "win32" });
 
 function signingEnv() {
-  if (process.env.TAURI_SIGNING_PRIVATE_KEY) return process.env;
+  // Without a password the variable must still be there, or Tauri asks for one.
+  if (process.env.TAURI_SIGNING_PRIVATE_KEY) return { TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "", ...process.env };
   const file = join(homedir(), ".tauri", "plc-ladder-sim.key");
   if (!existsSync(file)) throw new Error(`no signing key: ${file}`);
   return {
@@ -139,16 +140,28 @@ function upload() {
   if (found.assets.some((a) => a.name === "latest.json")) {
     before = JSON.parse(read("gh", ["release", "download", tag, "-R", REPOSITORY, "-p", "latest.json", "-O", "-"]));
   }
-  const latest = latestJson(before, {
-    version: v,
-    notes: readFileSync(notes, "utf8"),
-    date: new Date().toISOString(),
-    signatures,
-  });
+  // One file after the other, the small installers first, and latest.json after
+  // each signed one: what has arrived can be used at once on a slow line.
+  const packages = files.filter((f) => !f.endsWith(".sig"));
+  packages.sort((x, y) => statSync(join(OUT, x)).size - statSync(join(OUT, y)).size);
   const latestFile = join(OUT, "latest.json");
-  writeFileSync(latestFile, JSON.stringify(latest, null, 2));
-  run("gh", ["release", "upload", tag, "-R", REPOSITORY, "--clobber",
-    ...files.map((f) => join(OUT, f)), latestFile]);
+  const send = (file) => run("gh", ["release", "upload", tag, "-R", REPOSITORY, "--clobber", file]);
+  const date = new Date().toISOString();
+  let latest = before;
+  for (const [at, name] of packages.entries()) {
+    console.log(`${at + 1}/${packages.length}: ${name}`);
+    send(join(OUT, name));
+    if (!signatures[name]) continue;
+    send(join(OUT, `${name}.sig`));
+    latest = latestJson(latest, {
+      version: v,
+      notes: readFileSync(notes, "utf8"),
+      date,
+      signatures: { [name]: signatures[name] },
+    });
+    writeFileSync(latestFile, JSON.stringify(latest, null, 2));
+    send(latestFile);
+  }
 
   // The sums of everything in the release, whichever computer put it there.
   const sums = release(tag)
