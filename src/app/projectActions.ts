@@ -51,6 +51,26 @@ export async function saveProjectNow(): Promise<boolean> {
   return (await plc.saveProject()) === null;
 }
 
+/** Auto Save: save the project/workspace if needed and persist the catalog. */
+export async function autoSaveNow(): Promise<boolean> {
+  if (!plc.autoSaveEnabled) return false;
+  const draftsDirty =
+    symbolDraft.isDirty() || modbusDraft.isMapDirty(plc.modbusMap) || allocationDraft.isDirty();
+  if (draftsDirty) {
+    if (!(await commitDrafts())) return false;
+    if (typeof plc.persistWorkspace === "function") await plc.persistWorkspace();
+  }
+  const saved = await plc.autoSaveProject();
+  if (!saved && draftsDirty) await plc.persistWorkspace();
+  return saved || draftsDirty;
+}
+
+export async function saveProjectAsNow(): Promise<boolean> {
+  if (!(await commitDrafts())) return false;
+  await plc.saveProjectAs();
+  return true;
+}
+
 export async function exportProjectNow(): Promise<void> {
   if (!(await commitDrafts())) return;
   await plc.exportProjectJson();

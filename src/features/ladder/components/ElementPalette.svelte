@@ -71,7 +71,7 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: #5a6570;
+    color: var(--text-muted);
     padding: 8px 4px 3px;
   }
   .instr-item {
@@ -80,17 +80,17 @@
     gap: 6px;
     align-items: center;
     text-align: left;
-    border: 1px solid #c5ccd2;
-    background: #fff;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
     padding: 4px 6px;
     border-radius: 2px;
     cursor: grab;
     font-size: 11px;
-    color: #1a1a1a;
+    color: var(--text);
   }
   .instr-item:hover {
     border-color: #0078a8;
-    background: #e8f4fa;
+    background: var(--accent-soft);
   }
   .instr-item:active {
     cursor: grabbing;
@@ -111,7 +111,7 @@
     font-family: Consolas, monospace;
     font-weight: 700;
     font-size: 16px;
-    color: #005f87;
+    color: var(--accent-text);
   }
   .lbl {
     font-weight: 500;

@@ -4,10 +4,14 @@ import {
   clampColumnWidth,
   createDefaultWatchTables,
   createWatchTable,
+  fitColumnWidths,
+  FIT_MIN_COLUMN_WIDTH,
   normalizeWatchTables,
   parseProjectFile,
   resizeWidths,
+  resizedColumnWidths,
   resolveWatchAddress,
+  WATCH_COLUMN_CHOICES,
   watchTablesContent,
 } from "./watchTables";
 
@@ -52,7 +56,9 @@ describe("watch / force table helpers", () => {
     expect(resolveWatchAddress("", tags)).toBeNull();
   });
 
-  it("resizes widths for 2/4/6/8 columns and clamps them", () => {
+  it("supports 1–10 columns and clamps widths", () => {
+    expect(WATCH_COLUMN_CHOICES).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    for (const n of [1, 5, 10] as const) expect(resizeWidths([], n)).toHaveLength(n);
     const widths = resizeWidths([260], 6);
     expect(widths).toHaveLength(6);
     expect(widths[0]).toBe(260);
@@ -60,6 +66,51 @@ describe("watch / force table helpers", () => {
     expect(clampColumnWidth(20)).toBe(120);
     expect(clampColumnWidth(5000)).toBe(720);
     expect(clampColumnWidth(Number.NaN)).toBe(230);
+  });
+
+  it("fits column widths to available space, keeping proportions and a readable minimum", () => {
+    // Unmeasured container falls back to stored widths.
+    expect(fitColumnWidths([210, 260, 230, 240], 0)).toEqual([210, 260, 230, 240]);
+
+    // Wide container: columns grow proportionally and fill the whole width.
+    const wide = fitColumnWidths([210, 260, 230, 240], 1200);
+    expect(wide.reduce((a, b) => a + b, 0)).toBe(1200);
+    expect(wide).toEqual([268, 332, 294, 306]);
+
+    // Narrow docked panel: store's 4×230 shrinks to the available content width.
+    const docked = fitColumnWidths([230, 230, 230, 230], 310);
+    expect(docked).toEqual([78, 78, 77, 77]);
+    expect(FIT_MIN_COLUMN_WIDTH).toBe(72);
+
+    // Weighted columns that would fall under the minimum get the minimum,
+    // while the remaining width is shared by the wider columns.
+    const mixed = fitColumnWidths([120, 120, 720], 600);
+    expect(mixed).toEqual([75, 75, 450]);
+    expect(mixed.reduce((a, b) => a + b, 0)).toBe(600);
+    const narrowOne = fitColumnWidths([120, 120, 720], 400);
+    expect(narrowOne[0]).toBe(72);
+    expect(narrowOne[1]).toBe(72);
+    expect(narrowOne[2]).toBe(256);
+    expect(narrowOne.reduce((a, b) => a + b, 0)).toBe(400);
+
+    // Too many columns for the room: keep readable minimum and let it scroll.
+    expect(fitColumnWidths(new Array(10).fill(230), 310)).toEqual(
+      new Array(10).fill(FIT_MIN_COLUMN_WIDTH),
+    );
+  });
+
+  it("drag-resizes one fitted column while others absorb the change", () => {
+    const base = [230, 230, 230, 230];
+    const next = resizedColumnWidths(base, 800, 0, 100);
+    const before = fitColumnWidths(base, 800);
+    const after = fitColumnWidths(next, 800);
+    expect(before).toEqual([200, 200, 200, 200]);
+    expect(after[0]).toBe(300);
+    expect(after.reduce((a, b) => a + b, 0)).toBe(800);
+    expect(Math.min(...after.slice(1))).toBeGreaterThanOrEqual(FIT_MIN_COLUMN_WIDTH);
+
+    // Single column always fills the available width.
+    expect(resizedColumnWidths([230], 800, 0, 100)).toEqual([230]);
   });
 
   it("normalizes malformed imported tables and content tracks width/items", () => {
@@ -76,6 +127,12 @@ describe("watch / force table helpers", () => {
     expect(normalized[0].columnWidths).toHaveLength(8);
     expect(normalized[0].columnWidths[0]).toBe(300);
     expect(normalized[0].sections[0].items).toHaveLength(1);
+
+    // 1–10 are valid; 0 and 11 fall back to the default of 4 columns.
+    expect(normalizeWatchTables([{ name: "One", columns: 1 }])[0].columns).toBe(1);
+    expect(normalizeWatchTables([{ name: "Ten", columns: 10 }])[0].columnWidths).toHaveLength(10);
+    expect(normalizeWatchTables([{ name: "Zero", columns: 0 }])[0].columns).toBe(4);
+    expect(normalizeWatchTables([{ name: "Eleven", columns: 11 }])[0].columns).toBe(4);
 
     const table = createWatchTable("T", 4);
     const before = watchTablesContent([table]);
@@ -180,6 +237,37 @@ describe("watch / force table helpers", () => {
       JSON.stringify({ ...base, layout: { splitView: true, splitRatio: 9 } }),
     );
     expect(extreme.project?.layout?.splitRatio).toBe(0.8);
+  });
+
+  it("creates default Watch tables with stable tag references and backfills migrated items", () => {
+    const defaultTables = createDefaultWatchTables(tags);
+    const items = defaultTables[0].sections.flatMap((s) => s.items);
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((i) => typeof i.tagId === "string" && i.tagId.length > 0)).toBe(true);
+
+    const legacy = {
+      schema: "plc-ladder-sim-project",
+      version: 1,
+      savedAt: "2026-12-27T10:00:00.000Z",
+      name: "P",
+      program: { name: "P", version: "1.0.0", description: "", rungs: [], metadata: {} },
+      tags,
+      modbusMap: { entries: [], identity_fallback: true, write_protect_mode: "strict" },
+      memoryConfig: { inputs: 8, outputs: 8, markers: 8, data16: 8, data32: 0, internal16: 8, timers: 1, counters: 1 },
+      seeds: [],
+      watchTables: [
+        {
+          id: "w1",
+          name: "Legacy",
+          columns: 4,
+          columnWidths: [230, 230, 230, 230],
+          sections: [{ id: "s1", name: "S", items: [{ id: "i1", address: "I0" }] }],
+        },
+      ],
+    };
+    const parsed = parseProjectFile(JSON.stringify(legacy));
+    const tagI0 = tags.find((t) => t.area === "discrete" && t.index === 0)!;
+    expect(parsed.project?.watchTables[0].sections[0].items[0].tagId).toBe(tagI0.id);
   });
 
   it("parses a saved project and fills missing watch tables from tags", () => {

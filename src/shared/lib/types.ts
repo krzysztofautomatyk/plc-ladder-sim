@@ -110,6 +110,30 @@ export interface LadderProgram {
 
 export type PlcRunState = "stop" | "run" | "fault";
 
+/** One PLC program unit in a project. Main is the non-removable entry point. */
+export interface PlcProgramUnit {
+  id: string;
+  name: string;
+  kind: "main" | "program";
+  description: string;
+  /** Ordered program ids invoked after this program's own rungs. */
+  calls: string[];
+  program: LadderProgram;
+}
+
+export type ThemeMode = "system" | "light" | "dark";
+export type WatchDock = "docked" | "floating" | "hidden";
+
+/** Workspace catalog saved atomically in the app data folder (crash recovery). */
+export interface WorkspaceFile {
+  schema: "plc-ladder-sim-workspace";
+  version: 1;
+  projects: ProjectFile[];
+  favorites: string[];
+  lastProjectId: string | null;
+  theme?: ThemeMode;
+}
+
 export interface MemorySnapshot {
   coils: boolean[];
   discrete_inputs: boolean[];
@@ -133,6 +157,15 @@ export interface MemorySnapshot {
   program_version: string;
   fault_code: number;
   fault_message: string;
+}
+
+/** One active process-image force (overrides reads until released). */
+export interface ForceRecord {
+  area: MemArea;
+  index: number;
+  /** Bit 0–15 inside a word area; absent for whole words and bit areas. */
+  bit?: number | null;
+  value: number;
 }
 
 export interface SimStatus {
@@ -397,10 +430,11 @@ export type AppView =
   | "audit"
   | "watch"
   | "logs"
+  | "diagnostics"
   | "memory"
   | "alloc";
 
-export type WatchColumns = 2 | 4 | 6 | 8;
+export type WatchColumns = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type WatchAccess = "ro" | "rw";
 export type WatchColorCondition = "always" | "on" | "off";
 /** How clicking a read/write bit works in the watch table. */
@@ -416,11 +450,16 @@ export interface WatchColor {
   foreground: string;
 }
 
-/** One live variable slot in a Watch/Force table. */
+/**
+ * Single source of truth for one variable slot in a Watch/Force table. A tag id
+ * keeps the reference stable when the tag is renamed or moved in memory.
+ */
 export interface WatchItem {
   id: string;
   /** Canonical address (I0, Q4, M12, R20, MR3, IW0, TV0, CV0 …). */
   address: string;
+  /** Stable PLC tag reference; address is the fallback for raw addresses. */
+  tagId?: string;
   /** Access in this watch table: read only or read/write (force allowed). */
   access?: WatchAccess;
   /** Palette colour id used for this cell. */
@@ -458,14 +497,27 @@ export interface ProjectLayout {
   splitRatio: number;
   /** Last Watch/Force screen: full editor or clean work view. */
   watchMode?: WatchViewMode;
+  /** How the Watch/Force panel is presented (default docked). */
+  watchDock?: WatchDock;
+  /** Width of the docked panel in pixels. */
+  watchWidth?: number;
+  /** Position/size of a floating Watch/Force panel. */
+  watchFloating?: { x: number; y: number; width: number; height: number };
 }
 
-/** Complete saved/exported project (app data, import/export menu). */
+/** Complete saved/exported project (.plcproj / app data). Version 1 is migrated. */
 export interface ProjectFile {
   schema: "plc-ladder-sim-project";
-  version: 1;
+  version: 1 | 2;
+  /** Stable ProjectId (v2; v1 migrations derive a deterministic one). */
+  id?: string;
+  format?: "plcproj";
   savedAt: string;
   name: string;
+  /** v2: all real PLC programs, Main included. */
+  programs?: PlcProgramUnit[];
+  mainProgramId?: string;
+  /** Legacy mirror of the active user program (v1 compatibility). */
   program: LadderProgram;
   tags: PlcSymbol[];
   modbusMap: ModbusMapSnapshot;

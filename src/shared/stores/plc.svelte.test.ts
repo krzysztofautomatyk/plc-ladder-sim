@@ -308,6 +308,29 @@ describe("busy Modbus port", () => {
   );
 });
 
+describe("jumpToRung (Search usage navigation)", () => {
+  it("opens the target program, selects its network and requests editor focus", async () => {
+    const { plc } = await freshStore();
+    const unit = plc.programs.find((p) => p.kind === "program")!;
+    const rung = unit.program.rungs[1]!;
+
+    expect(plc.jumpToRung(unit.id, rung.id, "cmp1")).toBe(true);
+    expect(plc.activeProgramId).toBe(unit.id);
+    expect(plc.view).toBe("ladder");
+    expect(plc.selectedRungId).toBe(rung.id);
+    expect(plc.selectedBranch).toBeNull();
+    expect(plc.selectedParallel).toBeNull();
+    expect(plc.rungFocusRequest).toMatchObject({
+      rungId: rung.id,
+      elementId: "cmp1",
+    });
+
+    const seq = plc.rungFocusRequest?.seq;
+    expect(plc.jumpToRung("missing-program", rung.id)).toBe(false);
+    expect(plc.rungFocusRequest?.seq).toBe(seq);
+  });
+});
+
 describe("timer numbers of inserted blocks", () => {
   type Plc = Awaited<ReturnType<typeof freshStore>>["plc"];
 

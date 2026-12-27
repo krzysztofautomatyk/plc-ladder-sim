@@ -4530,4 +4530,34 @@ mod tests {
             );
         }
     }
+
+    /// Micro-benchmark of the deterministic scan loop without a clock thread.
+    /// Run: `cargo test --release --lib bench_scan_loop -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "performance benchmark; run manually with --release --ignored --nocapture"]
+    fn bench_scan_loop() {
+        let program = compile(demo_program()).unwrap();
+        let mut run = OfflineRun::new(program);
+        run.put(MemArea::Discrete, 0, 1);
+        run.put(MemArea::Holding, 40, 100);
+        run.put(MemArea::Holding, 41, 50);
+        for _ in 0..5_000 {
+            run.scan(20).unwrap();
+        }
+        let scans: u32 = 500_000;
+        let start = Instant::now();
+        for i in 0..scans {
+            if i == scans / 2 {
+                run.put(MemArea::Discrete, 1, 1);
+            }
+            run.scan(20).unwrap();
+        }
+        let elapsed = start.elapsed();
+        let avg_ns = elapsed.as_nanos() as f64 / f64::from(scans);
+        let per_sec = f64::from(scans) / elapsed.as_secs_f64();
+        println!(
+            "BENCH_SCAN scans={scans} total_ms={:.2} avg_ns={avg_ns:.1} scans_per_s={per_sec:.0}",
+            elapsed.as_secs_f64() * 1000.0
+        );
+    }
 }

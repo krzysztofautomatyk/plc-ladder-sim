@@ -1,0 +1,325 @@
+// Automated E2E smoke/regression suite (Playwright Core + system Chrome/Chromium).
+//
+//   npm run test:e2e
+//
+// It builds and serves the real production bundle (Vite preview) with the
+// browser mock backend, then drives the UI: project switching/isolation, persist
+// last project, Main entry point and cycle detection/fix, Watch/Force
+// Edycja/Praca, columns 1–10, dock/float/hide and Light/Dark/System themes.
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const PORT = Number(process.env.E2E_PORT ?? 4180);
+const BASE = `http://127.0.0.1:${PORT}/`;
+
+function findBrowser() {
+  const candidates = [
+    process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
+    process.env.CHROME_PATH,
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/opt/google/chrome/chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+  ].filter(Boolean);
+  return candidates.find((p) => existsSync(p));
+}
+
+async function waitForServer(url, timeoutMs = 15000) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return;
+    } catch {
+      // not ready yet
+    }
+    await sleep(150);
+  }
+  throw new Error(`preview server did not start at ${url}`);
+}
+
+const steps = [];
+function check(condition, message) {
+  if (!condition) throw new Error(`E2E assertion failed: ${message}`);
+  steps.push(message);
+}
+
+const viteBin = `${root}/node_modules/vite/bin/vite.js`;
+const server = spawn(process.execPath, [viteBin, "preview", "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"], {
+  cwd: root,
+  stdio: ["ignore", "pipe", "pipe"],
+});
+let serverLog = "";
+server.stdout.on("data", (d) => (serverLog += d));
+server.stderr.on("data", (d) => (serverLog += d));
+
+let browser;
+let failure = null;
+const consoleErrors = [];
+const pageErrors = [];
+
+try {
+  await waitForServer(BASE);
+  const executablePath = findBrowser();
+  if (!executablePath) {
+    throw new Error(
+      "no Chrome/Chromium found; set PLAYWRIGHT_CHROMIUM_EXECUTABLE to run E2E",
+    );
+  }
+  browser = await chromium.launch({ executablePath, headless: true });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error" && !m.text().includes("favicon")) consoleErrors.push(m.text());
+  });
+
+  await page.goto(BASE, { waitUntil: "load" });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: "load" });
+  await page.locator(".fav-item").first().waitFor();
+
+  // ── Startup and favorites ────────────────────────────────────────────────
+  const favorites = await page.locator(".fav-item .fav-name").allTextContents();
+  check(favorites.length === 3, "fresh workspace shows 3 favorite starter projects");
+  check(
+    favorites.some((n) => n.includes("Transport 5 Stations")) &&
+      favorites.some((n) => n.includes("Water_Tank_Dual_Pump")) &&
+      favorites.some((n) => n.includes("Demo Start Stop")),
+    "favorite projects are Transport, Water Tank and Demo",
+  );
+  const startup = await page.evaluate(() => {
+    const n = performance.getEntriesByType("navigation")[0];
+    return {
+      domContentLoadedMs: Math.round(n.domContentLoadedEventEnd),
+      loadMs: Math.round(n.loadEventEnd),
+      domNodes: document.getElementsByTagName("*").length,
+      heapMB: performance.memory
+        ? Number((performance.memory.usedJSHeapSize / 1048576).toFixed(2))
+        : null,
+    };
+  });
+
+  // ── Project switching + isolation + persistence ──────────────────────────
+  await page.locator(".fav-item", { hasText: "Transport 5 Stations" }).click();
+  await page.locator(".nav-project-heading strong", { hasText: "Transport 5 Stations" }).waitFor();
+  const transportPrograms = await page.locator(".nav-group").first().locator(".nav-item .nav-label").allTextContents();
+  check(
+    ["Main", "Transport", "Operator", "Auxiliary"].every((n) => transportPrograms.includes(n)),
+    "Transport project lists Main + Transport + Operator + Auxiliary",
+  );
+  check(
+    (await page.locator(".wf-tab").allTextContents()).some((t) => t.includes("Line — Full")),
+    "Transport project has its own Watch/Force table",
+  );
+
+  // One-click switch to Demo: different program set, then back to Transport.
+  const switchStart = Date.now();
+  await page.locator(".fav-item", { hasText: "Demo Start Stop" }).click();
+  await page.locator(".nav-project-heading strong", { hasText: "Demo Start Stop" }).waitFor();
+  const switchMeasured = Date.now() - switchStart;
+  const demoPrograms = await page.locator(".nav-group").first().locator(".nav-item .nav-label").allTextContents();
+  check(
+    demoPrograms.includes("Main") && demoPrograms.includes("Demo_Start_Stop") && !demoPrograms.includes("Transport"),
+    "Demo project is isolated from Transport programs",
+  );
+  await page.locator(".fav-item", { hasText: "Transport 5 Stations" }).click();
+  await page.locator(".nav-project-heading strong", { hasText: "Transport 5 Stations" }).waitFor();
+  check(
+    (await page.locator(".nav-group").first().locator(".nav-item .nav-label").allTextContents()).includes("Transport"),
+    "switching back restores the Transport project",
+  );
+
+  // Reload restores the last project + favorites from the persisted workspace.
+  await page.reload({ waitUntil: "load" });
+  await page.locator(".nav-project-heading strong", { hasText: "Transport 5 Stations" }).waitFor();
+  check(
+    (await page.locator(".fav-item").count()) === 3,
+    "last project and favorites survive a reload",
+  );
+
+  // ── Main entry point + call graph cycle detect/fix ───────────────────────
+  const navProgram = (name) =>
+    page.locator(".nav-item").filter({ has: page.locator(".nav-label", { hasText: new RegExp(`^${name}$`) }) });
+  await navProgram("Main").click();
+  await page.locator(".main-view").waitFor();
+  const mainText = await page.locator(".main-view").innerText();
+  check(
+    mainText.includes("ENTRY POINT") &&
+      mainText.includes("Transport") &&
+      mainText.includes("Operator") &&
+      mainText.includes("Auxiliary"),
+    "Main view shows mandatory entry point and real called programs",
+  );
+
+  // Create cycle: Operator → Transport (Main already calls Transport).
+  async function openCalls(programName) {
+    await navProgram(programName).click();
+    await page.locator(".editor-toolbar button", { hasText: "Calls" }).click();
+    await page.locator(".calls-dialog").waitFor();
+  }
+  async function toggleCall(targetName) {
+    await page.locator(".calls-dialog .call-pick", { hasText: targetName }).first().click();
+  }
+  await openCalls("Operator");
+  await toggleCall("Transport");
+  await page.locator(".calls-dialog").waitFor();
+  await page.locator(".calls-dialog .force-x").click();
+
+  // Transport → Operator closes the cycle.
+  await openCalls("Transport");
+  await toggleCall("Operator");
+  await page.locator(".calls-dialog .call-errors", { hasText: "Cyclic call" }).waitFor();
+  check(true, "Program Calls dialog detects a cyclic call");
+  await page.locator(".calls-dialog .force-x").click();
+
+  await navProgram("Main").click();
+  await page.locator(".graph-errors", { hasText: "Cyclic call" }).waitFor();
+  check(true, "Main view displays the call graph error");
+  await page.locator(".tb-btn", { hasText: "Start PLC" }).click();
+  await page.locator(".toast-message", { hasText: /Cyclic call|Program not loaded/ }).waitFor();
+  check(
+    (await page.locator(".statusbar").innerText()).includes("PLC: STOP"),
+    "PLC refuses RUN for a cyclic call graph",
+  );
+
+  // Fix the cycle: remove both extra calls.
+  await openCalls("Transport");
+  await toggleCall("Operator");
+  await page.locator(".calls-dialog .force-x").click();
+  await openCalls("Operator");
+  await toggleCall("Transport");
+  await page.locator(".calls-dialog .force-x").click();
+  await navProgram("Main").click();
+  await page.locator(".main-view").waitFor();
+  check((await page.locator(".graph-errors").count()) === 0, "fixing calls clears Main graph errors");
+
+  // ── Watch / Force: Edycja/Praca, columns 1–10, dock/float/hide ──────────
+  const watch = page.locator(".watch-dock .wf-view");
+  const modes = await page.locator(".wf-mode-switch button").allTextContents();
+  check(
+    modes.some((t) => t.includes("Edycja")) && modes.some((t) => t.includes("Praca")),
+    "Watch/Force shows Edycja and Praca modes",
+  );
+  check(
+    !/Monitor Mode|Force Mode/.test(await watch.innerText()),
+    "Watch/Force has no Monitor/Force Mode controls",
+  );
+  check((await page.locator(".wf-toolbar").count()) === 0, "Praca hides editing controls");
+  await page.locator(".wf-mode-switch button", { hasText: "Edycja" }).click();
+  await page.locator(".wf-toolbar").waitFor();
+  const colButtons = await page.locator(".wf-col-btn").allTextContents();
+  check(
+    colButtons.map((s) => s.trim()).join(",") === "1,2,3,4,5,6,7,8,9,10",
+    "Watch table offers column counts 1–10",
+  );
+  await page.locator(".wf-col-btn", { hasText: /^10$/ }).click();
+  await page.waitForFunction(() => {
+    const el = document.querySelector(".wf-grid");
+    return el && getComputedStyle(el).gridTemplateColumns.split(" ").length === 10;
+  });
+  check(true, "selecting 10 columns updates the table grid to 10 columns");
+  await page.locator(".wf-col-btn", { hasText: /^1$/ }).click();
+  await page.waitForFunction(() => {
+    const el = document.querySelector(".wf-grid");
+    return el && getComputedStyle(el).gridTemplateColumns.split(" ").length === 1;
+  });
+  check(true, "selecting 1 column updates the table grid to 1 column");
+  await page.locator(".wf-col-btn", { hasText: /^2$/ }).click();
+  await page.locator(".wf-mode-switch button", { hasText: "Praca" }).click();
+  await page.waitForFunction(() => !document.querySelector(".wf-toolbar"));
+  check(true, "Praca hides editing controls again");
+
+  // Section menu (⋯) with Pokaż/Ukryj on each section.
+  await page.locator(".wf-sec-more .wf-more-btn").first().click();
+  const sectionMenu = page.locator(".wf-sec-menu").first();
+  await sectionMenu.waitFor();
+  check((await sectionMenu.innerText()).includes("Ukryj"), "section ⋯ menu exposes Pokaż/Ukryj");
+  await sectionMenu.locator("button", { hasText: /^Ukryj$/ }).click();
+  const collapsed = await page.locator(".wf-sec-head.sec-hidden").count();
+  check(collapsed >= 1, "section menu Ukryj collapses the section");
+  await page.locator(".wf-sec-more .wf-more-btn").first().click();
+  await page.locator(".wf-sec-menu").first().locator("button", { hasText: /^Pokaż$/ }).click();
+  check((await page.locator(".wf-sec-head.sec-hidden").count()) === 0, "section menu Pokaż expands it");
+
+  // Hide/restore and undock/dock.
+  await page.locator('button[title="Hide Watch / Force panel"]').click();
+  await page.waitForFunction(() => !document.querySelector(".watch-dock"));
+  await page.locator(".tb-btn", { hasText: "Watch / Force" }).click();
+  await page.locator(".watch-dock").waitFor();
+  check(true, "Watch/Force panel can be hidden and restored from the toolbar");
+  await page.locator('button[title="Undock Watch / Force (floating)"]').click();
+  await page.locator(".watch-floating").waitFor();
+  await page.locator('button[title="Dock Watch / Force on the right"]').click();
+  await page.locator(".watch-dock").waitFor();
+  check(true, "Watch/Force panel can be undocked and docked again");
+
+  // ── Themes Light / Dark / System ─────────────────────────────────────────
+  async function setTheme(label) {
+    await page.locator(".app-menu-btn", { hasText: /^View$/ }).click();
+    await page.getByRole("menuitemradio", { name: new RegExp(label) }).click();
+    const expected = label.split(" ")[0].toLowerCase();
+    await page.waitForFunction((t) => document.documentElement.dataset.theme === t, expected);
+    await page.waitForFunction((t) => {
+      try {
+        return JSON.parse(localStorage.getItem("plc-sim-workspace") ?? "{}").theme === t;
+      } catch {
+        return false;
+      }
+    }, expected);
+  }
+  const bg = () => page.evaluate(() => getComputedStyle(document.getElementById("app")).backgroundColor);
+  const lightBg = await bg();
+  await setTheme("Dark Theme");
+  const darkBg = await bg();
+  check(lightBg !== darkBg, "Dark theme changes rendered background tokens");
+  await setTheme("Light Theme");
+  check((await bg()) === lightBg, "Light theme restores light background tokens");
+  await setTheme("System Theme");
+  const savedTheme = await page.evaluate(
+    () => JSON.parse(localStorage.getItem("plc-sim-workspace") ?? "{}").theme,
+  );
+  check(savedTheme === "system", "selected theme is persisted in the workspace");
+
+  // ── Result ───────────────────────────────────────────────────────────────
+  if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);
+  const relevantConsoleErrors = consoleErrors.filter((e) => !e.includes("favicon"));
+  if (relevantConsoleErrors.length) {
+    throw new Error(`console errors: ${relevantConsoleErrors.slice(0, 3).join(" | ")}`);
+  }
+  console.log(
+    JSON.stringify(
+      {
+        status: "PASS",
+        checks: steps.length,
+        startup,
+        projectSwitchMs: switchMeasured,
+        themes: { lightBg, darkBg },
+      },
+      null,
+      2,
+    ),
+  );
+} catch (e) {
+  failure = e;
+  console.error("E2E FAILED:", e instanceof Error ? e.message : e);
+  console.error("passed checks so far:", steps.length, steps.slice(-3));
+  if (pageErrors.length) console.error("page errors:", pageErrors);
+  if (consoleErrors.length) console.error("console errors:", consoleErrors.slice(0, 5));
+  if (serverLog.trim()) console.error("preview log tail:", serverLog.trim().split("\n").slice(-8).join("\n"));
+} finally {
+  await browser?.close().catch(() => {});
+  server.kill("SIGTERM");
+  await sleep(150);
+  if (failure) process.exit(1);
+}

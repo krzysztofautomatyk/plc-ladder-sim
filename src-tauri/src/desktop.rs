@@ -18,6 +18,8 @@ const MAX_BYTES: usize = 20 * 1024 * 1024;
 const MAX_NAME: usize = 100;
 /// The user's saved project, restored when the app opens again.
 const PROJECT_FILE: &str = "project.json";
+/// All projects of the workspace (catalog, favorites, last project, UI prefs).
+const WORKSPACE_FILE: &str = "workspace.json";
 
 #[derive(Debug, Serialize)]
 pub struct AppInfo {
@@ -183,14 +185,15 @@ pub fn save(folder: &Path, name: &str, content: &str) -> Result<SavedFile, Strin
     Err("there are too many files with this name".into())
 }
 
-/// Saves the current project JSON in the app data folder (overwrites the previous one).
-fn save_project_in(folder: &Path, content: &str) -> Result<String, String> {
+/// Atomic save with one-generation backup: the previous file becomes `<name>.bak`
+/// before the temporary file replaces it. A crash leaves either old or new data.
+fn save_atomic(folder: &Path, name: &str, content: &str) -> Result<String, String> {
     if content.len() > MAX_BYTES {
         return Err("the project file is too large".into());
     }
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    let path = folder.join(PROJECT_FILE);
-    let tmp = folder.join(format!("{PROJECT_FILE}.tmp"));
+    let path = folder.join(name);
+    let tmp = folder.join(format!("{name}.tmp"));
     let write = (|| -> std::io::Result<()> {
         let mut file = std::fs::File::create(&tmp)?;
         file.write_all(content.as_bytes())?;
@@ -199,6 +202,31 @@ fn save_project_in(folder: &Path, content: &str) -> Result<String, String> {
     if let Err(e) = write {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("{}: {e}", tmp.display()));
+    }
+    if path.is_file() && read_valid_json(&path).is_some() {
+        let backup = folder.join(format!("{name}.bak"));
+        let backup_tmp = folder.join(format!("{name}.bak.tmp"));
+        let result = (|| -> std::io::Result<()> {
+            std::fs::copy(&path, &backup_tmp)?;
+            std::fs::File::open(&backup_tmp)?.sync_all()?;
+            match std::fs::rename(&backup_tmp, &backup) {
+                Ok(()) => Ok(()),
+                Err(first) => {
+                    if backup.exists() {
+                        std::fs::remove_file(&backup)?;
+                        std::fs::rename(&backup_tmp, &backup)?;
+                        Ok(())
+                    } else {
+                        Err(first)
+                    }
+                }
+            }
+        })();
+        if let Err(e) = result {
+            let _ = std::fs::remove_file(&backup_tmp);
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("{}: {e}", backup.display()));
+        }
     }
     if let Err(first) = std::fs::rename(&tmp, &path) {
         // On Windows a rename over an existing file fails; replace it explicitly.
@@ -219,18 +247,46 @@ fn save_project_in(folder: &Path, content: &str) -> Result<String, String> {
     Ok(path.display().to_string())
 }
 
-fn load_project_in(folder: &Path) -> Result<Option<String>, String> {
-    let path = folder.join(PROJECT_FILE);
+fn read_valid_json(path: &Path) -> Option<String> {
     if !path.is_file() {
-        return Ok(None);
+        return None;
     }
-    let meta = std::fs::metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let meta = std::fs::metadata(path).ok()?;
     if meta.len() > MAX_BYTES as u64 {
-        return Err("the project file is too large".into());
+        return None;
     }
-    std::fs::read_to_string(&path)
-        .map(Some)
-        .map_err(|e| format!("{}: {e}", path.display()))
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str::<serde_json::Value>(&text).ok()?;
+    Some(text)
+}
+
+/// Reads a saved JSON document and falls back to its backup when the main file
+/// is missing or damaged — crash recovery after an interrupted write.
+fn load_with_recovery(folder: &Path, name: &str) -> Result<Option<String>, String> {
+    let path = folder.join(name);
+    let backup = folder.join(format!("{name}.bak"));
+    if let Some(text) = read_valid_json(&path) {
+        return Ok(Some(text));
+    }
+    if let Some(text) = read_valid_json(&backup) {
+        return Ok(Some(text));
+    }
+    if path.is_file() {
+        return Err(format!("{}: not valid project JSON", path.display()));
+    }
+    if backup.is_file() {
+        return Err(format!("{}: not valid project JSON", backup.display()));
+    }
+    Ok(None)
+}
+
+/// Saves the current project JSON in the app data folder (overwrites the previous one).
+fn save_project_in(folder: &Path, content: &str) -> Result<String, String> {
+    save_atomic(folder, PROJECT_FILE, content)
+}
+
+fn load_project_in(folder: &Path) -> Result<Option<String>, String> {
+    load_with_recovery(folder, PROJECT_FILE)
 }
 
 /// Saves the project in the app data folder and gives the file path.
@@ -243,6 +299,18 @@ pub fn save_project<R: Runtime>(app: &AppHandle<R>, content: &str) -> Result<Str
 pub fn load_project<R: Runtime>(app: &AppHandle<R>) -> Result<Option<String>, String> {
     let folder = app.path().app_data_dir().map_err(|e| e.to_string())?;
     load_project_in(&folder)
+}
+
+/// Saves the whole workspace (all projects, favorites, last project) atomically.
+pub fn save_workspace<R: Runtime>(app: &AppHandle<R>, content: &str) -> Result<String, String> {
+    let folder = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    save_atomic(&folder, WORKSPACE_FILE, content)
+}
+
+/// Reads the workspace, falling back to its backup after damage.
+pub fn load_workspace<R: Runtime>(app: &AppHandle<R>) -> Result<Option<String>, String> {
+    let folder = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    load_with_recovery(&folder, WORKSPACE_FILE)
 }
 
 /// The file that `show` may show. The window cannot name another one.
@@ -376,6 +444,78 @@ mod tests {
         assert_eq!(
             load_project_in(&dir).unwrap().as_deref(),
             Some("{\"name\":\"two\"}")
+        );
+    }
+
+    #[test]
+    fn damaged_project_falls_back_to_its_backup() {
+        let folder = Folder::new();
+        let dir = folder.0.join("app-data");
+        save_project_in(&dir, "{\"name\":\"one\"}").unwrap();
+        save_project_in(&dir, "{\"name\":\"two\"}").unwrap();
+        assert_eq!(
+            load_project_in(&dir).unwrap().as_deref(),
+            Some("{\"name\":\"two\"}")
+        );
+        std::fs::write(dir.join("project.json"), "{broken").unwrap();
+        assert_eq!(
+            load_project_in(&dir).unwrap().as_deref(),
+            Some("{\"name\":\"one\"}")
+        );
+        std::fs::remove_file(dir.join("project.json")).unwrap();
+        assert_eq!(
+            load_project_in(&dir).unwrap().as_deref(),
+            Some("{\"name\":\"one\"}")
+        );
+        std::fs::write(dir.join("project.json.bak"), "not json").unwrap();
+        assert!(load_project_in(&dir).is_err());
+    }
+
+    #[test]
+    fn corrupt_primary_does_not_destroy_the_good_backup_on_the_next_save() {
+        let folder = Folder::new();
+        let dir = folder.0.join("app-data");
+        save_project_in(&dir, "{\"name\":\"one\"}").unwrap();
+        save_project_in(&dir, "{\"name\":\"two\"}").unwrap();
+        std::fs::write(dir.join("project.json"), "{broken").unwrap();
+        assert_eq!(
+            load_project_in(&dir).unwrap().as_deref(),
+            Some("{\"name\":\"one\"}")
+        );
+
+        // Saving after a damaged primary must not copy the damaged file over
+        // the only good backup.
+        save_project_in(&dir, "{\"name\":\"three\"}").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("project.json.bak")).unwrap(),
+            "{\"name\":\"one\"}"
+        );
+        assert_eq!(
+            load_project_in(&dir).unwrap().as_deref(),
+            Some("{\"name\":\"three\"}")
+        );
+        std::fs::write(dir.join("project.json"), "{broken again").unwrap();
+        assert_eq!(
+            load_project_in(&dir).unwrap().as_deref(),
+            Some("{\"name\":\"one\"}")
+        );
+    }
+
+    #[test]
+    fn workspace_is_saved_atomically_with_backup() {
+        let folder = Folder::new();
+        let dir = folder.0.join("app-data");
+        assert_eq!(load_with_recovery(&dir, WORKSPACE_FILE).unwrap(), None);
+        save_atomic(&dir, WORKSPACE_FILE, "{\"projects\":[]}").unwrap();
+        save_atomic(&dir, WORKSPACE_FILE, "{\"projects\":[1]}").unwrap();
+        assert_eq!(
+            load_with_recovery(&dir, WORKSPACE_FILE).unwrap().as_deref(),
+            Some("{\"projects\":[1]}")
+        );
+        std::fs::write(dir.join(WORKSPACE_FILE), "damaged").unwrap();
+        assert_eq!(
+            load_with_recovery(&dir, WORKSPACE_FILE).unwrap().as_deref(),
+            Some("{\"projects\":[]}")
         );
     }
 

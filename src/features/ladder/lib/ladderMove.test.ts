@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { findInRung, moveInRung, canMoveInRung } from "./ladderMove";
+import { findInRung, moveInRung, canMoveInRung, moveElementParallel } from "./ladderMove";
 import type { LadderElement, RungNode } from "../../../shared/lib/types";
 import { makeParallelGroup } from "./ladderEdit";
 
@@ -205,6 +205,74 @@ describe("findInRung", () => {
     expect(findInRung(elements, or, "s")?.kind).toBe("series");
     expect(findInRung(elements, or, "o")?.kind).toBe("or");
     expect(findInRung(elements, or, "p")?.kind).toBe("par");
+  });
+});
+
+describe("drag & drop parallel placement", () => {
+  const ids = (list: LadderElement[]) => list.map((e) => e.id);
+
+  it("dropping one series contact onto another makes a new parallel group there", () => {
+    const elements: RungNode[] = [c("a"), c("b"), c("cc"), coil("q")];
+    const out = moveElementParallel(elements, [], "a", "cc")!;
+    expect(out.elements).toHaveLength(3);
+    expect((out.elements[0] as LadderElement).id).toBe("b");
+    const group = out.elements[1];
+    expect(group.type).toBe("parallel");
+    if (group.type !== "parallel") throw new Error("expected group");
+    expect(group.branches.map(ids)).toEqual([["cc"], ["a"]]);
+    expect((out.elements[2] as LadderElement).id).toBe("q");
+  });
+
+  it("adds the dragged element as another branch of an existing parallel group", () => {
+    const elements: RungNode[] = [
+      c("x"),
+      makeParallelGroup("g", [[c("p0")], [c("p1")]]),
+      coil("q"),
+    ];
+    const out = moveElementParallel(elements, [], "x", "p0")!;
+    expect(out.elements.map((n) => n.id)).toEqual(["g", "q"]);
+    const group = out.elements[0];
+    if (group.type !== "parallel") throw new Error("expected group");
+    expect(group.branches.map(ids)).toEqual([["p0"], ["p1"], ["x"]]);
+  });
+
+  it("flattens a one-branch source group and creates a new parallel target group", () => {
+    const elements: RungNode[] = [
+      makeParallelGroup("g", [[c("p0")], [c("p1")]]),
+      c("x"),
+      coil("q"),
+    ];
+    const out = moveElementParallel(elements, [], "p1", "x")!;
+    expect((out.elements[0] as LadderElement).id).toBe("p0");
+    const group = out.elements[1];
+    if (group.type !== "parallel") throw new Error("expected group");
+    expect(group.branches.map(ids)).toEqual([["x"], ["p1"]]);
+  });
+
+  it("moves an element out of a leading OR branch into a series parallel group", () => {
+    const elements: RungNode[] = [c("a"), coil("q")];
+    const or = [[c("o0")], [c("o1")]];
+    const out = moveElementParallel(elements, or, "o1", "a")!;
+    expect(out.or_branches.map(ids)).toEqual([["o0"]]);
+    const group = out.elements[0];
+    if (group.type !== "parallel") throw new Error("expected group");
+    expect(group.branches.map(ids)).toEqual([["a"], ["o1"]]);
+  });
+
+  it("dropping a series contact onto a leading OR contact adds a new OR branch", () => {
+    const elements: RungNode[] = [c("a"), coil("q")];
+    const or = [[c("o0")], [c("o1")]];
+    const out = moveElementParallel(elements, or, "a", "o0")!;
+    expect(out.elements.map((n) => n.id)).toEqual(["q"]);
+    expect(out.or_branches.map(ids)).toEqual([["o0"], ["o1"], ["a"]]);
+  });
+
+  it("refuses same element, coils and missing elements", () => {
+    const elements: RungNode[] = [c("a"), c("b"), coil("q")];
+    expect(moveElementParallel(elements, [], "a", "a")).toBeNull();
+    expect(moveElementParallel(elements, [], "q", "a")).toBeNull();
+    expect(moveElementParallel(elements, [], "a", "q")).toBeNull();
+    expect(moveElementParallel(elements, [], "a", "missing")).toBeNull();
   });
 });
 

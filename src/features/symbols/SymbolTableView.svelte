@@ -62,7 +62,7 @@
   {#if dirty}
     <p
       role="status"
-      style="margin:0;padding:8px 12px;background:#fff8e1;font-size:12px;border:1px solid var(--tia-border);border-top:none"
+      style="margin:0;padding:8px 12px;background:var(--amber-soft);font-size:12px;border:1px solid var(--tia-border);border-top:none"
     >
       Unsaved changes: the ladder keeps using the saved tags until you press Save table.
     </p>

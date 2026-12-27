@@ -13,10 +13,8 @@
     onInsertParallel: () => void;
     onAddNetwork: () => void;
     onDeleteNetwork: () => void;
-    targetLabel: string;
   }
-  let { onInsert, onInsertParallel, onAddNetwork, onDeleteNetwork, targetLabel }: Props =
-    $props();
+  let { onInsert, onInsertParallel, onAddNetwork, onDeleteNetwork }: Props = $props();
 
   const bitTools: ElementType[] = [
     "contact_no",
@@ -41,19 +39,15 @@
   ];
 
   const stroke = {
-    strokeIn: "#003d5c",
-    strokeOut: "#003d5c",
-    strokeBody: "#1a1a1a",
+    strokeIn: "var(--text-muted)",
+    strokeOut: "var(--text-muted)",
+    strokeBody: "var(--text-muted)",
     fillCoil: "none" as string | undefined,
     sw: 1.6,
   };
 </script>
 
 <div class="ins-bar">
-  <span class="target" title="New instructions are inserted here">
-    insert → <strong>{targetLabel}</strong>
-  </span>
-
   <div class="grp">
     {#each bitTools as kind}
       {@const entry = getRegistryEntry(kind)}
@@ -130,53 +124,53 @@
 <style>
   .ins-bar {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 4px;
-    padding: 5px 8px;
-    background: linear-gradient(180deg, #eef3f7, #dde5eb);
-    border-bottom: 1px solid #9aa3ab;
+    gap: 3px;
+    padding: 4px 8px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
     flex-shrink: 0;
     z-index: 6;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--shadow-sm);
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-  .target {
-    font-size: 11px;
-    color: #5a6570;
-    margin-right: 4px;
-    white-space: nowrap;
-  }
-  .target strong {
-    color: #005f87;
+  .ins-bar::-webkit-scrollbar {
+    display: none;
   }
   .grp {
     display: flex;
     align-items: center;
     gap: 2px;
     padding: 0 4px;
-    border-left: 1px solid #c0c7ce;
+    border-left: 1px solid var(--border-subtle);
   }
   .grp.fb {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+  }
+  .grp {
+    flex-shrink: 0;
   }
   .tool {
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    border: 1px solid #b3bcc4;
-    background: linear-gradient(180deg, #fff, #eef1f4);
+    border: 1px solid var(--border);
+    background: var(--bg-card);
     border-radius: 3px;
     padding: 2px 5px;
     min-height: 30px;
     cursor: pointer;
-    color: #1a1a1a;
+    color: var(--text);
   }
   .tool:hover {
-    border-color: #0078a8;
-    background: #e8f4fa;
+    border-color: var(--accent);
+    background: var(--accent-soft);
   }
   .tool:active {
-    background: #d3ebf6;
+    background: var(--bg-active);
   }
   .g {
     display: inline-flex;
@@ -192,12 +186,12 @@
     width: 22px;
   }
   kbd {
-    font-family: Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 9px;
     line-height: 1;
-    color: #5a6570;
-    background: #f4f7f9;
-    border: 1px solid #c5ccd2;
+    color: var(--text-muted);
+    background: var(--bg-card-2);
+    border: 1px solid var(--border-subtle);
     border-bottom-width: 2px;
     border-radius: 3px;
     padding: 1px 3px;
@@ -205,18 +199,18 @@
   .or-tool {
     font-size: 11px;
     font-weight: 600;
-    color: #7a4b00;
+    color: var(--amber-text);
   }
   .or-ico {
     font-size: 15px;
     line-height: 1;
-    color: #b26a00;
+    color: var(--amber);
   }
   .tool.txt {
     font-size: 11px;
     font-weight: 700;
-    font-family: Consolas, monospace;
-    color: #003d5c;
+    font-family: var(--font-mono);
+    color: var(--accent-text);
     min-width: 40px;
     justify-content: center;
   }
@@ -225,11 +219,11 @@
     font-weight: 600;
   }
   .tool.danger {
-    color: #a00;
+    color: var(--red-text);
   }
   .tool.danger:hover {
-    border-color: #a00;
-    background: #fbecec;
+    border-color: var(--red-text);
+    background: var(--red-soft);
   }
   .spacer {
     flex: 1 1 auto;

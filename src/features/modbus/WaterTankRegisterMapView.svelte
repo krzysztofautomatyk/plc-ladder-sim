@@ -1,25 +1,76 @@
 <script lang="ts">
   /**
-   * Live SCADA register map for Water_Tank_Dual_Pump (HR 100…150).
+   * Live SCADA register map of the active project. Water Tank keeps its
+   * hand-written HR 100…150 table; every other project shows the saved map.
    */
   import { plc } from "../../shared/stores/plc.svelte";
+  import type { ModbusTable } from "../../shared/lib/types";
   import {
+    createWaterTankModbusMap,
     exportWaterTankRegisterMapJson,
     waterTankRegisterTable,
     type WaterTankRegisterRow,
   } from "../../shared/lib/waterTankModbusMap";
   import { copyToClipboard } from "../../shared/lib/copyToClipboard";
+  import { reference } from "./registerTable";
+  import {
+    REGISTER_TABLE_LONG,
+    buildProjectRegisterRows,
+    exportProjectRegisterMapJson,
+    modbusMapSignature,
+    registerLiveValue,
+    type RegisterLive,
+  } from "./projectRegisterMap";
 
-  const rows = waterTankRegisterTable();
-  let expandedHr = $state<number | null>(100);
+  type DisplayRow = Omit<WaterTankRegisterRow, "live"> & {
+    live: RegisterLive;
+    key?: string;
+    table?: ModbusTable;
+    tableLabel?: string;
+    reference?: string;
+    forceHolding?: number;
+  };
+
+  const WATER_TANK_ROWS = waterTankRegisterTable();
+  const WATER_TANK_SIGNATURE = modbusMapSignature(createWaterTankModbusMap());
+
+  const isWaterTank = $derived(modbusMapSignature(plc.modbusMap) === WATER_TANK_SIGNATURE);
+  const projectRows = $derived(buildProjectRegisterRows(plc.modbusMap, plc.symbols));
+  const rows = $derived<DisplayRow[]>(isWaterTank ? WATER_TANK_ROWS : projectRows);
+  const projectTitle = $derived(plc.projectName || plc.program?.name || "Projekt");
+  const projectSummary = $derived.by(() => {
+    const list = projectRows;
+    if (!list.length) return "brak reguł w mapie Modbus";
+    const tables = [...new Set(list.map((r) => r.table))].map((t) => REGISTER_TABLE_LONG[t]);
+    const min = Math.min(...list.map((r) => r.hr));
+    const max = Math.max(...list.map((r) => r.hr));
+    const allHolding = list.every((r) => r.table === "holding");
+    const range = allHolding
+      ? `HR ${min}${min === max ? "" : `…${max}`} (SCADA ${reference("holding", min)}${min === max ? "" : `…${reference("holding", max)}`})`
+      : `${min}…${max}`;
+    return `${list.length} rejestrów · ${tables.join(", ")} · ${range}`;
+  });
+
+  let expandedKey = $state<string | null>("holding:100");
   let copySuccess = $state(false);
 
+  function rowKey(row: DisplayRow): string {
+    return row.key ?? `water:${row.hr}`;
+  }
+
   async function handleCopyConfig() {
-    const jsonStr = exportWaterTankRegisterMapJson(
-      rows,
-      liveValue,
-      plc.modbus.port
-    );
+    const jsonStr = isWaterTank
+      ? exportWaterTankRegisterMapJson(
+          WATER_TANK_ROWS,
+          (row) => liveValue(row),
+          plc.modbus.port,
+        )
+      : exportProjectRegisterMapJson(
+          projectRows,
+          projectTitle,
+          (row) => liveValue(row),
+          plc.modbus.port,
+        );
     const ok = await copyToClipboard(jsonStr);
     if (ok) {
       copySuccess = true;
@@ -32,33 +83,8 @@
     }
   }
 
-  function packBits(
-    getBit: (i: number) => boolean,
-    start: number,
-    count = 16
-  ): number {
-    let w = 0;
-    for (let b = 0; b < count; b++) {
-      if (getBit(start + b)) w |= 1 << b;
-    }
-    return w & 0xffff;
-  }
-
-  function liveValue(row: WaterTankRegisterRow): number | null {
-    const m = plc.memory;
-    const live = row.live;
-    switch (live.kind) {
-      case "holding":
-        return m.holding_registers[live.plcR] ?? 0;
-      case "pack_i":
-        return packBits((i) => Boolean(m.discrete_inputs[i]), live.start);
-      case "pack_q":
-        return packBits((i) => Boolean(m.coils[i]), live.start);
-      case "pack_m":
-        return packBits((i) => Boolean(m.memory_bits?.[i]), live.start);
-      case "reserved":
-        return null;
-    }
+  function liveValue(row: DisplayRow): number | null {
+    return registerLiveValue(row.live, plc.memory);
   }
 
   function hex16(n: number): string {
@@ -69,12 +95,15 @@
     return (n & 0xffff).toString(2).padStart(16, "0");
   }
 
-  function toggleExpand(hr: number) {
-    expandedHr = expandedHr === hr ? null : hr;
+  function toggleExpand(row: DisplayRow) {
+    const key = rowKey(row);
+    expandedKey = expandedKey === key ? null : key;
   }
 
-  async function forceRow(row: WaterTankRegisterRow) {
-    if (row.access !== "R/W" || row.live.kind !== "holding") return;
+  async function forceRow(row: DisplayRow) {
+    if (row.access !== "R/W") return;
+    const holding = row.live.kind === "holding" ? row.live.plcR : row.forceHolding;
+    if (holding == null) return;
     const cur = liveValue(row) ?? 0;
     const raw = window.prompt(
       `${row.symbol} (HR${row.hr} → ${row.plc})\nZakres 0…65535`,
@@ -87,7 +116,7 @@
       return;
     }
     // Prefer in-app force (bypasses Modbus write gate)
-    await plc.setHolding(row.live.plcR, v);
+    await plc.setHolding(holding, v);
     plc.message = `Forced ${row.plc} / HR${row.hr} = ${v}`;
   }
 </script>
@@ -95,13 +124,21 @@
 <div class="page">
   <header class="hdr">
     <div>
-      <h1>Mapa rejestrów Modbus — Water Tank</h1>
-      <p>
-        Po zastosowaniu tej mapy wszystkie sygnały stacji są w <strong>HR 100…121</strong> (FC03
-        czyta, FC06/16 zapisuje tylko R/W), a HR 122…150 to rezerwa i zwraca 0x02. Slave:
-        <code>127.0.0.1:{plc.modbus.port}</code>.
-        <strong>HR109 = SP_P1_ON</strong> (PLC R106, domyślnie 700) — nie mylić z PLC R109 (stała 0).
-      </p>
+      <h1>Mapa rejestrów Modbus — {isWaterTank ? "Water Tank" : projectTitle}</h1>
+      {#if isWaterTank}
+        <p>
+          Po zastosowaniu tej mapy wszystkie sygnały stacji są w <strong>HR 100…121</strong> (FC03
+          czyta, FC06/16 zapisuje tylko R/W), a HR 122…150 to rezerwa i zwraca 0x02. Slave:
+          <code>127.0.0.1:{plc.modbus.port}</code>.
+          <strong>HR109 = SP_P1_ON</strong> (PLC R106, domyślnie 700) — nie mylić z PLC R109 (stała 0).
+        </p>
+      {:else}
+        <p>
+          Projekt <strong>{projectTitle}</strong> — {projectSummary}. Slave:
+          <code>127.0.0.1:{plc.modbus.port}</code>. Zapis R/W wymaga włączonego
+          <strong>Allow SCADA writes</strong>; reguły R odrzucają zapis (0x02).
+        </p>
+      {/if}
     </div>
     <div class="actions">
       <button
@@ -113,9 +150,11 @@
       >
         {copySuccess ? "✓ Skopiowano JSON!" : "📋 Kopiuj konfigurację (JSON)"}
       </button>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => plc.applyWaterTankMap()}>
-        Zastosuj mapę + włącz zapis
-      </button>
+      {#if isWaterTank}
+        <button type="button" class="tia-btn tia-btn-primary" onclick={() => plc.applyWaterTankMap()}>
+          Zastosuj mapę + włącz zapis
+        </button>
+      {/if}
       <button type="button" class="tia-btn" onclick={() => plc.setView("modbus")}>
         Edytor reguł
       </button>
@@ -169,11 +208,15 @@
     <span><i class="sw ro"></i> R — write-protect (0x02)</span>
     <span><span class="badge">—</span> rezerwa: odczyt i zapis zwracają 0x02</span>
     <span>Klik live R/W → force z UI (bez Modbus)</span>
-    <span>HR109 = SP_P1_ON (R106) · HR108 = SP_STOP (R105) · HR110 = SP_P2_ON (R107)</span>
+    {#if isWaterTank}
+      <span>HR109 = SP_P1_ON (R106) · HR108 = SP_STOP (R105) · HR110 = SP_P2_ON (R107)</span>
+    {:else}
+      <span>Bit→Register: 1 rejestr = 16 bitów (b0 = najniższy adres PLC)</span>
+    {/if}
   </div>
 
   <div class="table-wrap">
-    <table>
+    <table class="reg-table">
       <thead>
         <tr>
           <th>HR</th>
@@ -186,24 +229,27 @@
         </tr>
       </thead>
       <tbody>
-        {#each rows as row (row.hr)}
+        {#each rows as row (rowKey(row))}
           {@const val = liveValue(row)}
           <tr
             class:pack={!!row.bits}
             class:reserved={row.live.kind === "reserved"}
-            class:open={expandedHr === row.hr}
+            class:open={expandedKey === rowKey(row)}
           >
-            <td class="hr">
+            <td
+              class="hr"
+              title={row.reference ? `${row.tableLabel ?? "4x Holding"} · SCADA ${row.reference}` : undefined}
+            >
               {#if row.bits}
-                <button type="button" class="exp" onclick={() => toggleExpand(row.hr)}>
-                  {expandedHr === row.hr ? "▼" : "▶"} {row.hr}
+                <button type="button" class="exp" onclick={() => toggleExpand(row)}>
+                  {expandedKey === rowKey(row) ? "▼" : "▶"} {row.hr}
                 </button>
               {:else}
                 {row.hr}
               {/if}
             </td>
-            <td class="sym">{row.symbol}</td>
-            <td class="plc">{row.plc}</td>
+            <td class="sym" title={row.symbol}>{row.symbol}</td>
+            <td class="plc" title={row.plc}>{row.plc}</td>
             <td>
               <span class="badge" class:rw={row.access === "R/W"}>{row.access}</span>
             </td>
@@ -226,7 +272,7 @@
             <td class="hex mono">{val == null ? "—" : hex16(val)}</td>
             <td class="desc">{row.description}</td>
           </tr>
-          {#if row.bits && expandedHr === row.hr}
+          {#if row.bits && expandedKey === rowKey(row)}
             <tr class="bit-row">
               <td colspan="7">
                 <div class="bits">
@@ -270,7 +316,7 @@
     height: 100%;
     overflow: auto;
     padding: 12px 16px 32px;
-    background: #f4f6f8;
+    background: var(--bg-card-2);
   }
   .hdr {
     display: flex;
@@ -283,12 +329,12 @@
   h1 {
     margin: 0 0 4px;
     font-size: 16px;
-    color: #1a557d;
+    color: var(--accent-text);
   }
   .hdr p {
     margin: 0;
     font-size: 12px;
-    color: #5a6570;
+    color: var(--text-muted);
     max-width: 640px;
     line-height: 1.4;
   }
@@ -305,21 +351,21 @@
     align-items: center;
     padding: 8px 12px;
     border-radius: 4px;
-    border: 1px solid #c0c7ce;
+    border: 1px solid var(--border);
     margin-bottom: 10px;
     font-size: 12px;
   }
   .conn.ok {
-    background: #e8f8ef;
-    border-color: #7dcea0;
+    background: var(--green-soft);
+    border-color: var(--green);
   }
   .conn.warn {
-    background: #fff8e6;
-    border-color: #e6c87a;
+    background: var(--amber-soft);
+    border-color: var(--amber);
   }
   .conn.off {
-    background: #fdecea;
-    border-color: #e0a0a0;
+    background: var(--red-soft);
+    border-color: var(--red);
   }
   .conn-left {
     display: flex;
@@ -339,20 +385,20 @@
     font-size: 11px;
     padding: 2px 8px;
     border-radius: 3px;
-    background: #e8ebef;
-    color: #5a6570;
+    background: var(--bg-card-2);
+    color: var(--text-muted);
   }
   .pill.on {
-    background: #00a651;
-    color: #fff;
+    background: var(--green);
+    color: var(--accent-contrast);
   }
   .pill.bad {
-    background: #c0392b;
-    color: #fff;
+    background: var(--red);
+    color: var(--accent-contrast);
   }
   .hint-err {
     font-size: 11px;
-    color: #8a2a1a;
+    color: var(--red-text);
   }
   .write-tog {
     display: flex;
@@ -366,19 +412,24 @@
     flex-wrap: wrap;
     gap: 14px;
     font-size: 11px;
-    color: #5a6570;
+    color: var(--text-muted);
     margin-bottom: 10px;
     align-items: center;
   }
   .live-btn {
-    border: 1px solid #9ec9e0;
-    background: #e8f4fc;
+    border: 1px solid var(--border);
+    background: var(--accent-soft);
     border-radius: 3px;
     padding: 1px 8px;
     cursor: pointer;
+    font-variant-numeric: tabular-nums;
   }
   .live-btn:hover {
     border-color: #0078a8;
+  }
+  .live {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
   .sw {
     display: inline-block;
@@ -389,14 +440,14 @@
     vertical-align: middle;
   }
   .sw.rw {
-    background: #2a88b8;
+    background: var(--accent);
   }
   .sw.ro {
     background: #9aa3ab;
   }
   .table-wrap {
-    background: #fff;
-    border: 1px solid #c0c7ce;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
     border-radius: 4px;
     overflow: auto;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
@@ -406,14 +457,43 @@
     border-collapse: collapse;
     font-size: 12px;
   }
+  /* Fixed columns: live values change without moving the layout. */
+  .reg-table {
+    min-width: 880px;
+    table-layout: fixed;
+  }
+  .reg-table th:nth-child(1) {
+    width: 88px;
+  }
+  .reg-table th:nth-child(2) {
+    width: 180px;
+  }
+  .reg-table th:nth-child(3) {
+    width: 125px;
+  }
+  .reg-table th:nth-child(4) {
+    width: 56px;
+  }
+  .reg-table th:nth-child(5) {
+    width: 96px;
+  }
+  .reg-table th:nth-child(6) {
+    width: 86px;
+  }
+  .reg-table th:nth-child(7) {
+    width: auto;
+  }
+  .reg-table td {
+    overflow-wrap: anywhere;
+  }
   th {
     text-align: left;
-    background: linear-gradient(180deg, #e8eef4, #d8e0e8);
-    border-bottom: 1px solid #b0b8c0;
+    background: var(--bg-card-2);
+    border-bottom: 1px solid var(--border);
     padding: 7px 8px;
     font-size: 11px;
     font-weight: 700;
-    color: #003d5c;
+    color: var(--accent-text);
     position: sticky;
     top: 0;
     z-index: 1;
@@ -424,19 +504,19 @@
     vertical-align: top;
   }
   tr:hover td {
-    background: #f5f9fc;
+    background: var(--bg-card-2);
   }
   tr.reserved td {
     color: #9aa3ab;
     font-style: italic;
   }
   tr.pack td {
-    background: #fafcff;
+    background: var(--bg-card-2);
   }
   .hr {
     font-family: Consolas, monospace;
     font-weight: 800;
-    color: #1a557d;
+    color: var(--accent-text);
     white-space: nowrap;
   }
   .exp {
@@ -444,35 +524,40 @@
     background: transparent;
     font: inherit;
     font-weight: 800;
-    color: #1a557d;
+    color: var(--accent-text);
     cursor: pointer;
     padding: 0;
   }
   .sym {
     font-family: Consolas, monospace;
     font-weight: 700;
-    color: #6b2d9b;
+    color: var(--purple);
   }
   .plc {
     font-family: Consolas, monospace;
     font-size: 11px;
   }
   .live strong {
+    display: inline-block;
+    min-width: 4ch;
+    text-align: right;
     font-family: Consolas, monospace;
     font-size: 13px;
-    color: #0a6b38;
+    color: var(--green-text);
+    font-variant-numeric: tabular-nums;
   }
   .hex {
     font-size: 11px;
-    color: #5a6570;
+    color: var(--text-muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
   .mono {
     font-family: Consolas, monospace;
   }
   .desc {
-    color: #3a4550;
+    color: var(--text);
     line-height: 1.3;
-    max-width: 360px;
   }
   .badge {
     display: inline-block;
@@ -480,27 +565,27 @@
     font-weight: 700;
     padding: 1px 6px;
     border-radius: 2px;
-    background: #e8ebef;
-    color: #5a6570;
+    background: var(--bg-card-2);
+    color: var(--text-muted);
   }
   .badge.rw {
-    background: #d6ebf7;
-    color: #005f87;
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
   .bit-row td {
-    background: #f0f4f8 !important;
+    background: var(--bg-card-2) !important;
     padding: 8px 12px 12px;
   }
   .bin {
     font-size: 11px;
     margin-bottom: 6px;
-    color: #3a4550;
+    color: var(--text);
   }
   .bit-table {
     width: auto;
     min-width: 420px;
-    border: 1px solid #c5ccd2;
-    background: #fff;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
   }
   .bit-table th {
     position: static;
@@ -513,7 +598,7 @@
     border-bottom: 1px solid #eef1f4;
   }
   .bit-table tr.on td {
-    background: #e8f8ef;
+    background: var(--green-soft);
   }
   .bit {
     display: inline-block;
@@ -522,11 +607,11 @@
     font-family: Consolas, monospace;
     font-weight: 800;
     border-radius: 2px;
-    background: #eef2f5;
+    background: var(--bg-card-2);
     padding: 0 4px;
   }
   .bit.on {
-    background: #00a651;
-    color: #fff;
+    background: var(--green);
+    color: var(--accent-contrast);
   }
 </style>

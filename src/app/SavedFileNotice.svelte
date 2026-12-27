@@ -37,7 +37,7 @@
     align-items: center;
     gap: 12px;
     padding: 10px 12px;
-    background: #fff;
+    background: var(--bg-card);
     border: 1px solid var(--tia-online);
     border-left-width: 5px;
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);

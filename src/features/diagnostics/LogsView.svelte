@@ -131,7 +131,7 @@
     padding: 2px 4px;
     border: 1px solid var(--tia-border);
     border-radius: 3px;
-    background: #fff;
+    background: var(--bg-card);
   }
   .logs-scroll {
     flex: 1;
@@ -182,7 +182,7 @@
     border-radius: 3px;
     font-weight: 700;
     font-size: 10px;
-    color: #fff;
+    color: var(--accent-contrast);
   }
   .lvl-error {
     background: var(--tia-fault);

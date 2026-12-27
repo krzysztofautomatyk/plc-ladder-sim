@@ -34,6 +34,9 @@ jobs:
       - name: Unit tests (Vitest)
         run: npm run test
 
+      - name: E2E tests (Playwright Core + system Chrome)
+        run: npm run test:e2e
+
       - name: Svelte and TypeScript check
         run: npm run check
 

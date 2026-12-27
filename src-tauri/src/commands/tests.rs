@@ -15,7 +15,7 @@ use tauri::Manager;
 
 /// Commands that change the state of the simulator: each one leaves an entry and
 /// has a test of the change.
-const STATE_CHANGING: [&str; 29] = [
+const STATE_CHANGING: [&str; 32] = [
     "update_program",
     "load_demo_program",
     "import_program_json",
@@ -29,6 +29,9 @@ const STATE_CHANGING: [&str; 29] = [
     "set_holding_register",
     "set_memory_bit",
     "set_memory_word",
+    "set_force_value",
+    "release_force_value",
+    "release_all_forces",
     "set_symbols",
     "upsert_symbol",
     "remove_symbol",
@@ -48,10 +51,11 @@ const STATE_CHANGING: [&str; 29] = [
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 27] = [
+const OTHER: [&str; 30] = [
     "check_program",
     "get_memory_snapshot",
     "get_status",
+    "get_forces",
     "export_program_json",
     "export_program_bytecode",
     "export_audit_report",
@@ -72,6 +76,8 @@ const OTHER: [&str; 27] = [
     "show_saved_file",
     "save_project_file",
     "load_project_file",
+    "save_workspace_file",
+    "load_workspace_file",
     "get_logs",
     "get_memory_config",
     "set_unsaved_changes",
@@ -1237,7 +1243,54 @@ fn set_memory_config_refusal_changes_nothing() {
 
 /// The window reads the freshness of its message from the report it gets back.
 #[test]
-fn export_audit_report_answers_with_its_own_entry() {
+fn force_commands_record_each_change_and_refuse_bad_data() {
+    let app = app();
+    let state = app.state::<AppState>();
+
+    let set = set_force_value(app.state(), MemArea::Coil, 5, None, 1);
+    assert!(set.ok, "{:?}", set.error);
+    assert_eq!(state.memory.forces().len(), 1);
+    assert!(state.memory.get_coil(5).unwrap());
+    assert!(!state.memory.get_coil(6).unwrap());
+    assert_eq!(entries(&state), [operator("SET_FORCE", "Q5=1")]);
+
+    let bad = set_force_value(app.state(), MemArea::Coil, 5, None, 2);
+    assert!(!bad.ok);
+    let far = set_force_value(app.state(), MemArea::Holding, 4096, None, 7);
+    assert!(!far.ok);
+    assert_eq!(state.memory.forces().len(), 1);
+
+    let word = set_force_value(app.state(), MemArea::Holding, 20, None, 123);
+    assert!(word.ok);
+    assert_eq!(state.memory.get_holding(20).unwrap(), 123);
+    let bit = set_force_value(app.state(), MemArea::Holding, 20, Some(3), 1);
+    assert!(bit.ok);
+    assert_eq!(state.memory.get_holding(20).unwrap(), 123 | (1 << 3));
+
+    let released = release_force_value(app.state(), MemArea::Holding, 20, Some(3));
+    assert_eq!(released.data, Some(true));
+    let missing = release_force_value(app.state(), MemArea::Holding, 20, Some(3));
+    assert_eq!(missing.data, Some(false));
+    let all = release_all_forces(app.state());
+    assert_eq!(all.data, Some(2));
+    assert!(state.memory.forces().is_empty());
+    assert_eq!(get_forces(app.state()).data.unwrap().len(), 0);
+
+    let actions: Vec<String> = entries(&state).into_iter().map(|(_, a, _)| a).collect();
+    assert_eq!(
+        actions,
+        [
+            "SET_FORCE",
+            "SET_FORCE",
+            "SET_FORCE",
+            "RELEASE_FORCE",
+            "RELEASE_ALL_FORCES"
+        ]
+    );
+}
+
+#[test]
+fn exported_audit_report_answers_with_its_own_entry() {
     let app = app();
     let state = app.state::<AppState>();
     assert!(set_coil(app.state(), 5, true).ok);

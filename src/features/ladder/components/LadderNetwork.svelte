@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   /**
    * TIA-style network (9/10 target):
    * - dense series cells
@@ -8,12 +9,15 @@
    */
   import type {
     Address,
+    ForceRecord,
     LadderElement,
     PaletteKind,
     RungNode,
     Rung as RungType,
   } from "../../../shared/lib/types";
   import LadderElementHost from "./LadderElementHost.svelte";
+  import { elementIsForced } from "../lib/simulation";
+  import { isCoilNode } from "../lib/ladderEdit";
   import {
     seriesPowerIn,
     seriesPowerOut,
@@ -34,6 +38,12 @@
     online?: boolean;
     /** Why the engine refused the program, when the refusal names this network. */
     error?: string;
+    /** Simulation mode: read-only program, clicks force values. */
+    simulation?: boolean;
+    forces?: ForceRecord[];
+    onSimulateElement?: (el: LadderElement) => void;
+    onReleaseElementForce?: (el: LadderElement) => void;
+    onDropParallel?: (draggedId: string, targetId: string) => void;
     onSelect: () => void;
     onSelectBranch: (branchIdx: number) => void;
     onSelectParallelBranch: (groupId: string, branchIdx: number) => void;
@@ -68,6 +78,11 @@
     labelFor = () => "",
     online = false,
     error = "",
+    simulation = false,
+    forces = [],
+    onSimulateElement,
+    onReleaseElementForce,
+    onDropParallel,
     onSelect,
     onSelectBranch,
     onSelectParallelBranch,
@@ -134,16 +149,126 @@
           : true)
   );
 
+  let netEl = $state<HTMLDivElement | undefined>(undefined);
+  let draggingId = $state<string | null>(null);
+  let dropTargetId = $state<string | null>(null);
+  let pointerDrag: {
+    id: string;
+    startX: number;
+    startY: number;
+    active: boolean;
+    previousSelect: string;
+  } | null = null;
+  let suppressClickTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function canDragElement(el: LadderElement): boolean {
+    return !simulation && el.type !== "wire" && !isCoilNode(el);
+  }
+
+  function suppressNextClick() {
+    const swallow = (ev: MouseEvent) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      window.removeEventListener("click", swallow, true);
+    };
+    window.addEventListener("click", swallow, true);
+    if (suppressClickTimer) clearTimeout(suppressClickTimer);
+    suppressClickTimer = setTimeout(() => {
+      window.removeEventListener("click", swallow, true);
+    }, 250);
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    const drag = pointerDrag;
+    if (!drag) return;
+    if (!drag.active) {
+      if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 5) return;
+      drag.active = true;
+      draggingId = drag.id;
+      dropTargetId = null;
+      drag.previousSelect = document.body.style.userSelect;
+      document.body.style.userSelect = "none";
+    }
+    e.preventDefault();
+    const under = document.elementFromPoint(e.clientX, e.clientY) as Element | null;
+    const cell = under?.closest("[data-element-id]") as HTMLElement | null;
+    let next: string | null = null;
+    if (
+      cell &&
+      netEl?.contains(cell) &&
+      cell.getAttribute("data-drag-allowed") === "true"
+    ) {
+      const id = cell.dataset.elementId ?? null;
+      if (id && id !== drag.id) next = id;
+    }
+    if (dropTargetId !== next) dropTargetId = next;
+  }
+
+  function endPointerDrag(commit: boolean) {
+    const drag = pointerDrag;
+    pointerDrag = null;
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerCancel);
+    if (!drag) return;
+    if (!drag.active) return;
+    document.body.style.userSelect = drag.previousSelect;
+    const target = dropTargetId;
+    draggingId = null;
+    dropTargetId = null;
+    suppressNextClick();
+    if (commit && target && target !== drag.id) onDropParallel?.(drag.id, target);
+  }
+
+  function onPointerUp() {
+    endPointerDrag(true);
+  }
+  function onPointerCancel() {
+    endPointerDrag(false);
+  }
+
+  function startPointerDrag(e: PointerEvent, el: LadderElement) {
+    if (!canDragElement(el) || e.button !== 0) return;
+    endPointerDrag(false);
+    pointerDrag = {
+      id: el.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      previousSelect: "",
+    };
+    window.addEventListener("pointermove", onPointerMove, { passive: false });
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+  }
+
+  onDestroy(() => {
+    endPointerDrag(false);
+    if (suppressClickTimer) clearTimeout(suppressClickTimer);
+  });
+
+  function elementDragProps(el: LadderElement) {
+    return {
+      draggable: canDragElement(el),
+      dragging: draggingId === el.id,
+      dropTarget: dropTargetId === el.id,
+      onDragPointerDown: (e: PointerEvent) => startPointerDrag(e, el),
+    };
+  }
+
   function onDrop(e: DragEvent) {
+    if (simulation) return;
     e.preventDefault();
     const kind = e.dataTransfer?.getData("application/x-lad-kind") as PaletteKind | undefined;
     if (kind) onAddKind(kind);
   }
   function onDragOver(e: DragEvent) {
+    if (simulation) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
   }
   function onBranchDrop(e: DragEvent, bi: number) {
+    if (simulation) return;
     e.preventDefault();
     e.stopPropagation();
     const kind = e.dataTransfer?.getData("application/x-lad-kind") as PaletteKind | undefined;
@@ -174,6 +299,8 @@
   class:selected
   class:online={active || anyActive}
   class:invalid={!!error}
+  bind:this={netEl}
+  data-rung-id={rung.id}
   ondrop={onDrop}
   ondragover={onDragOver}
   onclick={onSelect}
@@ -198,27 +325,32 @@
     <input
       class="title"
       value={rung.comment}
-      oninput={(e) => onComment(e.currentTarget.value)}
+      readonly={simulation}
+      oninput={(e) => {
+        if (!simulation) onComment(e.currentTarget.value);
+      }}
       onclick={(e) => e.stopPropagation()}
       placeholder="Network comment…"
     />
-    <button
-      type="button"
-      class="btn"
-      onclick={(e) => {
-        e.stopPropagation();
-        onAddOrBranch();
-      }}
-      title="Parallel OR branch">∥ OR</button
-    >
-    <button
-      type="button"
-      class="btn danger"
-      onclick={(e) => {
-        e.stopPropagation();
-        onRemove();
-      }}>✕</button
-    >
+    {#if !simulation}
+      <button
+        type="button"
+        class="btn"
+        onclick={(e) => {
+          e.stopPropagation();
+          onAddOrBranch();
+        }}
+        title="Parallel OR branch">∥ OR</button
+      >
+      <button
+        type="button"
+        class="btn danger"
+        onclick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}>✕</button
+      >
+    {/if}
   </header>
 
   {#if error}
@@ -265,17 +397,19 @@
                       aria-label={`OR branch ${bi + 1}`}
                       title="Click to select this OR branch"
                     >
-                      <button
-                        type="button"
-                        class="branch-sel"
-                        aria-pressed={selectedBranch === bi}
-                        aria-label={`Network ${networkNo}: select OR branch ${bi + 1}`}
-                        title="Select this OR branch — insert target"
-                        onclick={(e) => {
-                          e.stopPropagation();
-                          onSelectBranch(bi);
-                        }}>{selectedBranch === bi ? "●" : "○"}</button
-                      >
+                      {#if !simulation}
+                        <button
+                          type="button"
+                          class="branch-sel"
+                          aria-pressed={selectedBranch === bi}
+                          aria-label={`Network ${networkNo}: select OR branch ${bi + 1}`}
+                          title="Select this OR branch — insert target"
+                          onclick={(e) => {
+                            e.stopPropagation();
+                            onSelectBranch(bi);
+                          }}>{selectedBranch === bi ? "●" : "○"}</button
+                        >
+                      {/if}
                       <i class="seg jin" class:hot={online || bActive}></i>
                       {#each branch as el, ei (el.id)}
                         {#if ei > 0}
@@ -288,8 +422,13 @@
                           powerIn={online && pin(branch, ei)}
                           energized={energ(el)}
                           compact
+                          simulation={simulation}
+                          forced={elementIsForced(el, forces)}
+                          onSimulate={() => onSimulateElement?.(el)}
+                          onReleaseForce={() => onReleaseElementForce?.(el)}
                           onRemove={() => onRemoveFromOrBranch(bi, el.id)}
                           {...moveProps(el.id)}
+                          {...elementDragProps(el)}
                           onChange={(e) => onChangeOrElement(bi, e)}
                           onEdit={() => onEditElement(el, bi)}
                         />
@@ -298,7 +437,7 @@
                         class="seg jout"
                         class:hot={branch.length ? pout(branch, branch.length - 1) : false}
                       ></i>
-                      {#if (rung.or_branches?.length ?? 0) > 1}
+                      {#if !simulation && (rung.or_branches?.length ?? 0) > 1}
                         <button
                           type="button"
                           class="btn tiny rm branch-rm"
@@ -341,17 +480,19 @@
                         }}
                         title="Click to select parallel branch"
                       >
-                        <button
-                          type="button"
-                          class="branch-sel"
-                          aria-pressed={psel}
-                          aria-label={`Network ${networkNo}: select parallel branch ${bi + 1}`}
-                          title="Select this parallel branch — insert target"
-                          onclick={(e) => {
-                            e.stopPropagation();
-                            onSelectParallelBranch(node.id, bi);
-                          }}>{psel ? "●" : "○"}</button
-                        >
+                        {#if !simulation}
+                          <button
+                            type="button"
+                            class="branch-sel"
+                            aria-pressed={psel}
+                            aria-label={`Network ${networkNo}: select parallel branch ${bi + 1}`}
+                            title="Select this parallel branch — insert target"
+                            onclick={(e) => {
+                              e.stopPropagation();
+                              onSelectParallelBranch(node.id, bi);
+                            }}>{psel ? "●" : "○"}</button
+                          >
+                        {/if}
                         <i class="seg jin" class:hot={pfeed}></i>
                         {#each branch as el, ci (el.id)}
                           {#if ci > 0}
@@ -364,8 +505,13 @@
                             powerIn={pfeed && (ci === 0 || isElementActive(branch[ci - 1].id))}
                             energized={energ(el)}
                             compact
+                            simulation={simulation}
+                            forced={elementIsForced(el, forces)}
+                            onSimulate={() => onSimulateElement?.(el)}
+                            onReleaseForce={() => onReleaseElementForce?.(el)}
                             onRemove={() => onRemoveElement(el.id)}
                             {...moveProps(el.id)}
+                            {...elementDragProps(el)}
                             onChange={onChangeElement}
                             onEdit={() => onEditElement(el, null)}
                           />
@@ -376,7 +522,7 @@
                             ? isElementActive(branch[branch.length - 1].id)
                             : false}
                         ></i>
-                        {#if node.branches.length > 1}
+                        {#if !simulation && node.branches.length > 1}
                           <button
                             type="button"
                             class="btn tiny rm branch-rm"
@@ -389,15 +535,17 @@
                         {/if}
                       </div>
                     {/each}
-                    <button
-                      type="button"
-                      class="add-branch"
-                      title="Add a parallel branch"
-                      onclick={(e) => {
-                        e.stopPropagation();
-                        onAddParallelBranch(node.id);
-                      }}>＋ branch</button
-                    >
+                    {#if !simulation}
+                      <button
+                        type="button"
+                        class="add-branch"
+                        title="Add a parallel branch"
+                        onclick={(e) => {
+                          e.stopPropagation();
+                          onAddParallelBranch(node.id);
+                        }}>＋ branch</button
+                      >
+                    {/if}
                   </div>
                   <div class="par-rbus" class:hot={online && nodeConducts(node)}></div>
                 </div>
@@ -408,8 +556,13 @@
                   active={isElementActive(node.id)}
                   powerIn={ei === 0 ? feedLeft : online && pin(split.left, ei)}
                   energized={energ(node)}
+                  simulation={simulation}
+                  forced={elementIsForced(node, forces)}
+                  onSimulate={() => onSimulateElement?.(node)}
+                  onReleaseForce={() => onReleaseElementForce?.(node)}
                   onRemove={() => onRemoveElement(node.id)}
                   {...moveProps(node.id)}
+                  {...elementDragProps(node)}
                   onChange={onChangeElement}
                   onEdit={() => onEditElement(node, null)}
                 />
@@ -434,15 +587,19 @@
                       active={isElementActive(el.id)}
                       powerIn={feedCoils}
                       energized={energ(el)}
+                      simulation={simulation}
+                      forced={elementIsForced(el, forces)}
+                      onSimulate={() => onSimulateElement?.(el)}
+                      onReleaseForce={() => onReleaseElementForce?.(el)}
                       onRemove={() => onRemoveElement(el.id)}
                       {...moveProps(el.id)}
+                      {...elementDragProps(el)}
                       onChange={onChangeElement}
                       onEdit={() => onEditElement(el, null)}
                     />
                     <i
                       class="seg s1"
                       class:hot={isElementActive(el.id) || energ(el)}
-                      class:blue={energ(el) && !isElementActive(el.id)}
                     ></i>
                   </div>
                   {#if ri < split.right.length - 1}
@@ -462,41 +619,41 @@
 
 <style>
   .net {
-    margin: 0 10px 12px;
-    background: #fff;
-    border: 1px solid #a0a8b0;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    margin: 0 10px 10px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
     cursor: pointer;
     transition:
       border-color 0.12s ease,
       box-shadow 0.12s ease;
   }
   .net:hover:not(.selected) {
-    border-color: #7a8a9a;
+    border-color: var(--border-strong);
   }
   /* Power-flow green — only when not the insert-target network */
   .net.online:not(.selected) {
-    border-color: #5aad7a;
+    border-color: color-mix(in srgb, var(--green) 50%, var(--border));
   }
   /* Active editing target — high-contrast amber frame (beats online green) */
   .net.selected {
-    border: 2px solid #e67e22;
-    box-shadow:
-      0 0 0 2px rgba(230, 126, 34, 0.35),
-      0 2px 8px rgba(230, 126, 34, 0.2);
-    background: #fffdf8;
+    border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--border));
+    box-shadow: 0 0 0 2px var(--accent-soft);
+    background: color-mix(in srgb, var(--accent) 3%, var(--bg-card));
   }
 
   .net.invalid {
-    border-color: var(--tia-fault);
+    border-color: var(--red-text);
     box-shadow: 0 0 0 1px var(--tia-fault);
   }
   .net-error {
     margin: 0;
     padding: 4px 8px;
-    border-bottom: 1px solid var(--tia-fault);
-    background: #fdecec;
-    color: var(--tia-fault);
+    border-bottom: 1px solid var(--red);
+    background: var(--red-soft);
+    color: var(--red-text);
     font-size: 12px;
     font-weight: 600;
   }
@@ -506,69 +663,74 @@
     align-items: center;
     gap: 8px;
     padding: 4px 8px;
-    background: linear-gradient(180deg, #eef2f6, #e0e6eb);
-    border-bottom: 1px solid #c0c7ce;
+    background: var(--bg-card-2);
+    border-bottom: 1px solid var(--border-subtle);
   }
   .hdr.selected {
-    background: linear-gradient(180deg, #ffe8cc, #ffd9a8);
-    border-bottom-color: #e67e22;
+    background: var(--accent-soft);
+    border-bottom-color: var(--accent);
   }
   .badge {
     border: 0;
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 700;
-    color: #fff;
-    background: linear-gradient(180deg, #2a88b8, #005f87);
-    padding: 2px 8px;
-    border-radius: 2px;
+    color: var(--text-strong);
+    background: transparent;
+    padding: 2px 5px;
+    border-radius: 5px;
     flex-shrink: 0;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     gap: 5px;
   }
+  .badge:hover {
+    background: var(--bg-hover);
+  }
   .badge.selected {
-    background: linear-gradient(180deg, #f39c12, #d35400);
-    box-shadow: 0 0 0 1px #a04000;
+    background: transparent;
+    color: var(--text-strong);
+    box-shadow: none;
   }
   .sel-mark {
     font-size: 8px;
     line-height: 1;
-    opacity: 0.95;
+    color: var(--accent);
+    opacity: 1;
   }
   .badge:focus-visible {
-    outline: 2px solid #003d5c;
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
   .title {
     flex: 1;
     border: 1px solid transparent;
     background: transparent;
-    font-size: 12px;
+    font-size: 11px;
     padding: 2px 6px;
     min-width: 0;
-    color: #222;
+    color: var(--text-muted);
   }
   .title:focus {
     outline: none;
-    border-color: #9aa3ab;
-    background: #fff;
+    border-color: var(--border);
+    background: var(--bg-card);
   }
   .btn {
-    border: 1px solid #9aa3ab;
-    background: linear-gradient(180deg, #fff, #eef1f4);
+    border: 1px solid var(--border);
+    background: var(--bg-card);
     font-size: 10px;
     font-weight: 600;
     padding: 2px 7px;
     border-radius: 2px;
     cursor: pointer;
-    color: #222;
+    color: var(--text);
   }
   .btn:hover {
-    border-color: #0078a8;
+    border-color: var(--accent);
   }
   .btn.danger {
-    color: #a00;
+    color: var(--red-text);
   }
   .btn.tiny {
     padding: 0 5px;
@@ -580,34 +742,19 @@
   .body {
     display: flex;
     align-items: stretch;
-    background:
-      repeating-linear-gradient(
-        0deg,
-        transparent,
-        transparent 15px,
-        rgba(0, 50, 90, 0.04) 15px,
-        rgba(0, 50, 90, 0.04) 16px
-      ),
-      repeating-linear-gradient(
-        90deg,
-        transparent,
-        transparent 15px,
-        rgba(0, 50, 90, 0.04) 15px,
-        rgba(0, 50, 90, 0.04) 16px
-      ),
-      #fafbfc;
-    min-height: 100px;
+    background: var(--bg-card);
+    min-height: 76px;
     padding: 4px 0;
   }
 
   .rail {
     width: 5px;
     flex-shrink: 0;
-    background: #1a1a1a;
+    background: var(--wire);
     margin: 6px 0;
     border-radius: 1px;
     align-self: stretch;
-    min-height: 88px;
+    min-height: 76px;
     z-index: 3;
   }
   .rail:first-child {
@@ -617,8 +764,8 @@
     margin-right: 10px;
   }
   .rail.hot {
-    background: #00a651;
-    box-shadow: 0 0 8px rgba(0, 166, 81, 0.5);
+    background: var(--wire-hot);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--wire-hot) 50%, transparent);
   }
 
   .center {
@@ -630,16 +777,16 @@
 
   .bus {
     position: relative;
-    min-height: 92px;
+    min-height: 80px;
   }
   .bus.main {
-    min-height: 96px;
+    min-height: 84px;
   }
 
   .flow {
     display: flex;
     align-items: center;
-    min-height: 92px;
+    min-height: 80px;
     width: 100%;
     padding: 0 2px;
   }
@@ -649,7 +796,7 @@
     display: block;
     width: 16px;
     height: 2px;
-    background: #1a1a1a;
+    background: var(--wire);
     flex-shrink: 0;
     align-self: center;
     /* slight overdraw removes 1px hairline gaps at flex joins */
@@ -670,19 +817,14 @@
     margin: 0;
   }
   .seg.hot {
-    background: #00a651;
-    box-shadow: 0 0 3px rgba(0, 166, 81, 0.45);
+    background: var(--wire-hot);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--wire-hot) 45%, transparent);
   }
-  .seg.hot.blue {
-    background: #1565c0;
-    box-shadow: 0 0 4px rgba(21, 101, 192, 0.5);
-  }
-
   .placeholder {
     width: 100%;
     text-align: center;
     font-size: 11px;
-    color: #8a949e;
+    color: var(--text-faint);
     font-style: italic;
   }
 
@@ -696,15 +838,15 @@
   .par-lbus,
   .par-rbus {
     width: 2px;
-    background: #1a1a1a;
+    background: var(--wire);
     flex-shrink: 0;
     align-self: stretch;
     z-index: 1;
   }
   .par-lbus.hot,
   .par-rbus.hot {
-    background: #00a651;
-    box-shadow: 0 0 3px rgba(0, 166, 81, 0.45);
+    background: var(--wire-hot);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--wire-hot) 45%, transparent);
   }
   .par-rows {
     display: flex;
@@ -718,13 +860,13 @@
     display: flex;
     align-items: center;
     width: 100%;
-    min-height: 104px;
+    min-height: 76px;
     padding: 2px 0;
     box-sizing: border-box;
   }
   .par-row.sel {
-    background: rgba(0, 120, 168, 0.08);
-    outline: 1px dashed #0078a8;
+    background: var(--accent-soft);
+    outline: 1px dashed var(--accent);
     outline-offset: -2px;
   }
   .par-row .seg.jin {
@@ -766,19 +908,19 @@
     width: 16px;
     height: 16px;
     padding: 0;
-    border: 1px solid #9aa3ab;
-    background: linear-gradient(180deg, #fff, #eef1f4);
+    border: 1px solid var(--border);
+    background: var(--bg-card);
     border-radius: 2px;
     font-size: 10px;
     font-weight: 600;
     line-height: 1;
-    color: #222;
+    color: var(--text);
     cursor: pointer;
     opacity: 0;
     z-index: 9;
   }
   .branch-sel:hover {
-    border-color: #0078a8;
+    border-color: var(--accent);
   }
   .par-row:hover .branch-sel,
   .par-row.sel .branch-sel,
@@ -786,7 +928,7 @@
     opacity: 1;
   }
   .branch-sel:focus-visible {
-    outline: 2px solid #003d5c;
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
   .btn.tiny.rm {
@@ -802,18 +944,18 @@
     align-self: flex-start;
     margin: 2px 0 0 20px;
     font-size: 9px;
-    font-family: Consolas, monospace;
-    border: 1px dashed #9aa3ab;
-    background: #f4f7f9;
-    color: #5a6570;
+    font-family: var(--font-mono);
+    border: 1px dashed var(--border);
+    background: var(--bg-card-2);
+    color: var(--text-muted);
     border-radius: 2px;
     padding: 1px 6px;
     cursor: pointer;
     line-height: 1.4;
   }
   .add-branch:hover {
-    border-color: #0078a8;
-    color: #005f87;
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   /* Parallel coils — stacked under each other (TIA multi-output) */
@@ -833,12 +975,12 @@
     top: 20px;
     bottom: 20px;
     width: 2px;
-    background: #1a1a1a;
+    background: var(--wire);
     z-index: 0;
   }
   .coil-vbus.hot {
-    background: #00a651;
-    box-shadow: 0 0 3px rgba(0, 166, 81, 0.4);
+    background: var(--wire-hot);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--wire-hot) 40%, transparent);
   }
   .coil-row {
     position: relative;

@@ -1,14 +1,16 @@
 <script lang="ts">
   /**
    * Top-level Watch / Force table view:
-   * sections, 2/4/6/8 columns and draggable column widths. Bit inputs and
+   * sections, 1–10 columns and draggable column widths. Bit inputs and
    * markers toggle with a click; holding/internal words open the force dialog.
    */
   import { plc } from "../../shared/stores/plc.svelte";
-  import { parseVarString, type ParsedVar } from "../ladder/lib/addressFormat";
+  import { formatAddress, parseVarString, type ParsedVar } from "../ladder/lib/addressFormat";
   import {
     defaultWatchColors,
+    fitColumnWidths,
     resizeWidths,
+    resizedColumnWidths,
     WATCH_COLUMN_CHOICES,
   } from "../../shared/lib/watchTables";
   import type {
@@ -30,8 +32,28 @@
   };
 
   let addDrafts = $state<Record<string, string>>({});
+  let sectionMenu = $state<string | null>(null);
   let forceDlg = $state<ForceState | null>(null);
   let forceInputEl = $state<HTMLInputElement | null>(null);
+  let scrollEl = $state<HTMLDivElement | null>(null);
+  /** Width available to the table inside .wf-scroll (after its padding). */
+  let availableWidth = $state(0);
+
+  $effect(() => {
+    const el = scrollEl;
+    if (!el) return;
+    const measure = () => {
+      const style = getComputedStyle(el);
+      const left = parseFloat(style.paddingLeft) || 0;
+      const right = parseFloat(style.paddingRight) || 0;
+      availableWidth = Math.max(0, Math.floor(el.clientWidth - left - right));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
 
   $effect(() => {
     if (forceDlg && forceInputEl) {
@@ -48,9 +70,23 @@
   const colors = $derived(
     table ? (table.colors?.length ? table.colors : defaultWatchColors()) : [],
   );
-  const widths = $derived(table ? resizeWidths(table.columnWidths, table.columns) : []);
+  const preferredWidths = $derived(table ? resizeWidths(table.columnWidths, table.columns) : []);
+  /** Table border is 1px on each side; columns share the inner content width. */
+  const fittedContentWidth = $derived(availableWidth > 0 ? Math.max(0, availableWidth - 2) : 0);
+  const widths = $derived(
+    table
+      ? fittedContentWidth > 0
+        ? fitColumnWidths(preferredWidths, fittedContentWidth)
+        : preferredWidths
+      : [],
+  );
   const gridStyle = $derived(`grid-template-columns: ${widths.map((w) => `${w}px`).join(" ")}`);
-  const tableWidth = $derived(widths.reduce((sum, w) => sum + w, 0));
+  const columnsWidth = $derived(widths.reduce((sum, w) => sum + w, 0));
+  const tableWidth = $derived(
+    fittedContentWidth > 0
+      ? Math.max(availableWidth, columnsWidth + 2)
+      : columnsWidth,
+  );
 
   function symFor(parsed: ParsedVar) {
     return plc.symbols.find(
@@ -67,6 +103,16 @@
   }
 
   function itemParsed(item: WatchItem): ParsedVar | null {
+    if (item.tagId) {
+      const sym = plc.symbols.find((s) => s.id === item.tagId);
+      if (sym) {
+        const bit = parseVarString(item.address)?.bit ?? null;
+        const resolved = parseVarString(
+          formatAddress({ area: sym.area, index: sym.index, bit }),
+        );
+        if (resolved) return resolved;
+      }
+    }
     return parseVarString(item.address);
   }
 
@@ -253,9 +299,17 @@
     if (!table) return;
     e.preventDefault();
     const startX = e.clientX;
-    const startWidth = widths[index] ?? 230;
+    const startPreferred = [...preferredWidths];
+    const startAvailable = fittedContentWidth;
     const move = (ev: PointerEvent) => {
-      plc.setWatchColumnWidth(tableId, index, startWidth + (ev.clientX - startX));
+      const next = resizedColumnWidths(
+        startPreferred,
+        startAvailable,
+        index,
+        ev.clientX - startX,
+      );
+      const width = next[index];
+      if (width != null) plc.setWatchColumnWidth(tableId, index, width);
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -265,6 +319,12 @@
     window.addEventListener("pointerup", up);
   }
 </script>
+
+<svelte:window
+  onclick={(e) => {
+    if (!(e.target as HTMLElement | null)?.closest(".wf-sec-more")) sectionMenu = null;
+  }}
+/>
 
 <div class="wf-view" class:work-mode={plc.watchMode === "work"}>
   <div class="wf-mode-bar">
@@ -298,7 +358,7 @@
       <div>
         <h1>Watch / Force tables</h1>
         <p>
-          Tryb edycji: sekcje, 2 / 4 / 6 / 8 kolumn, zmieniana szerokość kolumn, paleta kolorów,
+          Tryb edycji: sekcje, 1–10 kolumn, zmieniana szerokość kolumn, paleta kolorów,
           dostęp RO/RW, tryb zapisu bitów i kolejność. W trybie pracy wszystkie zbędne kontrolki
           znikają.
         </p>
@@ -425,7 +485,7 @@
       {/each}
     </datalist>
 
-    <div class="wf-scroll">
+    <div class="wf-scroll" bind:this={scrollEl}>
       <div class="wf-table" style="width:{tableWidth}px">
         {#if plc.watchMode === "edit"}
           <div class="wf-col-head" style={gridStyle}>
@@ -492,10 +552,67 @@
               {#if plc.watchMode === "edit"}
                 <button
                   type="button"
-                  class="wf-mini"
+                  class="wf-mini wf-sec-del"
                   onclick={() => plc.removeWatchSection(table.id, section.id)}>Usuń sekcję</button
                 >
               {/if}
+              <div class="wf-sec-more">
+                <button
+                  type="button"
+                  class="wf-mini wf-more-btn"
+                  aria-haspopup="menu"
+                  aria-expanded={sectionMenu === section.id}
+                  aria-label={`Opcje sekcji ${section.name}: Pokaż / Ukryj`}
+                  title="Opcje sekcji: Pokaż / Ukryj"
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    sectionMenu = sectionMenu === section.id ? null : section.id;
+                  }}>⋯</button
+                >
+                {#if sectionMenu === section.id}
+                  <div class="wf-sec-menu" role="menu" aria-label={`Opcje sekcji ${section.name}`}>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onclick={() => {
+                        plc.toggleWatchSectionCollapsed(table.id, section.id);
+                        sectionMenu = null;
+                      }}
+                      >{section.collapsed ? "Pokaż" : "Ukryj"}</button
+                    >
+                    {#if plc.watchMode === "edit"}
+                      <div class="wf-sec-menu-sep"></div>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={si === 0}
+                        onclick={() => {
+                          plc.moveWatchSection(table.id, section.id, -1);
+                          sectionMenu = null;
+                        }}>Przenieś wcześniej</button
+                      >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={si === table.sections.length - 1}
+                        onclick={() => {
+                          plc.moveWatchSection(table.id, section.id, 1);
+                          sectionMenu = null;
+                        }}>Przenieś później</button
+                      >
+                      <div class="wf-sec-menu-sep"></div>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onclick={() => {
+                          plc.removeWatchSection(table.id, section.id);
+                          sectionMenu = null;
+                        }}>Usuń sekcję</button
+                      >
+                    {/if}
+                  </div>
+                {/if}
+              </div>
             </div>
             {#if section.collapsed !== true}
             <div class="wf-grid" style={gridStyle}>
@@ -810,7 +927,7 @@
     align-items: center;
     gap: 10px;
     padding: 4px 12px;
-    background: linear-gradient(180deg, #eef3f7, #e2e9ef);
+    background: var(--bg-panel);
     border-bottom: 1px solid var(--tia-border);
     flex-shrink: 0;
   }
@@ -828,7 +945,7 @@
     border: 1px solid var(--tia-border);
     border-radius: 3px;
     overflow: hidden;
-    background: #fff;
+    background: var(--bg-card);
   }
   .wf-mode-switch button {
     border: none;
@@ -844,7 +961,7 @@
   }
   .wf-mode-switch button.active {
     background: var(--tia-blue);
-    color: #fff;
+    color: var(--accent-contrast);
   }
   .wf-view.work-mode .wf-scroll {
     padding: 6px 8px 16px;
@@ -879,7 +996,7 @@
     white-space: nowrap;
   }
   .wf-sec-head.sec-hidden {
-    background: #e8edf1;
+    background: var(--bg-hover);
   }
   .wf-sec-head .wf-mini {
     margin-left: 4px;
@@ -904,17 +1021,17 @@
   .wf-tab {
     border: 1px solid var(--tia-border);
     border-bottom: none;
-    background: #edf1f4;
+    background: var(--bg-card-2);
     color: var(--tia-muted);
     border-radius: 3px 3px 0 0;
     padding: 5px 12px;
     font-size: 12px;
   }
   .wf-tab.active {
-    background: #fff;
+    background: var(--bg-card);
     color: var(--tia-blue-dark);
     font-weight: 700;
-    border-bottom: 1px solid #fff;
+    border-bottom: 1px solid var(--bg-card);
     margin-bottom: -1px;
   }
   .wf-toolbar {
@@ -924,7 +1041,7 @@
     gap: 8px;
     padding: 8px 12px;
     border-bottom: 1px solid var(--tia-border);
-    background: #f4f7f9;
+    background: var(--bg-card-2);
     flex-shrink: 0;
     font-size: 12px;
   }
@@ -949,7 +1066,7 @@
     min-width: 28px;
     padding: 3px 6px;
     border: 1px solid var(--tia-border);
-    background: #fff;
+    background: var(--bg-card);
     border-radius: 2px;
     font-size: 12px;
     font-weight: 600;
@@ -957,7 +1074,7 @@
   .wf-col-btn.active {
     background: var(--tia-blue);
     border-color: var(--tia-blue-dark);
-    color: #fff;
+    color: var(--accent-contrast);
   }
   .wf-width-info {
     margin-left: auto;
@@ -970,16 +1087,16 @@
     min-height: 0;
     overflow: auto;
     padding: 10px 12px 24px;
-    background: #eef1f3;
+    background: var(--bg-editor);
   }
   .wf-table {
-    background: #fff;
+    background: var(--bg-card);
     border: 1px solid var(--tia-border);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 1px 3px var(--shadow-sm);
   }
   .wf-col-head {
     display: grid;
-    background: linear-gradient(180deg, #e8eef2, #d8e0e6);
+    background: var(--bg-card-2);
     border-bottom: 1px solid var(--tia-border);
     user-select: none;
   }
@@ -988,8 +1105,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
+    gap: 4px;
+    padding: 5px 8px;
     font-size: 11px;
     font-weight: 700;
     color: var(--tia-blue-dark);
@@ -997,10 +1114,20 @@
     min-width: 0;
     box-sizing: border-box;
   }
+  .wf-col-title > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .wf-col-title:last-child {
     border-right: none;
   }
   .wf-w {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-family: var(--font-mono);
     font-weight: 400;
     color: var(--tia-muted);
@@ -1017,7 +1144,7 @@
     touch-action: none;
   }
   .wf-resizer:hover {
-    background: rgba(0, 120, 168, 0.35);
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
   }
   .wf-section {
     border-bottom: 1px solid var(--tia-border);
@@ -1028,21 +1155,24 @@
   .wf-sec-head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
     padding: 5px 8px;
-    background: #f0f4f7;
+    background: var(--bg-card-2);
     border-bottom: 1px solid var(--tia-border-light);
+    min-width: 0;
   }
   .wf-sec-name {
-    flex: 1;
+    flex: 1 1 110px;
     max-width: 340px;
+    min-width: 0;
     font-weight: 700;
     color: var(--tia-blue-dark);
     border-color: transparent;
     background: transparent;
   }
   .wf-sec-name:focus {
-    background: #fff;
+    background: var(--bg-card);
     border-color: var(--tia-blue-mid);
   }
   .wf-sec-count {
@@ -1052,7 +1182,7 @@
   .wf-mini {
     margin-left: auto;
     border: 1px solid var(--tia-border-light);
-    background: #fff;
+    background: var(--bg-card);
     color: var(--tia-muted);
     border-radius: 2px;
     padding: 2px 7px;
@@ -1068,6 +1198,7 @@
   }
   .wf-cell {
     min-width: 0;
+    overflow: hidden;
     border: 0;
     border-right: 1px solid var(--tia-border-light);
     border-bottom: 1px solid var(--tia-border-light);
@@ -1076,16 +1207,17 @@
     flex-direction: column;
     gap: 3px;
     box-sizing: border-box;
-    background: #fff;
+    background: var(--bg-card);
   }
   .wf-cell.invalid {
-    background: #fdecec;
+    background: var(--red-soft);
     color: var(--tia-fault);
   }
   .wf-line1 {
     display: flex;
     align-items: center;
-    gap: 5px;
+    flex-wrap: wrap;
+    gap: 3px 5px;
     min-width: 0;
   }
   .wf-addr {
@@ -1098,7 +1230,7 @@
   .wf-tag {
     font-family: var(--font-mono);
     font-weight: 700;
-    color: #6b2d9b;
+    color: var(--purple);
     font-size: 11px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1108,7 +1240,7 @@
     margin-left: auto;
     border: none;
     background: none;
-    color: #9aa3ab;
+    color: var(--border);
     font-size: 15px;
     line-height: 1;
     padding: 0 2px;
@@ -1120,8 +1252,10 @@
   .wf-value {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 4px;
     flex-shrink: 0;
+    max-width: 100%;
   }
   .wf-num {
     font-family: var(--font-mono);
@@ -1130,7 +1264,7 @@
   }
   .wf-btn {
     border: 1px solid var(--tia-border);
-    background: linear-gradient(180deg, #fff, #eef2f5);
+    background: var(--bg-card);
     border-radius: 2px;
     font-size: 10px;
     padding: 2px 6px;
@@ -1145,14 +1279,14 @@
     user-select: none;
   }
   .wf-cell.readonly {
-    background: #f1f3f5;
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.02);
+    background: var(--bg-hover);
+    box-shadow: inset 0 0 0 1px transparent;
     cursor: not-allowed;
   }
   .wf-cell.readonly.colored {
     /* No border-style/width changes here: blinking colour must not resize the cell. */
     filter: saturate(0.68) brightness(0.92);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
   }
   .wf-view.work-mode .wf-value {
     order: -2;
@@ -1172,17 +1306,17 @@
   .wf-cell.readonly:not(.colored) .wf-desc,
   .wf-cell.readonly:not(.colored) .wf-num,
   .wf-cell.readonly:not(.colored) .wf-value {
-    color: #8a949e;
+    color: var(--text-faint);
   }
   .wf-cell.readonly .wf-bit {
-    background: #e6eaee;
-    border: 1px dashed #b8c1ca;
-    color: #8a949e;
+    background: var(--bg-card-2);
+    border: 1px dashed var(--border);
+    color: var(--text-faint);
     cursor: not-allowed;
     opacity: 0.85;
   }
   .wf-cell.readonly.colored .wf-bit {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--bg-hover);
     border-color: currentColor;
     color: inherit;
     opacity: 0.7;
@@ -1198,16 +1332,16 @@
     height: 24px;
     border: 1px solid var(--tia-border);
     border-radius: 3px;
-    background: #eef2f5;
+    background: var(--bg-card-2);
     font-family: var(--font-mono);
     font-weight: 800;
     font-size: 12px;
-    color: #3a4550;
+    color: var(--text-strong);
   }
   .wf-bit.on {
     background: var(--tia-online);
     border-color: #1e7a42;
-    color: #fff;
+    color: var(--accent-contrast);
   }
   .wf-bit.ro {
     display: inline-flex;
@@ -1229,7 +1363,7 @@
     padding: 10px;
     font-size: 11px;
     color: var(--tia-muted);
-    background: #fafbfc;
+    background: var(--bg-card);
     border-right: 1px solid var(--tia-border-light);
   }
   .wf-empty-page {
@@ -1238,12 +1372,14 @@
   }
   .wf-add {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     padding: 6px 8px;
-    background: #fafbfc;
+    background: var(--bg-card);
   }
   .wf-add input {
-    flex: 1;
+    flex: 1 1 140px;
+    min-width: 0;
     max-width: 360px;
     font-family: var(--font-mono);
     font-size: 11px;
@@ -1255,7 +1391,7 @@
   .wf-palette {
     margin: 8px 12px 0;
     border: 1px solid var(--tia-border);
-    background: #f7f9fa;
+    background: var(--bg-card-2);
     border-radius: 2px;
     flex-shrink: 0;
     font-size: 12px;
@@ -1277,13 +1413,13 @@
   }
   .wf-color-card {
     width: 180px;
-    border: 1px solid rgba(0, 0, 0, 0.25);
+    border: 1px solid var(--border-strong);
     border-radius: 3px;
     padding: 5px 6px;
     display: flex;
     flex-direction: column;
     gap: 4px;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+    box-shadow: 0 1px 2px var(--shadow-md);
   }
   .wf-color-top {
     display: flex;
@@ -1296,13 +1432,13 @@
     font-size: 11px;
     font-weight: 700;
     border-color: transparent;
-    background: rgba(255, 255, 255, 0.86);
-    color: #1a1a1a;
+    background: var(--bg-card);
+    color: var(--text);
     padding: 2px 4px;
   }
   .wf-color-del {
     border: none;
-    background: rgba(255, 255, 255, 0.25);
+    background: var(--border);
     color: inherit;
     border-radius: 2px;
     width: 18px;
@@ -1313,14 +1449,14 @@
     flex-shrink: 0;
   }
   .wf-color-del:hover {
-    background: rgba(0, 0, 0, 0.25);
+    background: var(--bg-overlay);
   }
   .wf-color-sample {
     font-weight: 800;
     font-size: 12px;
     padding: 2px 4px;
     border-radius: 2px;
-    background: rgba(0, 0, 0, 0.08);
+    background: var(--bg-card-2);
   }
   .wf-color-pickers {
     display: flex;
@@ -1337,9 +1473,9 @@
   .wf-color-pickers input[type="color"] {
     width: 26px;
     height: 20px;
-    border: 1px solid #7f8b95;
+    border: 1px solid var(--border-strong);
     padding: 1px;
-    background: #fff;
+    background: var(--bg-card);
     cursor: pointer;
   }
   .wf-color-add {
@@ -1352,7 +1488,7 @@
   }
   .wf-ord {
     border: 1px solid var(--tia-border-light);
-    background: #fff;
+    background: var(--bg-card);
     color: var(--tia-blue-dark);
     border-radius: 2px;
     width: 18px;
@@ -1379,12 +1515,15 @@
     gap: 4px;
     align-items: center;
     margin-top: 1px;
+    min-width: 0;
   }
   .wf-config label {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 3px;
     min-width: 0;
+    max-width: 100%;
   }
   .wf-cfg-label {
     font-size: 9px;
@@ -1395,16 +1534,17 @@
   .wf-config select {
     font-size: 10px;
     padding: 1px 2px;
-    max-width: 110px;
+    min-width: 0;
+    max-width: min(110px, 100%);
     border-color: var(--tia-border-light);
-    background: #f7f9fa;
+    background: var(--bg-card-2);
     color: var(--tia-text);
   }
   .wf-config select:focus {
-    background: #fff;
+    background: var(--bg-card);
   }
   .wf-cell.colored {
-    border-color: rgba(0, 0, 0, 0.25);
+    border-color: var(--border-strong);
   }
   .wf-cell.colored .wf-addr,
   .wf-cell.colored .wf-tag,
@@ -1415,12 +1555,12 @@
   }
   .wf-cell.colored .wf-bit,
   .wf-cell.colored .wf-btn {
-    background: rgba(255, 255, 255, 0.16);
+    background: var(--bg-active);
     border-color: currentColor;
     color: inherit;
   }
   .wf-cell.colored .wf-bit.on {
-    background: rgba(255, 255, 255, 0.28);
+    background: var(--border-strong);
     border-color: currentColor;
     color: inherit;
   }
@@ -1429,19 +1569,19 @@
     opacity: 0.75;
   }
   .wf-cell.colored .wf-ord {
-    background: rgba(255, 255, 255, 0.2);
+    background: var(--bg-hover);
     color: inherit;
     border-color: currentColor;
   }
   .wf-cell.colored .wf-config select {
-    color: #1a1a1a;
-    background: rgba(255, 255, 255, 0.9);
+    color: var(--text);
+    background: var(--bg-card);
   }
   .force-backdrop {
     position: fixed;
     inset: 0;
     z-index: 2000;
-    background: rgba(20, 30, 40, 0.45);
+    background: var(--bg-overlay);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1449,10 +1589,10 @@
   }
   .force-dlg {
     width: min(360px, 100%);
-    background: #fff;
-    border: 1px solid #9aa3ab;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
     border-radius: 4px;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+    box-shadow: 0 8px 28px var(--shadow-lg);
     overflow: hidden;
   }
   .force-hdr {
@@ -1460,8 +1600,8 @@
     align-items: center;
     justify-content: space-between;
     padding: 8px 12px;
-    background: linear-gradient(180deg, #2a6f9e, #1a557d);
-    color: #fff;
+    background: linear-gradient(180deg, #2563eb, #1d4ed8);
+    color: var(--accent-contrast);
   }
   .force-hdr h3 {
     margin: 0;
@@ -1471,7 +1611,7 @@
   .force-x {
     border: none;
     background: transparent;
-    color: #fff;
+    color: var(--accent-contrast);
     font-size: 18px;
     line-height: 1;
     cursor: pointer;
@@ -1492,18 +1632,18 @@
     font-family: Consolas, monospace;
     font-weight: 800;
     font-size: 14px;
-    color: #1a557d;
+    color: var(--accent-text);
   }
   .force-label {
     font-family: Consolas, monospace;
     font-weight: 700;
     font-size: 12px;
-    color: #6b2d9b;
+    color: var(--purple);
   }
   .force-desc {
     margin: 0;
     font-size: 11px;
-    color: #5a6570;
+    color: var(--text-muted);
     line-height: 1.35;
   }
   .force-field {
@@ -1512,21 +1652,21 @@
     gap: 4px;
     font-size: 11px;
     font-weight: 600;
-    color: #3a4550;
+    color: var(--text-strong);
   }
   .force-input {
     font-family: Consolas, monospace;
     font-size: 18px;
     font-weight: 700;
     padding: 8px 10px;
-    border: 2px solid #0078a8;
+    border: 2px solid var(--accent);
     border-radius: 3px;
     text-align: right;
   }
   .force-err {
     margin: 0;
     font-size: 11px;
-    color: #a00;
+    color: var(--red-text);
     font-weight: 600;
   }
   .force-ftr {
@@ -1534,7 +1674,57 @@
     justify-content: flex-end;
     gap: 8px;
     padding: 8px 12px 12px;
-    border-top: 1px solid #e0e6eb;
-    background: #f4f7f9;
+    border-top: 1px solid var(--bg-card-2);
+    background: var(--bg-card-2);
+  }
+
+
+  .wf-sec-head {
+    position: relative;
+  }
+  .wf-sec-more {
+    position: relative;
+    display: inline-flex;
+    margin-left: 2px;
+  }
+  .wf-sec-head .wf-sec-more .wf-more-btn {
+    margin-left: 0;
+    min-width: 24px;
+    padding: 1px 6px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+  }
+  .wf-sec-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 3px);
+    z-index: 40;
+    min-width: 155px;
+    padding: 4px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    flex-direction: column;
+  }
+  .wf-sec-menu button {
+    border: none;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    padding: 5px 8px;
+    border-radius: 5px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .wf-sec-menu button:hover:not(:disabled) {
+    background: var(--accent);
+    color: #fff;
+  }
+  .wf-sec-menu-sep {
+    height: 1px;
+    margin: 3px 4px;
+    background: var(--border-subtle);
   }
 </style>

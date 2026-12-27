@@ -418,7 +418,7 @@
   }
   .mcp-card {
     border: 1px solid var(--tia-border);
-    background: #f8fafb;
+    background: var(--bg-card-2);
     padding: 12px;
     border-radius: 2px;
     display: grid;
@@ -446,7 +446,7 @@
   }
   .mcp-token {
     border: 1px solid var(--tia-warn);
-    background: #fff8e1;
+    background: var(--amber-soft);
     padding: 10px;
     display: grid;
     gap: 8px;
@@ -463,7 +463,7 @@
     grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
     gap: 4px;
     border: 1px solid var(--tia-border);
-    background: #fff;
+    background: var(--bg-card);
     padding: 8px;
   }
 </style>

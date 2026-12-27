@@ -22,6 +22,14 @@
     label?: string;
     /** Show ← → move controls (false for wires if desired). */
     canMove?: boolean;
+    /** Simulation mode: clicking forces the value instead of editing the program. */
+    simulation?: boolean;
+    forced?: boolean;
+    /** Pointer drag & drop within the network (edit mode). */
+    draggable?: boolean;
+    dragging?: boolean;
+    dropTarget?: boolean;
+    onDragPointerDown?: (e: PointerEvent) => void;
     onRemove: () => void;
     onMoveLeft?: () => void;
     onMoveRight?: () => void;
@@ -29,6 +37,8 @@
     onMoveDown?: () => void;
     onChange: (el: LadderElement) => void;
     onEdit?: () => void;
+    onSimulate?: () => void;
+    onReleaseForce?: () => void;
   }
 
   let {
@@ -39,13 +49,26 @@
     compact = false,
     label = "",
     canMove = true,
+    simulation = false,
+    forced = false,
+    draggable = false,
+    dragging = false,
+    dropTarget = false,
+    onDragPointerDown,
     onRemove,
     onMoveLeft,
     onMoveRight,
     onMoveUp,
     onMoveDown,
     onEdit,
+    onSimulate,
+    onReleaseForce,
   }: Props = $props();
+
+  function handlePointerDown(e: PointerEvent) {
+    if (!draggable || simulation || e.button !== 0) return;
+    onDragPointerDown?.(e);
+  }
 
   const hasAnyMove = $derived(
     !!(onMoveLeft || onMoveRight || onMoveUp || onMoveDown)
@@ -84,6 +107,12 @@
   );
 
   function openEdit(e: Event) {
+    if (simulation) {
+      e.preventDefault();
+      e.stopPropagation();
+      onSimulate?.();
+      return;
+    }
     // Never open editor when the user is using move/delete chrome
     const t = e.target as HTMLElement | null;
     if (t?.closest?.("button, .move-pad, .del")) return;
@@ -102,6 +131,15 @@
   class:wire-only={element.type === "wire"}
   class:coil={isCoil}
   class:edge={def.cellClass === "edge"}
+  class:simulation
+  class:forced
+  class:dragging
+  class:drop-target={dropTarget}
+  draggable="false"
+  data-element-id={element.id}
+  data-drag-allowed={draggable && !simulation ? "true" : undefined}
+  data-forced={forced ? "true" : undefined}
+  onpointerdowncapture={handlePointerDown}
   onclick={openEdit}
   ondblclick={openEdit}
   onkeydown={(e) => {
@@ -109,9 +147,27 @@
   }}
   role="button"
   tabindex="0"
-  title="Click to edit · hover for move pad ‹ › ▲ ▼"
+  title={simulation
+    ? forced
+      ? "Wymuszone — kliknij, aby zmienić wartość; F = zwolnij"
+      : "Kliknij, aby wymusić wartość"
+    : "Kliknij, aby edytować · przeciągnij na inny element = równolegle · ‹ › ▲ ▼"}
 >
-  {#if canMove && hasAnyMove}
+  {#if simulation && forced}
+    <button
+      type="button"
+      class="force-badge"
+      title="Wymuszone — kliknij, aby zwolnić"
+      aria-label="Zwolnij wymuszenie"
+      onclick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onReleaseForce?.();
+      }}
+      onpointerdown={(e) => e.stopPropagation()}>F</button
+    >
+  {/if}
+  {#if !simulation && canMove && hasAnyMove}
     <!--
       2×2 pad above glyph. Only stopPropagation (never preventDefault on
       pointerdown) so the button click still fires and the cell edit does not open.
@@ -172,16 +228,18 @@
       >
     </div>
   {/if}
-  <button
-    type="button"
-    class="del"
-    onclick={(e) => {
-      e.stopPropagation();
-      onRemove();
-    }}
-    onpointerdown={(e) => e.stopPropagation()}
-    title="Delete">×</button
-  >
+  {#if !simulation}
+    <button
+      type="button"
+      class="del"
+      onclick={(e) => {
+        e.stopPropagation();
+        onRemove();
+      }}
+      onpointerdown={(e) => e.stopPropagation()}
+      title="Delete">×</button
+    >
+  {/if}
 
   {#if label}
     <div class="label sym" title={label}>{label}</div>
@@ -219,8 +277,8 @@
     /* --gw = glyph body width; rails fill (cell − glyph) / 2 on each side */
     --gw: 56px;
     position: relative;
-    height: 110px;
-    width: 92px;
+    height: 92px;
+    width: 88px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
@@ -231,17 +289,57 @@
     overflow: visible;
   }
   .cell:hover {
-    outline: 1px dashed #0078a8;
+    outline: 1px dashed var(--accent);
     outline-offset: 1px;
     z-index: 8;
   }
   .cell:focus-visible {
-    outline: 2px solid #0078a8;
+    outline: 2px solid var(--accent);
+  }
+  .cell.simulation:hover {
+    outline: 1px dashed var(--accent);
+  }
+  .cell[data-drag-allowed="true"] {
+    cursor: grab;
+    -webkit-user-drag: none;
+    user-select: none;
+    touch-action: none;
+  }
+  .cell.dragging {
+    opacity: 0.45;
+    cursor: grabbing;
+  }
+  .cell.drop-target {
+    outline: 2px dashed var(--wire-hot);
+    outline-offset: 2px;
+    background: color-mix(in srgb, var(--wire-hot) 12%, transparent);
+    border-radius: 4px;
+  }
+
+  .force-badge {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    z-index: 9;
+    width: 20px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--amber);
+    border-radius: 3px;
+    background: var(--amber);
+    color: #1a1a1a;
+    font-size: 10px;
+    font-weight: 900;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .force-badge:hover {
+    filter: brightness(1.1);
   }
   .cell.fb {
     --gw: 130px;
     width: 148px;
-    height: 132px;
+    height: 112px;
   }
   .cell.coil {
     --gw: 56px;
@@ -256,8 +354,8 @@
     width: 96px;
   }
   .cell.compact {
-    height: 100px;
-    width: 88px;
+    height: 86px;
+    width: 84px;
   }
   .cell.compact.coil {
     width: 84px;
@@ -274,7 +372,7 @@
     top: 50%;
     height: 2px;
     margin-top: -1px;
-    background: #1a1a1a;
+    background: var(--wire);
     z-index: 1;
     pointer-events: none;
   }
@@ -287,17 +385,13 @@
     width: calc((100% - var(--gw)) / 2 + 2px);
   }
   .thru.hot {
-    background: #00a651;
-    box-shadow: 0 0 3px rgba(0, 166, 81, 0.45);
+    background: var(--wire-hot);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--wire-hot) 45%, transparent);
   }
-  /*
-   * Blue = coil/output ON in process image — ONLY on coils.
-   * Never paint contact right-stubs blue (that looked like a “blue gap”
-   * after a green closed contact).
-   */
+  /* Outputs ON in the process image use the normal green power-flow colour. */
   .cell.coil.energized .thru.right {
-    background: #1565c0;
-    box-shadow: 0 0 3px rgba(21, 101, 192, 0.4);
+    background: var(--wire-hot);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--wire-hot) 40%, transparent);
   }
 
   /* Cross pad — sits fully inside wider cell, › always visible */
@@ -314,10 +408,10 @@
     opacity: 0;
     pointer-events: none;
     padding: 2px;
-    background: rgba(255, 255, 255, 0.95);
-    border: 1px solid #c5ccd2;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
     border-radius: 3px;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--shadow-md);
   }
   .mv-spacer {
     width: 22px;
@@ -325,9 +419,9 @@
   }
   .mv,
   .del {
-    border: 1px solid #9aa3ab;
-    background: #fff;
-    color: #333;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text);
     width: 22px;
     height: 20px;
     font-size: 12px;
@@ -344,7 +438,7 @@
     right: 2px;
     z-index: 7;
     opacity: 0;
-    color: #888;
+    color: var(--text-muted);
   }
   .cell:hover .del,
   .cell:hover .move-pad,
@@ -354,18 +448,18 @@
     pointer-events: auto;
   }
   .mv:hover:not(:disabled) {
-    color: #005f87;
-    border-color: #0078a8;
-    background: #e8f4fc;
+    color: var(--accent);
+    border-color: var(--accent);
+    background: var(--accent-soft);
   }
   .mv:disabled {
     opacity: 0.3;
     cursor: default;
-    color: #aaa;
+    color: var(--text-faint);
   }
   .del:hover {
-    color: #c00000;
-    border-color: #c00000;
+    color: var(--red);
+    border-color: var(--red);
   }
 
   .label {
@@ -375,7 +469,7 @@
     font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
     font-size: 11px;
     font-weight: 700;
-    color: #003d5c;
+    color: var(--text-strong);
     white-space: nowrap;
     max-width: 98px;
     overflow: hidden;
@@ -394,16 +488,16 @@
     top: calc(50% + 18px);
     font-size: 9.5px;
     font-weight: 500;
-    color: #5a6570;
+    color: var(--text-muted);
   }
   .label.sym {
     bottom: calc(50% + 28px);
     font-size: 10px;
     font-weight: 800;
-    color: #6b2d9b;
+    color: var(--text-strong);
     letter-spacing: 0.02em;
     max-width: 120px;
-    background: rgba(255, 255, 255, 0.92);
+    background: color-mix(in srgb, var(--bg-card) 88%, transparent);
     padding: 0 3px;
     border-radius: 2px;
     z-index: 4;
@@ -415,14 +509,14 @@
     bottom: calc(50% + 28px);
   }
   .label.hot {
-    color: #007a3d;
+    color: var(--green-text);
   }
   .cell.energized .label.top {
-    color: #1565c0;
+    color: var(--green-text);
     font-weight: 800;
   }
   .cell.energized.coil {
-    filter: drop-shadow(0 0 4px rgba(21, 101, 192, 0.55));
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--wire-hot) 55%, transparent));
   }
 
   .glyph {

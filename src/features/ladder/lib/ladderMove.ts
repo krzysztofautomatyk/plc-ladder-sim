@@ -15,7 +15,8 @@
  * 6. Coils stay on the right rail; ▲/▼ reorder the coil stack.
  */
 import type { LadderElement, ParallelNode, Rung, RungNode } from "../../../shared/lib/types";
-import { isCoilNode } from "./ladderEdit";
+import { uid } from "../../../shared/lib/demoProgram";
+import { isCoilNode, makeParallelGroup } from "./ladderEdit";
 
 export type MoveDir = "left" | "right" | "up" | "down";
 
@@ -598,6 +599,105 @@ function exitParallel(
     next.splice(place === "before" ? gi : gi + 1, 0, el);
   }
   return orderContactsThenCoils(next);
+}
+
+function nodeAt(
+  elements: RungNode[],
+  orBranches: LadderElement[][],
+  loc: ElementLoc,
+): LadderElement | null {
+  if (loc.kind === "or") return orBranches[loc.branch]?.[loc.index] ?? null;
+  if (loc.kind === "series") {
+    const node = elements[loc.index];
+    return node && node.type !== "parallel" ? node : null;
+  }
+  const group = elements[loc.groupIndex];
+  if (!group || group.type !== "parallel") return null;
+  return group.branches[loc.branch]?.[loc.index] ?? null;
+}
+
+function removeElementAt(
+  elements: RungNode[],
+  orBranches: LadderElement[][],
+  loc: ElementLoc,
+): { elements: RungNode[]; or_branches: LadderElement[][] } {
+  if (loc.kind === "or") {
+    const branches = orBranches
+      .map((b, bi) => (bi === loc.branch ? b.filter((_, i) => i !== loc.index) : b))
+      .filter((b) => b.length > 0);
+    return { elements, or_branches: branches };
+  }
+  if (loc.kind === "series") {
+    return {
+      elements: elements.filter((_, i) => i !== loc.index),
+      or_branches: orBranches,
+    };
+  }
+  const next: RungNode[] = [];
+  for (const n of elements) {
+    if (n.type !== "parallel" || n.id !== loc.groupId) {
+      next.push(n);
+      continue;
+    }
+    const branches = n.branches
+      .map((b, bi) => (bi === loc.branch ? b.filter((_, i) => i !== loc.index) : b))
+      .filter((b) => b.length > 0);
+    if (branches.length === 0) continue;
+    // One branch left: keep the rung flat instead of a pointless 1-branch group.
+    if (branches.length === 1) next.push(...branches[0]);
+    else next.push({ ...n, branches });
+  }
+  return { elements: next, or_branches: orBranches };
+}
+
+/**
+ * Drag-and-drop: place `draggedId` in parallel with `targetId` somewhere else
+ * in the same network.
+ * - target in series → new inline parallel group [target, dragged]
+ * - target already in a parallel group → dragged becomes another branch
+ * - target in the leading OR block → dragged becomes another OR branch
+ */
+export function moveElementParallel(
+  elements: RungNode[],
+  orBranches: LadderElement[][],
+  draggedId: string,
+  targetId: string,
+): { elements: RungNode[]; or_branches: LadderElement[][] } | null {
+  if (!draggedId || !targetId || draggedId === targetId) return null;
+  const draggedLoc = findInRung(elements, orBranches, draggedId);
+  const targetLoc = findInRung(elements, orBranches, targetId);
+  if (!draggedLoc || !targetLoc) return null;
+  const draggedEl = nodeAt(elements, orBranches, draggedLoc);
+  const targetEl = nodeAt(elements, orBranches, targetLoc);
+  if (!draggedEl || !targetEl) return null;
+  if (isCoilNode(draggedEl) || isCoilNode(targetEl)) return null;
+  if (draggedEl.type === "wire" || targetEl.type === "wire") return null;
+
+  const removed = removeElementAt(elements, orBranches, draggedLoc);
+  const nextTarget = findInRung(removed.elements, removed.or_branches, targetId);
+  if (!nextTarget) return null;
+
+  if (nextTarget.kind === "or") {
+    return {
+      elements: removed.elements,
+      or_branches: [...removed.or_branches, [draggedEl]],
+    };
+  }
+
+  if (nextTarget.kind === "par") {
+    const next = removed.elements.map((n) => {
+      if (n.type !== "parallel" || n.id !== nextTarget.groupId) return n;
+      return { ...n, branches: [...n.branches, [draggedEl]] };
+    });
+    return { elements: next, or_branches: removed.or_branches };
+  }
+
+  const targetNode = removed.elements[nextTarget.index];
+  if (!targetNode || targetNode.type === "parallel") return null;
+  const group = makeParallelGroup(uid("par"), [[targetNode], [draggedEl]]);
+  const next = [...removed.elements];
+  next.splice(nextTarget.index, 1, group);
+  return { elements: next, or_branches: removed.or_branches };
 }
 
 /** Convenience: apply move to a full Rung. */

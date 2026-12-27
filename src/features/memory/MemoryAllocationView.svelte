@@ -94,7 +94,7 @@
   {#if dirty}
     <p
       role="status"
-      style="margin:0;padding:8px 12px;background:#fff8e1;font-size:12px;border:1px solid var(--tia-border);border-top:none"
+      style="margin:0;padding:8px 12px;background:var(--amber-soft);font-size:12px;border:1px solid var(--tia-border);border-top:none"
     >
       Unsaved changes: the saved allocation stays in use until you press Save.
     </p>
@@ -224,7 +224,7 @@
     vertical-align: middle;
   }
   .alloc-table tr.err td {
-    background: #fdecec;
+    background: var(--red-soft);
   }
   .c-count {
     width: 96px;
@@ -241,7 +241,7 @@
     border: 1px solid var(--tia-border);
     border-radius: 3px;
     padding: 2px 4px;
-    background: #fff;
+    background: var(--bg-card);
   }
   .mono {
     font-family: var(--font-mono);
@@ -258,8 +258,8 @@
     padding: 0 4px;
     margin-right: 4px;
     border-radius: 3px;
-    background: var(--tia-blue);
-    color: #fff;
+    background: var(--accent);
+    color: var(--accent-contrast);
     font-family: var(--font-mono);
     font-weight: 700;
     text-align: center;
@@ -268,7 +268,7 @@
     margin-left: 6px;
     padding: 0 5px;
     border-radius: 8px;
-    background: #eef2f5;
+    background: var(--bg-card-2);
     border: 1px solid var(--tia-border-light);
     color: var(--tia-muted);
     font-size: 10px;
@@ -278,11 +278,11 @@
     padding: 10px 12px;
     border: 1px solid var(--tia-border-light);
     border-radius: 4px;
-    background: #f8fafb;
+    background: var(--bg-card-2);
   }
   .pool.err {
     border-color: var(--tia-fault);
-    background: #fdecec;
+    background: var(--red-soft);
   }
   .pool-head {
     display: flex;
@@ -292,7 +292,7 @@
   }
   .bar {
     height: 8px;
-    background: #dde4ea;
+    background: var(--border-subtle);
     border-radius: 4px;
     overflow: hidden;
   }
@@ -316,7 +316,7 @@
   .alloc-help {
     border: 1px solid var(--tia-border-light);
     border-radius: 4px;
-    background: #f8fafb;
+    background: var(--bg-card-2);
     padding: 10px 12px;
     font-size: 12px;
   }

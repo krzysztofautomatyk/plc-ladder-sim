@@ -202,8 +202,8 @@
       <button
         type="button"
         class="tia-btn tia-btn-primary"
-        title="Water tank HR 100–150 live register table"
-        onclick={() => plc.setView("regmap")}>Mapa rejestrów (Water tank)</button
+        title="Live register table of the current project's saved Modbus map"
+        onclick={() => plc.setView("regmap")}>Mapa rejestrów</button
       >
     </div>
   </div>
@@ -315,7 +315,7 @@
       {#if mapDirty}
         <p
           role="status"
-          style="margin:0;padding:8px 12px;background:#fff8e1;font-size:12px;border:1px solid var(--tia-border);border-top:none"
+          style="margin:0;padding:8px 12px;background:var(--amber-soft);font-size:12px;border:1px solid var(--tia-border);border-top:none"
         >
           Unsaved changes: Modbus keeps using the saved map until you press Save map.
         </p>

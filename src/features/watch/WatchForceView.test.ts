@@ -10,7 +10,7 @@ vi.mock("../../shared/lib/api", () => ({
 beforeEach(() => vi.resetModules());
 
 describe("the Watch / Force table view", () => {
-  it("draws sections, 2/4/6/8 column choices, resizers and value controls", async () => {
+  it("draws sections, 1–10 column choices, resizers and value controls", async () => {
     const { render } = await import("svelte/server");
     const { plc } = await import("../../shared/stores/plc.svelte");
     const { default: WatchForceView } = await import("./WatchForceView.svelte");
@@ -64,7 +64,7 @@ describe("the Watch / Force table view", () => {
     expect(html).toContain("Parts_In");
     expect(html).toContain("grid-template-columns: 210px 260px 230px 240px");
     expect(html).toContain("Zmień szerokość kolumny 4");
-    for (const n of [2, 4, 6, 8]) {
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
       expect(html).toMatch(new RegExp(`>${n}</button>`));
     }
     expect(html).toContain("Force…");
@@ -89,6 +89,8 @@ describe("the Watch / Force table view", () => {
     expect(html).toContain("Przytrzymaj = 1");
     expect(html).toContain("Przytrzymaj = 0");
     expect(html).toContain(">Ukryj</button>");
+    expect(html).toContain("Opcje sekcji Sekcja operatora: Pokaż / Ukryj");
+    expect(html).toContain(">⋯</button>");
   });
 
   it("work mode hides editing controls and collapse hides a section content", async () => {
@@ -178,5 +180,44 @@ describe("the Watch / Force table view", () => {
     const editHtml = render(WatchForceView).body.replace(/<!--.*?-->/g, "");
     expect(editHtml).toContain("Dodaj zmienną");
     expect(editHtml.length).toBeGreaterThan(html.length);
+  });
+
+
+  it("keeps the .bit suffix when resolving a bit watch item through its tagId", async () => {
+    const { render } = await import("svelte/server");
+    const { plc } = await import("../../shared/stores/plc.svelte");
+    const { default: WatchForceView } = await import("./WatchForceView.svelte");
+    plc.symbols = [
+      {
+        id: "tag_r1",
+        name: "Level",
+        area: "holding",
+        index: 1,
+        data_type: "word",
+        comment: "Level word",
+        address_display: "R1",
+      },
+    ];
+    plc.watchTables = [
+      {
+        id: "wt1",
+        name: "Bits",
+        columns: 4,
+        columnWidths: [230, 230, 230, 230],
+        sections: [
+          {
+            id: "ws1",
+            name: "Bit group",
+            items: [{ id: "i0", address: "R1.5", tagId: "tag_r1" }],
+          },
+        ],
+      },
+    ];
+    plc.selectedWatchTableId = "wt1";
+    plc.watchMode = "work";
+    const html = render(WatchForceView).body.replace(/<!--.*?-->/g, "");
+    expect(html).toContain("R1.5");
+    expect(html).not.toContain(">R1<");
+    expect(html).not.toContain("Force…");
   });
 });

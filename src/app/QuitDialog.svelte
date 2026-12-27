@@ -96,15 +96,15 @@
   }
   .dlg {
     width: min(420px, 100%);
-    background: #f4f6f8;
-    border: 1px solid #7a8a99;
+    background: var(--bg-card-2);
+    border: 1px solid var(--border);
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
     border-radius: 3px;
   }
   .dlg-h {
     padding: 12px 14px;
-    background: linear-gradient(180deg, #2a4a62, #1a3a52);
-    color: #fff;
+    background: var(--bg-chrome);
+    color: var(--text-strong);
   }
   .dlg-h h2 {
     margin: 0;
@@ -114,7 +114,7 @@
   .dlg-b {
     padding: 12px 14px;
     font-size: 12px;
-    color: #222;
+    color: var(--text);
   }
   .dlg-b p {
     margin: 0 0 6px;
@@ -128,7 +128,7 @@
     justify-content: flex-end;
     gap: 8px;
     padding: 10px 14px;
-    border-top: 1px solid #c5ccd2;
-    background: #e8eef2;
+    border-top: 1px solid var(--border);
+    background: var(--bg-card-2);
   }
 </style>

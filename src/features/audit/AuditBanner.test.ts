@@ -62,7 +62,7 @@ async function shell(audit: AuditStatus, engine?: Partial<SimStatus>) {
 
 /** The content of the live region that announces the audit warning. */
 const liveRegion = (html: string) =>
-  /<div class="audit-live" role="status">([\s\S]*?)<div class="tia-center-tabs/.exec(html)?.[1];
+  /<div class="audit-live" role="status">([\s\S]*?)<div class="editor-tabs/.exec(html)?.[1];
 
 beforeEach(() => {
   onMountCalls.length = 0;
@@ -84,7 +84,7 @@ describe("the audit warning above the views", () => {
 
     const fault = html.indexOf('<p class="fault-banner" role="alert">FAULT 3');
     const warning = html.indexOf('class="audit-live" role="status"');
-    const tabs = html.indexOf('class="tia-center-tabs');
+    const tabs = html.indexOf('class="editor-tabs');
     expect(fault).toBeGreaterThan(-1);
     expect(warning).toBeGreaterThan(fault);
     expect(tabs).toBeGreaterThan(warning);
