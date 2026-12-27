@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadText } from "../../shared/lib/downloadText";
   import { onMount } from "svelte";
   import { api } from "../../shared/lib/api";
   import {
@@ -39,13 +40,7 @@
   async function exportReport() {
     const { report, message: text } = await plc.exportAudit();
     if (report) {
-      const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `audit_report_${Date.now()}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await downloadText(`audit_report_${Date.now()}.json`, JSON.stringify(report, null, 2));
     }
     message = text;
     if (report) await loadEntries();

@@ -1,10 +1,30 @@
+import { execFileSync } from "node:child_process";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 
 const host = process.env.TAURI_DEV_HOST;
 
+/** Facts of the build, for the About window. */
+function buildFacts() {
+  const git = (...args: string[]) => {
+    try {
+      return execFileSync("git", args, { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    } catch {
+      return "";
+    }
+  };
+  // Without git, as in a source archive, the commit stays empty.
+  const changed = git("status", "--porcelain", "--untracked-files=no") !== "";
+  return {
+    commit: git("rev-parse", "HEAD") || process.env.GITHUB_SHA || "",
+    changed,
+    date: new Date().toISOString(),
+  };
+}
+
 export default defineConfig({
   plugins: [svelte()],
+  define: { __BUILD__: JSON.stringify(buildFacts()) },
   clearScreen: false,
   server: {
     port: 1500,

@@ -6,6 +6,7 @@
 mod audit;
 mod close_guard;
 mod commands;
+mod desktop;
 #[cfg(all(feature = "dev-mcp", debug_assertions))]
 mod dev_mcp;
 mod industrial_mcp;
@@ -54,6 +55,7 @@ pub fn run() {
     tauri::Builder::default()
         // On the builder, so the state exists before the first window does.
         .manage(CloseGuard::default())
+        .manage(desktop::LastSaved::default())
         .on_window_event(|window, event| {
             let WindowEvent::CloseRequested { api, .. } = event else {
                 return;
@@ -192,6 +194,10 @@ pub fn run() {
             commands::clear_logs,
             commands::get_memory_config,
             commands::set_memory_config,
+            commands::get_app_info,
+            commands::open_project_link,
+            commands::save_text_file,
+            commands::show_saved_file,
             commands::set_unsaved_changes,
             commands::discard_and_close,
         ])

@@ -947,17 +947,13 @@ class PlcStore {
     const editorText = JSON.stringify(this.program, null, 2);
     if (content === this.acceptedContent) {
       const res = await api.exportJson();
-      if (res.ok && res.data) {
-        downloadText(filename, res.data);
-        this.message = "Exported program JSON";
-      } else {
-        downloadText(filename, editorText);
-        this.message = "Exported program JSON (client)";
-      }
+      const fromBackend = res.ok && res.data ? res.data : null;
+      if (!(await downloadText(filename, fromBackend ?? editorText))) return this.notExported();
+      this.message = fromBackend ? "Exported program JSON" : "Exported program JSON (client)";
     } else {
       // A file that Import would refuse is no way back to this program.
       const check = await api.checkProgram(normalizeProgram(this.program));
-      downloadText(filename, editorText);
+      if (!(await downloadText(filename, editorText))) return this.notExported();
       if (!check.ok) {
         this.message = `Exported editor program · Import refuses this file until the program is fixed${errorDetail(check.error)}`;
         return;
@@ -965,6 +961,11 @@ class PlcStore {
       this.message = "Exported editor program · not loaded into the PLC";
     }
     this.savedContent = content;
+  }
+
+  /** The program stays unsaved, so that closing the app still asks about it. */
+  private notExported() {
+    this.message = "Program not exported: the file could not be saved";
   }
 
   async importJsonFile(file: File) {
@@ -993,8 +994,8 @@ class PlcStore {
   async exportBytecode() {
     const res = await api.exportBytecode();
     if (res.ok && res.data) {
-      downloadText(`${this.program.name}.bc.hex`, res.data);
-      this.message = "Exported bytecode (hex)";
+      const saved = await downloadText(`${this.program.name}.bc.hex`, res.data);
+      this.message = saved ? "Exported bytecode (hex)" : "Bytecode not exported";
     } else {
       this.message = res.error ?? "bytecode export failed";
     }

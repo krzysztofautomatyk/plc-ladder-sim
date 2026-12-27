@@ -8,6 +8,7 @@ import { defineConfig } from "vitest/config";
 // checks neither clicks nor appearance.
 export default defineConfig({
   plugins: [svelte()],
+  define: { __BUILD__: JSON.stringify({ commit: "0123456789abcdef", changed: false, date: "2026-12-27T10:00:00Z" }) },
   test: {
     include: ["src/**/*.{test,spec}.ts"],
     environment: "node",

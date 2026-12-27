@@ -10,6 +10,7 @@ authors = ["PLC Ladder Simulator contributors"]
 edition = "2021"
 rust-version = "1.88"
 license = "MIT"
+repository = "https://github.com/krzysztofautomatyk/plc-ladder-sim"
 
 [lib]
 name = "plc_ladder_sim_lib"
