@@ -55,3 +55,6 @@ release-artifacts/
 *.msi
 *.exe
 !src-tauri/icons/**
+
+# Installers built by scripts/release.mjs
+release-assets/

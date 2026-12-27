@@ -29,6 +29,7 @@ import type {
   SymbolTableSnapshot,
   TracePoint,
   TraceRead,
+  UpdateInfo,
 } from "./types";
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<CommandResult<T>> {
@@ -109,6 +110,8 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
       typeof localStorage !== "undefined" ? localStorage.getItem("plc-sim-workspace") : null;
     return { ok: true, data: json as T };
   }
+  // The browser has nothing to update.
+  if (cmd === "check_update") return { ok: false, error: "no updates in the browser" };
   console.warn(`[mock] ${cmd}`, _args);
   if (cmd === "get_status") {
     return {
@@ -279,7 +282,23 @@ export const api = {
   setUnsavedChanges: (unsaved: boolean) =>
     invoke<null>("set_unsaved_changes", { unsaved }),
   discardAndClose: () => invoke<null>("discard_and_close"),
+  checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
+  downloadUpdate: () => invoke<UpdateInfo>("download_update"),
+  installUpdate: () => invoke<null>("install_update"),
 };
+
+export async function listenUpdateProgress(
+  handler: (downloaded: number, total: number | null) => void,
+): Promise<() => void> {
+  try {
+    const { listen } = await import("@tauri-apps/api/event");
+    return await listen<{ downloaded: number; total: number | null }>("app://update-progress", (e) =>
+      handler(e.payload.downloaded, e.payload.total),
+    );
+  } catch {
+    return () => {};
+  }
+}
 
 export async function listenScanTick(
   handler: (payload: unknown) => void

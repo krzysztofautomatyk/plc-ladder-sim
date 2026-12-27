@@ -43,6 +43,10 @@ impl CloseGuard {
         };
     }
 
+    pub fn has_unsaved(&self) -> bool {
+        self.state.lock().unsaved
+    }
+
     pub fn on_close_requested(&self, now: Instant) -> CloseDecision {
         let mut state = self.state.lock();
         if !state.unsaved {

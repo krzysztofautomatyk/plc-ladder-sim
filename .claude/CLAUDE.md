@@ -37,7 +37,7 @@ Obecny etap to utwardzenie istniejącej aplikacji, bez dodawania nowych funkcji.
 
 - Desktop application via Tauri v2 (WebView host + Rust process). Frontend runs in the system WebView (WebKit on macOS/Linux, WebView2 on Windows).
 - Frontend-only dev mode in a browser at `http://localhost:1500` with mock backend (`npm run dev`).
-- Node.js: local toolchain observed v26.15.1; CI uses Node `20` in `.github/workflows/ci.yml` (`actions/setup-node@v4`) and `lts/*` in `.github/workflows/copilot-setup-steps.yml`. Docs require Node 20+ LTS (`docs/SETUP.md`).
+- Node.js: local toolchain observed v26.15.1; Checks run locally (`scripts/ci.ps1`); CI never runs on GitHub. `lts/*` is used in `.github/workflows/copilot-setup-steps.yml`. Docs require Node 20+ LTS (`docs/SETUP.md`).
 - Rust: local toolchain observed cargo/rustc 1.97.1. CI uses `dtolnay/rust-toolchain@stable`. Minimum declared `rust-version` is 1.88. No `rust-toolchain` pin file present.
 - npm - `package-lock.json` present (lockfileVersion 3). Install with `npm ci`.
 - Cargo - `src-tauri/Cargo.lock` present. Crate is in `src-tauri/`, not at repo root.
@@ -77,7 +77,7 @@ Obecny etap to utwardzenie istniejącej aplikacji, bez dodawania nowych funkcji.
 - `@tauri-apps/cli` ^2.2.0 (dev) - `tauri dev` / `tauri build` (`package.json` scripts `tauri:dev`, `tauri:build`).
 - `tauri-build` 2 - build script.
 - No Tauri plugins are declared (`tauri-plugin-*` absent from `src-tauri/Cargo.toml`); `src-tauri/tauri.conf.json` has `"plugins": {}`.
-- `cargo-audit` (CI job `supply-chain` in `.github/workflows/ci.yml`).
+- `cargo-audit` (`scripts/ci.ps1`).
 - `cargo-llvm-cov` (CI job `coverage`).
 - Dependabot - `.github/dependabot.yml`.
 
@@ -104,7 +104,7 @@ Obecny etap to utwardzenie istniejącej aplikacji, bez dodawania nowych funkcji.
 - Node.js 20+ LTS with npm.
 - Tauri system dependencies:
 - Default Modbus port `5020` on `127.0.0.1` (non-privileged; see `docs/MODBUS.md`).
-- Desktop installers built by Tauri bundler: macOS (`aarch64-apple-darwin`, `x86_64-apple-darwin`), Ubuntu 22.04, Windows (`.github/workflows/release.yml`, matrix at lines 23-29).
+- Desktop installers built by Tauri bundler: macOS (`aarch64-apple-darwin`, `x86_64-apple-darwin`), Ubuntu 22.04, Windows built locally (`scripts/release.ps1`, `scripts/release.mjs`).
 - Artifacts: `src-tauri/target/release/bundle/` locally; release process in `docs/RELEASES.md`.
 - Builds are unsigned open-source builds (see `docs/SETUP.md` troubleshooting).
 

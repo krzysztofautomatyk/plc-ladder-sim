@@ -15,7 +15,7 @@ use tauri::Manager;
 
 /// Commands that change the state of the simulator: each one leaves an entry and
 /// has a test of the change.
-const STATE_CHANGING: [&str; 32] = [
+const STATE_CHANGING: [&str; 33] = [
     "update_program",
     "load_demo_program",
     "import_program_json",
@@ -48,10 +48,11 @@ const STATE_CHANGING: [&str; 32] = [
     "decide_mcp_proposal",
     "set_memory_config",
     "clear_logs",
+    "install_update",
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 32] = [
+const OTHER: [&str; 34] = [
     "check_program",
     "get_memory_snapshot",
     "get_status",
@@ -84,6 +85,8 @@ const OTHER: [&str; 32] = [
     "get_memory_config",
     "set_unsaved_changes",
     "discard_and_close",
+    "check_update",
+    "download_update",
 ];
 
 /// A new command has to be sorted into one of the two lists, so that nobody adds
@@ -1372,4 +1375,52 @@ fn mcp_commands_change_the_server_and_are_recorded() {
         "MCP_REMOVE_CLIENT",
     ];
     assert_eq!(own, expected);
+}
+
+#[test]
+fn install_update_is_recorded() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let guard = app.state::<CloseGuard>();
+
+    let done = install_with(&guard, &state, "1.0.0", Some("2.0.0".into()), || Ok(()));
+
+    assert_eq!(done, Ok(()));
+    assert_eq!(
+        entries(&state),
+        [operator("UPDATE_INSTALL", "from=1.0.0 to=2.0.0")]
+    );
+}
+
+#[test]
+fn failed_update_is_recorded() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let guard = app.state::<CloseGuard>();
+
+    let done = install_with(&guard, &state, "1.0.0", Some("2.0.0".into()), || {
+        Err("no rights".into())
+    });
+
+    assert_eq!(done, Err("no rights".into()));
+    assert_eq!(
+        entries(&state).last(),
+        Some(&("system".into(), "UPDATE_FAILED".into(), "no rights".into()))
+    );
+}
+
+#[test]
+fn install_update_refusal_changes_nothing() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let guard = app.state::<CloseGuard>();
+    let before = fingerprint(&state);
+    let never = || -> Result<(), String> { panic!("the installer must not start") };
+
+    assert!(install_with(&guard, &state, "1.0.0", None, never).is_err());
+    guard.set_unsaved(true);
+    assert!(install_with(&guard, &state, "1.0.0", Some("2.0.0".into()), never).is_err());
+
+    assert_eq!(entries(&state), []);
+    assert_eq!(fingerprint(&state), before);
 }

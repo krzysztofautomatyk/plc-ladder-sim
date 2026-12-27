@@ -2,7 +2,6 @@
 
 **Desktop PLC Ladder Diagram (LAD) editor and real-time simulator** with a built-in **Modbus TCP slave** for SCADA / lab integration.
 
-[![CI](https://github.com/krzysztofautomatyk/plc-ladder-sim/actions/workflows/ci.yml/badge.svg)](https://github.com/krzysztofautomatyk/plc-ladder-sim/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/krzysztofautomatyk/plc-ladder-sim?include_prereleases&label=release)](https://github.com/krzysztofautomatyk/plc-ladder-sim/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Tauri](https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri)](https://tauri.app)
@@ -131,7 +130,7 @@ cd src-tauri && cargo test    # engine / compiler tests
 
 Contributing guide: [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-CI runs on every push/PR. Multi-platform installers build on tags `v*` (e.g. `v1.0.0`).
+Checks and installers run on the maintainer's own computers (`scripts/ci.ps1`, `scripts/release.ps1`), not on GitHub. The application checks for updates and installs them after a click.
 
 ---
 

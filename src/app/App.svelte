@@ -5,8 +5,19 @@
    * Watch/Force · status bar. Light / Dark / System theme via central tokens.
    */
   import { onMount, untrack } from "svelte";
-  import { listenCloseRequested } from "../shared/lib/api";
-  import { DELETE_KEY, withMod, withModShift } from "../shared/lib/keys";
+  import { listenCloseRequested, listenUpdateProgress } from "../shared/lib/api";
+  import UpdateDialog from "../features/updates/UpdateDialog.svelte";
+  import { updates } from "../features/updates/updates.svelte";
+  import {
+    DELETE_KEY,
+    isBrowserKey,
+    isMod,
+    OS,
+    QUIT_KEYS,
+    REDO_KEYS,
+    withMod,
+    withModShift,
+  } from "../shared/lib/keys";
   import { plc } from "../shared/stores/plc.svelte";
   import { mcp } from "../shared/stores/mcp.svelte";
   import { unsaved } from "../shared/stores/unsaved.svelte";
@@ -93,6 +104,8 @@
       if (cancelled) stop();
       else stopClosing = stop;
     });
+    const stopUpdates = updates.start();
+    const progress = listenUpdateProgress((done, total) => updates.progress(done, total));
     const clockTimer = setInterval(() => (clockNow = new Date()), 30_000);
     const autoTimer = setInterval(() => void autoSaveNow(), 15_000);
     const historyTimer = setInterval(sampleHistory, 600);
@@ -100,6 +113,8 @@
       cancelled = true;
       stopClosing?.();
       stopMcpWatch();
+      stopUpdates();
+      void progress.then((stop) => stop());
       clearInterval(clockTimer);
       clearInterval(autoTimer);
       clearInterval(historyTimer);
@@ -412,7 +427,16 @@
         target.tagName === "TEXTAREA" ||
         target.tagName === "SELECT" ||
         target.isContentEditable);
-    const mod = e.metaKey || e.ctrlKey;
+    const mod = isMod(e);
+    // The desktop window keeps these from the web view; see isBrowserKey.
+    if (import.meta.env.PROD && isBrowserKey(e)) e.preventDefault();
+    // On a Mac ⌘Q belongs to the application menu, on Windows Alt+F4 to the system.
+    if (OS === "linux" && mod && e.key.toLowerCase() === "q") {
+      e.preventDefault();
+      openMenu = null;
+      quitOpen = true;
+      return;
+    }
     if (mod && e.key.toLowerCase() === "s") {
       e.preventDefault();
       openMenu = null;
@@ -448,7 +472,7 @@
       e.preventDefault();
       if (e.shiftKey) redo();
       else undo();
-    } else if (mod && e.key.toLowerCase() === "y") {
+    } else if (mod && OS !== "mac" && e.key.toLowerCase() === "y") {
       e.preventDefault();
       redo();
     }
@@ -623,7 +647,7 @@
         {#if openMenu === "file"}
           <div class="app-menu-drop" role="menu" aria-label="File">
             <button type="button" role="menuitem" onclick={() => runMenu(() => plc.newProject())}>
-              <Icon name="file-plus" size={14} /> New Project <span class="shortcut">⌘N</span>
+              <Icon name="file-plus" size={14} /> New Project <span class="shortcut">{withMod("N")}</span>
             </button>
             <button
               type="button"
@@ -634,7 +658,7 @@
               }}
             >
               <Icon name="folder-open" size={14} /> Open Project…
-              <span class="shortcut">⌘O</span>
+              <span class="shortcut">{withMod("O")}</span>
             </button>
             <button
               type="button"
@@ -642,7 +666,7 @@
               disabled={plc.busy || plc.applying}
               onclick={() => runMenu(saveProjectNow)}
             >
-              <Icon name="save" size={14} /> Save <span class="shortcut">⌘S</span>
+              <Icon name="save" size={14} /> Save <span class="shortcut">{withMod("S")}</span>
             </button>
             <button
               type="button"
@@ -651,7 +675,7 @@
               onclick={() => runMenu(saveProjectAsNow)}
             >
               <Icon name="download" size={14} /> Save As (.plcproj)…
-              <span class="shortcut">⇧⌘S</span>
+              <span class="shortcut">{withModShift("S")}</span>
             </button>
             <button type="button" role="menuitem" onclick={() => runMenu(() => plc.closeProject())}>
               <Icon name="x" size={14} /> Close Project
@@ -710,7 +734,7 @@
                 quitOpen = true;
               }}
             >
-              <Icon name="x" size={14} /> Quit
+              <Icon name="x" size={14} /> Quit <span class="shortcut">{QUIT_KEYS}</span>
             </button>
           </div>
         {/if}
@@ -728,10 +752,10 @@
         {#if openMenu === "edit"}
           <div class="app-menu-drop" role="menu" aria-label="Edit">
             <button type="button" role="menuitem" disabled={undoStack.length === 0} onclick={() => runMenu(undo)}>
-              <Icon name="undo" size={14} /> Undo <span class="shortcut">⌘Z</span>
+              <Icon name="undo" size={14} /> Undo <span class="shortcut">{withMod("Z")}</span>
             </button>
             <button type="button" role="menuitem" disabled={redoStack.length === 0} onclick={() => runMenu(redo)}>
-              <Icon name="redo" size={14} /> Redo <span class="shortcut">⇧⌘Z</span>
+              <Icon name="redo" size={14} /> Redo <span class="shortcut">{REDO_KEYS}</span>
             </button>
             <div class="menu-sep"></div>
             {#each ladderEditMenu as item (item.label)}
@@ -745,13 +769,13 @@
               type="button"
               role="menuitem"
               disabled={!hasActiveProject}
-              title="Szukaj użycia bitu, rejestru lub tagu w programie (⌘F)"
+              title={`Szukaj użycia bitu, rejestru lub tagu w programie (${withMod("F")})`}
               onclick={() => runMenu(() => {
                 usageSearchOpen = true;
               })}
             >
               <Icon name="search" size={14} /> Search usage…
-              <span class="shortcut">⌘F</span>
+              <span class="shortcut">{withMod("F")}</span>
             </button>
             <button
               type="button"
@@ -1027,6 +1051,9 @@
             >
               <Icon name="info" size={14} /> About PLC Ladder Simulator
             </button>
+            <button type="button" role="menuitem" onclick={() => runMenu(() => updates.show(true))}>
+              <Icon name="download" size={14} /> Sprawdź aktualizacje…
+            </button>
           </div>
         {/if}
       </div>
@@ -1035,6 +1062,11 @@
     <div class="menubar-spacer"></div>
 
     <div class="menubar-context">
+      {#if updates.announced}
+        <button type="button" class="menubar-chip update-chip" onclick={() => updates.show()}>
+          <Icon name="download" size={12} /> Aktualizacja {updates.announced}
+        </button>
+      {/if}
       {#if hasActiveProject}
         <strong title={plc.projectName}>{plc.projectName}</strong>
         {#if activeProject && graphErrors.length > 0}
@@ -1052,13 +1084,13 @@
 
   <!-- Compact toolbar -->
   <div class="app-toolbar" role="toolbar" aria-label="Main toolbar">
-    <button type="button" class="tb-btn" title="New project (⌘N)" onclick={() => void plc.newProject()}>
+    <button type="button" class="tb-btn" title={`New project (${withMod("N")})`} onclick={() => void plc.newProject()}>
       <Icon name="file-plus" size={15} /> <span class="tb-label">New</span>
     </button>
     <button
       type="button"
       class="tb-btn"
-      title="Open project (.plcproj) (⌘O)"
+      title={`Open project (.plcproj) (${withMod("O")})`}
       onclick={() => projectFileInput?.click()}
     >
       <Icon name="folder-open" size={15} /> <span class="tb-label">Open</span>
@@ -1066,7 +1098,7 @@
     <button
       type="button"
       class="tb-btn"
-      title="Save project (⌘S)"
+      title={`Save project (${withMod("S")})`}
       disabled={plc.busy || plc.applying}
       onclick={() => void saveProjectNow()}
     >
@@ -1078,7 +1110,7 @@
     <button
       type="button"
       class="tb-btn"
-      title="Undo (⌘Z)"
+      title={`Undo (${withMod("Z")})`}
       aria-label="Undo"
       disabled={undoStack.length === 0}
       onclick={undo}
@@ -1088,7 +1120,7 @@
     <button
       type="button"
       class="tb-btn"
-      title="Redo (⇧⌘Z)"
+      title={`Redo (${REDO_KEYS})`}
       aria-label="Redo"
       disabled={redoStack.length === 0}
       onclick={redo}
@@ -1496,6 +1528,10 @@
 
 <SavedFileNotice />
 
+{#if updates.open}
+  <UpdateDialog />
+{/if}
+
 {#if aboutOpen}
   <AboutDialog onClose={() => (aboutOpen = false)} />
 {/if}
@@ -1515,6 +1551,11 @@
 {/if}
 
 <style>
+  .update-chip {
+    cursor: pointer;
+    color: var(--accent-text);
+    border-color: var(--accent);
+  }
   .welcome {
     flex: 1;
     min-height: 0;

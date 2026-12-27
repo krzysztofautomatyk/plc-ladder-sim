@@ -212,7 +212,7 @@ npm run tauri:build
 ```
 
 Artifacts: `src-tauri/target/release/bundle/`  
-CI builds installers for Windows / macOS / Linux on version tags — see [docs/RELEASES.md](./docs/RELEASES.md).
+The maintainer builds installers for Windows / macOS / Linux locally — see [docs/RELEASES.md](./docs/RELEASES.md).
 
 ---
 
@@ -227,7 +227,7 @@ CI builds installers for Windows / macOS / Linux on version tags — see [docs/R
 | Blank window / port in use | Vite **1500** conflict | Stop other dev servers; check terminal logs |
 | Modbus bind failed | Port **5020** in use | Free the port or change default in `src-tauri/src/plc/modbus.rs` |
 | `glib-2.0` / webkit pkg-config (Linux) | Missing Tauri apt packages | Install Linux deps from the prerequisites section above |
-| Icon / bundle errors on `tauri build` | Incomplete `src-tauri/icons` | Keep the full icon set from `src-tauri/icons/` (see release workflow) |
+| Icon / bundle errors on `tauri build` | Incomplete `src-tauri/icons` | Keep the full icon set from `src-tauri/icons/` (see `scripts/release.mjs`) |
 | Slow first `npm run tauri:dev` | Cold compile | Normal; wait for `Finished` |
 
 ### Still stuck?

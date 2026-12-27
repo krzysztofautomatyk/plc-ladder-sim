@@ -568,3 +568,10 @@ export type PaletteKind =
   | "compare"
   | "wire"
   | "or_branch";
+
+/** A newer release, as Rust reports it. */
+export interface UpdateInfo {
+  version: string;
+  current_version: string;
+  notes: string;
+}

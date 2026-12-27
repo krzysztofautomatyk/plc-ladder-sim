@@ -12,6 +12,7 @@ mod dev_mcp;
 mod industrial_mcp;
 mod logbuf;
 mod plc;
+mod updates;
 
 use audit::AuditTrail;
 use close_guard::{CloseDecision, CloseGuard, CLOSE_REQUESTED_EVENT};
@@ -63,6 +64,8 @@ pub fn run() {
         // On the builder, so the state exists before the first window does.
         .manage(CloseGuard::default())
         .manage(desktop::LastSaved::default())
+        .manage(updates::Updates::default())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|window, event| {
             let WindowEvent::CloseRequested { api, .. } = event else {
                 return;
@@ -217,6 +220,9 @@ pub fn run() {
             commands::load_workspace_file,
             commands::set_unsaved_changes,
             commands::discard_and_close,
+            commands::check_update,
+            commands::download_update,
+            commands::install_update,
         ])
         .build(tauri::generate_context!())
         .expect("error while running PLC Ladder Simulator Pro")
