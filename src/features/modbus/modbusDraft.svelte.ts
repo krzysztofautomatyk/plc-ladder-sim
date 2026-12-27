@@ -8,10 +8,14 @@
  */
 import { plc } from "../../shared/stores/plc.svelte";
 import { unsaved } from "../../shared/stores/unsaved.svelte";
+import { INPUT_REGISTERS } from "../ladder/lib/elementFields";
 import type {
   MappingType,
+  MemArea,
+  MemoryConfig,
   ModbusMapEntry,
   ModbusMapSnapshot,
+  ModbusTable,
   WriteProtectMode,
 } from "../../shared/lib/types";
 
@@ -24,6 +28,57 @@ export function defaultLength(t: MappingType): number {
     default:
       return 1;
   }
+}
+
+export const isBitArea = (a: MemArea) => a === "discrete" || a === "coil" || a === "memory_bit";
+export const isBitTable = (t: ModbusTable) => t === "discrete" || t === "coil";
+
+/** Areas and tables a rule may join; `validate_entry` in the backend refuses the rest. */
+export function areaFits(type: MappingType, area: MemArea): boolean {
+  return type === "direct" || isBitArea(area) === (type === "bit_to_register");
+}
+
+export function tableFits(e: Pick<ModbusMapEntry, "mapping_type" | "plc_area">, table: ModbusTable): boolean {
+  const type = e.mapping_type ?? "direct";
+  return isBitTable(table) === (type === "direct" ? isBitArea(e.plc_area) : type === "register_to_bit");
+}
+
+const AREA_LIMIT: Record<MemArea, keyof MemoryConfig | null> = {
+  discrete: "inputs",
+  coil: "outputs",
+  memory_bit: "markers",
+  holding: "data16",
+  memory_word: "internal16",
+  input_reg: null,
+};
+
+/** Highest numbers a rule can have, so that its whole span exists on both sides. */
+export function ruleMaxima(e: ModbusMapEntry, sizes: MemoryConfig) {
+  const type = e.mapping_type ?? "direct";
+  const key = AREA_LIMIT[e.plc_area];
+  const size = key ? sizes[key] : INPUT_REGISTERS;
+  const length = type === "direct" ? Math.max(1, e.length ?? 1) : 1;
+  return {
+    plcStart: Math.max(0, size - (type === "bit_to_register" ? 16 : length)),
+    modbusStart: Math.max(0, 65536 - (type === "register_to_bit" ? 16 : length)),
+    length: Math.max(1, Math.min(size - (e.plc_start ?? 0), 65536 - (e.modbus_start ?? 0))),
+  };
+}
+
+/** The rule after a change of its type or area: tables and numbers that cannot stay are moved. */
+export function fittingRule(e: ModbusMapEntry, sizes: MemoryConfig): ModbusMapEntry {
+  const type = e.mapping_type ?? "direct";
+  const next = { ...e };
+  if (!areaFits(type, next.plc_area)) next.plc_area = type === "bit_to_register" ? "memory_bit" : "holding";
+  if (!tableFits(next, next.modbus_table)) {
+    next.modbus_table = isBitTable(next.modbus_table) ? "holding" : "coil";
+  }
+  next.plc_bit_offset = 0;
+  if (type !== "direct") next.length = defaultLength(type);
+  next.plc_start = Math.min(next.plc_start ?? 0, ruleMaxima({ ...next, length: 1 }, sizes).plcStart);
+  next.modbus_start = Math.min(next.modbus_start ?? 0, ruleMaxima({ ...next, length: 1 }, sizes).modbusStart);
+  if (type === "direct") next.length = Math.min(next.length ?? 1, ruleMaxima(next, sizes).length);
+  return next;
 }
 
 export function normalizeEntry(e: ModbusMapEntry): ModbusMapEntry {

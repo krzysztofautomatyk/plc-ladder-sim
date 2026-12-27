@@ -140,7 +140,8 @@ export function fieldText(el: LadderElement, key: string): string {
 }
 
 const TIME_UNITS: Record<string, number> = { "": 1, ms: 1, s: 1000, m: 60_000, min: 60_000, h: 3_600_000 };
-const MAX_U32 = 4_294_967_295;
+/** Longest preset: 32 bits of milliseconds. */
+export const MAX_MS = 4_294_967_295;
 
 /** Milliseconds of "1500", "1500 ms", "1.5s", "T#2s" or "1m30s". */
 export function parseTime(raw: string): number | null {
@@ -181,6 +182,9 @@ function inStatusBank(a: Address): boolean {
   return a.area === "holding" && ((a.index >= 2048 && a.index < 2560) || (a.index >= 3072 && a.index < 3584));
 }
 
+/** Fixed size of the IW area (`INPUT_REGISTER_COUNT` in the backend). */
+export const INPUT_REGISTERS = 1024;
+
 const LIMITS: Partial<Record<MemArea, keyof MemoryConfig>> = {
   discrete: "inputs",
   coil: "outputs",
@@ -195,6 +199,9 @@ export function addressError(a: Address, kind: "bit" | "word", memory: MemoryCon
     return `${formatAddress(a)} to pojedynczy bit, a blok potrzebuje całego rejestru, np. ${formatAddress({ area: a.area, index: a.index })}.`;
   }
   if (inStatusBank(a)) return null;
+  if (a.area === "input_reg" && a.index >= INPUT_REGISTERS) {
+    return `${formatAddress(a)} jest poza zakresem 0–${INPUT_REGISTERS - 1}.`;
+  }
   const limit = LIMITS[a.area];
   if (limit && a.index >= memory[limit]) {
     const last = memory[limit] - 1;
@@ -244,7 +251,7 @@ function parseField(
     }
     case "time": {
       const ms = parseTime(text);
-      return ms != null && ms >= 1 && ms <= MAX_U32
+      return ms != null && ms >= 1 && ms <= MAX_MS
         ? { value: ms }
         : { error: "Podaj czas od 1 ms, np. 500, 2s albo 1m30s." };
     }
@@ -272,6 +279,12 @@ export function writeField(el: LadderElement, key: string, raw: string, ctx: Fie
   const parsed = parseField(el, def, raw, ctx);
   if ("error" in parsed) return { ok: false, error: parsed.error };
   return { ok: true, element: { ...el, [key]: parsed.value } as LadderElement };
+}
+
+/** Why a field did not let this text in. */
+export function refusal(el: LadderElement, key: string, raw: string, ctx: FieldContext): string {
+  const result = writeField(el, key, raw, ctx);
+  return result.ok ? "Tej wartości nie można tu wpisać." : result.error;
 }
 
 /** Write all typed values; `errors` holds one text per refused field. */

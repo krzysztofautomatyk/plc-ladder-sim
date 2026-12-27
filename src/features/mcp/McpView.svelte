@@ -3,6 +3,9 @@
    * MCP server for AI clients: start and stop, clients with their tokens, files
    * for the client, a test of the connection and the latest calls.
    */
+  import NumberInput from "../../shared/components/NumberInput.svelte";
+  import { onlyAllowed } from "../../shared/lib/onlyAllowed";
+  import { CLIENT_NAME_RULE } from "../../shared/lib/typingRules";
   import { plc } from "../../shared/stores/plc.svelte";
   import { mcp } from "../../shared/stores/mcp.svelte";
   import type { McpCheck, McpClient, McpRole } from "../../shared/lib/types";
@@ -124,14 +127,14 @@
         <div class="mcp-row">
           <label>
             Port
-            <input
-              type="number"
-              min="1"
-              max="65535"
+            <NumberInput
+              min={1}
+              max={65535}
+              label="Port"
               style="width:80px"
               disabled={locked}
               value={port ?? status.port}
-              oninput={(e) => (port = Number(e.currentTarget.value))}
+              oninput={(n) => (port = n)}
             />
           </label>
           <button
@@ -277,7 +280,7 @@
           <div class="mcp-row">
             <label>
               Nazwa
-              <input bind:value={name} maxlength="32" placeholder="np. claude" style="width:130px" />
+              <input bind:value={name} use:onlyAllowed={CLIENT_NAME_RULE} maxlength="32" placeholder="np. claude" style="width:130px" />
             </label>
             <label>
               Dostęp

@@ -2,10 +2,11 @@
   /**
    * PLC tags table — TIA-style symbol table for bits & registers.
    */
+  import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import type { DataType, MemArea, PlcSymbol } from "../../shared/lib/types";
   import { uid } from "../../shared/lib/demoProgram";
-  import { displayFor, symbolDraft as draft } from "./symbolDraft.svelte";
+  import { displayFor, lastIndex, symbolDraft as draft } from "./symbolDraft.svelte";
 
   const dirty = $derived(draft.isDirty());
 
@@ -32,16 +33,19 @@
     draft.rows = draft.rows.filter((r) => r.id !== id);
   }
 
+  const isWord = (area: MemArea) =>
+    area === "holding" || area === "input_reg" || area === "memory_word";
+
   function onAreaChange(r: PlcSymbol, area: MemArea) {
     r.area = area;
+    r.index = Math.min(r.index, lastIndex(area, plc.memoryConfig));
     r.address_display = displayFor(area, r.index);
-    r.data_type =
-      area === "holding" || area === "input_reg" || area === "memory_word" ? "word" : "bool";
+    if (isWord(area) === (r.data_type === "bool")) r.data_type = isWord(area) ? "word" : "bool";
     draft.rows = [...draft.rows];
   }
 
   function onIndexChange(r: PlcSymbol, index: number) {
-    r.index = Math.max(0, index);
+    r.index = index;
     r.address_display = displayFor(r.area, r.index);
     draft.rows = [...draft.rows];
   }
@@ -100,10 +104,10 @@
                   draft.rows = [...draft.rows];
                 }}
               >
-                <option value="bool">Bool</option>
-                <option value="word">Word</option>
-                <option value="int">Int</option>
-                <option value="d_int">DInt</option>
+                <option value="bool" disabled={isWord(r.area)}>Bool</option>
+                <option value="word" disabled={!isWord(r.area)}>Word</option>
+                <option value="int" disabled={!isWord(r.area)}>Int</option>
+                <option value="d_int" disabled={!isWord(r.area)}>DInt</option>
               </select>
             </td>
             <td>
@@ -120,15 +124,12 @@
               </select>
             </td>
             <td>
-              <input
-                type="number"
-                min="0"
+              <NumberInput
+                max={lastIndex(r.area, plc.memoryConfig)}
+                label={`Address of ${r.name}`}
+                hint="Zakres ustawia Memory allocation."
                 value={r.index}
-                oninput={(e) => {
-                  // An edit counts as unsaved while it is typed; an emptied field waits for the next digit.
-                  if (e.currentTarget.value !== "") onIndexChange(r, Number(e.currentTarget.value));
-                }}
-                onchange={(e) => onIndexChange(r, Number(e.currentTarget.value))}
+                oninput={(n) => onIndexChange(r, n)}
               />
             </td>
             <td><code>{r.address_display || displayFor(r.area, r.index)}</code></td>

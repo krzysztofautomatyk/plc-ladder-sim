@@ -8,7 +8,7 @@ export interface Suggestion {
   comment: string;
 }
 
-const isBitTag = (s: PlcSymbol) =>
+export const isBitTag = (s: PlcSymbol) =>
   s.area === "coil" || s.area === "discrete" || s.area === "memory_bit";
 
 /** Best matches first: address or name that begins with the text, then the rest. */

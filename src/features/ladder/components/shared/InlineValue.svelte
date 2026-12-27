@@ -5,7 +5,7 @@
    */
   import type { LadderElement } from "../../../../shared/lib/types";
   import { plc } from "../../../../shared/stores/plc.svelte";
-  import { fieldsOf, fieldText } from "../../lib/elementFields";
+  import { fieldsOf, fieldText, refusal } from "../../lib/elementFields";
   import { ladder } from "../../lib/ladderEditing.svelte";
   import ValueInput from "./ValueInput.svelte";
 
@@ -62,12 +62,19 @@
 {#if def}
   <span class="inline-value" bind:this={box}>
     <ValueInput
-      bind:value={text}
+      bind:value={
+        () => text,
+        (v) => {
+          text = v;
+          error = "";
+        }
+      }
       kind={def.kind}
       label={def.label}
       inline
       invalid={!!error}
       onPick={accept}
+      onRefuse={(typed) => (error = refusal(element, field, typed, ladder.fieldContext()))}
       onkeydown={onKey}
       onblur={onBlur}
     />

@@ -22,9 +22,13 @@
   import ContextMenu, { type MenuRequest } from "../../../shared/components/ContextMenu.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { isTyping } from "../../../shared/lib/keys";
+  import { onlyAllowed } from "../../../shared/lib/onlyAllowed";
+  import { VERSION_RULE } from "../../../shared/lib/typingRules";
 
   let callsOpen = $state(false);
   let zoomPct = $state(100);
+  /** Comes back when the version is left empty. */
+  let versionBefore = "1.0.0";
   let mode = $state<"edit" | "simulation">("edit");
   let simDialog = $state<LadderElement | null>(null);
 
@@ -321,6 +325,9 @@
       <input
         class="ver"
         bind:value={plc.program.version}
+        use:onlyAllowed={VERSION_RULE}
+        onfocus={(e) => (versionBefore = e.currentTarget.value)}
+        onblur={() => (plc.program.version = plc.program.version.replace(/\.+$/, "") || versionBefore)}
         aria-label="Wersja programu"
         disabled={mode === "simulation"}
       />

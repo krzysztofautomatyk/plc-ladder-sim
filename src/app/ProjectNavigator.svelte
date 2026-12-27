@@ -71,12 +71,24 @@
   async function promptFor(kind: keyof typeof PROMPTS, id = "") {
     ctx = null;
     const current = {
-      newProject: "New_Project",
+      newProject: plc.uniqueProjectName("New_Project"),
       renameProject: plc.projects.find((p) => p.id === id)?.name,
       renameProgram: plc.programs.find((p) => p.id === id)?.name,
       renameWatch: plc.watchTables.find((t) => t.id === id)?.name,
     }[kind];
-    const name = await dialogs.prompt({ ...PROMPTS[kind], value: current ?? "" });
+    // Projects and programs need a name of their own; the store refuses a second one.
+    const others = {
+      newProject: plc.projects,
+      renameProject: plc.projects.filter((p) => p.id !== id),
+      renameProgram: plc.programs.filter((p) => p.id !== id),
+      renameWatch: [],
+    }[kind].map((p) => p.name.toLowerCase());
+    const name = await dialogs.prompt({
+      ...PROMPTS[kind],
+      value: current ?? "",
+      maxlength: kind === "renameProgram" ? 60 : 80,
+      check: (text) => (others.includes(text.toLowerCase()) ? "Ta nazwa jest już zajęta." : null),
+    });
     if (!name) return;
     if (kind === "newProject") void plc.newProject(name);
     else if (kind === "renameProject") plc.renameProject(id, name);

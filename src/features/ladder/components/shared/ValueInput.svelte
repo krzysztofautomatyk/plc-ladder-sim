@@ -7,6 +7,8 @@
   import { plc } from "../../../../shared/stores/plc.svelte";
   import { suggestAddresses, type Suggestion } from "../../lib/addressSuggest";
   import type { FieldKind } from "../../lib/elementFields";
+  import { fieldRule } from "../../lib/fieldTyping";
+  import { onlyAllowed } from "../../../../shared/lib/onlyAllowed";
 
   interface Props {
     value: string;
@@ -22,6 +24,8 @@
     autofocus?: boolean;
     /** After a tag was taken from the list. */
     onPick?: () => void;
+    /** Gets the text that the field did not let in. */
+    onRefuse?: (text: string) => void;
     onkeydown?: (e: KeyboardEvent) => void;
     onblur?: () => void;
   }
@@ -36,6 +40,7 @@
     inline = false,
     autofocus = false,
     onPick,
+    onRefuse,
     onkeydown,
     onblur,
   }: Props = $props();
@@ -45,6 +50,8 @@
   let open = $state(false);
   let typed = $state(false);
   let at = $state(-1);
+
+  const rule = $derived(fieldRule(kind, plc.symbols, plc.memoryConfig));
 
   const list = $derived.by((): Suggestion[] => {
     if (!open || (kind !== "bit" && kind !== "word")) return [];
@@ -94,6 +101,7 @@
   <input
     bind:this={input}
     bind:value
+    use:onlyAllowed={{ ...rule, refused: onRefuse }}
     {id}
     type="text"
     role="combobox"

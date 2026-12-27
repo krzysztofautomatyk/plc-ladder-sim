@@ -14,6 +14,7 @@
     convertElement,
     fieldsOf,
     fieldText,
+    refusal,
     symbolAt,
     timeText,
     TYPE_NAMES,
@@ -44,13 +45,15 @@
     Object.fromEntries(fieldsOf(el.type).map((f) => [f.key, fieldText(el, f.key)]));
   let texts = $state<Record<string, string>>(untrack(() => textsOf(draft)));
   let touched = $state<Record<string, boolean>>({});
+  /** Why the last key was not let in; gone with the next good one. */
+  let refused = $state<Record<string, string>>({});
 
   const fields = $derived(fieldsOf(draft.type));
   const family = $derived(typeFamily(draft.type));
   const ops = $derived(draft.type === "math" ? MATH_OPS : draft.type === "compare" ? COMPARE_OPS : []);
   const result = $derived(writeFields(draft, texts, ladder.fieldContext()));
 
-  const errorOf = (f: FieldDef) => (touched[f.key] ? (result.errors[f.key] ?? "") : "");
+  const errorOf = (f: FieldDef) => refused[f.key] || (touched[f.key] ? (result.errors[f.key] ?? "") : "");
 
   /** What the typed text means: the tag at an address, or the address of a tag. */
   function meaning(f: FieldDef): string {
@@ -76,6 +79,7 @@
     const next = convertElement(result.element, type);
     const from: Record<string, string> = { load_address: "reset_address", reset_address: "load_address" };
     draft = next;
+    refused = {};
     texts = Object.fromEntries(
       fieldsOf(type).map((f) => [f.key, old[f.key] ?? old[from[f.key] ?? ""] ?? fieldText(next, f.key)]),
     );
@@ -163,6 +167,7 @@
             (v) => {
               texts[f.key] = v;
               touched[f.key] = true;
+              refused[f.key] = "";
             }
           }
           kind={f.kind}
@@ -170,6 +175,8 @@
           autofocus={i === 0}
           invalid={!!error}
           describedBy="{uid}-{f.key}-note"
+          onblur={() => (refused[f.key] = "")}
+          onRefuse={(text) => (refused[f.key] = refusal(draft, f.key, text, ladder.fieldContext()))}
           placeholder={f.optional ? "puste" : ""}
         />
         <small id="{uid}-{f.key}-note" class:error={!!error}>{error || meaning(f)}</small>

@@ -4,10 +4,11 @@
    * sections, 1–10 columns and draggable column widths. Bit inputs and
    * markers toggle with a click; holding/internal words open the force dialog.
    */
-  import { wordError } from "../../shared/components/PromptDialog.svelte";
   import { dialogs } from "../../shared/stores/dialogs.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
+  import { onlyAllowed } from "../../shared/lib/onlyAllowed";
   import { formatAddress, parseVarString, type ParsedVar } from "../ladder/lib/addressFormat";
+  import { addressRule } from "../ladder/lib/fieldTyping";
   import {
     defaultWatchColors,
     fitColumnWidths,
@@ -43,6 +44,12 @@
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
+  });
+
+  /** An address inside the allocation, or the name of a tag. */
+  const addRule = $derived({
+    ...addressRule("any", plc.symbols, plc.memoryConfig),
+    refused: (text: string) => (plc.message = `Nie ma takiego tagu ani adresu: ${text}`),
   });
 
   const table = $derived(
@@ -239,9 +246,8 @@
       subtitle: [nameFor(parsed), descFor(parsed)].filter((t) => t && t !== parsed.display).join(" · "),
       label: "Nowa wartość",
       value: String(typeof now === "number" ? now : 0),
-      hint: "Liczba od 0 do 65535.",
       confirmLabel: "Zastosuj",
-      check: wordError,
+      number: { min: 0, max: 65535 },
     });
     if (typed === null) return;
     const value = Number(typed);
@@ -800,6 +806,7 @@
             {#if plc.watchMode === "edit"}
               <div class="wf-add">
                 <input
+                  use:onlyAllowed={addRule}
                   list="wf-symbol-list"
                   placeholder="Tag lub adres (np. Start_PB, I0, Q4, R20, MR3)"
                   value={addDrafts[section.id] ?? ""}

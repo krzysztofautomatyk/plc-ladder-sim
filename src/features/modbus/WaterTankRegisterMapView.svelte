@@ -3,7 +3,6 @@
    * Live SCADA register map of the active project. Water Tank keeps its
    * hand-written HR 100…150 table; every other project shows the saved map.
    */
-  import { wordError } from "../../shared/components/PromptDialog.svelte";
   import { dialogs } from "../../shared/stores/dialogs.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import type { ModbusTable } from "../../shared/lib/types";
@@ -111,9 +110,8 @@
       subtitle: `${row.symbol} · HR${row.hr}`,
       label: "Nowa wartość",
       value: String(liveValue(row) ?? 0),
-      hint: "Liczba od 0 do 65535.",
       confirmLabel: "Zastosuj",
-      check: wordError,
+      number: { min: 0, max: 65535 },
     });
     if (typed === null) return;
     const v = Number(typed);

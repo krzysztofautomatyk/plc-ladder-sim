@@ -4,6 +4,7 @@
    * live value and lets the user force/release it without editing the program.
    */
   import Dialog from "../../../shared/components/Dialog.svelte";
+  import NumberInput from "../../../shared/components/NumberInput.svelte";
   import type { LadderElement } from "../../../shared/lib/types";
   import { plc } from "../../../shared/stores/plc.svelte";
   import { formatAddress } from "../lib/addressFormat";
@@ -19,8 +20,7 @@
 
   let { element, onClose }: { element: LadderElement; onClose: () => void } = $props();
 
-  let drafts = $state<Record<string, string>>({});
-  let error = $state("");
+  let drafts = $state<Record<string, number>>({});
 
   const fields = $derived(simulationFields(element));
   const forces = $derived(plc.forces);
@@ -41,25 +41,18 @@
     );
   }
 
+  const readShown = (field: SimulationField): number =>
+    forceForAddress(forces, field.address)?.value ?? Number(readMemoryValue(plc.memory, field.address));
+
   async function applyWord(field: SimulationField) {
-    const value = Number((drafts[field.key] ?? "").trim());
-    if (!Number.isInteger(value) || value < 0 || value > 65535) {
-      error = "Podaj liczbę całkowitą 0…65535";
-      return;
-    }
-    error = "";
+    const value = drafts[field.key] ?? readShown(field);
     const target = forceTarget(field.address);
-    const ok = await plc.setForce(target.area, target.index, value, target.bit);
-    if (ok) {
-      drafts = { ...drafts, [field.key]: String(value) };
-    }
+    await plc.setForce(target.area, target.index, value, target.bit);
   }
 
   async function toggleField(field: SimulationField) {
-    const current = forceForAddress(forces, field.address)?.value ??
-      readMemoryValue(plc.memory, field.address);
+    const current = readShown(field);
     const target = forceTarget(field.address);
-    error = "";
     await plc.setForce(target.area, target.index, current ? 0 : 1, target.bit);
   }
 
@@ -100,19 +93,13 @@
                 >{shown ? "1" : "0"}</button
               >
             {:else}
-              <input
+              <NumberInput
                 class="sim-input"
-                type="text"
-                inputmode="numeric"
-                aria-label={`Wartość ${formatAddress(field.address)}`}
-                value={drafts[field.key] ?? String(shown)}
-                oninput={(e) => (drafts = { ...drafts, [field.key]: e.currentTarget.value })}
-                onkeydown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void applyWord(field);
-                  }
-                }}
+                max={65535}
+                label={`Wartość ${formatAddress(field.address)}`}
+                value={drafts[field.key] ?? Number(shown)}
+                oninput={(n) => (drafts = { ...drafts, [field.key]: n })}
+                onEnter={() => void applyWord(field)}
               />
               <button type="button" class="sim-btn primary" onclick={() => void applyWord(field)}
                 >Wymuś</button
@@ -126,7 +113,6 @@
           </div>
         </div>
       {/each}
-      {#if error}<p class="sim-error" role="alert">{error}</p>{/if}
       {#if "timer_index" in element || "counter_index" in element}
         <p class="sim-note">
           W symulacji możesz wymusić ET/Q (TV/T) lub CV/Q (CV/C) oraz adresy wyjść.
@@ -207,7 +193,7 @@
     align-items: center;
     gap: 5px;
   }
-  .sim-input {
+  .sim-edit :global(.sim-input) {
     width: 92px;
     min-height: 28px;
     padding: 2px 6px;
@@ -250,12 +236,6 @@
     background: var(--accent);
     border-color: var(--accent);
     color: var(--accent-contrast);
-  }
-  .sim-error {
-    margin: 0;
-    color: var(--red-text);
-    font-size: 11px;
-    font-weight: 600;
   }
   .sim-note {
     margin: 2px 0 0;

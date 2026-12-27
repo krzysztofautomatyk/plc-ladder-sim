@@ -351,6 +351,80 @@ try {
   await page.waitForFunction(() => !document.querySelector(".editor-toolbar .issues"));
   check((await cellsOf(1)).includes("ton_0"), "the network menu deletes a network");
 
+  // ── Fields let in only what can become a good value ──────────────────────
+  /** Clears a field, types `keys` one by one and gives what stays in it. */
+  const typeInto = async (field, keys) => {
+    await field.click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type(keys);
+    return field.inputValue();
+  };
+  /** A paste event as the browser sends it; the clipboard of the computer is not touched. */
+  const pasteInto = (field, text) =>
+    field.evaluate((node, data) => {
+      node.focus();
+      node.select();
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", data);
+      const event = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
+      return { refused: !node.dispatchEvent(event), value: node.value };
+    }, text);
+  const typing = async (field, keys, expected, what) => {
+    const got = await typeInto(field, keys);
+    check(got === expected, `${what}: "${keys}" leaves "${expected}" (got "${got}")`);
+  };
+
+  await cell("ton_0").dblclick({ position: { x: 5, y: 5 } });
+  const timer = page.getByRole("dialog", { name: /TON/ });
+  await timer.waitFor();
+  const preset = timer.getByLabel("Czas PT", { exact: true });
+  await typing(preset, "abc-1x.5s", "1.5s", "time PT");
+  check((await timer.innerText()).includes("1.5 s = 1500 ms"), "the dialog reads the typed time");
+  await preset.press("End");
+  await page.keyboard.type("q");
+  check((await timer.innerText()).includes("Podaj czas"), "a refused key says what the field takes");
+  await preset.blur();
+  check(!(await timer.innerText()).includes("Podaj czas"), "the reason goes away with the focus, as the value is good");
+  await typing(timer.getByLabel("Numer timera"), "Tx9999", "T9", "timer number");
+  await typing(timer.getByLabel("Wyjście Q"), "I0.zz9999", "I99", "address");
+  const pasted = await pasteInto(preset, "tekst");
+  check(pasted.refused && pasted.value === "1.5s", "a pasted word does not get into the time");
+  check((await pasteInto(preset, " 250\t")).value === "250", "a pasted cell with spaces is trimmed");
+  // A change that comes past the keyboard (drop, autofill) is taken back.
+  await preset.evaluate((node) => {
+    node.value = "zzz";
+    node.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromDrop" }));
+  });
+  check((await preset.inputValue()) === "250", "a dropped word is taken back");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector('[aria-modal="true"]'));
+
+  await cell("c_i0").click();
+  await page.keyboard.press("F2");
+  await page.keyboard.type("!?I9999");
+  const inline = page.locator(".inline-value input");
+  check((await inline.inputValue()) === "I99", "the diagram takes only addresses that exist");
+  await page.keyboard.press("Escape");
+
+  const version = page.getByLabel("Wersja programu");
+  const versionBefore = await version.inputValue();
+  await typing(version, "v2.x1", "2.1", "program version");
+  await typeInto(version, "");
+  await version.blur();
+  check((await version.inputValue()) === versionBefore, "an empty version goes back");
+
+  const cycle = page.getByLabel("Cycle time in milliseconds");
+  const cycleBefore = await cycle.inputValue();
+  await typing(cycle, "e-1000", "100", "cycle time");
+  await typeInto(cycle, "2");
+  await cycle.blur();
+  check((await cycle.inputValue()) === cycleBefore, "an unfinished cycle time goes back");
+  await cycle.press("ArrowUp");
+  check((await cycle.inputValue()) === String(Number(cycleBefore) + 5), "arrows change a number by its step");
+  await typeInto(cycle, cycleBefore);
+  await cycle.press("Enter");
+
   // ── Themes Light / Dark / System ─────────────────────────────────────────
   async function setTheme(label) {
     await page.locator(".app-menu-btn", { hasText: /^View$/ }).click();

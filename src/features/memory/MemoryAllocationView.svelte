@@ -6,6 +6,7 @@
    * shown live. 16- and 32-bit data registers share one R pool (each 32-bit
    * register uses two words). Validated + persisted via the backend.
    */
+  import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import type { MemoryConfig } from "../../shared/lib/types";
   import { allocationDraft as draft, DEFAULT_ALLOCATION } from "./allocationDraft.svelte";
@@ -41,6 +42,14 @@
   const poolWords = $derived((draft.values.data16 ?? 0) + 2 * (draft.values.data32 ?? 0));
   const poolOver = $derived(poolWords > plc.registerPool);
   const poolPct = $derived(Math.min(100, Math.round((poolWords / plc.registerPool) * 100)));
+
+  /** R and RD share one pool: what one of them has, the other cannot get. */
+  function maxOf(key: FieldKey): number {
+    const free = (words: number) => Math.max(0, plc.registerPool - words);
+    if (key === "data16") return Math.min(limits.data16, free(2 * (draft.values.data32 ?? 0)));
+    if (key === "data32") return Math.min(limits.data32, Math.floor(free(draft.values.data16 ?? 0) / 2));
+    return limits[key];
+  }
 
   /** An emptied field is an error too: there is no count to save. */
   function overMax(key: FieldKey): boolean {
@@ -121,14 +130,15 @@
                 {#if r.internal}<span class="badge-int" title="Not on Modbus identity fallback">internal</span>{/if}
               </td>
               <td class="c-count">
-                <input
-                  type="number"
-                  min="0"
-                  max={limits[r.key]}
-                  bind:value={draft.values[r.key]}
+                <NumberInput
+                  max={maxOf(r.key)}
+                  label={`${r.label} (${r.prefix})`}
+                  hint={r.key === "data16" || r.key === "data32" ? "R i RD dzielą jedną pulę." : ""}
+                  value={draft.values[r.key]}
+                  oninput={(n) => (draft.values[r.key] = n)}
                 />
               </td>
-              <td class="c-max mono">{limits[r.key]}</td>
+              <td class="c-max mono">{maxOf(r.key)}</td>
               <td class="mono range">{rangeText(r)}</td>
               <td class="desc">{r.note}</td>
             </tr>
@@ -234,7 +244,7 @@
     text-align: right;
     color: var(--tia-muted);
   }
-  .alloc-table input[type="number"] {
+  .alloc-table :global(input) {
     width: 84px;
     text-align: right;
     font-family: var(--font-mono);

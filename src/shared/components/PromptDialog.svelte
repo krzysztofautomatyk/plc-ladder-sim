@@ -7,19 +7,19 @@
     hint?: string;
     placeholder?: string;
     confirmLabel?: string;
+    maxlength?: number;
+    /** Asks for a whole number: nothing else can be typed. */
+    number?: { min: number; max: number };
     /** Why the text cannot be used, else null. */
     check?: (text: string) => string | null;
-  }
-
-  /** `check` for a 16-bit register. */
-  export function wordError(text: string): string | null {
-    return /^\d+$/.test(text) && Number(text) <= 65535 ? null : "Podaj liczbę całkowitą od 0 do 65535.";
   }
 </script>
 
 <script lang="ts">
   /** Asks for one line of text. */
   import { untrack } from "svelte";
+  import { onlyAllowed } from "../lib/onlyAllowed";
+  import { numberRule, rangeText, wholeNumber } from "../lib/typingRules";
   import Dialog from "./Dialog.svelte";
 
   let {
@@ -30,6 +30,8 @@
     hint = "",
     placeholder = "",
     confirmLabel = "Zapisz",
+    maxlength = 80,
+    number,
     check,
     onAnswer,
   }: PromptRequest & { onAnswer: (text: string | null) => void } = $props();
@@ -38,8 +40,17 @@
   // The draft belongs to the person who types, not to later values.
   let draft = $state(untrack(() => value));
   let touched = $state(false);
+  /** Why the last key was not let in; gone with the next good one. */
+  let refused = $state("");
   const text = $derived(draft.trim());
-  const error = $derived(text ? (check?.(text) ?? "") : "");
+  const range = $derived(number ? rangeText(number.min, number.max) : "");
+  const error = $derived.by(() => {
+    if (!text) return "";
+    if (number && wholeNumber(text, number.min, number.max) === null) return range;
+    return check?.(text) ?? "";
+  });
+  const note = $derived(refused || (touched && error));
+  const rule = $derived(number ? numberRule(number.min, number.max) : { accepts: () => true });
 
   function submit() {
     touched = true;
@@ -53,17 +64,22 @@
     <input
       id="{uid}-in"
       type="text"
+      inputmode={number ? "numeric" : undefined}
+      use:onlyAllowed={{ ...rule, refused: () => (refused = range) }}
       data-autofocus
       bind:value={draft}
-      maxlength="80"
+      {maxlength}
       {placeholder}
       autocomplete="off"
       spellcheck="false"
-      aria-invalid={touched && !!error}
+      aria-invalid={!!note}
       aria-describedby="{uid}-note"
-      oninput={() => (touched = true)}
+      oninput={() => {
+        touched = true;
+        refused = "";
+      }}
     />
-    <span id="{uid}-note" class:error={touched && error}>{touched && error ? error : hint}</span>
+    <span id="{uid}-note" class:error={!!note}>{note || hint || range}</span>
   </div>
   {#snippet footer()}
     <button type="button" class="tia-btn" onclick={() => onAnswer(null)}>Anuluj</button>

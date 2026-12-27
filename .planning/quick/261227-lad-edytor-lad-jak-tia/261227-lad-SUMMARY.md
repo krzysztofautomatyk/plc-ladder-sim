@@ -37,3 +37,14 @@ Osobna kopia z własnym identyfikatorem i danymi. Znalezione i poprawione:
 
 Sprawdzone: przeciąganie, F2, podpowiedzi, właściwości, menu sieci, skróty i menu Edit (Cut, Copy, Paste, Select All). Schowek systemowy bez zmian.
 Po poprawkach: vitest 655/655, svelte-check 0/0, e2e 37 kontroli.
+
+## Pola nie przyjmują niemożliwych wartości
+Uwaga użytkownika: okna pozwalały wpisać tekst tam, gdzie możliwa jest tylko liczba.
+- Wspólny filtr `shared/lib/onlyAllowed.ts` z regułami `typingRules.ts` i `ladder/lib/fieldTyping.ts`: pisanie, wklejanie i upuszczanie. Kasowanie i cofanie działają zawsze. Odrzucony znak daje czerwone mignięcie i powód.
+- `NumberInput.svelte` zamiast `type="number"`, które w WebKit wpuszcza litery, a wszędzie liczby spoza zakresu.
+- Listy w regułach Modbus i w tagach nie dają wybrać połączeń, które backend odrzuca.
+- Zajęta nazwa projektu lub programu jest zgłaszana w oknie.
+- IW powyżej 1023 jest błędem adresu: taki rejestr nie istnieje.
+
+Sprawdzenie: vitest 721/721, svelte-check 0/0, e2e 52 kontrole, wszystkie widoki w oknie WebKit. Rust bez zmian.
+Niesprawdzone na żywo: pisanie z klawiatury IME oraz okna Windows i Linux.

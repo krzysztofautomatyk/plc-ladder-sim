@@ -2713,7 +2713,7 @@ class PlcStore {
     await this.persistWorkspace(false);
   }
 
-  private uniqueProjectName(base: string, excludeId?: string): string {
+  uniqueProjectName(base: string, excludeId?: string): string {
     const names = new Set(
       this.projects
         .filter((p) => p.id !== excludeId)

@@ -4,6 +4,7 @@
    * Row counts follow Memory allocation; values come from the reactive snapshot
    * (compact UI image covers the first COMPACT_* cells — see backend memory.rs).
    */
+  import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import type { MemArea, PlcSymbol } from "../../shared/lib/types";
   import { collectProgramUsage } from "../ladder/lib/addressUsage";
@@ -55,18 +56,6 @@
   /** Normal allocation-based count used by the classic range caption. */
   function normalCount(allocated: number, available: number, limit: number): number {
     return Math.max(0, Math.min(allocated, limit, Math.max(0, available)));
-  }
-
-  function commitWord(index: number, raw: string) {
-    const v = Number(raw);
-    if (!Number.isFinite(v) || v < 0 || v > 65535) return;
-    plc.setHolding(index, Math.floor(v));
-  }
-
-  function commitMr(index: number, raw: string) {
-    const v = Number(raw);
-    if (!Number.isFinite(v) || v < 0 || v > 65535) return;
-    plc.setMemoryWord(index, Math.floor(v));
   }
 
   function rangeNote(prefix: string, allocated: number, shown: number): string {
@@ -274,13 +263,12 @@
                 <td class="c-addr mono">R{i}</td>
                 <td class="c-name">{sym?.name ?? ""}</td>
                 <td class="c-val">
-                  <input
+                  <NumberInput
                     class="reg-input"
-                    type="number"
-                    min="0"
-                    max="65535"
+                    max={65535}
+                    label="R{i}"
                     value={plc.memory.holding_registers?.[i] ?? 0}
-                    onchange={(e) => commitWord(i, e.currentTarget.value)}
+                    onchange={(n) => void plc.setHolding(i, n)}
                   />
                 </td>
                 <td class="comment">{sym?.comment ?? ""}</td>
@@ -318,13 +306,12 @@
                 <td class="c-addr mono">MR{i}</td>
                 <td class="c-name">{sym?.name ?? ""}</td>
                 <td class="c-val">
-                  <input
+                  <NumberInput
                     class="reg-input"
-                    type="number"
-                    min="0"
-                    max="65535"
+                    max={65535}
+                    label="MR{i}"
                     value={plc.memory.memory_words?.[i] ?? 0}
-                    onchange={(e) => commitMr(i, e.currentTarget.value)}
+                    onchange={(n) => void plc.setMemoryWord(i, n)}
                   />
                 </td>
                 <td class="comment">{sym?.comment ?? ""}</td>
@@ -409,7 +396,7 @@
     color: var(--accent-contrast);
     border-color: var(--tia-online);
   }
-  .reg-input {
+  .mem-body :global(.reg-input) {
     width: 68px;
     text-align: right;
     font-family: var(--font-mono);

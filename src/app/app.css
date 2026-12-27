@@ -264,6 +264,13 @@ textarea:focus {
   border-color: var(--accent);
 }
 
+/* A key that the field did not let in (see shared/lib/onlyAllowed.ts). */
+input[data-refused] {
+  border-color: var(--red) !important;
+  outline-color: var(--red) !important;
+  background: var(--red-soft) !important;
+}
+
 button:focus-visible,
 [role="button"]:focus-visible,
 a:focus-visible {

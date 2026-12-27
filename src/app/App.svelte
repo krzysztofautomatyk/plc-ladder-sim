@@ -29,6 +29,7 @@
   import MemoryView from "../features/memory/MemoryView.svelte";
   import MemoryAllocationView from "../features/memory/MemoryAllocationView.svelte";
   import DialogHost from "../shared/components/DialogHost.svelte";
+  import NumberInput from "../shared/components/NumberInput.svelte";
   import AboutDialog from "./AboutDialog.svelte";
   import SavedFileNotice from "./SavedFileNotice.svelte";
   import UnsavedChangesDialog from "./UnsavedChangesDialog.svelte";
@@ -1182,15 +1183,14 @@
 
     <div class="tb-meta" title="Scan cycle time (5–100 ms)">
       <span>Cycle:</span>
-      <input
+      <NumberInput
         class="cycle-input"
-        type="number"
-        min="5"
-        max="100"
-        step="5"
+        min={5}
+        max={100}
+        step={5}
         value={plc.cycleMs}
-        aria-label="Cycle time in milliseconds"
-        onchange={(e) => plc.setCycle(Number(e.currentTarget.value))}
+        label="Cycle time in milliseconds"
+        onchange={(n) => void plc.setCycle(n)}
       />
       <span>ms</span>
     </div>
