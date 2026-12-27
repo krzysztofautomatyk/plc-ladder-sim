@@ -10,7 +10,7 @@
 | Wydanie instalatora z tą cechą | **CONDITIONAL GO** | testy na macOS i Linuksie, próba wielogodzinna, teksty licencji w instalatorze |
 | Produkcja lub prawdziwy sterownik | **NO-GO** | poza zakresem; brak HIL, oceny ryzyka obiektu, TLS i OAuth |
 
-Stan w GSD: weryfikacja 22/22, `human_needed`. Faza zamknie się po potwierdzeniu przez użytkownika dwóch zakazów z `05-VERIFICATION.md`.
+Stan w GSD: weryfikacja 22/22, `passed`. Dwa zakazy z `05-VERIFICATION.md` użytkownik potwierdził 2026-12-27 (`05-UAT.md`); faza zamknięta.
 
 ## Wymagania
 

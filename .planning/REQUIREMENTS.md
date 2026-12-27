@@ -61,16 +61,16 @@ Etap utwardzenia. Każde wymaganie trafia do dokładnie jednej fazy roadmapy.
 
 ### Serwer MCP tylko do odczytu
 
-- [ ] **MCP-01**: Serwer używa oficjalnego SDK `rmcp` z najmniejszym zestawem cech; MSRV zostaje 1.88, a zależności nie mają podatności ani licencji utrudniających użycie komercyjne
-- [ ] **MCP-02**: Serwer jest wyłączony domyślnie: osobna cecha kompilacji i plik konfiguracji; słucha tylko na 127.0.0.1, a błędna konfiguracja go nie uruchamia
-- [ ] **MCP-03**: Narzędzia `list_assets`, `describe_tags`, `read_tag_values`, `get_data_health` mają ścisłe schematy wejścia i wyjścia oraz limity; nie ma narzędzia zapisu ani adresowania wprost
-- [ ] **MCP-04**: Tożsamość pochodzi z tokenu, rola i zakres tagów z konfiguracji, a brak zgody jest odmową, także dla jednego elementu paczki
-- [ ] **MCP-05**: Odczyt pochodzi z istniejącego `PlcMemory`, z jednego zakończonego skanu, bez blokowania silnika i bez dodatkowego odpytywania
-- [ ] **MCP-06**: Każda wartość ma wiek, świeżość, jakość i pochodzenie; stan nieznany nie jest pokazywany jako dobry
-- [ ] **MCP-07**: Wywołania i odmowy trafiają do dziennika audytu z autorem, bez tokenów i bez możliwości zalania dziennika
-- [ ] **MCP-08**: Zmierzone są CPU, RAM i latency oraz wpływ na czas skanu, z opisem warunków pomiaru
-- [ ] **MCP-09**: Protokoły 2025-11-25 i 2026-07-28 są sprawdzone, a dostępni klienci MCP opisani jako PASS, FAIL lub NOT RUN
-- [ ] **MCP-10**: Czas, rozmiar żądania, liczba połączeń i częstość wywołań są ograniczone, a przekroczenie daje przewidywalną odmowę
+- [x] **MCP-01**: Serwer używa oficjalnego SDK `rmcp` z najmniejszym zestawem cech; MSRV zostaje 1.88, a zależności nie mają podatności ani licencji utrudniających użycie komercyjne
+- [x] **MCP-02**: Serwer jest wyłączony domyślnie: osobna cecha kompilacji i plik konfiguracji; słucha tylko na 127.0.0.1, a błędna konfiguracja go nie uruchamia
+- [x] **MCP-03**: Narzędzia `list_assets`, `describe_tags`, `read_tag_values`, `get_data_health` mają ścisłe schematy wejścia i wyjścia oraz limity; nie ma narzędzia zapisu ani adresowania wprost
+- [x] **MCP-04**: Tożsamość pochodzi z tokenu, rola i zakres tagów z konfiguracji, a brak zgody jest odmową, także dla jednego elementu paczki
+- [x] **MCP-05**: Odczyt pochodzi z istniejącego `PlcMemory`, z jednego zakończonego skanu, bez blokowania silnika i bez dodatkowego odpytywania
+- [x] **MCP-06**: Każda wartość ma wiek, świeżość, jakość i pochodzenie; stan nieznany nie jest pokazywany jako dobry
+- [x] **MCP-07**: Wywołania i odmowy trafiają do dziennika audytu z autorem, bez tokenów i bez możliwości zalania dziennika
+- [x] **MCP-08**: Zmierzone są CPU, RAM i latency oraz wpływ na czas skanu, z opisem warunków pomiaru
+- [x] **MCP-09**: Protokoły 2025-11-25 i 2026-07-28 są sprawdzone, a dostępni klienci MCP opisani jako PASS, FAIL lub NOT RUN
+- [x] **MCP-10**: Czas, rozmiar żądania, liczba połączeń i częstość wywołań są ograniczone, a przekroczenie daje przewidywalną odmowę
 
 ## v2 Requirements
 
@@ -123,16 +123,16 @@ Odłożone.
 | TEST-01 | Phase 4 | Complete |
 | TEST-02 | Phase 4 | Complete |
 | TEST-03 | Phase 4 | Complete |
-| MCP-01 | Phase 5 | Implemented, awaiting confirmation |
-| MCP-02 | Phase 5 | Implemented, awaiting confirmation |
-| MCP-03 | Phase 5 | Implemented, awaiting confirmation |
-| MCP-04 | Phase 5 | Implemented, awaiting confirmation |
-| MCP-05 | Phase 5 | Implemented, awaiting confirmation |
-| MCP-06 | Phase 5 | Implemented, awaiting confirmation |
-| MCP-07 | Phase 5 | Implemented, awaiting confirmation |
-| MCP-08 | Phase 5 | Implemented, awaiting confirmation |
-| MCP-09 | Phase 5 | Implemented, awaiting confirmation |
-| MCP-10 | Phase 5 | Implemented, awaiting confirmation |
+| MCP-01 | Phase 5 | Complete |
+| MCP-02 | Phase 5 | Complete |
+| MCP-03 | Phase 5 | Complete |
+| MCP-04 | Phase 5 | Complete |
+| MCP-05 | Phase 5 | Complete |
+| MCP-06 | Phase 5 | Complete |
+| MCP-07 | Phase 5 | Complete |
+| MCP-08 | Phase 5 | Complete |
+| MCP-09 | Phase 5 | Complete |
+| MCP-10 | Phase 5 | Complete |
 
 **Coverage:**
 - v1 requirements: 41 total

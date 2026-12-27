@@ -1,7 +1,7 @@
 ---
 phase: 05-przemyslowy-serwer-mcp-tylko-do-odczytu
 verified: 2026-12-27T01:44:20Z
-status: human_needed
+status: passed
 score: 22/22 must-haves verified
 covered_files:
   - ".planning/phases/05-przemyslowy-serwer-mcp-tylko-do-odczytu/05-01-PLAN.md"
@@ -57,7 +57,7 @@ human_verification:
 
 **Cel fazy:** Autoryzowany klient MCP czyta tagi symulatora przez oficjalny SDK `rmcp`, z jawną świeżością i jakością danych. Serwer niczego nie zapisuje, nie dodaje odpytywania PLC i jest domyślnie wyłączony.
 **Zweryfikowano:** 2026-12-27T01:44:20Z (drzewo robocze na `8c8993f`, przed commitem)
-**Status:** human_needed
+**Status:** passed (potwierdzone przez użytkownika, `05-UAT.md`)
 **Ponowna weryfikacja:** tak, po poprawkach do ostrzeżeń W-1..W-5; sprawdzono tylko zmiany. Pierwsza: 2026-12-27T01:35:53Z, 22/22, bez luk
 
 Cel fazy jest osiągnięty w kodzie i nic go nie blokuje. Status `human_needed` wynika tylko z dwóch zakazów poziomu `judgment`: reguły weryfikatora nie pozwalają zaliczyć ich po cichu jako `passed`. To potwierdzenie do odnotowania, a nie przeszkoda dla lokalnego commita. Ostrzeżenia W-1..W-5 są zamknięte, W-6 dotyczy sposobu zrobienia commita.

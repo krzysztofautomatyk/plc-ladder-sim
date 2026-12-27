@@ -19,7 +19,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Zerowanie Q przy FAULT i STOP** - Zatrzymany silnik zawsze zostawia wyjścia Q wyzerowane, a ręczne wymuszenie nadal działa (completed 2026-12-25)
 - [x] **Phase 3: Widoczne awarie dziennika audytu** - Błąd zapisu, odczytu lub łańcucha audytu zawsze daje ostrzeżenie i nie zatrzymuje symulacji (completed 2026-12-25)
 - [x] **Phase 4: Audyt i testy zmian stanu** - Każda zmiana stanu z aplikacji i z Modbus zostawia ślad, a komendy zmieniające stan mają testy (completed 2026-12-25)
-- [ ] **Phase 5: Przemysłowy serwer MCP tylko do odczytu** - Klient MCP czyta tagi symulatora bez możliwości zapisu i bez wpływu na skan
+- [x] **Phase 5: Przemysłowy serwer MCP tylko do odczytu** - Klient MCP czyta tagi symulatora bez możliwości zapisu i bez wpływu na skan (completed 2026-12-27)
 
 ## Phase Details
 
@@ -153,7 +153,7 @@ Plans:
   4. Wartości w jednej odpowiedzi pochodzą z jednego, zakończonego skanu i mają wiek liczony od tego skanu; FAULT nie podaje wartości jako bieżących.
   5. Klient z protokołem 2025-11-25 i klient z 2026-07-28 wykonują pełny scenariusz; zainstalowany klient MCP odczytuje tag z działającej aplikacji.
   6. Benchmark podaje CPU, RAM i latency oraz porównuje czas skanu z MCP i bez MCP.
-**Plans**: 3/3 plans executed; weryfikacja 22/22, czeka na potwierdzenie użytkownika
+**Plans**: 3/3 plans complete
 
 Plans:
 **Wave 1**
@@ -177,4 +177,4 @@ Phases execute in numeric order: 1 → 1.1 → 2 → 3 → 4 → 5
 | 2. Zerowanie Q przy FAULT i STOP | 4/4 | Complete    | 2026-12-25 |
 | 3. Widoczne awarie dziennika audytu | 4/4 | Complete    | 2026-12-25 |
 | 4. Audyt i testy zmian stanu | 4/4 | Complete    | 2026-12-25 |
-| 5. Przemysłowy serwer MCP tylko do odczytu | 3/3 | Human verification | - |
+| 5. Przemysłowy serwer MCP tylko do odczytu | 3/3 | Complete    | 2026-12-27 |
