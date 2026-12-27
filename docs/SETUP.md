@@ -134,6 +134,11 @@ npm run build
 npm run check   # Svelte/TS check
 ```
 
+On Windows the tests need no extra steps. Tauri needs a Windows manifest that asks
+for Common Controls v6, and `src-tauri/build.rs` with `src-tauri/src/lib.rs` gives
+the unit tests the one the application has. This covers tests inside `src/`; a new
+test file in `src-tauri/tests/` would need the manifest too.
+
 ## 6. Audit log location
 
 | OS | Typical path |
@@ -175,6 +180,7 @@ break: [Audit log](./ARCHITECTURE.md#audit-log).
 |---------|--------|
 | Port 5020 in use | Free the local port or change default in `src-tauri/src/plc/modbus.rs` |
 | UI shows mock / no live scan | Use `npm run tauri:dev`, not Vite alone |
+| Windows: `cargo test` ends with `0xc0000139` (`STATUS_ENTRYPOINT_NOT_FOUND`) before any test | The test program has no Common Controls v6 manifest — see [Tests & checks](#5-tests--checks) |
 | Blank window | Check Vite port **1500** conflicts |
 | A warning bar that starts with `Audit log` | See [Audit log location](#6-audit-log-location) |
 | macOS Gatekeeper on downloaded app | Unsigned OSS builds — see [RELEASES.md](./RELEASES.md) |
