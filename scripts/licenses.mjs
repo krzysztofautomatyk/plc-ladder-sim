@@ -29,7 +29,8 @@ function texts(folder) {
   return readdirSync(folder, { withFileTypes: true })
     .filter((entry) => entry.isFile() && LICENCE_FILE.test(entry.name))
     .map((entry) => readFileSync(join(folder, entry.name), "utf8").replaceAll("\r\n", "\n").trim())
-    .filter((text) => text.length > 0);
+    // Some files only name the licences whose texts lie beside them.
+    .filter((text) => text.length > 50);
 }
 
 function rustPackages() {

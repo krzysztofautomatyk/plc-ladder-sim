@@ -158,6 +158,10 @@ Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 | 261225-5sq | Deweloperski serwer MCP: narzędzia window, menu, logs i plc_state | 2026-12-25 | 1861344 | [261225-5sq-rozbudowa-deweloperskiego-serwera-mcp](./quick/261225-5sq-rozbudowa-deweloperskiego-serwera-mcp/) |
 | 261225-l2l | Wadliwa ramka Modbus (FC15, FC16, FC23, długość MBAP) zamyka tylko swoje połączenie, a nie aplikację | 2026-12-25 | 1090f70 | [261225-l2l-wadliwa-ramka-modbus-fc15-nie-zamyka-apl](./quick/261225-l2l-wadliwa-ramka-modbus-fc15-nie-zamyka-apl/) |
 | 261225-nlk | Serwer Modbus przeżywa błąd accept, a okno samo pokazuje powód | 2026-12-25 | e5f6ed5 | [261225-nlk-serwer-modbus-przezywa-blad-accept](./quick/261225-nlk-serwer-modbus-przezywa-blad-accept/) |
+| 261227-3vi | Testy Rust uruchamiają się na Windows bez ręcznych kroków; manifest aplikacji bez zmian | 2026-12-27 | 2417638 | [261227-3vi-testy-rust-na-windows-bez-recznych-kroko](./quick/261227-3vi-testy-rust-na-windows-bez-recznych-kroko/) |
+| 261227-3wc | Okres skanu na Windows równy nastawie, a TON, TOF i RTO liczą czas z zegara | 2026-12-27 | 47e2e5e | [261227-3wc-okres-skanu-i-timery-zgodne-z-zegarem-na](./quick/261227-3wc-okres-skanu-i-timery-zgodne-z-zegarem-na/) |
+| 261227-mcp | Konfiguracja, klienci i diagnostyka MCP w oknie | 2026-12-27 | cf5b841 | [261227-mcp-konfiguracja-mcp-w-oknie](./quick/261227-mcp-konfiguracja-mcp-w-oknie/) |
+| 261227-eng | AI pisze przez MCP program i mapę Modbus, użytkownik je zatwierdza | 2026-12-27 | ba99a5d | [261227-eng-programowanie-przez-mcp](./quick/261227-eng-programowanie-przez-mcp/) |
 
 ### Roadmap Evolution
 
