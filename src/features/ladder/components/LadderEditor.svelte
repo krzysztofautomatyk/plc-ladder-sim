@@ -177,6 +177,11 @@
     if (e.defaultPrevented || !keysAreOurs(e.target)) return;
     const letter = e.key.toLowerCase();
     if (e.metaKey || e.ctrlKey) {
+      if (e.shiftKey && !e.altKey && letter === "d") {
+        e.preventDefault();
+        ladder.openDialog("copies");
+        return;
+      }
       const command = COMMANDS[letter];
       if (!command || e.altKey || e.shiftKey) return;
       if (mode === "simulation" && letter !== "c" && letter !== "a") return;
@@ -221,6 +226,9 @@
     } else if (letter === "n") {
       e.preventDefault();
       ladder.addNetwork("below");
+    } else if (letter === "g") {
+      e.preventDefault();
+      ladder.openDialog("templates");
     } else {
       const kind = kindForKey(e.key);
       if (!kind) return;
@@ -379,9 +387,14 @@
           <h3>Pusty program</h3>
           {#if mode === "edit"}
             <p>Dodaj sieć, a potem wstawiaj styki, cewki, timery i bloki z paska powyżej albo klawiszami 1–8.</p>
-            <button type="button" class="tia-btn tia-btn-primary" onclick={() => ladder.addNetwork()}>
-              <Icon name="plus" size={14} /> Dodaj sieć
-            </button>
+            <div class="empty-actions">
+              <button type="button" class="tia-btn tia-btn-primary" onclick={() => ladder.addNetwork()}>
+                <Icon name="plus" size={14} /> Dodaj sieć
+              </button>
+              <button type="button" class="tia-btn" onclick={() => ladder.openDialog("templates")}>
+                Gotowe sieci…
+              </button>
+            </div>
           {:else}
             <p>Brak sieci do symulacji. Przełącz na <strong>Edycję</strong>, aby dodać program.</p>
           {/if}
@@ -704,6 +717,10 @@
     background: var(--accent-soft);
     color: var(--accent-text);
     margin-bottom: 4px;
+  }
+  .empty-actions {
+    display: flex;
+    gap: 8px;
   }
   .empty-card h3 {
     margin: 0;

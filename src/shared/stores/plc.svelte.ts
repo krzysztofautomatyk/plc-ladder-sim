@@ -47,6 +47,7 @@ import {
 } from "../lib/watchTables";
 import { createElement } from "../../features/ladder/elements";
 import { withFreeInstanceNumber } from "../../features/ladder/lib/instanceNumbers";
+import { parseTemplates, type LadderTemplate } from "../../features/ladder/lib/templates";
 import {
   addToParallelBranch,
   insertBeforeCoils,
@@ -179,6 +180,8 @@ class PlcStore {
   /** Workspace catalog: all projects, favorites and last-open project. */
   projects = $state<ProjectFile[]>([]);
   favorites = $state<string[]>([]);
+  /** Networks saved for later use; they belong to the workspace, not to a project. */
+  templates = $state.raw<LadderTemplate[]>([]);
   lastProjectId = $state<string | null>(null);
   activeProjectId = $state<string | null>(null);
   theme = $state<ThemeMode>("system");
@@ -1800,6 +1803,32 @@ class PlcStore {
     }
   }
 
+  /** New networks for some programs in one step, so one Undo takes them back. */
+  replaceRungs(changes: ReadonlyMap<string, Rung[]>) {
+    this.programs = this.programs.map((p) => {
+      const rungs = changes.get(p.id);
+      return rungs ? { ...p, program: { ...p.program, rungs } } : p;
+    });
+  }
+
+  /** Watch items of an address without a tag; those with one follow the tag. */
+  replaceWatchAddress(from: string, to: string) {
+    for (const table of this.watchTables) {
+      const items = table.sections.flatMap((s) => s.items);
+      if (!items.some((i) => i.address === from) || items.some((i) => i.address === to)) continue;
+      this.updateWatchTable(table.id, (t) => ({
+        ...t,
+        sections: t.sections.map((s) => ({
+          ...s,
+          items: s.items.map((i) => {
+            const tagged = i.tagId && this.symbols.some((x) => x.id === i.tagId);
+            return i.address === from && !tagged ? { ...i, address: to } : i;
+          }),
+        })),
+      }));
+    }
+  }
+
   // ── Watch / Force tables ─────────────────────────────────────────────────
 
   private updateWatchTable(id: string, change: (table: WatchTable) => WatchTable) {
@@ -2387,6 +2416,7 @@ class PlcStore {
       version: 1,
       projects: $state.snapshot(this.projects) as ProjectFile[],
       favorites: [...this.favorites],
+      ...(this.templates.length ? { templates: this.templates } : {}),
       lastProjectId: this.activeProjectId ?? this.lastProjectId,
       theme: this.theme,
     };
@@ -2675,6 +2705,7 @@ class PlcStore {
       version: 1,
       projects,
       favorites,
+      templates: parseTemplates(r.templates),
       lastProjectId: last,
       theme,
     };
@@ -2698,6 +2729,7 @@ class PlcStore {
     const target = ws.projects.find((p) => p.id === targetId) ?? ws.projects[0]!;
     this.projects = ws.projects;
     this.favorites = ws.favorites;
+    this.templates = parseTemplates(ws.templates);
     this.theme = ws.theme ?? "system";
     const errors = await this.restoreProjectFile(target);
     if (errors.length) {
@@ -2752,6 +2784,15 @@ class PlcStore {
     this.activeProjectId = current.id ?? this.projectId;
     this.lastProjectId = this.activeProjectId;
     await this.persistWorkspace(false);
+  }
+
+  /** Keeps the saved networks on disk at once, without the open project's edits. */
+  async saveTemplates(templates: LadderTemplate[]): Promise<string | null> {
+    const before = this.templates;
+    this.templates = templates;
+    const error = await this.persistWorkspace(false);
+    if (error !== null) this.templates = before;
+    return error;
   }
 
   uniqueProjectName(base: string, excludeId?: string): string {

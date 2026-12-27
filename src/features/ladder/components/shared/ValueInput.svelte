@@ -7,14 +7,15 @@
   import { plc } from "../../../../shared/stores/plc.svelte";
   import { suggestAddresses, type Suggestion } from "../../lib/addressSuggest";
   import { addressError, newTagError, symbolAt, type FieldKind } from "../../lib/elementFields";
-  import { fieldRule } from "../../lib/fieldTyping";
+  import { addressRule, fieldRule } from "../../lib/fieldTyping";
   import { parseVarString } from "../../lib/addressFormat";
   import { freeAddress, freePrefixes, takenIndexes, type FreePrefix } from "../../lib/freeAddress";
   import { onlyAllowed } from "../../../../shared/lib/onlyAllowed";
 
   interface Props {
     value: string;
-    kind: FieldKind;
+    /** "any" is an address of either size. */
+    kind: FieldKind | "any";
     label: string;
     id?: string;
     invalid?: boolean;
@@ -56,10 +57,14 @@
   let typed = $state(false);
   let at = $state(-1);
 
-  const rule = $derived(fieldRule(kind, plc.symbols, plc.memoryConfig));
+  const rule = $derived(
+    kind === "any"
+      ? addressRule(kind, plc.symbols, plc.memoryConfig)
+      : fieldRule(kind, plc.symbols, plc.memoryConfig),
+  );
 
   const list = $derived.by((): Suggestion[] => {
-    if (!open || (kind !== "bit" && kind !== "word")) return [];
+    if (!open || (kind !== "bit" && kind !== "word" && kind !== "any")) return [];
     // The text that was there first is not a search yet: offer everything.
     const query = typed ? value : "";
     const prefixes = freePrefixes(query, kind, usual);
@@ -79,7 +84,12 @@
     return newTagError({ address, name: "_" }, []) === null ? value.trim().toUpperCase() : "";
   });
 
+  /** At the right rail the list opens to the left, or the edge would cut it. */
+  let leftwards = $state(false);
+
   onMount(() => {
+    const canvas = input?.closest(".editor-canvas")?.getBoundingClientRect();
+    leftwards = !!canvas && input!.getBoundingClientRect().left + 220 > canvas.right;
     if (!inline) return;
     input?.focus({ preventScroll: true });
     input?.select();
@@ -95,7 +105,7 @@
 
   function onKey(e: KeyboardEvent) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      if (kind !== "bit" && kind !== "word") return;
+      if (kind !== "bit" && kind !== "word" && kind !== "any") return;
       e.preventDefault();
       if (!open) open = true;
       else if (list.length) at = (at + (e.key === "ArrowDown" ? 1 : at < 0 ? 0 : -1) + list.length) % list.length;
@@ -117,7 +127,7 @@
   }
 </script>
 
-<span class="box" class:inline>
+<span class="box" class:inline class:leftwards>
   <input
     bind:this={input}
     bind:value
@@ -250,6 +260,11 @@
     border-radius: 7px;
     box-shadow: var(--shadow-lg);
     text-align: left;
+  }
+  .leftwards ul,
+  .leftwards .tip {
+    left: auto;
+    right: 0;
   }
   .inline ul {
     min-width: 170px;

@@ -5,13 +5,14 @@
  */
 import { tick } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
-import type { LadderElement, PaletteKind, Rung } from "../../../shared/lib/types";
+import type { Address, LadderElement, PaletteKind, PlcSymbol, Rung } from "../../../shared/lib/types";
 import { validateProgramGraph } from "../../../shared/lib/projectPrograms";
 import { plc } from "../../../shared/stores/plc.svelte";
 import { createElement, isCoilType } from "../elements";
 import { newId } from "../elements/_shared/id";
 import { symbolDraft } from "../../symbols/symbolDraft.svelte";
 import { formatAddress } from "./addressFormat";
+import type { ReplacePlan } from "./addressReplace";
 import {
   convertElement,
   fieldsOf,
@@ -28,6 +29,7 @@ import {
   freshNetworks,
   LABEL_KEY,
   type LadderClip,
+  type Pasted,
 } from "./ladderClipboard";
 import { instanceOwner, lintPrograms, type LadderIssue } from "./ladderLint";
 import { isCoilNode, makeParallelGroup } from "./ladderEdit";
@@ -44,7 +46,11 @@ import {
   type DropSlot,
   type Fragment,
 } from "./ladderPlace";
+import { makeCopies, type CopyPlan } from "./shiftedCopies";
 import { watchAddresses } from "./watchPick";
+
+/** Larger commands with a window of their own. */
+export type LadderDialog = "replace" | "templates" | "copies";
 
 export type SelectMode = "single" | "toggle";
 
@@ -78,6 +84,7 @@ class LadderEditing {
   inline = $state<{ elementId: string; field: string } | null>(null);
   /** Networks shown as a header only. Kept for the session, not in the project. */
   readonly collapsed = new SvelteSet<string>();
+  dialog = $state<LadderDialog | null>(null);
   /** Simulation mode: the program is read-only. */
   readOnly = $state(false);
 
@@ -290,14 +297,7 @@ class LadderEditing {
     if (clip.kind === "networks") {
       const pasted = freshNetworks(clip.rungs, clip.labels, plc.programs);
       renumbered = pasted.renumbered;
-      const rungs = this.rungs;
-      const after = this.networks.length ? this.networks : [plc.selectedRungId];
-      const last = Math.max(...after.map((id) => rungs.findIndex((r) => r.id === id)));
-      const at = last < 0 ? rungs.length : last + 1;
-      this.apply([...rungs.slice(0, at), ...pasted.content, ...rungs.slice(at)], pasted.labels);
-      this.chosen = [];
-      this.chosenNetworks = pasted.content.map((r) => r.id);
-      plc.selectRung(pasted.content[0]!.id);
+      this.insertNetworks(pasted);
     } else {
       const pasted = freshFragment(clip.part, clip.labels, plc.programs);
       renumbered = pasted.renumbered;
@@ -309,6 +309,18 @@ class LadderEditing {
     }
     const numbers = renumbered.length ? ` · nowe numery: ${renumbered.join(", ")}` : "";
     plc.message = `${verb}: ${this.clipText(clip)}${numbers}`;
+  }
+
+  /** Below the chosen networks, else below the current one. */
+  private insertNetworks({ content, labels }: Pasted<Rung[]>) {
+    const rungs = this.rungs;
+    const after = this.networks.length ? this.networks : [plc.selectedRungId];
+    const last = Math.max(...after.map((id) => rungs.findIndex((r) => r.id === id)));
+    const at = last < 0 ? rungs.length : last + 1;
+    this.apply([...rungs.slice(0, at), ...content, ...rungs.slice(at)], labels);
+    this.chosen = [];
+    this.chosenNetworks = content.map((r) => r.id);
+    plc.selectRung(content[0]!.id);
   }
 
   /** Insert a ready fragment, making a network when there is none. */
@@ -556,10 +568,14 @@ class LadderEditing {
   }
 
   /** Tags that were named together with an address. */
-  private async addTags(tags: NewTag[]) {
+  private addTags(tags: NewTag[]) {
+    return this.addSymbols(tags.map(tagSymbol));
+  }
+
+  private async addSymbols(tags: PlcSymbol[]) {
     if (tags.length === 0) return;
-    const error = await symbolDraft.addTags(tags.map(tagSymbol));
-    const text = tags.map((t) => `${t.name} = ${formatAddress(t.address)}`).join(", ");
+    const error = await symbolDraft.addTags(tags);
+    const text = tags.map((t) => `${t.name} = ${t.address_display}`).join(", ");
     plc.message = error ? `Nie dodano tagu ${text}: ${error}` : `Dodano tag: ${text}`;
   }
 
@@ -584,6 +600,96 @@ class LadderEditing {
   private async load() {
     await tick();
     await plc.pushProgram();
+  }
+
+  // ── Larger commands ──────────────────────────────────────────────────────
+
+  openDialog(dialog: LadderDialog) {
+    if (this.blocked()) return;
+    if (plc.activeProgram.kind === "main" && dialog !== "replace") return;
+    this.inline = null;
+    if (dialog === "copies" && this.sourceNetworks().length === 0) {
+      plc.message = "Najpierw zaznacz sieć, która ma mieć kopie.";
+      return;
+    }
+    this.dialog = dialog;
+  }
+
+  /** The chosen networks, else those of the chosen elements, else the current one. */
+  sourceNetworks(): Rung[] {
+    const ids = new Set<string | null>(
+      this.networks.length
+        ? this.networks
+        : this.selection.length
+          ? this.selection.map((id) => this.owners.get(id)!)
+          : [plc.selectedRungId],
+    );
+    return this.rungs.filter((r) => ids.has(r.id));
+  }
+
+  /** Their labels, by element id. */
+  labelsOf(rungs: Rung[]): Record<string, string> {
+    return Object.fromEntries(
+      rungs.flatMap(rungElements).flatMap(({ id }) => {
+        const label = plc.program.metadata?.[LABEL_KEY + id];
+        return label ? [[id, label]] : [];
+      }),
+    );
+  }
+
+  /** First address of the selection, to begin a replacement with. */
+  get firstAddress(): string {
+    const el = this.selection.length ? this.element(this.selection[0]!) : null;
+    return el ? (watchAddresses([el]).at("timer_index" in el || "counter_index" in el ? 1 : 0) ?? "") : "";
+  }
+
+  replaceAddress(plan: ReplacePlan, from: Address, to: Address, moveTag: boolean, inWatch: boolean) {
+    if (this.blocked() || plan.error) return;
+    const [old, next] = [formatAddress(from), formatAddress(to)];
+    plc.replaceRungs(plan.changes);
+    if (inWatch) {
+      // T0 stands for the whole timer: its measured time gets the new number too.
+      const [a, b] = [old, next].map((x) => x.match(/^([TC])V?(\d+)$/));
+      const pairs =
+        a && b && a[1] === b[1]
+          ? ["", "V"].map((v) => [`${a[1]}${v}${a[2]}`, `${b[1]}${v}${b[2]}`] as const)
+          : [[old, next] as const];
+      for (const [was, is] of pairs) plc.replaceWatchAddress(was, is);
+    }
+    this.dialog = null;
+    const done = `Zamieniono ${old} na ${next}: ${counted(plan.places.length, "miejsce", "miejsca", "miejsc")}`;
+    plc.message = done;
+    void this.finishReplace(moveTag ? plan.tag : null, to, done);
+  }
+
+  private async finishReplace(tag: PlcSymbol | null, to: Address, done: string) {
+    if (tag) {
+      const error = await symbolDraft.moveTag(tag.id, to.area, to.index);
+      plc.message = error ? `${done}. Tag ${tag.name} został na miejscu: ${error}` : `${done}, razem z tagiem ${tag.name}`;
+    }
+    await this.load();
+  }
+
+  insertTemplate(name: string, rungs: Rung[], labels: Record<string, string>, tags: NewTag[]) {
+    if (this.blocked()) return;
+    if (plc.view !== "ladder") plc.setView("ladder");
+    this.insertClip({ kind: "networks", rungs, labels }, name);
+    this.dialog = null;
+    void this.addTags(tags);
+    void this.load();
+  }
+
+  insertCopies(plan: CopyPlan) {
+    if (this.blocked() || plan.errors.length) return;
+    // The copies go below the originals, whatever part of them was chosen.
+    this.chosenNetworks = this.sourceNetworks().map((r) => r.id);
+    const made = makeCopies(plan, plc.programs);
+    this.insertNetworks(made);
+    this.dialog = null;
+    const numbers = made.renumbered.length ? ` · nowe numery: ${made.renumbered.join(", ")}` : "";
+    plc.message = `Dodano kopie: ${networksText(made.content.length)}${numbers}`;
+    void this.addSymbols(plan.tags);
+    void this.load();
   }
 
   // ── Watch table ──────────────────────────────────────────────────────────

@@ -130,6 +130,8 @@ export interface WorkspaceFile {
   version: 1;
   projects: ProjectFile[];
   favorites: string[];
+  /** Saved networks (`LadderTemplate`), checked when they are read. */
+  templates?: unknown[];
   lastProjectId: string | null;
   theme?: ThemeMode;
 }

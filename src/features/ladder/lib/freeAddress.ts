@@ -41,9 +41,10 @@ export function freeAddress(prefix: FreePrefix, taken: TakenIndexes, memory: Mem
 }
 
 /** What to offer for the typed text: a bare prefix asks for that area, no text for `usual`. */
-export function freePrefixes(typed: string, kind: "bit" | "word", usual: FreePrefix[]): FreePrefix[] {
+export function freePrefixes(typed: string, kind: "bit" | "word" | "any", usual: FreePrefix[]): FreePrefix[] {
   const text = typed.trim().toUpperCase().replace(/^%/, "");
   if (!text) return usual;
   const prefix = text as FreePrefix;
-  return prefix in AREAS && BIT_PREFIXES.includes(prefix) === (kind === "bit") ? [prefix] : [];
+  if (!(prefix in AREAS)) return [];
+  return kind === "any" || BIT_PREFIXES.includes(prefix) === (kind === "bit") ? [prefix] : [];
 }

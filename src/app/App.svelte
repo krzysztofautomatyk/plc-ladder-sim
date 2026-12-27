@@ -6,7 +6,7 @@
    */
   import { onMount, untrack } from "svelte";
   import { listenCloseRequested } from "../shared/lib/api";
-  import { DELETE_KEY, withMod } from "../shared/lib/keys";
+  import { DELETE_KEY, withMod, withModShift } from "../shared/lib/keys";
   import { plc } from "../shared/stores/plc.svelte";
   import { mcp } from "../shared/stores/mcp.svelte";
   import { unsaved } from "../shared/stores/unsaved.svelte";
@@ -15,6 +15,7 @@
   import { ladder } from "../features/ladder/lib/ladderEditing.svelte";
   import MainProgramView from "../features/ladder/components/MainProgramView.svelte";
   import ProgramCallsDialog from "../features/ladder/components/ProgramCallsDialog.svelte";
+  import LadderDialogs from "../features/ladder/components/LadderDialogs.svelte";
   import UsageSearchDialog from "../features/ladder/components/UsageSearchDialog.svelte";
   import WatchForceView from "../features/watch/WatchForceView.svelte";
   import SymbolTableView from "../features/symbols/SymbolTableView.svelte";
@@ -366,6 +367,8 @@
       { label: "Copy", icon: "copy", keys: withMod("C"), enabled: chosen, run: () => ladder.copy() },
       { label: "Paste", icon: "download", keys: withMod("V"), enabled: open && ladder.canPaste, run: () => ladder.paste() },
       { label: "Duplicate", icon: "layers", keys: withMod("D"), enabled: edit, run: () => ladder.duplicate() },
+      { label: "Copies on Next Addresses…", icon: "layers", keys: withModShift("D"), enabled: open && !ladder.readOnly && plc.program.rungs.length > 0, run: () => ladder.openDialog("copies") },
+      { label: "Ready Networks…", icon: "sparkles", keys: "G", enabled: open && !ladder.readOnly, run: () => ladder.openDialog("templates") },
       { label: "Delete", icon: "trash", keys: DELETE_KEY, enabled: edit, run: () => ladder.remove() },
       { label: "Add to Watch", icon: "eye", keys: "A", enabled: chosen, run: () => ladder.addToWatch() },
       { label: "Select All", icon: "grid", keys: withMod("A"), enabled: open, run: () => ladder.selectAll() },
@@ -422,6 +425,13 @@
         openMenu = null;
         usageSearchOpen = true;
       }
+      return;
+    }
+    if (mod && e.shiftKey && e.key.toLowerCase() === "f") {
+      if (plc.activeProjectId === null) return;
+      e.preventDefault();
+      openMenu = null;
+      ladder.openDialog("replace");
       return;
     }
     if (typing) return;
@@ -741,6 +751,16 @@
             >
               <Icon name="search" size={14} /> Search usage…
               <span class="shortcut">⌘F</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!hasActiveProject || ladder.readOnly}
+              title="Zamień adres w sieci, w programie albo w całym projekcie"
+              onclick={() => runMenu(() => ladder.openDialog("replace"))}
+            >
+              <Icon name="swap" size={14} /> Replace address…
+              <span class="shortcut">{withModShift("F")}</span>
             </button>
             <div class="menu-sep"></div>
             <button
@@ -1462,6 +1482,8 @@
     onApply={(el, label, tags) => ladder.applyDialog(el, label, tags)}
   />
 {/if}
+
+<LadderDialogs />
 
 {#if callsDialogId}
   <ProgramCallsDialog programId={callsDialogId} onClose={() => (callsDialogId = null)} />

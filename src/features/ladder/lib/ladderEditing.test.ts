@@ -252,3 +252,44 @@ describe("the Watch table from the diagram", () => {
     expect(items(plc)).toEqual([["Sekcja 1", "I2", "Q0"]]);
   });
 });
+
+describe("larger commands", () => {
+  const at = (area: "coil" | "discrete" | "memory_bit", index: number) => ({ area, index });
+
+  it("replace an address in all programs and in Watch at once", async () => {
+    const { plc, ladder, all } = await open(rung("r", c("a", 3), q("q")));
+    const { planReplace } = await import("./addressReplace");
+    plc.mainProgram.program = { ...plc.mainProgram.program, rungs: [rung("m", c("mc", 3))] };
+    plc.watchTables = [];
+    plc.symbols = [];
+    ladder.select("a");
+    ladder.addToWatch();
+    ladder.openDialog("replace");
+    expect(ladder.firstAddress).toBe("I3");
+    const plan = planReplace(plc.programs, at("discrete", 3), at("discrete", 5), {}, [], plc.memoryConfig);
+    ladder.replaceAddress(plan, at("discrete", 3), at("discrete", 5), true, true);
+    expect(all()[0]).toMatchObject({ address: { index: 5 } });
+    expect(plc.mainProgram.program.rungs[0]!.elements[0]).toMatchObject({ address: { index: 5 } });
+    expect(plc.currentWatchTable!.sections[0]!.items.map((i) => i.address)).toEqual(["I5"]);
+    expect(plc.message).toBe("Zamieniono I3 na I5: 2 miejsca");
+    expect(ladder.dialog).toBeNull();
+  });
+
+  it("put copies below their original", async () => {
+    const { plc, ladder } = await open(rung("r", c("a"), q("q")), rung("s", c("x")));
+    const { planCopies } = await import("./shiftedCopies");
+    ladder.select("a");
+    const source = { rungs: ladder.sourceNetworks(), labels: {} };
+    const steps = { "discrete:0": 1, "coil:0": 1 };
+    ladder.insertCopies(planCopies(source, 2, steps, false, plc.programs, [], plc.memoryConfig));
+    expect(plc.program.rungs.map((r) => r.comment)).toEqual(["r", "r (2)", "r (3)", "s"]);
+    expect(ladder.networks).toHaveLength(2);
+  });
+
+  it("do not open in the simulation", async () => {
+    const { ladder } = await open(rung("r", c("a")));
+    ladder.readOnly = true;
+    ladder.openDialog("templates");
+    expect(ladder.dialog).toBeNull();
+  });
+});

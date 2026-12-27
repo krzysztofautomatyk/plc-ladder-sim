@@ -88,23 +88,32 @@ export class SymbolDraft {
     return error;
   }
 
-  /** Saves new tags at once. Rows that wait for Save table keep waiting. */
-  async addTags(tags: PlcSymbol[]): Promise<string | null> {
-    if (tags.length === 0) return null;
-    const all = [...$state.snapshot(plc.symbols), ...tags];
+  /** Changes the saved tags at once. Rows that wait for Save table keep waiting. */
+  private async change(edit: (rows: PlcSymbol[]) => PlcSymbol[]): Promise<string | null> {
+    const all = edit($state.snapshot(plc.symbols) as PlcSymbol[]);
     const { seen, rows } = this;
-    if (this.isDirty()) {
+    const waiting = this.isDirty();
+    if (waiting) {
       // Before the call: the view syncs as soon as the store has the new tags.
       this.seen = content(all);
-      this.rows = [...rows, ...tags];
+      this.rows = edit(rows);
     }
     const error = await plc.saveSymbols(cleaned(all));
-    if (error !== null) {
+    if (error !== null && waiting) {
       this.seen = seen;
-      const added = new Set(tags.map((t) => t.id));
-      this.rows = this.rows.filter((r) => !added.has(r.id));
+      this.rows = rows;
     }
     return error;
+  }
+
+  addTags(tags: PlcSymbol[]): Promise<string | null> {
+    return this.change((rows) => [...rows, ...tags]);
+  }
+
+  moveTag(id: string, area: MemArea, index: number): Promise<string | null> {
+    return this.change((rows) =>
+      rows.map((r) => (r.id === id ? { ...r, area, index, address_display: displayFor(area, index) } : r)),
+    );
   }
 }
 

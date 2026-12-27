@@ -4,6 +4,7 @@ const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator
 /** "⌘C" on a Mac, "Ctrl+C" elsewhere. */
 export const withMod = (key: string) => (mac ? `⌘${key}` : `Ctrl+${key}`);
 export const withAlt = (key: string) => (mac ? `⌥${key}` : `Alt+${key}`);
+export const withModShift = (key: string) => (mac ? `⇧⌘${key}` : `Ctrl+Shift+${key}`);
 export const DELETE_KEY = mac ? "⌫" : "Del";
 
 /** The key goes into a text box and must not run a command. */

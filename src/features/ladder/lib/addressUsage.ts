@@ -58,7 +58,8 @@ interface AddressUse {
   role: string;
 }
 
-function elementUses(el: LadderElement): AddressUse[] {
+/** What one element does with which address. */
+export function elementUses(el: LadderElement): AddressUse[] {
   switch (el.type) {
     case "contact_no":
       return [{ address: el.address, role: "Styk zwierny (NO)" }];

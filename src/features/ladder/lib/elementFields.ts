@@ -283,12 +283,19 @@ export function instanceError(
   return owner ? `${letter}${number} jest już zajęty: ${owner}.` : null;
 }
 
-function parseField(
-  el: LadderElement,
-  def: FieldDef,
+/** One typed value, with a tag when its address got a name on the way. */
+export type ReadValue = { value: unknown; tag?: NewTag } | { error: string };
+
+/** A value that belongs to no element yet. */
+export function readValue(
+  def: { label: string; kind: "bit" | "word" | "time" | "count" },
   raw: string,
   ctx: FieldContext,
-): { value: unknown; tag?: NewTag } | { error: string } {
+): ReadValue {
+  return parseField(null, { key: "", ...def }, raw, ctx);
+}
+
+function parseField(el: LadderElement | null, def: FieldDef, raw: string, ctx: FieldContext): ReadValue {
   const text = raw.trim();
   if (!text || text === "—") {
     return def.optional ? { value: null } : { error: `${def.label}: wpisz wartość.` };
@@ -327,7 +334,7 @@ function parseField(
       const letter = def.kind === "timer" ? "T" : "C";
       const m = text.toUpperCase().match(new RegExp(`^${letter}?(\\d+)$`));
       if (!m) return { error: `Podaj numer, np. ${letter}0.` };
-      const error = instanceError(el, def.kind, Number(m[1]), ctx);
+      const error = el && instanceError(el, def.kind, Number(m[1]), ctx);
       return error ? { error } : { value: Number(m[1]) };
     }
   }
