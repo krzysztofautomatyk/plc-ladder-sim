@@ -1,14 +1,13 @@
 // Collects the licence texts of everything that ends up in the app and writes
 // src/assets/third-party-licenses.json, which the About window shows.
 //
-//   node scripts/licenses.mjs           writes the file
-//   node scripts/licenses.mjs --check   fails if the file is out of date
+//   npm run licenses      (the release workflow does it before every build)
 //
 // Rust: all packages that `cargo tree` puts into the app on Windows, macOS and
 // Linux, without tests. JavaScript: `dependencies` and Svelte, whose runtime is
 // compiled in.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -96,16 +95,6 @@ for (const p of list.filter((p) => p.texts.length === 0)) {
 }
 const result = JSON.stringify({ packages: list, texts: all }) + "\n";
 
-if (process.argv.includes("--check")) {
-  const names = (json) => JSON.parse(json).packages.map((p) => `${p.name} ${p.version}`).join("\n");
-  const old = existsSync(target) ? readFileSync(target, "utf8") : '{"packages":[]}';
-  if (names(old) !== names(result)) {
-    console.error("third-party-licenses.json is out of date: run `npm run licenses`");
-    process.exit(1);
-  }
-  console.log(`up to date: ${list.length} packages`);
-} else {
-  mkdirSync(dirname(target), { recursive: true });
-  writeFileSync(target, result);
-  console.log(`${list.length} packages, ${all.length} texts, ${Math.round(result.length / 1024)} KiB`);
-}
+mkdirSync(dirname(target), { recursive: true });
+writeFileSync(target, result);
+console.log(`${list.length} packages, ${all.length} texts, ${Math.round(result.length / 1024)} KiB`);

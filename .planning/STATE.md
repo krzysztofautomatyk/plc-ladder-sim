@@ -162,6 +162,7 @@ Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 | 261227-3wc | Okres skanu na Windows równy nastawie, a TON, TOF i RTO liczą czas z zegara | 2026-12-27 | 47e2e5e | [261227-3wc-okres-skanu-i-timery-zgodne-z-zegarem-na](./quick/261227-3wc-okres-skanu-i-timery-zgodne-z-zegarem-na/) |
 | 261227-mcp | Konfiguracja, klienci i diagnostyka MCP w oknie | 2026-12-27 | cf5b841 | [261227-mcp-konfiguracja-mcp-w-oknie](./quick/261227-mcp-konfiguracja-mcp-w-oknie/) |
 | 261227-eng | AI pisze przez MCP program i mapę Modbus, użytkownik je zatwierdza | 2026-12-27 | ba99a5d | [261227-eng-programowanie-przez-mcp](./quick/261227-eng-programowanie-przez-mcp/) |
+| 261227-rel | Wersja 1.1.0: O programie, widoczny zapis plików, scalone zależności, wydanie z lokalnego runnera | 2026-12-27 | release/1.1.0 | [261227-rel-wersja-1-1-0](./quick/261227-rel-wersja-1-1-0/) |
 
 ### Roadmap Evolution
 

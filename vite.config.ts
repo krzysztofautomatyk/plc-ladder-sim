@@ -14,7 +14,9 @@ function buildFacts() {
     }
   };
   // Without git, as in a source archive, the commit stays empty.
-  const changed = git("status", "--porcelain", "--untracked-files=no") !== "";
+  // The licence list is collected again for a release, which changes no code.
+  const changed =
+    git("status", "--porcelain", "--untracked-files=no", "--", ".", ":!src/assets/third-party-licenses.json") !== "";
   return {
     commit: git("rev-parse", "HEAD") || process.env.GITHUB_SHA || "",
     changed,
