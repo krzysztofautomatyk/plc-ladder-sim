@@ -8,7 +8,6 @@ mod close_guard;
 mod commands;
 #[cfg(all(feature = "dev-mcp", debug_assertions))]
 mod dev_mcp;
-#[cfg(feature = "industrial-mcp")]
 mod industrial_mcp;
 mod logbuf;
 mod plc;
@@ -16,6 +15,7 @@ mod plc;
 use audit::AuditTrail;
 use close_guard::{CloseDecision, CloseGuard, CLOSE_REQUESTED_EVENT};
 use commands::AppState;
+use industrial_mcp::McpController;
 use plc::compiler::{compile, demo_program};
 use plc::engine::PlcEngine;
 use plc::memory::PlcMemory;
@@ -33,9 +33,8 @@ use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, Env
 fn on_exit<R: Runtime>(app: &AppHandle<R>) {
     if let Some(state) = app.try_state::<AppState>() {
         state.modbus.shut_down();
+        state.mcp.shut_down();
     }
-    #[cfg(feature = "industrial-mcp")]
-    industrial_mcp::shut_down(app);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -43,10 +42,9 @@ pub fn run() {
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("info,plc_ladder_sim_lib=debug"));
 
-    let subscribers = tracing_subscriber::registry().with(filter);
-    #[cfg(feature = "industrial-mcp")]
-    let subscribers = subscribers.with(industrial_mcp::sdk_log_filter());
-    subscribers
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(industrial_mcp::sdk_log_filter())
         .with(fmt::layer().with_target(true).with_thread_ids(true))
         .with(logbuf::layer())
         .init();
@@ -115,7 +113,15 @@ pub fn run() {
                 "Modbus controller ready (disabled until started)"
             );
 
+            let mcp = McpController::new(
+                Arc::clone(&memory),
+                Arc::clone(&symbols),
+                Arc::clone(&audit),
+            );
+            industrial_mcp::open(app.handle(), &mcp);
+
             app.manage(AppState {
+                mcp,
                 memory,
                 engine,
                 audit,
@@ -126,9 +132,6 @@ pub fn run() {
 
             #[cfg(all(feature = "dev-mcp", debug_assertions))]
             dev_mcp::start_from_env(app.handle().clone());
-
-            #[cfg(feature = "industrial-mcp")]
-            industrial_mcp::start_from_env(app.handle());
 
             Ok(())
         })
@@ -168,6 +171,13 @@ pub fn run() {
             commands::set_modbus_write_enabled,
             commands::get_modbus_map,
             commands::set_modbus_map,
+            commands::get_mcp_status,
+            commands::start_mcp,
+            commands::stop_mcp,
+            commands::set_mcp_port,
+            commands::add_mcp_client,
+            commands::remove_mcp_client,
+            commands::test_mcp,
             commands::get_logs,
             commands::clear_logs,
             commands::get_memory_config,

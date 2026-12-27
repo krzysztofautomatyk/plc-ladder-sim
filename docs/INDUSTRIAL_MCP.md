@@ -13,41 +13,53 @@ drives the app window and exists only in development builds.
 
 ## Turn it on
 
-The server is not in the normal build. It needs the `industrial-mcp` Cargo feature
-**and** a configuration file; without the file no port is opened.
+Open **MCP (AI)** in the project tree:
 
-1. Make a token and its digest. Keep the token for the client; only the digest goes
-   into the file.
+1. **Klienci → + Dodaj klienta** makes a client with a name, an access (all tags, chosen
+   tags, or only the state of the simulator) and an expiry date.
+2. The token is shown once. **Pobierz instrukcję** saves a guide for Claude Code, Codex
+   and other clients with the token filled in; **Pobierz plik .mcp.json** saves the
+   configuration of Claude Code. Both files are secrets: delete them after use.
+3. **Uruchom serwer**. The server is off after every start of the app.
 
-   ```bash
-   TOKEN="$(openssl rand -hex 32)"
-   printf %s "$TOKEN" | openssl dgst -sha256 -r | cut -d' ' -f1
-   ```
+**Diagnostyka → Testuj połączenie** goes the way of a client over the real port:
+listening, refusal without a token, login, tools and a read. The login is tested while
+the panel of the new client is open, because the app does not keep the token. The same
+section lists the latest calls and refusals.
 
-2. Write the configuration, outside the repository:
+Removing a client, or any other change of the clients or the port, restarts a running
+server at once and ends every open connection.
 
-   ```json
-   {
-     "port": 5031,
-     "principals": [
-       {
-         "id": "assistant",
-         "role": "viewer",
-         "tokenSha256": "<64 hex digits from step 1>",
-         "tags": ["s_q0", "s_i0"],
-         "expiresAtUtc": "2027-03-31T00:00:00Z"
-       }
-     ]
-   }
-   ```
+The configuration is `mcp_config.json` in the app data folder. If the file is damaged,
+the app names it, does not start the server and does not write to it.
 
-3. Start the app with the path of the file:
+## With a file of your own
 
-   ```bash
-   PLC_INDUSTRIAL_MCP_CONFIG=/path/to/mcp.json npm run tauri:dev -- --features industrial-mcp
-   ```
+For a setup without the window, `PLC_INDUSTRIAL_MCP_CONFIG` names a file in the same
+format. The server then starts with the app, and the window only shows the
+configuration.
 
-4. Connect at `http://127.0.0.1:5031/mcp` with `Authorization: Bearer <token>`.
+```json
+{
+  "port": 5031,
+  "principals": [
+    {
+      "id": "assistant",
+      "role": "viewer",
+      "tokenSha256": "<64 hex digits>",
+      "tags": ["s_q0", "s_i0"],
+      "expiresAtUtc": "2027-03-31T00:00:00Z"
+    }
+  ]
+}
+```
+
+A token and its digest:
+
+```bash
+TOKEN="$(openssl rand -hex 32)"
+printf %s "$TOKEN" | openssl dgst -sha256 -r | cut -d' ' -f1
+```
 
 | Field | Meaning |
 |-------|---------|
@@ -59,9 +71,9 @@ The server is not in the normal build. It needs the `industrial-mcp` Cargo featu
 | `expiresAtUtc` | Required. Checked with every request |
 
 Up to 16 principals. A mistake in the file, including an unknown field, starts
-nothing: the reason is in the Logs view and in the audit log (`MCP_START_FAILED`).
-The file is read once, so **a token is revoked by changing the file and restarting
-the app**.
+nothing: the reason is in the MCP view, in the Logs view and in the audit log
+(`MCP_START_FAILED`). The file is read at every start of the server, so stop and start
+it in the window after a change.
 
 A grant is for the id of a tag, not for its address. Whoever edits the tag table in
 the app window can point an id at another address.
@@ -144,7 +156,9 @@ The actor is `mcp:<id>`, or `mcp` for a request without a valid token. The first
 call of a series (principal, tool, outcome) leaves `MCP_CALL` or `MCP_REFUSED`; the
 following ones are counted, and the count is recorded once a minute and when the app
 closes (`MCP_CALL_COUNT`, `MCP_REFUSED_COUNT`). `MCP_START` names the port and a
-digest of the configuration. Tokens, tag ids, values and text sent by a client are never recorded, and the
+digest of the configuration. The window leaves `MCP_START`, `MCP_STOP`,
+`MCP_SET_PORT`, `MCP_ADD_CLIENT`, `MCP_REMOVE_CLIENT` and `MCP_TEST`; a connection test
+also causes one refusal `BAD_TOKEN`. Tokens, tag ids, values and text sent by a client are never recorded, and the
 messages of the SDK, which can quote such text, are kept out of the Logs view. Killing
 the process loses at most the counts of the last minute.
 
@@ -169,8 +183,8 @@ revisions 2025-06-18, 2025-11-25 and 2026-07-28.
 - Names and comments of tags are text typed by users. They are passed on as data,
   without control characters, but a model can still be misled by them.
 - What a client reads goes to the AI service that the client uses.
-- A binary built with this feature contains further third-party code; ship its
-  licence texts (MIT, Apache-2.0 and others, all permissive) with it.
+- The server brings further third-party code into the binary; ship its licence texts
+  (MIT, Apache-2.0 and others, all permissive) with an installer.
 
 ## Benchmark
 

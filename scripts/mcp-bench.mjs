@@ -51,7 +51,7 @@ function usage(pid) {
 
 /** Builds the host and gives the path of the test binary. */
 function buildHost() {
-  const args = ["test", "--release", "--manifest-path", manifest, "--lib", "--features", "industrial-mcp"];
+  const args = ["test", "--release", "--manifest-path", manifest, "--lib"];
   const out = execFileSync("cargo", [...args, "--no-run", "--message-format=json"], {
     maxBuffer: 2 ** 28,
     stdio: ["ignore", "pipe", "inherit"],

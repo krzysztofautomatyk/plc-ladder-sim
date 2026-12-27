@@ -27,7 +27,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tracing::error;
 
-const PATH: &str = "/mcp";
+pub const PATH: &str = "/mcp";
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(200);
 /// How long a connection may finish its last request once its time is up.
 const CLOSE_GRACE: Duration = Duration::from_secs(10);
@@ -253,13 +253,16 @@ impl Door {
         }
     }
 
-    /// Serves until the process ends.
+    /// Serves until it is dropped, and the connections end with it.
     pub async fn serve(self: Arc<Self>, listener: TcpListener) {
         let slots = Arc::new(Semaphore::new(self.limits.connections));
         let mut tick = tokio::time::interval(LOG_TICK);
+        let mut connections = tokio::task::JoinSet::new();
         loop {
             let accepted = tokio::select! {
                 accepted = listener.accept() => accepted,
+                // Takes the finished ones out, so that they do not pile up.
+                Some(_) = connections.join_next() => continue,
                 _ = tick.tick() => {
                     self.log.tick();
                     continue;
@@ -280,7 +283,7 @@ impl Door {
             };
             let _ = stream.set_nodelay(true);
             let door = Arc::clone(&self);
-            tokio::spawn(async move {
+            connections.spawn(async move {
                 door.serve_connection(stream).await;
                 drop(slot);
             });

@@ -2,13 +2,13 @@
 //! file with any mistake in it starts nothing.
 
 use chrono::{DateTime, Utc};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::sync::Arc;
 
 pub const DEFAULT_PORT: u16 = 5031;
-const MAX_CONFIG_BYTES: usize = 64 * 1024;
+pub const MAX_CONFIG_BYTES: usize = 64 * 1024;
 const MAX_PRINCIPALS: usize = 16;
 const MAX_PRINCIPAL_ID: usize = 32;
 /// A shorter token never passes, even if its digest is in the file.
@@ -37,7 +37,7 @@ pub enum ConfigError {
     Digest(usize),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
     /// Every tool, within `tags`.
@@ -46,23 +46,24 @@ pub enum Role {
     Health,
 }
 
-#[derive(Deserialize)]
+/// The file as it is written.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RawConfig {
+pub struct RawConfig {
     #[serde(default = "default_port")]
-    port: u16,
-    principals: Vec<RawPrincipal>,
+    pub port: u16,
+    pub principals: Vec<RawPrincipal>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RawPrincipal {
-    id: String,
-    role: Role,
-    token_sha256: String,
+pub struct RawPrincipal {
+    pub id: String,
+    pub role: Role,
+    pub token_sha256: String,
     #[serde(default)]
-    tags: Vec<String>,
-    expires_at_utc: DateTime<Utc>,
+    pub tags: Vec<String>,
+    pub expires_at_utc: DateTime<Utc>,
 }
 
 fn default_port() -> u16 {
@@ -90,7 +91,7 @@ impl Principal {
 pub struct Config {
     pub port: u16,
     pub principals: Vec<Arc<Principal>>,
-    /// Start of the digest of the file, so that the audit trail says which
+    /// Start of the digest of the configuration, so that the audit trail says which
     /// policy was in force.
     pub revision: String,
 }
@@ -103,14 +104,35 @@ pub enum AuthError {
     Expired,
 }
 
-impl Config {
+impl Default for RawConfig {
+    fn default() -> Self {
+        Self {
+            port: DEFAULT_PORT,
+            principals: Vec::new(),
+        }
+    }
+}
+
+impl ConfigError {
+    pub fn is_missing_file(&self) -> bool {
+        matches!(self, Self::Read(e) if e.kind() == std::io::ErrorKind::NotFound)
+    }
+}
+
+impl RawConfig {
+    /// Reads the file. What it says is checked too, except that it may list no
+    /// client yet.
     pub fn load(path: &std::path::Path) -> Result<Self, ConfigError> {
         use std::io::Read;
         let mut bytes = Vec::new();
         std::fs::File::open(path)?
             .take(MAX_CONFIG_BYTES as u64 + 1)
             .read_to_end(&mut bytes)?;
-        Self::parse(&bytes)
+        let raw = Self::parse(&bytes)?;
+        if !raw.principals.is_empty() {
+            Config::from_raw(&raw)?;
+        }
+        Ok(raw)
     }
 
     pub fn parse(bytes: &[u8]) -> Result<Self, ConfigError> {
@@ -119,10 +141,20 @@ impl Config {
         }
         // Editors on Windows like to add a byte order mark.
         let json = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-        let raw: RawConfig = serde_json::from_slice(json).map_err(|e| ConfigError::Json {
+        serde_json::from_slice(json).map_err(|e| ConfigError::Json {
             line: e.line(),
             column: e.column(),
-        })?;
+        })
+    }
+}
+
+impl Config {
+    #[cfg(test)]
+    pub fn parse(bytes: &[u8]) -> Result<Self, ConfigError> {
+        Self::from_raw(&RawConfig::parse(bytes)?)
+    }
+
+    pub fn from_raw(raw: &RawConfig) -> Result<Self, ConfigError> {
         if raw.port == 0 {
             return Err(ConfigError::Port);
         }
@@ -130,7 +162,7 @@ impl Config {
             return Err(ConfigError::PrincipalCount);
         }
         let mut principals: Vec<Arc<Principal>> = Vec::new();
-        for (index, entry) in raw.principals.into_iter().enumerate() {
+        for (index, entry) in raw.principals.iter().cloned().enumerate() {
             let allowed = |c: char| matches!(c, 'a'..='z' | '0'..='9' | '-' | '_');
             if entry.id.is_empty()
                 || entry.id.len() > MAX_PRINCIPAL_ID
@@ -156,7 +188,8 @@ impl Config {
                 expires_at: entry.expires_at_utc,
             }));
         }
-        let mut revision = hex::encode(Sha256::digest(bytes));
+        let text = serde_json::to_vec(raw).unwrap_or_default();
+        let mut revision = hex::encode(Sha256::digest(text));
         revision.truncate(12);
         Ok(Self {
             port: raw.port,

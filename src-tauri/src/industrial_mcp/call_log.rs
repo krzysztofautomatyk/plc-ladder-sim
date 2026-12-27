@@ -6,7 +6,10 @@ use super::config::Principal;
 use crate::audit::AuditTrail;
 use crate::plc::memory::PlcMemory;
 use crate::plc::write_log::{Tally, REPORT_PERIOD};
+use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
+use serde::Serialize;
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -21,7 +24,29 @@ struct Series {
     outcome: &'static str,
 }
 
+/// Calls kept for the window.
+const RECENT: usize = 50;
+
+/// One call or refusal, for the window. Like the audit trail, it holds nothing
+/// that a client sent.
+#[derive(Debug, Clone, Serialize)]
+pub struct Activity {
+    at: DateTime<Utc>,
+    /// None for a request without a valid token.
+    client: Option<String>,
+    target: &'static str,
+    outcome: &'static str,
+}
+
+#[derive(Default)]
+struct Seen {
+    recent: VecDeque<Activity>,
+    calls: u64,
+    refusals: u64,
+}
+
 pub struct CallLog {
+    seen: Mutex<Seen>,
     /// None once the application closes; then nothing waits to be counted.
     tally: Mutex<Option<Tally<Series>>>,
     principals: Vec<Arc<Principal>>,
@@ -49,6 +74,7 @@ impl CallLog {
         period: Duration,
     ) -> Self {
         Self {
+            seen: Mutex::default(),
             tally: Mutex::new(Some(Tally::new(period))),
             principals,
             audit,
@@ -64,6 +90,7 @@ impl CallLog {
         outcome: &'static str,
         detail: &str,
     ) {
+        self.see(principal, target, outcome);
         let series = Series {
             principal: principal.map(|p| p.index),
             target,
@@ -86,6 +113,32 @@ impl CallLog {
             };
             self.record(series, action, detail);
         }
+    }
+
+    fn see(&self, principal: Option<&Principal>, target: &'static str, outcome: &'static str) {
+        let mut seen = self.seen.lock();
+        let count = match outcome {
+            OK => &mut seen.calls,
+            _ => &mut seen.refusals,
+        };
+        *count = count.saturating_add(1);
+        seen.recent.truncate(RECENT - 1);
+        seen.recent.push_front(Activity {
+            at: Utc::now(),
+            client: principal.map(|p| p.id.clone()),
+            target,
+            outcome,
+        });
+    }
+
+    /// The latest calls, newest first, and how many calls and refusals there were.
+    pub fn activity(&self) -> (Vec<Activity>, u64, u64) {
+        let seen = self.seen.lock();
+        (
+            seen.recent.iter().cloned().collect(),
+            seen.calls,
+            seen.refusals,
+        )
     }
 
     /// Records the counts that are due.

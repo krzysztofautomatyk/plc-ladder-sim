@@ -244,6 +244,38 @@ export interface ModbusStatus {
   last_error: string;
 }
 
+export type McpRole = "viewer" | "health";
+
+export interface McpClient {
+  id: string;
+  role: McpRole;
+  /** Tag ids, or `*` for all. */
+  tags: string[];
+  expires_at: string;
+  expired: boolean;
+}
+
+export interface McpStatus {
+  running: boolean;
+  port: number;
+  url: string;
+  last_error: string;
+  /** Kept in a file named by the environment; the window cannot change it. */
+  read_only: boolean;
+  config_path: string | null;
+  clients: McpClient[];
+  /** Newest first. */
+  recent: { at: string; client: string | null; target: string; outcome: string }[];
+  calls: number;
+  refusals: number;
+}
+
+export interface McpCheck {
+  id: "clients" | "tags" | "engine" | "server" | "door" | "login" | "tools" | "read";
+  state: "ok" | "warn" | "fail" | "skipped";
+  detail: string;
+}
+
 export interface ModbusMapEntry {
   id: string;
   enabled: boolean;
@@ -303,6 +335,7 @@ export type AppView =
   | "tags"
   | "modbus"
   | "regmap"
+  | "mcp"
   | "math"
   | "audit"
   | "watch"

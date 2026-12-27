@@ -61,7 +61,6 @@ impl SymbolTable {
     }
 
     /// Looks at the table without copying it.
-    #[cfg(feature = "industrial-mcp")]
     pub fn inspect<T>(&self, look: impl FnOnce(&[PlcSymbol]) -> T) -> T {
         look(&self.symbols.read())
     }

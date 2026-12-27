@@ -14,6 +14,7 @@ import {
   createWaterTankSymbols,
   WATER_TANK_MEMORY_SEED,
 } from "../lib/waterTankProgram";
+import { downloadText } from "../lib/downloadText";
 import { createWaterTankModbusMap } from "../lib/waterTankModbusMap";
 import { createElement } from "../../features/ladder/elements";
 import { withFreeInstanceNumber } from "../../features/ladder/lib/instanceNumbers";
@@ -1497,16 +1498,6 @@ const COIL_TYPES = new Set(["coil", "coil_negated", "coil_set", "coil_reset"]);
 
 function isCoilKind(kind: string): boolean {
   return COIL_TYPES.has(kind);
-}
-
-function downloadText(filename: string, content: string) {
-  const blob = new Blob([content], { type: "text/plain" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 export const plc = new PlcStore();

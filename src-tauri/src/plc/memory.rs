@@ -140,7 +140,6 @@ impl Drop for ImageUpdate<'_> {
     }
 }
 
-#[cfg(feature = "industrial-mcp")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PointValue {
     Bit(bool),
@@ -148,7 +147,6 @@ pub enum PointValue {
 }
 
 /// Chosen points of the process image, all from the same state of it.
-#[cfg(feature = "industrial-mcp")]
 #[derive(Debug)]
 pub struct PointRead {
     /// In the order of the request.
@@ -214,7 +212,6 @@ impl PlcMemory {
     /// Reads the points if no update runs meanwhile, else gives nothing and the
     /// caller tries again. An update never waits for this, apart from the lock of
     /// one area for the time of one value.
-    #[cfg(feature = "industrial-mcp")]
     pub fn read_points(&self, points: &[(super::compiler::MemArea, u16)]) -> Option<PointRead> {
         use super::compiler::MemArea;
 

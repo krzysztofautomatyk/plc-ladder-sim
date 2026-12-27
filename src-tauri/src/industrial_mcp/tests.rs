@@ -2,8 +2,9 @@
 //! what is on the wire and not what a client library makes of it.
 
 use super::call_log::CallLog;
-use super::config::{AuthError, Config, ConfigError};
+use super::config::{AuthError, Config, ConfigError, Role};
 use super::contract::{self, TOOLS};
+use super::control::{CheckState, McpCheck, McpController};
 use super::http::{Door, Limits};
 use super::service::TagServer;
 use crate::audit::AuditTrail;
@@ -1089,6 +1090,7 @@ fn security_module_uses_no_writer() {
         include_str!("service.rs"),
         include_str!("http.rs"),
         include_str!("contract.rs"),
+        include_str!("control.rs"),
         include_str!("call_log.rs"),
         include_str!("config.rs"),
     ];
@@ -1554,22 +1556,62 @@ fn audit_counts_are_recorded_on_the_clock() {
     assert_eq!(entries[1].detail, "target=http outcome=BAD_TOKEN calls=2");
 }
 
-fn app() -> tauri::App<tauri::test::MockRuntime> {
-    use crate::plc::memconfig::MemoryConfigStore;
-    use crate::plc::{modbus::ModbusController, modbus_map::ModbusMap};
-    use tauri::Manager;
-    let app = tauri::test::mock_app();
-    let memory = PlcMemory::new().into_arc();
-    let audit = AuditTrail::new();
-    app.manage(crate::commands::AppState {
-        engine: PlcEngine::new(Arc::clone(&memory)),
-        modbus: ModbusController::new(Arc::clone(&memory), ModbusMap::new(), Arc::clone(&audit)),
-        audit,
-        symbols: SymbolTable::new(),
-        mem_config: MemoryConfigStore::new(),
-        memory,
-    });
-    app
+/// A controller without the application, and the folder of its file.
+struct Desk {
+    mcp: Arc<McpController>,
+    memory: Arc<PlcMemory>,
+    audit: Arc<AuditTrail>,
+    dir: std::path::PathBuf,
+}
+
+impl Desk {
+    fn new() -> Self {
+        let dir = std::env::temp_dir().join(format!("plc-mcp-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let memory = PlcMemory::new().into_arc();
+        let audit = AuditTrail::new();
+        let mcp = McpController::new(Arc::clone(&memory), SymbolTable::new(), Arc::clone(&audit));
+        Self {
+            mcp,
+            memory,
+            audit,
+            dir,
+        }
+    }
+
+    /// With the file of the window and a port that is free.
+    fn open() -> Self {
+        let desk = Self::new();
+        desk.mcp.open(desk.file());
+        desk.mcp.set_port(free_port()).unwrap();
+        desk
+    }
+
+    fn file(&self) -> std::path::PathBuf {
+        self.dir.join("mcp_config.json")
+    }
+
+    fn add(&self, id: &str) -> String {
+        let all = vec!["*".to_string()];
+        let added = self.mcp.add_client(id.into(), Role::Viewer, all, 30);
+        added.unwrap().token
+    }
+
+    fn list_with(&self, token: &str) -> u16 {
+        list_assets_status(self.mcp.status().port, token)
+    }
+
+    fn actions(&self) -> Vec<(String, String)> {
+        let entries = self.audit.entries().into_iter();
+        entries.map(|e| (e.action, e.detail)).collect()
+    }
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        self.mcp.stop();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
 }
 
 fn free_port() -> u16 {
@@ -1577,61 +1619,55 @@ fn free_port() -> u16 {
     listener.local_addr().unwrap().port()
 }
 
-/// Starts the server from a file with `config`, or with no file at all.
-fn start_from(app: &tauri::App<tauri::test::MockRuntime>, config: Option<&Value>) {
-    let path = std::env::temp_dir().join(format!("plc-mcp-{}.json", uuid::Uuid::new_v4()));
-    if let Some(config) = config {
-        std::fs::write(&path, config.to_string()).unwrap();
-    }
-    super::start(app.handle(), &path);
-    let _ = std::fs::remove_file(&path);
+fn list_assets_status(port: u16, token: &str) -> u16 {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let auth = format!("Bearer {token}");
+    let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "list_assets", "arguments": {}}});
+    let headers = [("Authorization", auth.as_str())];
+    let request = http_request("POST", "/mcp", &headers, &body.to_string());
+    stream.write_all(&request).unwrap();
+    let mut reply = Vec::new();
+    let _ = stream.read_to_end(&mut reply);
+    String::from_utf8_lossy(&reply[9..12]).parse().unwrap()
+}
+
+fn refuses_connections(port: u16) -> bool {
+    std::net::TcpStream::connect(("127.0.0.1", port)).is_err()
 }
 
 #[test]
-fn start_with_a_bad_file_listens_nowhere_and_says_so() {
-    use tauri::Manager;
-    let app = app();
-    start_from(&app, None);
+fn start_from_a_bad_external_file_listens_nowhere_and_says_so() {
+    let desk = Desk::new();
     let port = free_port();
     let mut value = config();
     value["port"] = json!(port);
     value["bind"] = json!("0.0.0.0");
-    start_from(&app, Some(&value));
+    std::fs::write(desk.file(), value.to_string()).unwrap();
+    desk.mcp.open_external(desk.file());
+    let status = desk.mcp.status();
+    assert!(!status.running);
+    assert!(status.last_error.contains("bad JSON"));
+    assert_eq!(desk.actions()[0].0, "MCP_START_FAILED");
+    assert!(refuses_connections(port));
 
-    let entries = app.state::<crate::commands::AppState>().audit.entries();
-    assert_eq!(entries.len(), 2);
-    assert!(entries.iter().all(|e| e.action == "MCP_START_FAILED"));
-    std::thread::sleep(Duration::from_millis(200));
-    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
-    super::shut_down(app.handle());
+    let missing = Desk::new();
+    missing.mcp.open_external(missing.file());
+    assert!(!missing.mcp.status().last_error.is_empty());
 }
 
 #[test]
-fn start_with_a_good_file_serves_until_shut_down() {
-    use std::io::{Read, Write};
-    use tauri::Manager;
-    let app = app();
-    let audit = Arc::clone(&app.state::<crate::commands::AppState>().audit);
+fn start_from_an_external_file_serves_until_shut_down() {
+    let desk = Desk::new();
     let port = free_port();
     let mut value = config();
     value["port"] = json!(port);
-    start_from(&app, Some(&value));
-    wait_until(|| audit.entries().iter().any(|e| e.action == "MCP_START"));
-
-    let status = || {
-        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-        let auth = format!("Bearer {VIEWER}");
-        let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "list_assets", "arguments": {}}});
-        let headers = [("Authorization", auth.as_str())];
-        let request = http_request("POST", "/mcp", &headers, &body.to_string());
-        stream.write_all(&request).unwrap();
-        let mut reply = Vec::new();
-        let _ = stream.read_to_end(&mut reply);
-        String::from_utf8_lossy(&reply[9..12]).into_owned()
-    };
+    std::fs::write(desk.file(), value.to_string()).unwrap();
+    desk.mcp.open_external(desk.file());
+    assert_eq!(desk.audit.entries()[0].actor, "system");
     for _ in 0..3 {
-        assert_eq!(status(), "200");
+        assert_eq!(list_assets_status(port, VIEWER), 200);
     }
     // Not reachable at the address that other machines use. Connecting a UDP socket
     // sends nothing; it only tells that address.
@@ -1644,11 +1680,207 @@ fn start_with_a_good_file_serves_until_shut_down() {
             assert!(std::net::TcpStream::connect_timeout(&address, wait).is_err());
         }
     }
-    super::shut_down(app.handle());
-    assert_eq!(status(), "503");
-    let last = audit.entries().pop().unwrap();
-    assert_eq!(last.action, "MCP_CALL_COUNT");
-    assert_eq!(last.detail, "target=list_assets outcome=ok calls=2");
+    // The file belongs to somebody else, so the window cannot change it.
+    let before = std::fs::read(desk.file()).unwrap();
+    assert!(desk.mcp.status().read_only);
+    assert!(desk.mcp.set_port(1).is_err());
+    assert!(desk.mcp.remove_client("viewer").is_err());
+    assert_eq!(std::fs::read(desk.file()).unwrap(), before);
+
+    desk.mcp.shut_down();
+    assert_eq!(list_assets_status(port, VIEWER), 503);
+    let (action, detail) = desk.actions().pop().unwrap();
+    assert_eq!(action, "MCP_CALL_COUNT");
+    assert_eq!(detail, "target=list_assets outcome=ok calls=2");
+}
+
+#[test]
+fn control_opening_starts_nothing_and_writes_nothing() {
+    let desk = Desk::new();
+    desk.mcp.open(desk.file());
+    let status = desk.mcp.status();
+    assert!(!status.running && !status.read_only && status.last_error.is_empty());
+    assert_eq!(status.port, 5031);
+    assert!(!desk.file().exists());
+    assert!(desk.audit.entries().is_empty());
+}
+
+#[test]
+fn control_client_gets_a_token_that_works_once_started() {
+    let desk = Desk::open();
+    let port = desk.mcp.status().port;
+    assert!(desk.mcp.start("operator").unwrap_err().contains("client"));
+    let token = desk.add("claude");
+    assert!(refuses_connections(port));
+    assert!(desk.mcp.start("operator").unwrap().running);
+    assert_eq!(desk.list_with(&token), 200);
+    assert_eq!(desk.list_with(&token.replace("plc_", "abc_")), 401);
+
+    let status = desk.mcp.status();
+    assert_eq!((status.calls, status.refusals), (1, 1));
+    let recent = serde_json::to_value(&status.recent).unwrap();
+    assert_eq!(recent[0]["outcome"], "BAD_TOKEN");
+    assert_eq!(recent[0]["client"], Value::Null);
+    assert_eq!(recent[1]["client"], "claude");
+    assert_eq!(recent[1]["target"], "list_assets");
+
+    assert!(!desk.mcp.stop().running);
+    assert!(refuses_connections(port));
+    let actions: Vec<String> = desk.actions().into_iter().map(|a| a.0).collect();
+    assert_eq!(
+        actions,
+        [
+            "MCP_SET_PORT",
+            "MCP_START_FAILED",
+            "MCP_ADD_CLIENT",
+            "MCP_START",
+            "MCP_CALL",
+            "MCP_REFUSED",
+            "MCP_STOP"
+        ]
+    );
+}
+
+#[test]
+fn control_token_is_kept_nowhere() {
+    let desk = Desk::open();
+    let token = desk.add("claude");
+    desk.mcp.start("operator").unwrap();
+    desk.mcp.test(Some(&token));
+    let file = std::fs::read_to_string(desk.file()).unwrap();
+    let status = serde_json::to_string(&desk.mcp.status()).unwrap();
+    let audit = format!("{:?}", desk.audit.entries());
+    for text in [&file, &status, &audit] {
+        assert!(!text.contains(&token));
+    }
+    assert!(!status.contains(&digest(&token)) && !audit.contains(&digest(&token)));
+    // Two clients never get the same one.
+    assert_ne!(desk.add("other"), token);
+}
+
+#[test]
+fn control_clients_survive_a_restart_of_the_app() {
+    let desk = Desk::open();
+    let token = desk.add("claude");
+    let again = Desk::new();
+    again.mcp.open(desk.file());
+    let status = again.mcp.status();
+    assert!(!status.running);
+    assert_eq!(status.port, desk.mcp.status().port);
+    again.mcp.start("operator").unwrap();
+    assert_eq!(again.list_with(&token), 200);
+}
+
+#[test]
+fn control_removed_client_loses_its_open_connection() {
+    use std::io::{Read, Write};
+    let desk = Desk::open();
+    let gone = desk.add("gone");
+    let kept = desk.add("kept");
+    desk.mcp.start("operator").unwrap();
+    let port = desk.mcp.status().port;
+    let request = keep_alive_request().replace(VIEWER, &gone);
+    let mut open = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    open.set_read_timeout(Some(WAIT)).unwrap();
+    open.write_all(request.as_bytes()).unwrap();
+    let mut buffer = vec![0u8; 64 * 1024];
+    let count = open.read(&mut buffer).unwrap();
+    assert!(buffer[..count].starts_with(b"HTTP/1.1 200"));
+
+    assert!(desk.mcp.remove_client("nobody").is_err());
+    assert!(desk.mcp.remove_client("gone").unwrap().running);
+    let _ = open.write_all(request.as_bytes());
+    assert!(!matches!(open.read(&mut buffer), Ok(n) if n > 0));
+    assert_eq!(desk.list_with(&gone), 401);
+    assert_eq!(desk.list_with(&kept), 200);
+
+    // The last one takes the server with it.
+    assert!(!desk.mcp.remove_client("kept").unwrap().running);
+    assert!(refuses_connections(port));
+}
+
+#[test]
+fn control_refuses_what_the_file_could_not_hold() {
+    let desk = Desk::open();
+    desk.add("claude");
+    let before = std::fs::read(desk.file()).unwrap();
+    let all = || vec!["*".to_string()];
+    let add = |id: &str, tags, days| desk.mcp.add_client(id.into(), Role::Viewer, tags, days);
+    assert!(add("claude", all(), 30).is_err());
+    assert!(add("Claude Code", all(), 30).is_err());
+    assert!(add("other", vec![], 30).is_err());
+    assert!(add("other", all(), 0).is_err());
+    assert!(add("other", all(), 3651).is_err());
+    assert!(desk.mcp.set_port(0).is_err());
+    assert_eq!(std::fs::read(desk.file()).unwrap(), before);
+    assert_eq!(desk.mcp.status().clients.len(), 1);
+    assert_eq!(desk.actions().len(), 2);
+}
+
+#[test]
+fn control_leaves_a_damaged_file_alone() {
+    let desk = Desk::new();
+    std::fs::write(desk.file(), "{\"port\": 5031, ").unwrap();
+    desk.mcp.open(desk.file());
+    let all = vec!["*".to_string()];
+    let added = desk.mcp.add_client("claude".into(), Role::Viewer, all, 30);
+    assert!(added.unwrap_err().contains("mcp_config.json"));
+    assert!(desk.mcp.start("operator").is_err());
+    assert_eq!(
+        std::fs::read_to_string(desk.file()).unwrap(),
+        "{\"port\": 5031, "
+    );
+}
+
+#[test]
+fn control_port_in_use_is_an_error_and_a_change_moves_the_server() {
+    let desk = Desk::open();
+    let token = desk.add("claude");
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    desk.mcp
+        .set_port(taken.local_addr().unwrap().port())
+        .unwrap();
+    assert!(desk.mcp.start("operator").is_err());
+    assert!(desk.mcp.status().last_error.contains("cannot listen"));
+
+    let (first, second) = (free_port(), free_port());
+    desk.mcp.set_port(first).unwrap();
+    assert!(desk.mcp.start("operator").unwrap().last_error.is_empty());
+    let moved = desk.mcp.set_port(second).unwrap();
+    assert!(moved.running && moved.url.contains(&second.to_string()));
+    assert_eq!(list_assets_status(second, &token), 200);
+    assert!(refuses_connections(first));
+}
+
+fn states(checks: Vec<McpCheck>) -> Vec<(&'static str, CheckState)> {
+    checks.into_iter().map(|c| (c.id, c.state)).collect()
+}
+
+#[test]
+fn control_test_walks_the_way_of_a_client() {
+    use CheckState::{Fail, Ok, Skipped, Warn};
+    let desk = Desk::open();
+    let ids = [
+        "clients", "tags", "engine", "server", "door", "login", "tools", "read",
+    ];
+    let all = |s: [CheckState; 8]| ids.into_iter().zip(s).collect::<Vec<_>>();
+    let nothing = [Fail, Ok, Warn, Fail, Skipped, Skipped, Skipped, Skipped];
+    assert_eq!(states(desk.mcp.test(None)), all(nothing));
+
+    let token = desk.add("claude");
+    desk.mcp.start("operator").unwrap();
+    desk.memory.set_run_state(PlcRunState::Run);
+    desk.memory.increment_scan(10);
+    let without = [Ok, Ok, Ok, Ok, Ok, Skipped, Skipped, Skipped];
+    assert_eq!(states(desk.mcp.test(None)), all(without));
+    let checks = desk.mcp.test(Some(&token));
+    let details: Vec<&str> = checks.iter().map(|c| c.detail.as_str()).collect();
+    assert_eq!(details[4..], ["401", LEGACY, "4", "RUN"]);
+    assert_eq!(states(checks), all([Ok; 8]));
+    for wrong in ["not-the-token", "a\r\nHost: evil"] {
+        let refused = [Ok, Ok, Ok, Ok, Ok, Fail, Fail, Fail];
+        assert_eq!(states(desk.mcp.test(Some(wrong))), all(refused));
+    }
 }
 
 /// Nothing is given out while Q is being cleared, by STOP or by a reset. The held
@@ -1719,4 +1951,52 @@ async fn audit_names_what_a_limit_refused() {
         let entry = (actor.to_string(), format!("target=http outcome={outcome}"));
         assert!(seen.contains(&entry), "{entry:?} not in {seen:?}");
     }
+}
+
+/// The commands of the window run on the workers of the application. Even with
+/// one worker, which then waits for the server, the server ends at once.
+#[tokio::test]
+async fn control_works_from_a_worker_of_the_application() {
+    let desk = Desk::open();
+    let token = desk.add("first");
+    let port = desk.mcp.status().port;
+    desk.mcp.start("operator").unwrap();
+    assert_eq!(desk.list_with(&token), 200);
+    let started = Instant::now();
+    desk.add("second");
+    desk.mcp.remove_client("second").unwrap();
+    let checks = desk.mcp.test(Some(&token));
+    assert_eq!(states(checks)[7].1, CheckState::Ok);
+    assert!(!desk.mcp.stop().running);
+    // Before the next line: Windows tries a closed port for two seconds.
+    assert!(started.elapsed() < Duration::from_millis(1500));
+    assert!(refuses_connections(port));
+}
+
+#[test]
+fn control_saves_nothing_that_it_could_not_read_again() {
+    let desk = Desk::open();
+    desk.add("claude");
+    let before = std::fs::read(desk.file()).unwrap();
+    let tags = (0..1000).map(|i| format!("{i:080}")).collect();
+    let added = desk.mcp.add_client("long".into(), Role::Viewer, tags, 30);
+    assert!(added.unwrap_err().contains("too many tags"));
+    assert_eq!(std::fs::read(desk.file()).unwrap(), before);
+}
+
+#[test]
+fn control_start_reads_an_external_file_again() {
+    let desk = Desk::new();
+    let port = free_port();
+    let mut value = config();
+    value["port"] = json!(port);
+    std::fs::write(desk.file(), value.to_string()).unwrap();
+    desk.mcp.open_external(desk.file());
+    assert_eq!(list_assets_status(port, VIEWER), 200);
+    value["principals"].as_array_mut().unwrap().remove(0);
+    std::fs::write(desk.file(), value.to_string()).unwrap();
+    desk.mcp.stop();
+    desk.mcp.start("operator").unwrap();
+    assert_eq!(list_assets_status(port, VIEWER), 401);
+    assert_eq!(list_assets_status(port, LIMITED), 200);
 }

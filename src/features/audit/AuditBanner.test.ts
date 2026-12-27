@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuditStatus, SimStatus } from "../../shared/lib/types";
 
 vi.mock("../../shared/lib/api", () => ({
-  api: { getAuditStatus: vi.fn() },
+  api: {
+    getAuditStatus: vi.fn(),
+    getMcpStatus: vi.fn(async () => ({ ok: false, error: "not asked here" })),
+  },
   listenScanTick: vi.fn(),
   listenMemory: vi.fn(),
   listenFault: vi.fn(),

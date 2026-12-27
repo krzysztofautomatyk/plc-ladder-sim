@@ -89,7 +89,7 @@ src-tauri/src/
 ├── commands.rs
 ├── close_guard.rs
 ├── audit.rs
-├── industrial_mcp/        # optional read-only MCP server (docs/INDUSTRIAL_MCP.md)
+├── industrial_mcp/        # read-only MCP server, off by default (docs/INDUSTRIAL_MCP.md)
 └── plc/
     ├── memory.rs
     ├── compiler.rs
