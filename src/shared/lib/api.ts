@@ -9,6 +9,8 @@ import type {
   LadderProgram,
   LogEntry,
   McpCheck,
+  McpDecision,
+  McpProposal,
   McpRole,
   McpStatus,
   MemoryConfig,
@@ -169,6 +171,9 @@ export const api = {
     invoke<{ token: string; status: McpStatus }>("add_mcp_client", { id, role, tags, days }),
   removeMcpClient: (id: string) => invoke<McpStatus>("remove_mcp_client", { id }),
   testMcp: (token: string | null) => invoke<McpCheck[]>("test_mcp", { token }),
+  getMcpProposals: () => invoke<McpProposal[]>("get_mcp_proposals"),
+  decideMcpProposal: (id: string, step: McpDecision, note: string) =>
+    invoke<McpProposal[]>("decide_mcp_proposal", { id, step, note }),
   getLogs: (limit = 500, level = "trace") =>
     invoke<LogEntry[]>("get_logs", { limit, level }),
   clearLogs: () => invoke<number>("clear_logs"),

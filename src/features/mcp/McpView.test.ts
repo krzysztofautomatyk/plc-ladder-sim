@@ -1,6 +1,6 @@
 /** The MCP view: what it offers in each state of the server. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { McpStatus } from "../../shared/lib/types";
+import type { McpProposal, McpStatus } from "../../shared/lib/types";
 
 const api = {
   getMcpStatus: vi.fn(),
@@ -8,6 +8,8 @@ const api = {
   addMcpClient: vi.fn(),
   removeMcpClient: vi.fn(),
   testMcp: vi.fn(),
+  getMcpProposals: vi.fn(),
+  decideMcpProposal: vi.fn(),
 };
 vi.mock("../../shared/lib/api", () => ({
   api,
@@ -27,6 +29,8 @@ const status = (over: Partial<McpStatus> = {}): McpStatus => ({
   clients: [],
   recent: [],
   calls: 0,
+  waiting: 0,
+  revision: 0,
   refusals: 0,
   ...over,
 });
@@ -116,5 +120,69 @@ describe("the MCP view", () => {
     mcp.status = status({ running: true, clients: [client], recent, refusals: 1 });
     expect(draw()).toContain("bez tokenu");
     expect(draw()).toContain("BAD_TOKEN");
+  });
+
+  const proposal = (id: string, state: McpProposal["state"] = "pending"): McpProposal => ({
+    id, state, client: "claude", at: "2026-12-27T10:00:00Z", note: "", title: `Projekt ${id}`,
+    summary: "s", warnings: [], program: null, networks: [], tags: [], seeds: [], base_hash: "",
+    map: { entries: [], identity_fallback: true, write_protect_mode: "strict" },
+  });
+  const arrives = async (mcp: { refresh(): Promise<void> }, revision: number, list: McpProposal[]) => {
+    api.getMcpStatus.mockResolvedValue({ ok: true, data: status({ running: true, waiting: 1, revision }) });
+    api.getMcpProposals.mockResolvedValue({ ok: true, data: list });
+    await mcp.refresh();
+  };
+
+  it("keeps the proposal that the user reads when a newer one comes", async () => {
+    const { mcp, draw, button } = await view();
+    await arrives(mcp, 1, [proposal("P1")]);
+    expect(draw()).toContain("Projekt P1");
+    // Said without opening the Modbus tab.
+    expect(draw()).toContain("przepuszcza też adresy spoza listy");
+    expect(button("Zastosuj")).not.toContain("disabled");
+    await arrives(mcp, 2, [proposal("P2"), proposal("P1", "superseded")]);
+    expect(draw()).toContain("Tę propozycję zastąpiła nowsza");
+    expect(button("Zastosuj")).toContain("disabled");
+    mcp.showNext();
+    expect(draw()).toContain("Projekt P2");
+    expect(button("Zastosuj")).not.toContain("disabled");
+  });
+
+  it("asks for the proposals only when they have changed", async () => {
+    const { mcp } = await view();
+    await arrives(mcp, 1, [proposal("P1")]);
+    await arrives(mcp, 1, [proposal("P1")]);
+    expect(api.getMcpProposals).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds a proposal while it is loaded, and gives it back when loading fails", async () => {
+    const { mcp } = await view();
+    await arrives(mcp, 1, [proposal("P1")]);
+    const steps: string[] = [];
+    api.decideMcpProposal.mockImplementation(async (_id: string, step: string) => {
+      steps.push(step);
+      const state = ({ claim: "applying", release: "pending", applied: "applied" } as const)[step as "claim"];
+      return { ok: true, data: [proposal("P1", state)] };
+    });
+    const load = (result: string[] | null) => async () => {
+      steps.push("load");
+      return result;
+    };
+    expect(await mcp.apply(mcp.reviewing!, "", load(["boom"]))).toEqual(["boom"]);
+    expect(await mcp.apply(mcp.reviewing!, "", load(null))).toBeNull();
+    expect(mcp.reviewing?.id).toBe("P1");
+    expect(await mcp.apply(mcp.reviewing!, "", load([]))).toEqual([]);
+    expect(steps.join()).toBe("claim,load,release,claim,load,release,claim,load,applied");
+    expect(mcp.reviewing).toBeNull();
+  });
+
+  it("loads nothing when the backend no longer has the proposal", async () => {
+    const { mcp } = await view();
+    await arrives(mcp, 1, [proposal("P1")]);
+    api.decideMcpProposal.mockResolvedValue({ ok: false, error: "no longer waits" });
+    const load = vi.fn();
+    expect(await mcp.apply(mcp.reviewing!, "", load)).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+    expect(mcp.error).toContain("no longer waits");
   });
 });

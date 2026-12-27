@@ -3,6 +3,7 @@
 //! calls `AuditTrail::open` unless it gives it a folder of its own.
 
 use super::*;
+use crate::industrial_mcp::Workshop;
 use crate::plc::memconfig::MemoryConfig;
 use crate::plc::modbus::tests::{assert_gate_order, connect, free_port, transact, write_r0};
 use crate::plc::modbus_map::{ModbusMap, WriteProtectMode};
@@ -14,7 +15,7 @@ use tauri::Manager;
 
 /// Commands that change the state of the simulator: each one leaves an entry and
 /// has a test of the change.
-const STATE_CHANGING: [&str; 28] = [
+const STATE_CHANGING: [&str; 29] = [
     "update_program",
     "load_demo_program",
     "import_program_json",
@@ -41,12 +42,13 @@ const STATE_CHANGING: [&str; 28] = [
     "set_mcp_port",
     "add_mcp_client",
     "remove_mcp_client",
+    "decide_mcp_proposal",
     "set_memory_config",
     "clear_logs",
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 20] = [
+const OTHER: [&str; 21] = [
     "check_program",
     "get_memory_snapshot",
     "get_status",
@@ -63,6 +65,7 @@ const OTHER: [&str; 20] = [
     "get_modbus_map",
     "get_mcp_status",
     "test_mcp",
+    "get_mcp_proposals",
     "get_logs",
     "get_memory_config",
     "set_unsaved_changes",
@@ -122,17 +125,28 @@ fn app() -> tauri::App<MockRuntime> {
     let memory = PlcMemory::new().into_arc();
     let audit = AuditTrail::new();
     let symbols = SymbolTable::new();
+    let engine = PlcEngine::new(Arc::clone(&memory));
+    let modbus = ModbusController::new(Arc::clone(&memory), ModbusMap::new(), Arc::clone(&audit));
+    let mem_config = crate::plc::memconfig::MemoryConfigStore::new();
+    let workshop = Workshop::new(
+        Arc::clone(&engine),
+        Arc::clone(&symbols),
+        modbus.map(),
+        Arc::clone(&mem_config),
+        Arc::clone(&memory),
+    );
     app.manage(AppState {
-        engine: PlcEngine::new(Arc::clone(&memory)),
+        engine,
         mcp: McpController::new(
             Arc::clone(&memory),
             Arc::clone(&symbols),
             Arc::clone(&audit),
+            workshop,
         ),
-        modbus: ModbusController::new(Arc::clone(&memory), ModbusMap::new(), Arc::clone(&audit)),
+        modbus,
         audit,
         symbols,
-        mem_config: crate::plc::memconfig::MemoryConfigStore::new(),
+        mem_config,
         memory,
     });
     app.manage(CloseGuard::default());

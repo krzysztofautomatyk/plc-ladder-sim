@@ -15,7 +15,7 @@ mod plc;
 use audit::AuditTrail;
 use close_guard::{CloseDecision, CloseGuard, CLOSE_REQUESTED_EVENT};
 use commands::AppState;
-use industrial_mcp::McpController;
+use industrial_mcp::{McpController, Workshop};
 use plc::compiler::{compile, demo_program};
 use plc::engine::PlcEngine;
 use plc::memory::PlcMemory;
@@ -113,10 +113,18 @@ pub fn run() {
                 "Modbus controller ready (disabled until started)"
             );
 
+            let workshop = Workshop::new(
+                Arc::clone(&engine),
+                Arc::clone(&symbols),
+                modbus.map(),
+                Arc::clone(&mem_config),
+                Arc::clone(&memory),
+            );
             let mcp = McpController::new(
                 Arc::clone(&memory),
                 Arc::clone(&symbols),
                 Arc::clone(&audit),
+                workshop,
             );
             industrial_mcp::open(app.handle(), &mcp);
 
@@ -178,6 +186,8 @@ pub fn run() {
             commands::add_mcp_client,
             commands::remove_mcp_client,
             commands::test_mcp,
+            commands::get_mcp_proposals,
+            commands::decide_mcp_proposal,
             commands::get_logs,
             commands::clear_logs,
             commands::get_memory_config,

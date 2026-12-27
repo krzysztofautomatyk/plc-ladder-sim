@@ -1,12 +1,14 @@
 //! The tools behind the protocol: authorization, then a read of the process
-//! image that the scan keeps anyway. Nothing here writes to the simulator.
+//! image that the scan keeps anyway, or work on a copy. Nothing here writes to the
+//! simulator; a proposal waits for the user.
 
 use super::call_log::{CallLog, OK};
 use super::config::{Principal, Role};
 use super::contract::{
-    self, AssetArgs, CallError, DescribeArgs, Encoding, NoArgs, Observation, ReadArgs, TagInfo,
-    TagValue, ASSET_ID, MAX_TAGS, TOOLS,
+    self, AssetArgs, CallError, CheckArgs, DescribeArgs, Encoding, NoArgs, Observation,
+    ProposalArgs, ReadArgs, SubmitArgs, TagInfo, TagValue, TestArgs, ASSET_ID, MAX_TAGS, TOOLS,
 };
+use super::project::{self, Workshop};
 use crate::plc::compiler::MemArea;
 use crate::plc::memory::{PlcMemory, PointRead};
 use crate::plc::symbols::{PlcSymbol, SymbolTable};
@@ -35,11 +37,20 @@ const PROTOCOLS: &[ProtocolVersion] = &[
     ProtocolVersion::V_2026_07_28,
 ];
 
+/// The tools that read the process image, for a viewer.
+const READING: [&str; 4] = [
+    contract::LIST_ASSETS,
+    contract::DESCRIBE_TAGS,
+    contract::READ_TAG_VALUES,
+    contract::GET_DATA_HEALTH,
+];
+
 #[derive(Clone)]
 pub struct TagServer {
     pub memory: Arc<PlcMemory>,
     pub symbols: Arc<SymbolTable>,
     pub log: Arc<CallLog>,
+    pub workshop: Arc<Workshop>,
 }
 
 impl TagServer {
@@ -57,6 +68,21 @@ impl TagServer {
             contract::DESCRIBE_TAGS => self.describe_tags(principal, arguments),
             contract::READ_TAG_VALUES => self.read_tag_values(principal, arguments).await,
             contract::GET_DATA_HEALTH => self.get_data_health(arguments).await,
+            contract::GET_GUIDE => {
+                contract::parse::<NoArgs>(arguments).map(|_| json!({"guide": contract::GUIDE}))
+            }
+            contract::GET_PROJECT => contract::parse::<AssetArgs>(arguments).and_then(|args| {
+                check_asset(&args.asset_id)?;
+                Ok(self.workshop.current())
+            }),
+            contract::CHECK_PROJECT => self.check_project(arguments).await,
+            contract::TEST_PROGRAM => self.test_program(arguments).await,
+            contract::SUBMIT_PROPOSAL => self.submit_proposal(principal, arguments).await,
+            contract::GET_PROPOSAL => contract::parse(arguments).and_then(|args: ProposalArgs| {
+                check_asset(&args.asset_id)?;
+                let found = self.workshop.outcome(&principal.id, &args.proposal_id);
+                found.ok_or(CallError::AccessDenied)
+            }),
             _ => Err(CallError::Internal),
         })
     }
@@ -165,6 +191,111 @@ impl TagServer {
         Ok(seen.health(self.memory.cycle_ms(), read.last_scan_us))
     }
 
+    /// Work that takes the processor and not a wait, off the threads that answer
+    /// requests and one at a time, whoever asks.
+    async fn compute<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Workshop) -> T + Send + 'static,
+    ) -> Result<T, CallError> {
+        let _turn = self
+            .workshop
+            .computing
+            .acquire()
+            .await
+            .map_err(|_| CallError::Internal)?;
+        let workshop = Arc::clone(&self.workshop);
+        tokio::task::spawn_blocking(move || work(&workshop))
+            .await
+            .map_err(|_| CallError::Internal)
+    }
+
+    async fn check_project(&self, arguments: Option<JsonObject>) -> Result<Value, CallError> {
+        let args: CheckArgs = match contract::parse_project(arguments) {
+            Ok(args) => args,
+            Err(message) => {
+                return Ok(
+                    json!({"ok": false, "errors": misread(&message), "warnings": [],
+                    "networks": [], "modbusTable": []}),
+                )
+            }
+        };
+        check_asset(&args.asset_id)?;
+        self.compute(move |shop| shop.check(&args.project).report())
+            .await
+    }
+
+    async fn test_program(&self, arguments: Option<JsonObject>) -> Result<Value, CallError> {
+        let failed = |errors: Value| {
+            json!({"ran": false, "errors": errors, "passed": false, "fault": null, "steps": [],
+                "changes": []})
+        };
+        let args: TestArgs = match contract::parse_project(arguments) {
+            Ok(args) => args,
+            Err(message) => return Ok(failed(misread(&message))),
+        };
+        check_asset(&args.asset_id)?;
+        let result = self
+            .compute(move |shop| {
+                let checked = shop.check(&args.project);
+                if !checked.errors.is_empty() {
+                    return Err(checked.errors);
+                }
+                project::run_scenario(&checked, &args.scenario).map_err(|finding| vec![finding])
+            })
+            .await?;
+        Ok(match result {
+            Ok(mut value) => {
+                if let Some(fields) = value.as_object_mut() {
+                    fields.insert("ran".into(), json!(true));
+                    fields.insert("errors".into(), json!([]));
+                }
+                value
+            }
+            Err(errors) => failed(json!(project::first(&errors, 50))),
+        })
+    }
+
+    async fn submit_proposal(
+        &self,
+        principal: &Principal,
+        arguments: Option<JsonObject>,
+    ) -> Result<Value, CallError> {
+        let refused = |errors: Value, warnings: Value| {
+            json!({"accepted": false, "proposalId": null, "errors": errors, "warnings": warnings,
+                "next": "Mend the errors and submit again."})
+        };
+        let args: SubmitArgs = match contract::parse_project(arguments) {
+            Ok(args) => args,
+            Err(message) => return Ok(refused(misread(&message), json!([]))),
+        };
+        check_asset(&args.asset_id)?;
+        if args.title.trim().is_empty() || args.summary.trim().is_empty() {
+            let message = "the user needs a title and a summary";
+            return Ok(refused(misread(message), json!([])));
+        }
+        let client = principal.id.clone();
+        let (warnings, sent) = self
+            .compute(move |shop| {
+                let checked = shop.check(&args.project);
+                let warnings = json!(project::first(&checked.warnings, 50));
+                if !checked.errors.is_empty() {
+                    return (warnings, Err(project::first(&checked.errors, 50)));
+                }
+                let id = shop.submit(&client, &args.title, &args.summary, checked);
+                (warnings, Ok(id))
+            })
+            .await?;
+        let id = match sent {
+            Ok(id) => id,
+            Err(errors) => return Ok(refused(json!(errors), warnings)),
+        };
+        Ok(
+            json!({"accepted": true, "proposalId": id, "errors": [], "warnings": warnings,
+            "next": "Not loaded yet. Ask the user to review it in the MCP (AI) view of the app and \
+                     to apply or reject it; get_proposal tells which."}),
+        )
+    }
+
     /// The points from one finished scan. Waits for the end of a running one,
     /// for a limited time, and never makes the scan wait.
     async fn read(&self, points: &[(MemArea, u16)]) -> Result<PointRead, CallError> {
@@ -178,6 +309,11 @@ impl TagServer {
     }
 }
 
+/// Arguments that do not fit the schema, as an error of the project.
+fn misread(message: &str) -> Value {
+    json!([{"at": "arguments", "message": message}])
+}
+
 fn check_asset(asset_id: &str) -> Result<(), CallError> {
     if asset_id == ASSET_ID {
         Ok(())
@@ -189,9 +325,11 @@ fn check_asset(asset_id: &str) -> Result<(), CallError> {
 /// The tools this principal can see and call.
 fn visible_tools(principal: &Principal) -> impl Iterator<Item = &'static Tool> {
     let role = principal.role;
-    TOOLS
-        .iter()
-        .filter(move |tool| role == Role::Viewer || tool.name == contract::GET_DATA_HEALTH)
+    TOOLS.iter().filter(move |tool| match role {
+        Role::Engineer => true,
+        Role::Viewer => READING.contains(&tool.name.as_ref()),
+        Role::Health => tool.name == contract::GET_DATA_HEALTH,
+    })
 }
 
 /// The tags this principal may read. An id that several tags share names none of

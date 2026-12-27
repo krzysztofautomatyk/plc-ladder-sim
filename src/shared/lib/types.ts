@@ -244,7 +244,7 @@ export interface ModbusStatus {
   last_error: string;
 }
 
-export type McpRole = "viewer" | "health";
+export type McpRole = "viewer" | "engineer" | "health";
 
 export interface McpClient {
   id: string;
@@ -268,6 +268,43 @@ export interface McpStatus {
   recent: { at: string; client: string | null; target: string; outcome: string }[];
   calls: number;
   refusals: number;
+  /** Proposals that wait for the user. */
+  waiting: number;
+  /** Changes with every change of the proposals. */
+  revision: number;
+}
+
+/** A value that a project gives to the memory once, when it is applied. */
+export interface Seed {
+  area: MemArea;
+  index: number;
+  value: number;
+}
+
+/** The parts of a project that an AI client has written; `null` leaves a part as it is. */
+export interface ProjectParts {
+  program: LadderProgram | null;
+  tags: PlcSymbol[] | null;
+  seeds: Seed[];
+  map: ModbusMapSnapshot | null;
+}
+
+/** `claim` and `release` stand around the loading of a proposal. */
+export type McpDecision = "claim" | "release" | "applied" | "reject";
+
+export interface McpProposal extends ProjectParts {
+  id: string;
+  client: string;
+  at: string;
+  state: "pending" | "applying" | "applied" | "rejected" | "superseded";
+  note: string;
+  title: string;
+  summary: string;
+  warnings: { at: string; message: string }[];
+  /** The networks as text, with the names of the tags. */
+  networks: string[];
+  /** Program in the PLC when the proposal came. */
+  base_hash: string;
 }
 
 export interface McpCheck {

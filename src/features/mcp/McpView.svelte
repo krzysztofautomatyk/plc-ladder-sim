@@ -6,6 +6,7 @@
   import { plc } from "../../shared/stores/plc.svelte";
   import { mcp } from "../../shared/stores/mcp.svelte";
   import type { McpCheck, McpClient, McpRole } from "../../shared/lib/types";
+  import ProposalPanel from "./ProposalPanel.svelte";
   import { copyToClipboard } from "../../shared/lib/copyToClipboard";
   import { downloadText } from "../../shared/lib/downloadText";
   import { CLAUDE_REMOVE, claudeCommand, instruction, mcpJson, scopeText, type ClientAccess } from "./clientFiles";
@@ -15,7 +16,7 @@
 
   let port = $state<number | null>(null);
   let name = $state("claude");
-  let role = $state<McpRole>("viewer");
+  let role = $state<McpRole>("engineer");
   let allTags = $state(true);
   let chosen = $state<string[]>([]);
   let days = $state(90);
@@ -25,7 +26,7 @@
   const nameOk = $derived(/^[a-z0-9_-]{1,32}$/.test(name));
   const nameTaken = $derived(status?.clients.some((c) => c.id === name) ?? false);
   const canAdd = $derived(
-    !locked && nameOk && !nameTaken && (role === "health" || allTags || chosen.length > 0),
+    !locked && nameOk && !nameTaken && (role !== "viewer" || allTags || chosen.length > 0),
   );
   const created = $derived.by(() => {
     const client = status?.clients.find((c) => c.id === mcp.created?.id);
@@ -44,7 +45,7 @@
   }
 
   async function add() {
-    const tags = role === "health" ? [] : allTags ? ["*"] : [...chosen];
+    const tags = role !== "viewer" ? [] : allTags ? ["*"] : [...chosen];
     if (await mcp.add(name, role, tags, days)) {
       copied = "";
       name = "";
@@ -76,20 +77,45 @@
     fail: { label: "BŁĄD", badge: "fault" },
     skipped: { label: "POMINIĘTO", badge: "" },
   };
+  const DECIDED = {
+    pending: "czeka",
+    applying: "w trakcie wgrywania",
+    applied: "zastosowana",
+    rejected: "odrzucona",
+    superseded: "zastąpiona nowszą",
+  };
+  const decided = $derived(mcp.proposals.filter((p) => !mcp.waiting.includes(p)));
   const time = (iso: string) => new Date(iso).toLocaleTimeString();
 </script>
 
 <div class="lad-paper">
   <div class="tia-page-header">
     <div>
-      <h1>MCP (AI) — odczyt tagów przez Claude i inne klienty</h1>
-      <p>Klient AI może tylko czytać. Serwer jest dostępny wyłącznie z tego komputera.</p>
+      <h1>MCP (AI) — Claude i inne klienty</h1>
+      <p>
+        AI czyta tagi, a z dostępem „Programowanie” pisze programy i mapy Modbus. Każdy projekt czeka
+        tu na Twoją zgodę. Serwer jest dostępny wyłącznie z tego komputera.
+      </p>
     </div>
   </div>
 
   <div class="mcp-body">
     {#if mcp.error}
       <p class="fault-banner" role="alert">{mcp.error}</p>
+    {/if}
+
+    {#if mcp.reviewing}
+      {#key mcp.reviewing.id}
+        <ProposalPanel proposal={mcp.reviewing} />
+      {/key}
+    {/if}
+    {#if plc.projectBefore}
+      <p class="mcp-row">
+        <button type="button" class="tia-btn" disabled={plc.applying} onclick={() => plc.restoreProject()}
+          >↩ Przywróć projekt sprzed ostatniej propozycji</button
+        >
+        <span class="mcp-note">Program, tagi i mapa Modbus. Wartości w pamięci nie wracają.</span>
+      </p>
     {/if}
 
     <section class="mcp-card">
@@ -256,6 +282,7 @@
             <label>
               Dostęp
               <select bind:value={role}>
+                <option value="engineer">Programowanie (za Twoją zgodą)</option>
                 <option value="viewer">Odczyt tagów</option>
                 <option value="health">Tylko stan symulatora</option>
               </select>
@@ -283,6 +310,12 @@
             </label>
             <button type="submit" class="tia-btn tia-btn-primary" disabled={!canAdd}>+ Dodaj klienta</button>
           </div>
+          {#if role === "engineer"}
+            <p class="mcp-note">
+              Klient widzi cały projekt i może proponować program, tagi, wartości początkowe i mapę Modbus.
+              Niczego nie wgra bez kliknięcia „Zastosuj”.
+            </p>
+          {/if}
           {#if role === "viewer" && !allTags}
             <div class="mcp-tags">
               {#each plc.symbols as tag (tag.id)}
@@ -331,6 +364,19 @@
                     <small>{CHECKS[check.id].help}</small>
                   {/if}
                 </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+
+      {#if decided.length > 0}
+        <p class="mcp-note">Ostatnie propozycje w tej sesji:</p>
+        <table class="tia-table">
+          <tbody>
+            {#each decided.slice(0, 10) as p (p.id)}
+              <tr>
+                <td>{p.id}</td><td>{p.title}</td><td>{DECIDED[p.state]}</td><td>{p.note}</td>
               </tr>
             {/each}
           </tbody>

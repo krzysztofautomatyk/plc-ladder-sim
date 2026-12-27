@@ -15,6 +15,8 @@ import {
   WATER_TANK_MEMORY_SEED,
 } from "../lib/waterTankProgram";
 import { downloadText } from "../lib/downloadText";
+import { mergeTags } from "../lib/mergeTags";
+import { formatAddress } from "../../features/ladder/lib/addressFormat";
 import { createWaterTankModbusMap } from "../lib/waterTankModbusMap";
 import { createElement } from "../../features/ladder/elements";
 import { withFreeInstanceNumber } from "../../features/ladder/lib/instanceNumbers";
@@ -46,6 +48,8 @@ import type {
   MemorySnapshot,
   ModbusMapSnapshot,
   ModbusStatus,
+  ProjectParts,
+  Seed,
   PaletteKind,
   PlcSymbol,
   ProgramInfo,
@@ -137,6 +141,10 @@ class PlcStore {
   /** Why the engine refused the editor program, shown on the networks it names. */
   compileError = $state<{ text: string; rungIds: string[] } | null>(null);
   busy = $state(false);
+  /** A project is being put in, part by part. */
+  applying = $state(false);
+  /** What the last proposal replaced. */
+  projectBefore = $state.raw<ProjectParts | null>(null);
   cycleMs = $state(20);
   view = $state<AppView>("ladder");
   symbols = $state<PlcSymbol[]>([]);
@@ -820,6 +828,93 @@ class PlcStore {
     }
   }
 
+  /**
+   * Puts in a project that an AI client has proposed and the user has accepted.
+   * `null` when the user keeps unsaved edits, otherwise what went wrong. A new
+   * program stops the simulation; RUN stays with the user. `clearMemory` gives a
+   * new program the zeros that its test started from.
+   */
+  async applyProject(parts: ProjectParts, clearMemory = false): Promise<string[] | null> {
+    const lost: UnsavedId[] = [];
+    if (parts.program) lost.push("program");
+    if (parts.tags) lost.push("tags");
+    if (parts.map) lost.push("modbusMap");
+    if (!(await unsaved.confirmDiscard(lost))) return null;
+
+    const errors: string[] = [];
+    const before: ProjectParts = {
+      program: this.program,
+      tags: this.symbols,
+      seeds: [],
+      map: this.modbusMap,
+    };
+    // Not `busy`, which the steps below set and clear for themselves.
+    this.applying = true;
+    try {
+      if (parts.program) {
+        const isRunning = () => this.status?.running || this.status?.run_state === "run";
+        if (isRunning()) await this.stop();
+        if (isRunning()) return ["Symulacja nie zatrzymała się, więc nic nie zmieniono."];
+        const program = normalizeProgram($state.snapshot(parts.program) as LadderProgram);
+        const res = await this.replaceProgram(program);
+        // Tags and values belong to the program, so nothing else is changed.
+        if (!res.ok) return [`Program: ${res.error ?? "update_program failed"}`];
+        this.selectedRungId = program.rungs[0]?.id ?? null;
+        this.projectBefore = before;
+        if (clearMemory) {
+          const cleared = await api.resetMemory();
+          if (!cleared.ok) errors.push(`Pamięć: ${cleared.error ?? "reset failed"}`);
+        }
+      }
+      for (const seed of parts.seeds) {
+        const error = await this.setSeed(seed);
+        if (error) errors.push(`${formatAddress(seed)}: ${error}`);
+      }
+      if (parts.tags) {
+        const tags = parts.program ? parts.tags : mergeTags(this.symbols, parts.tags);
+        const error = await this.saveSymbols($state.snapshot(tags) as PlcSymbol[]);
+        if (error) errors.push(`Tagi: ${error}`);
+        else unsaved.reload("tags");
+      }
+      if (parts.map) {
+        const error = await this.saveModbusMap($state.snapshot(parts.map) as ModbusMapSnapshot);
+        if (error) errors.push(`Mapa Modbus: ${error}`);
+        else unsaved.reload("modbusMap");
+      }
+      return errors;
+    } finally {
+      this.applying = false;
+    }
+  }
+
+  /** Puts back what `applyProject` replaced last. */
+  async restoreProject() {
+    const before = this.projectBefore;
+    if (!before) return;
+    const errors = await this.applyProject(before);
+    if (errors === null) return;
+    if (errors.length === 0) this.projectBefore = null;
+    this.message = errors.length === 0 ? "Przywrócono poprzedni projekt" : errors.join(" · ");
+  }
+
+  private async setSeed({ area, index, value }: Seed): Promise<string | null> {
+    const res = await (() => {
+      switch (area) {
+        case "discrete":
+          return api.setDiscrete(index, value !== 0);
+        case "memory_bit":
+          return api.setMemoryBit(index, value !== 0);
+        case "holding":
+          return api.setHolding(index, value);
+        case "memory_word":
+          return api.setMemoryWord(index, value);
+        default:
+          return Promise.resolve({ ok: false, error: "cannot start with a value" });
+      }
+    })();
+    return res.ok ? null : (res.error ?? "not set");
+  }
+
   /** Seed holdings/discretes for the wet-well simulation (safe after reset). */
   async seedWaterTankMemory() {
     for (const [addr, val] of Object.entries(WATER_TANK_MEMORY_SEED.holdings)) {
@@ -1218,12 +1313,13 @@ class PlcStore {
     source?: Address;
     dest?: Address;
     a?: Address;
-  }): string {
-    const override = this.labelFor(el.id).trim();
+  }, symbols: PlcSymbol[] = this.symbols): string {
+    // Labels of the program in the editor are not for elements of another one.
+    const override = symbols === this.symbols ? this.labelFor(el.id).trim() : "";
     if (override) return override.slice(0, 10);
     const addr = this.resolveLabelAddress(el);
     if (!addr) return "";
-    const sym = this.symbols.find((s) => s.area === addr.area && s.index === addr.index);
+    const sym = symbols.find((s) => s.area === addr.area && s.index === addr.index);
     return (sym?.name ?? "").trim().slice(0, 10);
   }
 

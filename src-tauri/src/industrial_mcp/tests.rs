@@ -6,11 +6,15 @@ use super::config::{AuthError, Config, ConfigError, Role};
 use super::contract::{self, TOOLS};
 use super::control::{CheckState, McpCheck, McpController};
 use super::http::{Door, Limits};
+use super::project::Workshop;
+use super::project_tests::workshop;
 use super::service::TagServer;
 use crate::audit::AuditTrail;
 use crate::plc::compiler::{compile, Address, LadderElement, LadderProgram, MathOp, MemArea, Rung};
 use crate::plc::engine::{PlcEngine, ScanEvents, ScanTickEvent};
+use crate::plc::memconfig::MemoryConfigStore;
 use crate::plc::memory::{MemorySnapshot, PlcMemory, PlcRunState, PointValue};
+use crate::plc::modbus_map::ModbusMap;
 use crate::plc::symbols::{DataType, PlcSymbol, SymbolTable};
 use chrono::{TimeZone, Utc};
 use serde_json::{json, Value};
@@ -20,8 +24,9 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-const VIEWER: &str = "viewer-token-0123456789-0123456789-abcdef";
-const LIMITED: &str = "limited-token-0123456789-0123456789-abcde";
+pub const VIEWER: &str = "viewer-token-0123456789-0123456789-abcdef";
+pub const LIMITED: &str = "limited-token-0123456789-0123456789-abcde";
+pub const ENGINEER: &str = "engineer-token-0123456789-0123456789-abcd";
 const HEALTH: &str = "health-token-0123456789-0123456789-abcdef";
 const EXPIRED: &str = "expired-token-0123456789-0123456789-abcde";
 const WAIT: Duration = Duration::from_secs(10);
@@ -52,6 +57,7 @@ fn config() -> Value {
         principal("viewer", VIEWER, "viewer", &["*"]),
         principal("limited", LIMITED, "viewer", &["s_q0", "not_in_table"]),
         principal("health", HEALTH, "health", &["*"]),
+        principal("engineer", ENGINEER, "engineer", &[]),
         expired,
     ]})
 }
@@ -72,8 +78,10 @@ pub fn tag(id: &str, area: MemArea, index: u16, data_type: DataType) -> PlcSymbo
     }
 }
 
-struct Lab {
+pub struct Lab {
     port: u16,
+    pub engine: Arc<PlcEngine>,
+    pub workshop: Arc<Workshop>,
     memory: Arc<PlcMemory>,
     symbols: Arc<SymbolTable>,
     audit: Arc<AuditTrail>,
@@ -81,7 +89,7 @@ struct Lab {
 }
 
 impl Lab {
-    async fn new() -> Self {
+    pub async fn new() -> Self {
         Self::with(Limits::default()).await
     }
 
@@ -95,16 +103,27 @@ impl Lab {
             Arc::clone(&audit),
             Arc::clone(&memory),
         ));
+        let engine = PlcEngine::new(Arc::clone(&memory));
+        let workshop = Workshop::new(
+            Arc::clone(&engine),
+            Arc::clone(&symbols),
+            ModbusMap::new(),
+            MemoryConfigStore::new(),
+            Arc::clone(&memory),
+        );
         let server = TagServer {
             memory: Arc::clone(&memory),
             symbols: Arc::clone(&symbols),
             log: Arc::clone(&log),
+            workshop: Arc::clone(&workshop),
         };
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(Door::new(config, limits, server).serve(listener));
         Self {
             port,
+            engine,
+            workshop,
             memory,
             symbols,
             audit,
@@ -113,7 +132,7 @@ impl Lab {
     }
 
     /// One finished scan of a running engine, without the engine.
-    fn scanned(&self) {
+    pub fn scanned(&self) {
         self.memory.set_run_state(PlcRunState::Run);
         self.memory.increment_scan(10);
     }
@@ -136,7 +155,7 @@ impl Lab {
     }
 
     /// A JSON-RPC request in the 2025-11-25 form.
-    async fn rpc(&self, token: &str, method: &str, params: Value) -> Reply {
+    pub async fn rpc(&self, token: &str, method: &str, params: Value) -> Reply {
         let auth = format!("Bearer {token}");
         let headers = [
             ("Authorization", auth.as_str()),
@@ -167,7 +186,7 @@ impl Lab {
         self.send(&headers, &body.to_string()).await
     }
 
-    async fn call(&self, token: &str, tool: &str, arguments: Value) -> Reply {
+    pub async fn call(&self, token: &str, tool: &str, arguments: Value) -> Reply {
         self.rpc(
             token,
             "tools/call",
@@ -184,16 +203,16 @@ impl Lab {
 }
 
 #[derive(Debug)]
-struct Reply {
+pub struct Reply {
     status: u16,
     head: String,
-    body: Value,
+    pub body: Value,
     bytes: usize,
 }
 
 impl Reply {
     /// The structured result, checked to be the same as the text next to it.
-    fn data(&self) -> &Value {
+    pub fn data(&self) -> &Value {
         assert_eq!(self.status, 200, "{self:?}");
         let result = &self.body["result"];
         assert_ne!(result["isError"], json!(true), "{self:?}");
@@ -204,7 +223,7 @@ impl Reply {
     }
 
     /// The code of a tool error.
-    fn error(&self) -> String {
+    pub fn error(&self) -> String {
         let result = &self.body["result"];
         assert_eq!(result["isError"], json!(true), "{self:?}");
         assert!(result.get("structuredContent").is_none());
@@ -279,7 +298,7 @@ fn conforms(value: &Value, schema: &Value) -> Result<(), String> {
         }
     }
     if let Some(items) = value.as_array() {
-        if items.len() as u64 > schema["maxItems"].as_u64().unwrap() {
+        if items.len() as u64 > schema["maxItems"].as_u64().unwrap_or(u64::MAX) {
             return fail("maxItems");
         }
         items
@@ -287,6 +306,11 @@ fn conforms(value: &Value, schema: &Value) -> Result<(), String> {
             .try_for_each(|i| conforms(i, &schema["items"]))?;
     }
     if let Some(fields) = value.as_object() {
+        // Fields with names of the client all have the one schema.
+        if schema["additionalProperties"].is_object() {
+            let each = &schema["additionalProperties"];
+            return fields.values().try_for_each(|field| conforms(field, each));
+        }
         assert_eq!(schema["additionalProperties"], json!(false));
         for name in schema["required"].as_array().unwrap() {
             if !fields.contains_key(name.as_str().unwrap()) {
@@ -303,7 +327,7 @@ fn conforms(value: &Value, schema: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn assert_conforms(tool: &str, data: &Value) {
+pub fn assert_conforms(tool: &str, data: &Value) {
     let tool = TOOLS.iter().find(|t| t.name == tool).unwrap();
     let schema = Value::Object((**tool.output_schema.as_ref().unwrap()).clone());
     conforms(data, &schema).unwrap();
@@ -319,7 +343,7 @@ fn config_defaults_and_byte_order_mark() {
     bytes.extend(config().to_string().bytes());
     let config = Config::parse(&bytes).unwrap();
     assert_eq!(config.port, 5031);
-    assert_eq!(config.principals.len(), 4);
+    assert_eq!(config.principals.len(), 5);
     assert_eq!(config.revision.len(), 12);
 }
 
@@ -1047,9 +1071,10 @@ async fn security_tool_outside_the_role_does_not_exist() {
         .data();
 }
 
-fn fingerprint(lab: &Lab) -> Value {
+pub fn fingerprint(lab: &Lab) -> Value {
     json!({"memory": lab.memory.snapshot(), "symbols": lab.symbols.snapshot(),
-        "writes": lab.memory.allow_modbus_write()})
+        "writes": lab.memory.allow_modbus_write(),
+        "program": lab.engine.program_snapshot().map(|p| p.hash)})
 }
 
 #[tokio::test]
@@ -1091,6 +1116,7 @@ fn security_module_uses_no_writer() {
         include_str!("http.rs"),
         include_str!("contract.rs"),
         include_str!("control.rs"),
+        include_str!("project.rs"),
         include_str!("call_log.rs"),
         include_str!("config.rs"),
     ];
@@ -1113,8 +1139,9 @@ fn security_module_uses_no_writer() {
         "begin_update",
         "forget_last_scan",
         "load_program",
-        ".engine",
-        ".modbus",
+        ".set_all(",
+        ".set_program_meta(",
+        "allocation.set",
         ".replace(",
         ".upsert(",
         ".mem_config",
@@ -1570,7 +1597,9 @@ impl Desk {
         std::fs::create_dir(&dir).unwrap();
         let memory = PlcMemory::new().into_arc();
         let audit = AuditTrail::new();
-        let mcp = McpController::new(Arc::clone(&memory), SymbolTable::new(), Arc::clone(&audit));
+        let symbols = SymbolTable::new();
+        let shop = workshop(&memory, &symbols);
+        let mcp = McpController::new(Arc::clone(&memory), symbols, Arc::clone(&audit), shop);
         Self {
             mcp,
             memory,

@@ -44,6 +44,9 @@ pub enum Role {
     Viewer,
     /// Only the state of the source.
     Health,
+    /// Reads everything and may propose a program. Nothing of it is loaded until
+    /// the user applies it in the window.
+    Engineer,
 }
 
 /// The file as it is written.
@@ -83,7 +86,12 @@ pub struct Principal {
 
 impl Principal {
     pub fn may_read(&self, tag_id: &str) -> bool {
-        self.role == Role::Viewer && (self.tags.contains(ALL_TAGS) || self.tags.contains(tag_id))
+        match self.role {
+            Role::Viewer => self.tags.contains(ALL_TAGS) || self.tags.contains(tag_id),
+            // It gets the whole project anyway.
+            Role::Engineer => true,
+            Role::Health => false,
+        }
     }
 }
 

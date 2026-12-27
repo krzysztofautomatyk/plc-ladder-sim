@@ -7,6 +7,7 @@ use super::call_log::{Activity, CallLog};
 use super::config::{Config, RawConfig, RawPrincipal, Role, MAX_CONFIG_BYTES};
 use super::contract;
 use super::http::{Door, Limits, PATH};
+use super::project::{Decision, Proposal, Workshop};
 use super::service::TagServer;
 use crate::audit::AuditTrail;
 use crate::plc::memory::PlcMemory;
@@ -54,6 +55,10 @@ pub struct McpStatus {
     pub recent: Vec<Activity>,
     pub calls: u64,
     pub refusals: u64,
+    /// Proposals that wait for the user.
+    pub waiting: usize,
+    /// Changes with every change of the proposals.
+    pub revision: u32,
 }
 
 /// The token is given out here and nowhere else; only its digest is kept.
@@ -105,6 +110,7 @@ pub struct McpController {
     memory: Arc<PlcMemory>,
     symbols: Arc<SymbolTable>,
     audit: Arc<AuditTrail>,
+    workshop: Arc<Workshop>,
     inner: Mutex<Inner>,
 }
 
@@ -113,11 +119,13 @@ impl McpController {
         memory: Arc<PlcMemory>,
         symbols: Arc<SymbolTable>,
         audit: Arc<AuditTrail>,
+        workshop: Arc<Workshop>,
     ) -> Arc<Self> {
         Arc::new(Self {
             memory,
             symbols,
             audit,
+            workshop,
             inner: Mutex::new(Inner {
                 raw: RawConfig::default(),
                 file: None,
@@ -176,10 +184,26 @@ impl McpController {
     }
 
     pub fn status(&self) -> McpStatus {
-        Self::status_of(&self.inner.lock())
+        self.status_of(&self.inner.lock())
     }
 
-    fn status_of(inner: &Inner) -> McpStatus {
+    pub fn proposals(&self) -> Vec<Proposal> {
+        self.workshop.proposals()
+    }
+
+    /// A step of the window with a proposal; a decision is recorded.
+    pub fn decide(&self, id: &str, step: Decision, note: &str) -> Result<Vec<Proposal>, String> {
+        if let Some(detail) = self.workshop.decide(id, step, note)? {
+            let action = match step {
+                Decision::Applied => "MCP_PROPOSAL_APPLIED",
+                _ => "MCP_PROPOSAL_REJECTED",
+            };
+            self.record("operator", action, detail);
+        }
+        Ok(self.proposals())
+    }
+
+    fn status_of(&self, inner: &Inner) -> McpStatus {
         let now = Utc::now();
         let (recent, calls, refusals) = match &inner.server {
             Some(server) => server.log.activity(),
@@ -207,13 +231,15 @@ impl McpController {
             recent,
             calls,
             refusals,
+            waiting: self.workshop.waiting(),
+            revision: self.workshop.revision(),
         }
     }
 
     pub fn start(&self, actor: &str) -> Result<McpStatus, String> {
         let mut inner = self.inner.lock();
         if inner.server.is_some() {
-            return Ok(Self::status_of(&inner));
+            return Ok(self.status_of(&inner));
         }
         if inner.read_only {
             Self::read_external(&mut inner);
@@ -221,7 +247,7 @@ impl McpController {
         match self.launch(&mut inner) {
             Ok(detail) => {
                 self.record(actor, "MCP_START", detail);
-                Ok(Self::status_of(&inner))
+                Ok(self.status_of(&inner))
             }
             Err(reason) => {
                 error!("MCP server not started: {reason}");
@@ -260,6 +286,7 @@ impl McpController {
             memory: Arc::clone(&self.memory),
             symbols: Arc::clone(&self.symbols),
             log: Arc::clone(&log),
+            workshop: Arc::clone(&self.workshop),
         };
         let detail = format!(
             "127.0.0.1:{port} principals={} policy={}",
@@ -318,7 +345,7 @@ impl McpController {
             self.record("operator", "MCP_STOP", format!("port={}", inner.raw.port));
         }
         inner.last_error = inner.broken.clone().unwrap_or_default();
-        Self::status_of(&inner)
+        self.status_of(&inner)
     }
 
     /// The process ends right after this.
@@ -361,7 +388,7 @@ impl McpController {
             uuid::Uuid::new_v4().simple()
         );
         let expires_at_utc = Utc::now() + Days::days(days);
-        let scope = match tags.iter().any(|t| t == "*") {
+        let scope = match tags.iter().any(|t| t == "*") || role == Role::Engineer {
             true => "all".to_string(),
             false => tags.len().to_string(),
         };
@@ -437,7 +464,7 @@ impl McpController {
                 self.record("operator", "MCP_START_FAILED", reason);
             }
         }
-        Ok(Self::status_of(&inner))
+        Ok(self.status_of(&inner))
     }
 
     /// Tries the way a client goes, over the real port. With a token it also logs

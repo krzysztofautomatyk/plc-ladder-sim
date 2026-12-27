@@ -29,7 +29,7 @@ This application is a **desktop ladder-logic simulator** with an optional **Modb
 
 - Default Modbus bind is **127.0.0.1:5020** (non-privileged) and Modbus writes are disabled until explicitly enabled. Treat it as a **lab service**, not a hardened field device.
 - The audit log hash chain has no key: whoever can write to the file can rewrite it with new hashes, and the app will not notice. See [Audit log](./docs/ARCHITECTURE.md#audit-log) for what the check finds.
-- The optional [industrial MCP server](./docs/INDUSTRIAL_MCP.md) is off until the user starts it in the window, needs a client with a token, listens on `127.0.0.1` only and cannot write. The connection is not encrypted, so do not forward its port.
+- The optional [industrial MCP server](./docs/INDUSTRIAL_MCP.md) is off until the user starts it in the window, needs a client with a token, listens on `127.0.0.1` only and changes nothing by itself: a program from an AI client is loaded only when the user applies it. The connection is not encrypted, so do not forward its port.
 - Import/export uses browser file APIs; the default Tauri capability profile does **not** grant broad native filesystem read/write permissions.
 - Prebuilt installers from GitHub Releases are **unsigned** in v1.0 (no Apple notarization / Windows Authenticode unless maintainers add certificates later). Operating systems may show trust warnings.
 

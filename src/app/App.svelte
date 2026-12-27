@@ -129,9 +129,15 @@
         class="tia-badge"
         class:modbus-on={mcp.status.running}
         class:modbus-off={!mcp.status.running}
-        title="Serwer MCP dla Claude i innych klientów AI"
+        class:warn={mcp.waiting.length > 0}
+        style="white-space:nowrap"
+        title={mcp.waiting.length > 0
+          ? "Projekt od AI czeka na Twoją decyzję"
+          : "Serwer MCP dla Claude i innych klientów AI"}
         onclick={() => plc.setView("mcp")}
-        >MCP {mcp.status.running ? `ON :${mcp.status.port}` : "OFF"}</button
+        >{mcp.waiting.length > 0
+          ? "AI: OCEŃ"
+          : `MCP ${mcp.status.running ? `ON :${mcp.status.port}` : "OFF"}`}</button
       >
     {/if}
     <div class="sep"></div>

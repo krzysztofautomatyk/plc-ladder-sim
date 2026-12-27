@@ -8,6 +8,13 @@ export const SERVER_NAME = "plc-sim";
 /** Stands in the files of a client whose token is no longer known. */
 export const TOKEN_PLACEHOLDER = "WKLEJ_TUTAJ_TOKEN";
 
+const ENGINEERING = [
+  "- `get_engineering_guide`, `get_project`: opis języka i bieżący projekt",
+  "- `check_project`: kompilacja i kontrola bez wgrywania",
+  "- `test_program`: próba w osobnym symulatorze, w czasie wirtualnym",
+  "- `submit_proposal`, `get_proposal`: propozycja do Twojej oceny i jej wynik",
+];
+
 export interface ClientAccess {
   id: string;
   role: McpRole;
@@ -38,6 +45,7 @@ export function mcpJson(a: ClientAccess): string {
 
 export const scopeText = (a: Pick<ClientAccess, "role" | "tags">): string => {
   if (a.role === "health") return "tylko stan symulatora";
+  if (a.role === "engineer") return "programowanie (za zgodą użytkownika)";
   return a.tags.includes("*") ? "wszystkie tagi" : `wybrane tagi (${a.tags.length})`;
 };
 
@@ -53,11 +61,14 @@ export function instruction(a: ClientAccess): string {
           "- `describe_tags`: nazwy, adresy i typy tagów",
           "- `read_tag_values`: wartości od 1 do 100 tagów z jednego skanu",
           "- `get_data_health`: czy symulator pracuje i jak stare są dane",
+          ...(a.role === "engineer" ? ENGINEERING : []),
         ].join("\n");
   const question =
     a.role === "health"
       ? "Sprawdź przez plc-sim, czy symulator PLC pracuje."
-      : "Pokaż przez plc-sim listę tagów i odczytaj ich bieżące wartości.";
+      : a.role === "engineer"
+        ? "Napisz przez plc-sim program sterowania dwiema pompami z naprzemienną pracą, przetestuj go, przygotuj mapę Modbus TCP dla SCADA i prześlij mi propozycję."
+        : "Pokaż przez plc-sim listę tagów i odczytaj ich bieżące wartości.";
   return `# Połączenie z PLC Ladder Simulator przez MCP
 
 Klient: \`${a.id}\` · dostęp: ${scopeText(a)} · ważny do: ${a.expiresAt.slice(0, 10)}
@@ -113,7 +124,11 @@ Klient działający w chmurze, na przykład łącznik dodany na claude.ai, nie z
 
 ${tools}
 
-Serwer tylko czyta. Nie ustawi wyjścia, rejestru ani programu.
+${
+    a.role === "engineer"
+      ? "Klient nie wgra programu sam. Propozycja pojawia się w aplikacji w widoku **MCP (AI)**, gdzie widać drabinkę, tagi i mapę Modbus. Zmieni coś dopiero **Zastosuj**, a symulację uruchamiasz przyciskiem ▶ RUN. Uwaga wpisana przy odrzuceniu trafia do AI."
+      : "Serwer tylko czyta. Nie ustawi wyjścia, rejestru ani programu."
+  }
 
 ## Gdy nie działa
 

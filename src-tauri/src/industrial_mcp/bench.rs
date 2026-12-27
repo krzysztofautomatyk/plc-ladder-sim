@@ -78,6 +78,7 @@ fn bench_host() {
         let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         port = listener.local_addr().unwrap().port();
         let server = TagServer {
+            workshop: super::project_tests::workshop(&memory, &symbols),
             memory,
             symbols,
             log,

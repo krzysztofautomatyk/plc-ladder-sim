@@ -5,7 +5,9 @@
 
 use crate::audit::{AuditEntry, AuditReport, AuditStatus, AuditTrail};
 use crate::close_guard::CloseGuard;
-use crate::industrial_mcp::{McpCheck, McpController, McpNewClient, McpStatus, Role};
+use crate::industrial_mcp::{
+    Decision, McpCheck, McpController, McpNewClient, McpStatus, Proposal, Role,
+};
 use crate::plc::compiler::{
     compile, demo_program, export_bytecode, import_bytecode, LadderProgram, MemArea,
 };
@@ -688,6 +690,23 @@ pub fn remove_mcp_client(state: State<'_, AppState>, id: String) -> CommandResul
 #[tauri::command(async)]
 pub fn test_mcp(state: State<'_, AppState>, token: Option<String>) -> CommandResult<Vec<McpCheck>> {
     CommandResult::ok(state.mcp.test(token.as_deref()))
+}
+
+#[tauri::command]
+pub fn get_mcp_proposals(state: State<'_, AppState>) -> CommandResult<Vec<Proposal>> {
+    CommandResult::ok(state.mcp.proposals())
+}
+
+/// The window loads a proposal by the same commands as a program of the user, and
+/// says here when it begins, how it ended, or that the user rejects it.
+#[tauri::command]
+pub fn decide_mcp_proposal(
+    state: State<'_, AppState>,
+    id: String,
+    step: Decision,
+    note: String,
+) -> CommandResult<Vec<Proposal>> {
+    answer(state.mcp.decide(&id, step, &note))
 }
 
 // ─── Diagnostics / logs ─────────────────────────────────────────────────────

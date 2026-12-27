@@ -89,7 +89,7 @@ src-tauri/src/
 ├── commands.rs
 ├── close_guard.rs
 ├── audit.rs
-├── industrial_mcp/        # read-only MCP server, off by default (docs/INDUSTRIAL_MCP.md)
+├── industrial_mcp/        # MCP server for AI clients, off by default (docs/INDUSTRIAL_MCP.md)
 └── plc/
     ├── memory.rs
     ├── compiler.rs
@@ -97,6 +97,7 @@ src-tauri/src/
     ├── frame_guard.rs
     ├── modbus.rs
     ├── modbus_map.rs
+    ├── notation.rs         # ladder networks as text
     ├── write_log.rs        # audit entries and counts of Modbus writes
     └── symbols.rs
 ```

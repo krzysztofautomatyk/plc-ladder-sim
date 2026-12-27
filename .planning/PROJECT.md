@@ -4,7 +4,7 @@
 
 Desktopowy edytor i symulator LAD (Ladder Diagram) działający w czasie rzeczywistym, z wbudowanym slave'em Modbus TCP. Narzędzie szkoleniowe i laboratoryjne (Tauri v2, rdzeń w Rust, UI w Svelte 5). Nie jest certyfikowanym sterownikiem bezpieczeństwa.
 
-Etap utwardzał istniejącą aplikację bez nowych funkcji. Wyjątek zlecony przez użytkownika 2026-12-27: faza 5, prototyp serwera MCP tylko do odczytu.
+Etap utwardzał istniejącą aplikację bez nowych funkcji. Wyjątek zlecony przez użytkownika 2026-12-27: faza 5, serwer MCP, oraz tryb, w którym AI proponuje program i mapę Modbus.
 
 ## Core Value
 
@@ -45,7 +45,7 @@ Brak. Wszystkie wymagania tego etapu są zrealizowane.
 ### Out of Scope
 
 - Nowe instrukcje, języki PLC i inne nowe funkcje (poza fazą 5) — etap dotyczy utwardzenia
-- Zapis przez MCP, historia, dostęp z sieci, prawdziwe sterowniki — poza prototypem z fazy 5
+- Wgrywanie przez MCP bez zgody użytkownika, historia, dostęp z sieci, prawdziwe sterowniki — poza prototypem z fazy 5
 - HMAC lub klucz dla łańcucha audytu — wystarcza niezawodność; ograniczenie ochrony zostanie opisane
 - Certyfikacja bezpieczeństwa — projekt pozostaje narzędziem szkoleniowym
 - Aktualizacje zależności z gałęzi dependabot — osobny temat, nie należy do tego etapu
