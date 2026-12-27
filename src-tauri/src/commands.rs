@@ -5,6 +5,7 @@
 
 use crate::audit::{AuditEntry, AuditReport, AuditStatus, AuditTrail};
 use crate::close_guard::CloseGuard;
+use crate::desktop::{self, AppInfo, LastSaved, ProjectLink, SavedFile};
 use crate::industrial_mcp::{
     Decision, McpCheck, McpController, McpNewClient, McpStatus, Proposal, Role,
 };
@@ -21,7 +22,7 @@ use crate::plc::symbols::{
 };
 use serde::Serialize;
 use std::sync::Arc;
-use tauri::State;
+use tauri::{Manager, State};
 use tracing::info;
 
 pub struct AppState {
@@ -707,6 +708,41 @@ pub fn decide_mcp_proposal(
     note: String,
 ) -> CommandResult<Vec<Proposal>> {
     answer(state.mcp.decide(&id, step, &note))
+}
+
+// ─── Desktop: about, links, saved files ─────────────────────────────────────
+
+#[tauri::command]
+pub fn get_app_info<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> CommandResult<AppInfo> {
+    CommandResult::ok(desktop::app_info(&app))
+}
+
+/// Opens a page of the project in the browser. The window names one of a fixed set
+/// and never an address.
+#[tauri::command]
+pub fn open_project_link(link: ProjectLink) -> CommandResult<()> {
+    answer(desktop::open_link(link))
+}
+
+/// Saves an export in the Downloads folder of the user and gives where it is.
+#[tauri::command(async)]
+pub fn save_text_file<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    name: String,
+    content: String,
+) -> CommandResult<SavedFile> {
+    let folder = app.path().download_dir().map_err(|e| e.to_string());
+    let saved = folder.and_then(|folder| desktop::save(&folder, &name, &content));
+    if let Ok(saved) = &saved {
+        app.state::<LastSaved>().set(&saved.path);
+    }
+    answer(saved)
+}
+
+/// Shows the file that was saved last in the file manager.
+#[tauri::command]
+pub fn show_saved_file(last: State<'_, LastSaved>) -> CommandResult<()> {
+    answer(desktop::show(&last))
 }
 
 // ─── Diagnostics / logs ─────────────────────────────────────────────────────

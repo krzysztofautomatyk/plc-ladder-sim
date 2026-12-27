@@ -21,11 +21,14 @@
   import LogsView from "../features/diagnostics/LogsView.svelte";
   import MemoryView from "../features/memory/MemoryView.svelte";
   import MemoryAllocationView from "../features/memory/MemoryAllocationView.svelte";
+  import AboutDialog from "./AboutDialog.svelte";
+  import SavedFileNotice from "./SavedFileNotice.svelte";
   import UnsavedChangesDialog from "./UnsavedChangesDialog.svelte";
   import { onBeforeUnload, onCloseRequested, onContextMenu, reportUnsaved } from "./closeGuard";
 
   let fileInput: HTMLInputElement | undefined = $state();
   let treeOpen = $state(true);
+  let aboutOpen = $state(false);
   let viewTabs: HTMLDivElement | undefined = $state();
 
   function focusActiveTab() {
@@ -88,6 +91,7 @@
     <button type="button" onclick={() => plc.pushProgram()}>Edit</button>
     <button type="button" onclick={() => (running ? plc.stop() : plc.start())}>Online</button>
     <button type="button" onclick={() => plc.setView("modbus")}>Tools</button>
+    <button type="button" class="about" onclick={() => (aboutOpen = true)}>ⓘ O programie</button>
   </div>
 
   <div class="tia-toolbar">
@@ -314,6 +318,12 @@
     onClose={() => plc.closeElementEditor()}
     onApply={(el, label) => plc.applyElementEdit(el, label)}
   />
+{/if}
+
+<SavedFileNotice />
+
+{#if aboutOpen}
+  <AboutDialog onClose={() => (aboutOpen = false)} />
 {/if}
 
 {#if unsaved.question}

@@ -48,7 +48,7 @@ const STATE_CHANGING: [&str; 29] = [
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 21] = [
+const OTHER: [&str; 25] = [
     "check_program",
     "get_memory_snapshot",
     "get_status",
@@ -66,6 +66,10 @@ const OTHER: [&str; 21] = [
     "get_mcp_status",
     "test_mcp",
     "get_mcp_proposals",
+    "get_app_info",
+    "open_project_link",
+    "save_text_file",
+    "show_saved_file",
     "get_logs",
     "get_memory_config",
     "set_unsaved_changes",

@@ -119,6 +119,10 @@ textarea:focus {
   border-radius: 2px;
 }
 
+.tia-menubar .about {
+  margin-left: auto;
+}
+
 .tia-menubar button:hover {
   background: rgba(255, 255, 255, 0.12);
   color: #fff;

@@ -1,5 +1,5 @@
 //! =============================================================================
-//! PLC Scan Engine — deterministic cyclic execution on a dedicated Tokio task.
+//! PLC Scan Engine — deterministic cyclic execution on a dedicated thread.
 //! High thread priority, checked arithmetic, faults → STOP (no panic).
 //! Emits live debug events for active element highlighting.
 //! =============================================================================
@@ -62,6 +62,11 @@ impl<R: tauri::Runtime> ScanEvents for AppHandle<R> {
 
 /// How long a caller waits, after STOP or a fault, for the scan thread to exit.
 const THREAD_EXIT_LIMIT: Duration = Duration::from_millis(500);
+
+/// Most time one scan adds to the timers. The clock of Windows also counts the
+/// time the computer was asleep, and without a limit every running timer would
+/// be done at once on waking up.
+const MAX_TIMER_STEP: Duration = Duration::from_secs(1);
 
 /// Body of the scan thread, handed to whatever creates the thread.
 type ScanJob = Box<dyn FnOnce() + Send + 'static>;
@@ -166,6 +171,60 @@ impl ScanInputImage {
             .ok_or_else(|| {
                 ScanError::Memory(format!("address out of range in input_register: {index}"))
             })
+    }
+}
+
+/// When the scans of one run are due, and how much time the timers count.
+struct ScanClock {
+    /// When the current scan was due. The next one is due a cycle later, no
+    /// matter how late this one started, so that delays do not add up.
+    due: Instant,
+    /// Up to when the timers have counted; `None` before the first scan.
+    counted_to: Option<Instant>,
+}
+
+impl ScanClock {
+    fn new(now: Instant) -> Self {
+        Self {
+            due: now,
+            counted_to: None,
+        }
+    }
+
+    /// Time in ms that the scan starting `now` adds to the timers: the time
+    /// since the previous scan, and one cycle in the first scan. Fractions of a
+    /// millisecond are left for the next scan.
+    fn begin_scan(&mut self, now: Instant, cycle_ms: u32) -> u32 {
+        let Some(counted_to) = self.counted_to else {
+            self.counted_to = Some(now);
+            return cycle_ms;
+        };
+        let passed = now.saturating_duration_since(counted_to);
+        if passed > MAX_TIMER_STEP {
+            warn!(
+                passed_ms = passed.as_millis(),
+                counted_ms = MAX_TIMER_STEP.as_millis(),
+                "scan is very late, timers do not count all of the delay"
+            );
+            self.counted_to = Some(now);
+            return MAX_TIMER_STEP.as_millis() as u32;
+        }
+        let ms = passed.as_millis() as u32;
+        self.counted_to = Some(counted_to + Duration::from_millis(u64::from(ms)));
+        ms
+    }
+
+    /// How long to sleep before the next scan. `None` if it is already due: it
+    /// starts at once and the following ones are counted from it, so missed
+    /// scans are not made up for.
+    fn until_next(&mut self, now: Instant, period: Duration) -> Option<Duration> {
+        self.due += period;
+        if now < self.due {
+            Some(self.due - now)
+        } else {
+            self.due = now;
+            None
+        }
     }
 }
 
@@ -371,7 +430,7 @@ impl PlcEngine {
     /// checked in the same critical section as the scan itself.
     fn scan_step(
         &self,
-        cycle_ms: u32,
+        elapsed_ms: u32,
         timers: &mut HashMap<u16, TimerState>,
         counters: &mut HashMap<u16, CounterState>,
         edges: &mut HashMap<String, bool>,
@@ -383,7 +442,7 @@ impl PlcEngine {
             self.leave_run(None);
             return ScanStep::Stopped;
         }
-        match self.execute_scan(cycle_ms, timers, counters, edges) {
+        match self.execute_scan(elapsed_ms, timers, counters, edges) {
             Ok(tick) => ScanStep::Scanned(tick),
             Err(e) => {
                 self.leave_run(Some((e.code(), e.to_string())));
@@ -420,13 +479,16 @@ impl PlcEngine {
         let mut counters: HashMap<u16, CounterState> = HashMap::new();
         // Previous bit level per edge-contact element id (rising/falling)
         let mut edges: HashMap<String, bool> = HashMap::new();
+        let mut clock = ScanClock::new(Instant::now());
 
         loop {
             let cycle_ms = self.memory.cycle_ms().clamp(5, 100);
             let period = Duration::from_millis(cycle_ms as u64);
             let tick_start = Instant::now();
 
-            match self.scan_step(cycle_ms, &mut timers, &mut counters, &mut edges) {
+            let elapsed_ms = clock.begin_scan(tick_start, cycle_ms);
+
+            match self.scan_step(elapsed_ms, &mut timers, &mut counters, &mut edges) {
                 ScanStep::Scanned(tick) => {
                     events.scan_tick(&tick);
                     // Canonical UI compact image (covers R40–R42 demo, I/Q 0–127, M/MR head)
@@ -441,23 +503,29 @@ impl PlcEngine {
             }
 
             let elapsed = tick_start.elapsed();
-            if elapsed < period {
-                tokio::time::sleep(period - elapsed).await;
-            } else {
+            if elapsed >= period {
                 // Overrun: continue immediately; diagnostic only
                 warn!(
                     elapsed_us = elapsed.as_micros(),
                     cycle_ms, "scan cycle overrun"
                 );
             }
+            if let Some(pause) = clock.until_next(Instant::now(), period) {
+                // Not the Tokio timer: on Windows it wakes up only on the ticks
+                // of the system timer, 15.6 ms apart, while std uses a
+                // high-resolution one. Nothing else runs on this runtime, so
+                // blocking its thread is fine.
+                std::thread::sleep(pause);
+            }
         }
 
         self.send_final_events(&events);
     }
 
+    /// One pass over the program. `elapsed_ms` is the time the timers count.
     fn execute_scan(
         &self,
-        cycle_ms: u32,
+        elapsed_ms: u32,
         timers: &mut HashMap<u16, TimerState>,
         counters: &mut HashMap<u16, CounterState>,
         edges: &mut HashMap<String, bool>,
@@ -471,7 +539,7 @@ impl PlcEngine {
             return Ok(ScanTickEvent {
                 scan_count: self.memory.scan_count(),
                 last_scan_us: us,
-                cycle_ms,
+                cycle_ms: self.memory.cycle_ms(),
                 run_state: self.memory.run_state(),
                 active_elements: Vec::new(),
                 active_rungs: Vec::new(),
@@ -617,7 +685,7 @@ impl PlcEngine {
                 } => {
                     let st = timers.entry(*timer_index).or_default();
                     if power {
-                        st.et_ms = st.et_ms.saturating_add(cycle_ms);
+                        st.et_ms = st.et_ms.saturating_add(elapsed_ms);
                         if st.et_ms >= *preset_ms {
                             st.et_ms = *preset_ms;
                             st.q = true;
@@ -647,7 +715,7 @@ impl PlcEngine {
                         st.et_ms = 0;
                         st.q = true;
                     } else if st.prev_in || st.q {
-                        st.et_ms = st.et_ms.saturating_add(cycle_ms);
+                        st.et_ms = st.et_ms.saturating_add(elapsed_ms);
                         if st.et_ms >= *preset_ms {
                             st.et_ms = *preset_ms;
                             st.q = false;
@@ -683,7 +751,7 @@ impl PlcEngine {
                         st.q = false;
                     } else if power {
                         // retentive: accumulate only while IN; hold ET when IN false
-                        st.et_ms = st.et_ms.saturating_add(cycle_ms);
+                        st.et_ms = st.et_ms.saturating_add(elapsed_ms);
                         if st.et_ms >= *preset_ms {
                             st.et_ms = *preset_ms;
                             st.q = true;
@@ -845,7 +913,7 @@ impl PlcEngine {
         Ok(ScanTickEvent {
             scan_count: self.memory.scan_count(),
             last_scan_us: us,
-            cycle_ms,
+            cycle_ms: self.memory.cycle_ms(),
             run_state: self.memory.run_state(),
             active_elements: active_elements.into_iter().collect(),
             active_rungs: active_rungs.into_iter().collect(),
@@ -1684,7 +1752,7 @@ mod tests {
     }
 
     /// Poll `ready` until it holds, at most `WAIT`.
-    fn wait_until(ready: impl Fn() -> bool) {
+    fn wait_until(mut ready: impl FnMut() -> bool) {
         let end = Instant::now() + WAIT;
         while !ready() {
             assert!(Instant::now() < end, "condition not reached");
@@ -4268,5 +4336,198 @@ mod tests {
             all_ok_scans += ok_scans;
         }
         assert!(all_ok_scans > 0, "no mutated program ever ran");
+    }
+
+    fn ms(ms: u64) -> Duration {
+        Duration::from_millis(ms)
+    }
+
+    #[test]
+    fn timers_count_one_cycle_in_the_first_scan_and_then_the_clock() {
+        let start = Instant::now();
+        let mut clock = ScanClock::new(start);
+        assert_eq!(clock.begin_scan(start, 10), 10);
+        assert_eq!(clock.begin_scan(start + ms(16), 10), 16);
+        assert_eq!(clock.begin_scan(start + ms(16), 10), 0);
+        assert_eq!(clock.begin_scan(start + ms(21), 10), 5);
+    }
+
+    #[test]
+    fn timers_do_not_lose_fractions_of_a_millisecond() {
+        let start = Instant::now();
+        let mut clock = ScanClock::new(start);
+        clock.begin_scan(start, 5);
+        let counted: u32 = (1..=1000)
+            .map(|scan| clock.begin_scan(start + Duration::from_micros(5_900) * scan, 5))
+            .sum();
+        assert_eq!(counted, 5_900);
+    }
+
+    #[test]
+    fn computer_sleep_does_not_finish_the_timers() {
+        let start = Instant::now();
+        let mut clock = ScanClock::new(start);
+        clock.begin_scan(start, 10);
+        let woken = start + Duration::from_secs(8 * 3600);
+        assert_eq!(clock.begin_scan(woken, 10), 1000);
+        assert_eq!(clock.begin_scan(woken + ms(10), 10), 10);
+    }
+
+    #[test]
+    fn late_wake_up_does_not_move_the_following_scans() {
+        let start = Instant::now();
+        let mut clock = ScanClock::new(start);
+        assert_eq!(clock.until_next(start + ms(1), ms(10)), Some(ms(9)));
+        // Woken up 3 ms late.
+        assert_eq!(clock.until_next(start + ms(14), ms(10)), Some(ms(6)));
+    }
+
+    #[test]
+    fn missed_scans_are_not_made_up_for() {
+        let start = Instant::now();
+        let mut clock = ScanClock::new(start);
+        assert_eq!(clock.until_next(start + ms(55), ms(10)), None);
+        assert_eq!(clock.until_next(start + ms(56), ms(10)), Some(ms(9)));
+    }
+
+    /// Times of the scans of a run that starts from STOP, `count` of them.
+    fn scan_times(cycle_ms: u32, count: usize) -> Vec<Instant> {
+        struct Times(Sender<Instant>);
+        impl ScanEvents for Times {
+            fn scan_tick(&self, _tick: &ScanTickEvent) {
+                let _ = self.0.send(Instant::now());
+            }
+            fn memory(&self, _snapshot: &MemorySnapshot) {}
+            fn fault(&self, _tick: &ScanTickEvent) {}
+        }
+
+        let (_mem, eng) = coil_q0_engine();
+        eng.memory.set_cycle_ms(cycle_ms);
+        let (tx, rx) = channel();
+        eng.start(Times(tx)).unwrap();
+        let times = (0..count)
+            .map(|_| rx.recv_timeout(WAIT).expect("scan"))
+            .collect();
+        eng.stop();
+        wait_idle(&eng);
+        times
+    }
+
+    /// Times between consecutive scans in ms, shortest first.
+    fn sorted_periods_ms(times: &[Instant]) -> Vec<f64> {
+        let mut periods: Vec<f64> = times
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).as_secs_f64() * 1000.0)
+            .collect();
+        periods.sort_by(f64::total_cmp);
+        periods
+    }
+
+    /// The system timer of Windows ticks every 15.6 ms, which must not show in
+    /// the scan period.
+    #[test]
+    fn scan_period_matches_the_cycle() {
+        let periods = sorted_periods_ms(&scan_times(10, 101));
+        let median = periods[periods.len() / 2];
+        assert!((9.0..12.0).contains(&median), "median period {median} ms");
+    }
+
+    /// Measurement, not a check:
+    /// `cargo test measure_scan_period -- --ignored --nocapture`
+    #[test]
+    #[ignore = "measurement, takes 40 s"]
+    fn measure_scan_period() {
+        println!("cycle  scans/s  mean    p50     p95     p99     max [ms]");
+        for cycle_ms in [5, 10, 20, 50] {
+            let times = scan_times(cycle_ms, (10_000 / cycle_ms) as usize + 1);
+            let periods = sorted_periods_ms(&times);
+            let at = |share: f64| periods[((periods.len() - 1) as f64 * share) as usize];
+            let mean = periods.iter().sum::<f64>() / periods.len() as f64;
+            println!(
+                "{cycle_ms:>5}  {:>7.1}  {mean:>6.2}  {:>6.2}  {:>6.2}  {:>6.2}  {:>6.2}",
+                1000.0 / mean,
+                at(0.5),
+                at(0.95),
+                at(0.99),
+                at(1.0),
+            );
+        }
+    }
+
+    /// Every scan takes four times the cycle; the timers still keep their time.
+    #[test]
+    fn timers_follow_the_clock_when_scans_are_late() {
+        struct Slow;
+        impl ScanEvents for Slow {
+            fn scan_tick(&self, _tick: &ScanTickEvent) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            fn memory(&self, _snapshot: &MemorySnapshot) {}
+            fn fault(&self, _tick: &ScanTickEvent) {}
+        }
+
+        const PRESET: Duration = Duration::from_millis(500);
+        let preset_ms = PRESET.as_millis() as u32;
+        let mem = PlcMemory::new().into_arc();
+        let eng = PlcEngine::new(Arc::clone(&mem));
+        let program = program_of(vec![
+            vec![
+                no("ton_in", 0),
+                LadderElement::Ton {
+                    id: "ton".into(),
+                    preset_ms,
+                    timer_index: 0,
+                    done_address: Some(Address::coil(0)),
+                },
+            ],
+            vec![
+                no("rto_in", 0),
+                LadderElement::Rto {
+                    id: "rto".into(),
+                    preset_ms,
+                    timer_index: 1,
+                    done_address: Some(Address::coil(1)),
+                    reset_address: None,
+                },
+            ],
+            vec![
+                LadderElement::ContactNc {
+                    id: "tof_in".into(),
+                    address: Address::discrete(0),
+                },
+                LadderElement::Tof {
+                    id: "tof".into(),
+                    preset_ms,
+                    timer_index: 2,
+                    done_address: Some(Address::coil(2)),
+                },
+            ],
+        ]);
+        mem.set_cycle_ms(5);
+        eng.load_program(compile(program).unwrap());
+        eng.start(Slow).unwrap();
+        wait_until(|| mem.get_coil(2).unwrap());
+
+        mem.set_discrete(0, true).unwrap();
+        let started = Instant::now();
+        let mut took = [None; 3];
+        wait_until(|| {
+            for (index, done) in [(0, true), (1, true), (2, false)] {
+                if took[index].is_none() && mem.get_coil(index as u16).unwrap() == done {
+                    took[index] = Some(started.elapsed());
+                }
+            }
+            took.iter().all(Option::is_some)
+        });
+        eng.stop();
+        wait_idle(&eng);
+
+        for (name, took) in ["TON", "RTO", "TOF"].iter().zip(took.iter().flatten()) {
+            // One scan early, as a timer counts a whole scan when it starts.
+            assert!(
+                (PRESET.mul_f64(0.8)..PRESET * 2).contains(took),
+                "{name} with preset {PRESET:?} took {took:?}"
+            );
+        }
     }
 }

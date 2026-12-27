@@ -6,6 +6,7 @@
 mod audit;
 mod close_guard;
 mod commands;
+mod desktop;
 #[cfg(all(feature = "dev-mcp", debug_assertions))]
 mod dev_mcp;
 mod industrial_mcp;
@@ -27,6 +28,13 @@ use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WindowEvent};
 use tracing::{error, info};
 use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+
+// Gives the unit-test program the Windows manifest of the application, without
+// which it does not start. The application gets it from `tauri_build`; see
+// `build.rs`.
+#[cfg(all(test, target_os = "windows", target_env = "msvc"))]
+#[link(name = "resource", kind = "dylib")]
+extern "C" {}
 
 /// The application is closing. The process ends right after this, without any
 /// `Drop`, so what still waits for the audit trail is recorded here.
@@ -54,6 +62,7 @@ pub fn run() {
     tauri::Builder::default()
         // On the builder, so the state exists before the first window does.
         .manage(CloseGuard::default())
+        .manage(desktop::LastSaved::default())
         .on_window_event(|window, event| {
             let WindowEvent::CloseRequested { api, .. } = event else {
                 return;
@@ -192,6 +201,10 @@ pub fn run() {
             commands::clear_logs,
             commands::get_memory_config,
             commands::set_memory_config,
+            commands::get_app_info,
+            commands::open_project_link,
+            commands::save_text_file,
+            commands::show_saved_file,
             commands::set_unsaved_changes,
             commands::discard_and_close,
         ])

@@ -244,6 +244,26 @@ export interface ModbusStatus {
   last_error: string;
 }
 
+/** An export in the Downloads folder. */
+export interface SavedFile {
+  name: string;
+  path: string;
+  /** The same file was there already. */
+  unchanged: boolean;
+}
+
+export interface AppInfo {
+  version: string;
+  tauri_version: string;
+  webview_version: string | null;
+  os: string;
+  arch: string;
+  debug: boolean;
+  data_folder: string | null;
+}
+
+export type ProjectLink = "repository" | "releases" | "documentation" | "issues" | "security";
+
 export type McpRole = "viewer" | "engineer" | "health";
 
 export interface McpClient {

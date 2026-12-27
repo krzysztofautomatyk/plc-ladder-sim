@@ -2,6 +2,7 @@
  * Tauri IPC helpers + browser mock fallback.
  */
 import type {
+  AppInfo,
   AuditEntry,
   AuditReport,
   AuditStatus,
@@ -20,6 +21,8 @@ import type {
   ModbusStatus,
   PlcSymbol,
   ProgramInfo,
+  ProjectLink,
+  SavedFile,
   SimStatus,
   SymbolTableSnapshot,
 } from "./types";
@@ -180,6 +183,11 @@ export const api = {
   getMemoryConfig: () => invoke<MemoryConfigInfo>("get_memory_config"),
   setMemoryConfig: (config: MemoryConfig) =>
     invoke<MemoryConfigInfo>("set_memory_config", { config }),
+  getAppInfo: () => invoke<AppInfo>("get_app_info"),
+  openProjectLink: (link: ProjectLink) => invoke<null>("open_project_link", { link }),
+  saveTextFile: (name: string, content: string) =>
+    invoke<SavedFile>("save_text_file", { name, content }),
+  showSavedFile: () => invoke<null>("show_saved_file"),
   setUnsavedChanges: (unsaved: boolean) =>
     invoke<null>("set_unsaved_changes", { unsaved }),
   discardAndClose: () => invoke<null>("discard_and_close"),
