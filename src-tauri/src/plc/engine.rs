@@ -10,6 +10,7 @@ use super::compiler::{CmpOp, CompiledProgram, Instruction, MathOp, MemArea};
 use super::memory::{MemorySnapshot, PlcMemory, PlcRunState};
 #[cfg(test)]
 use super::memory::{COUNTER_HR_BASE, TIMER_HR_BASE};
+use super::trace::Trace;
 use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -250,6 +251,8 @@ pub struct PlcEngine {
     scan_gate: Mutex<()>,
     /// Live active element set (last scan)
     last_active: RwLock<HashSet<String>>,
+    /// Samples for the time chart. Its lock is taken under `scan_gate`.
+    pub trace: Trace,
 }
 
 impl PlcEngine {
@@ -261,6 +264,7 @@ impl PlcEngine {
             stop_flag: AtomicBool::new(false),
             scan_gate: Mutex::new(()),
             last_active: RwLock::new(HashSet::new()),
+            trace: Trace::default(),
         })
     }
 
@@ -424,6 +428,9 @@ impl PlcEngine {
             Some((code, message)) => self.memory.raise_fault(code, message),
             None => self.memory.set_run_state(PlcRunState::Stop),
         }
+        // The chart ends with the outputs cleared, as they are now.
+        self.trace.record(&self.memory);
+        self.trace.pause();
     }
 
     /// One scan, or the end of the loop. The stop request and the run state are
@@ -443,7 +450,10 @@ impl PlcEngine {
             return ScanStep::Stopped;
         }
         match self.execute_scan(elapsed_ms, timers, counters, edges) {
-            Ok(tick) => ScanStep::Scanned(tick),
+            Ok(tick) => {
+                self.trace.record(&self.memory);
+                ScanStep::Scanned(tick)
+            }
             Err(e) => {
                 self.leave_run(Some((e.code(), e.to_string())));
                 ScanStep::Faulted(e)
@@ -1758,6 +1768,39 @@ mod tests {
             assert!(Instant::now() < end, "condition not reached");
             std::thread::yield_now();
         }
+    }
+
+    #[test]
+    fn trace_has_every_scan_and_the_outputs_cleared_by_stop() {
+        let (mem, eng) = coil_q0_engine();
+        let q0 = crate::plc::trace::TracePoint {
+            area: MemArea::Coil,
+            index: 0,
+            bit: None,
+        };
+        eng.trace.choose(&mem, vec![q0]).unwrap();
+        let (tx, _rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        wait_until(|| mem.scan_count() >= 3);
+        eng.stop();
+        wait_idle(&eng);
+
+        let read = eng.trace.read(0);
+        let scans = mem.scan_count() as usize;
+        let mut expected = vec![Some(1); scans];
+        expected.push(Some(0));
+        assert_eq!(read.values, vec![expected]);
+        assert_eq!(read.starts, vec![0]);
+        assert!(read.ms.is_sorted());
+
+        // A second run follows a break, and STOP outside RUN adds nothing.
+        eng.stop();
+        assert_eq!(eng.trace.read(0).next, read.next);
+        let (tx, _rx) = channel();
+        eng.start(Sink(tx)).unwrap();
+        wait_until(|| mem.scan_count() as usize > scans);
+        eng.stop();
+        assert_eq!(eng.trace.read(read.next).starts, vec![0]);
     }
 
     /// One rung: an always powered coil Q0.

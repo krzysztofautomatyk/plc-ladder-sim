@@ -1175,7 +1175,7 @@ a:focus-visible {
 .toast-message {
   position: fixed;
   left: 50%;
-  bottom: 38px;
+  bottom: calc(38px + var(--toast-lift, 0px));
   transform: translateX(-50%);
   z-index: 950;
   max-width: min(720px, calc(100vw - 40px));

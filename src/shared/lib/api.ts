@@ -27,6 +27,8 @@ import type {
   SavedFile,
   SimStatus,
   SymbolTableSnapshot,
+  TracePoint,
+  TraceRead,
 } from "./types";
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<CommandResult<T>> {
@@ -72,6 +74,11 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
         last_error: "",
       } as T,
     };
+  }
+  // Nothing scans in the browser. Not logged: the chart asks many times a second.
+  if (cmd === "set_trace_points") return { ok: true, data: 1 as T };
+  if (cmd === "read_trace") {
+    return { ok: true, data: { id: 1, next: 0, more: false, ms: [], starts: [], values: [] } as T };
   }
   // No server in the browser either.
   if (cmd.endsWith("_mcp_status")) return { ok: false, error: "no MCP server in the browser" };
@@ -217,6 +224,8 @@ export const api = {
   releaseForceValue: (area: MemArea, index: number, bit: number | null) =>
     invoke<boolean>("release_force_value", { area, index, bit }),
   releaseAllForces: () => invoke<number>("release_all_forces"),
+  setTracePoints: (points: TracePoint[]) => invoke<number>("set_trace_points", { points }),
+  readTrace: (from: number) => invoke<TraceRead>("read_trace", { from }),
   exportJson: () => invoke<string>("export_program_json"),
   importJson: (json: string) => invoke<ProgramInfo>("import_program_json", { json }),
   exportBytecode: () => invoke<string>("export_program_bytecode"),

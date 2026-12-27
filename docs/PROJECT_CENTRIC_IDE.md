@@ -80,6 +80,12 @@ Ladder editor (LAD), edit mode:
 | Properties | Double click or `Enter`; `F2` edits the address on the diagram |
 | Insert | Toolbar click or drag, or its key; `O` adds a parallel branch, `N` a network |
 | Menu | Right click on an element or network, or `⋯` in the network header |
+| Type a network | `Tab` and `Shift+Tab` go between its addresses; text after an address (`I7 Krancowka`) creates the tag |
+| Ready networks | `G`: built-in ones and your own, saved in the workspace file; addresses are chosen before inserting |
+| Copies on the next addresses | `⇧⌘/Ctrl+D` |
+| Replace an address | `⇧⌘/Ctrl+F`: shows every place first; the Modbus map is not changed |
+| Watch | `A`, or drag the element onto a Watch group |
+| Why is it off? | `?`: names what blocks the element, with links to the coils behind it; also in simulation |
 
 Pasted timers and counters get free numbers. Faults that the compiler would
 refuse are marked on the element while editing; **Błędy** jumps to the next one.
@@ -102,6 +108,11 @@ columns, palette, RO/RW access and bit write modes. Every section header has a
 be docked, undocked as a draggable/resizable floating window, hidden and
 restored from the toolbar or View menu; state is persisted in the project
 layout.
+
+**Wykres** shows up to 16 signals over the last 2 to 60 seconds. The engine
+records them on every scan, so a one-scan pulse is not lost. It keeps 12,000
+scans: 4 minutes at 20 ms, 1 minute at 5 ms. The choice of signals is not saved
+in the project, and the browser preview has no samples.
 
 > Per explicit user direction, the Monitor/Force Mode switcher is not shown in
 > the Watch/Force UI; the classic Edycja/Praca modes and direct controls are

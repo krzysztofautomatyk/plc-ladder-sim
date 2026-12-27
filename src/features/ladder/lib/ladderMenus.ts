@@ -19,8 +19,14 @@ function clipboardItems(): MenuSection {
 }
 
 /** What can be done while the program is only watched. */
-function watchItems(): MenuSection {
-  return { items: [{ label: "Dodaj do Watch", keys: "A", run: () => ladder.addToWatch() }] };
+function watchItems(id?: string): MenuSection {
+  return {
+    items: [
+      { label: "Dlaczego nie działa?", keys: "?", run: () => ladder.askWhy(id) },
+      { label: "Dodaj do Watch", keys: "A", run: () => ladder.addToWatch() },
+      { label: "Pokaż na wykresie", run: () => ladder.showOnChart() },
+    ],
+  };
 }
 
 function reuseItems(): MenuSection {
@@ -35,7 +41,7 @@ function reuseItems(): MenuSection {
 export function elementMenu(id: string): MenuSection[] {
   const el = ladder.element(id);
   if (!el) return [];
-  if (ladder.readOnly) return [watchItems()];
+  if (ladder.readOnly) return [watchItems(id)];
   const one = ladder.selection.length === 1;
   const family = typeFamily(el.type);
   const field = fieldsOf(el.type)[0];
@@ -51,7 +57,7 @@ export function elementMenu(id: string): MenuSection[] {
           ]
         : [],
     },
-    watchItems(),
+    watchItems(id),
     clipboardItems(),
     reuseItems(),
     {

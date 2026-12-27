@@ -19,6 +19,7 @@
   import LadderInsertToolbar from "./LadderInsertToolbar.svelte";
   import ProgramCallsDialog from "./ProgramCallsDialog.svelte";
   import SimulationDialog from "./SimulationDialog.svelte";
+  import WhyPanel from "./WhyPanel.svelte";
   import ContextMenu, { type MenuRequest } from "../../../shared/components/ContextMenu.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { isTyping } from "../../../shared/lib/keys";
@@ -38,6 +39,7 @@
     return () => {
       ladder.readOnly = false;
       ladder.inline = null;
+      ladder.closeWhy();
     };
   });
 
@@ -193,7 +195,8 @@
       return;
     }
     if (e.key === "Escape") {
-      ladder.clear();
+      if (ladder.why) ladder.closeWhy();
+      else ladder.clear();
       return;
     }
     const dir = ARROWS[e.key];
@@ -203,12 +206,13 @@
       else goTo(dir);
       return;
     }
-    if (letter === "a" && !e.altKey) {
+    if ((letter === "a" && !e.altKey) || e.key === "?") {
       e.preventDefault();
       // In the simulation a click forces a value, so the element with the focus counts.
       const cell = (e.target as HTMLElement).closest<HTMLElement>("[data-element-id]");
       if (mode === "simulation" && cell) ladder.select(cell.dataset.elementId!);
-      ladder.addToWatch();
+      if (letter === "a") ladder.addToWatch();
+      else ladder.askWhy();
       return;
     }
     if (mode === "simulation" || e.altKey) return;
@@ -352,6 +356,16 @@
       <button type="button" class="zoom-val" title="Powiększenie 100%" aria-label="Powiększenie 100%" onclick={() => (zoomPct = 100)}>{zoomPct}%</button>
       <button type="button" class="zoom-btn" title="Powiększ" aria-label="Powiększ" disabled={zoomPct >= 200} onclick={() => zoomBy(10)}>+</button>
     </div>
+    <button
+      type="button"
+      class="tia-btn"
+      class:tia-btn-primary={!!ladder.why}
+      title="Pokazuje, co blokuje zaznaczoną cewkę lub inny element (klawisz ?)"
+      aria-pressed={!!ladder.why}
+      onclick={() => (ladder.why ? ladder.closeWhy() : ladder.askWhy())}
+    >
+      <Icon name="help" size={14} /> Dlaczego?
+    </button>
     <button type="button" class="tia-btn" onclick={() => (callsOpen = true)} title="Programy wywoływane przez ten program">
       <Icon name="layers" size={14} /> Wywołania{plc.activeProgram.calls.length ? ` (${plc.activeProgram.calls.length})` : ""}
     </button>
@@ -366,7 +380,7 @@
       <span class="sim-help">
         Program tylko do odczytu · kliknij cewkę lub bit, aby wymusić 0/1 · kliknij blok, timer
         lub rejestr, aby zmienić wartość · <b>F</b> = zwolnij wymuszenie · <b>A</b> lub przeciągnięcie
-        = dodaj do Watch
+        = dodaj do Watch · <b>?</b> = dlaczego nie działa
       </span>
     </div>
   {/if}
@@ -430,6 +444,7 @@
       <div class="canvas-end">— koniec programu {plc.program.name} —</div>
     {/if}
   </div>
+  {#if ladder.why}<WhyPanel answer={ladder.why} />{/if}
 </div>
 
 {#if ladder.drag}

@@ -1,6 +1,6 @@
 /** Commands of the ladder editor on a real store with a refused backend. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LadderElement, Rung } from "../../../shared/lib/types";
+import type { Address, LadderElement, Rung } from "../../../shared/lib/types";
 
 vi.mock("../../../shared/lib/api", () => ({
   api: new Proxy({}, { get: () => vi.fn(async () => ({ ok: false, error: "offline" })) }),
@@ -291,5 +291,39 @@ describe("larger commands", () => {
     ladder.readOnly = true;
     ladder.openDialog("templates");
     expect(ladder.dialog).toBeNull();
+  });
+});
+
+describe("why is it off", () => {
+  const net = (id: string, from: Address, to: Address): Rung =>
+    rung(id, { type: "contact_no", id: `${id}-c`, address: from }, { type: "coil", id: `${id}-q`, address: to });
+  const m1: Address = { area: "memory_bit", index: 1 };
+  const nets = () => [
+    net("r", m1, { area: "coil", index: 0 }),
+    net("s", { area: "discrete", index: 5 }, m1),
+  ];
+
+  it("asks about the coil of the current network and goes to where the bit is set, and back", async () => {
+    const { plc, ladder } = await open(...nets());
+    ladder.askWhy();
+    expect(ladder.why?.elementId).toBe("r-q");
+    expect([...ladder.blocking]).toEqual(["r-c"]);
+    const step = ladder.why!.steps[0]!;
+    ladder.followWhy("places" in step ? step.places[0]! : (null as never));
+    expect([ladder.why?.elementId, plc.selectedRungId, ...ladder.selection]).toEqual(["s-q", "s", "s-q"]);
+    expect([...ladder.blocking]).toEqual(["s-c"]);
+    ladder.backWhy();
+    expect([ladder.why?.elementId, ladder.canGoBack]).toEqual(["r-q", false]);
+  });
+
+  it("follows the selection while it is open, and works in the simulation", async () => {
+    const { ladder } = await open(...nets());
+    ladder.readOnly = true;
+    ladder.askWhy("r-q");
+    ladder.select("s-q");
+    expect(ladder.why?.elementId).toBe("s-q");
+    ladder.closeWhy();
+    ladder.select("r-q");
+    expect(ladder.why).toBeNull();
   });
 });

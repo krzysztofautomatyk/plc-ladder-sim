@@ -370,6 +370,7 @@
       { label: "Copies on Next Addresses…", icon: "layers", keys: withModShift("D"), enabled: open && !ladder.readOnly && plc.program.rungs.length > 0, run: () => ladder.openDialog("copies") },
       { label: "Ready Networks…", icon: "sparkles", keys: "G", enabled: open && !ladder.readOnly, run: () => ladder.openDialog("templates") },
       { label: "Delete", icon: "trash", keys: DELETE_KEY, enabled: edit, run: () => ladder.remove() },
+      { label: "Why Is It Off?", icon: "help", keys: "?", enabled: open && plc.program.rungs.length > 0, run: () => ladder.askWhy() },
       { label: "Add to Watch", icon: "eye", keys: "A", enabled: chosen, run: () => ladder.addToWatch() },
       { label: "Select All", icon: "grid", keys: withMod("A"), enabled: open, run: () => ladder.selectAll() },
     ] as const;

@@ -170,6 +170,25 @@ export interface ForceRecord {
   value: number;
 }
 
+/** A signal of the time chart. */
+export interface TracePoint {
+  area: MemArea;
+  index: number;
+  bit: number | null;
+}
+
+/** Samples of the time chart, one of every scan. */
+export interface TraceRead {
+  /** Changes with every choice of signals. */
+  id: number;
+  next: number;
+  more: boolean;
+  ms: number[];
+  /** Positions in `ms` before which the PLC did not run. */
+  starts: number[];
+  values: (number | null)[][];
+}
+
 export interface SimStatus {
   running: boolean;
   run_state: PlcRunState;

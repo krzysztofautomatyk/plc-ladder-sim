@@ -277,6 +277,8 @@ class PlcStore {
   private savedContent = $state(programsContent(this.programs));
   /** Content that the backend last accepted, `null` when unknown. */
   private acceptedContent: string | null = null;
+  /** Logic of all programs at the last load, `null` when unknown. */
+  private loadedLogic = $state.raw<string | null>(null);
 
   /** Watch / Force tables live at project level (Project tree → Watch / Force). */
   watchTables = $state<WatchTable[]>(createDefaultWatchTables([]));
@@ -572,6 +574,7 @@ class PlcStore {
   /** Every load goes through here, or the footer keeps the previous program's hash. */
   private applyProgramInfo(info: ProgramInfo | null | undefined) {
     this.compileError = null;
+    this.loadedLogic = null;
     if (!info || !this.status) return;
     this.status = { ...this.status, program_hash: info.hash, program_version: info.version };
   }
@@ -592,6 +595,11 @@ class PlcStore {
   /** An edit is unsaved until it is exported: RUN and "load" do not keep the program. */
   get programDirty(): boolean {
     return programsContent(this.programs) !== this.savedContent;
+  }
+
+  /** The editor has logic that the PLC did not get. */
+  get logicBehind(): boolean {
+    return this.loadedLogic !== null && programsLogic(this.programs) !== this.loadedLogic;
   }
 
   /** A single program that arrived from outside the editor: Main → that program. */
@@ -638,6 +646,7 @@ class PlcStore {
     if (res.ok && res.data) {
       this.message = `Program loaded · ${res.data.instruction_count} instr · ${res.data.hash.slice(0, 12)}…`;
       this.applyProgramInfo(res.data);
+      this.loadedLogic = programsLogic(units);
     } else if (!res.ok) {
       this.message = this.loadErrorText(res.error);
       this.markCompileError(sent, res.error ?? "", this.message, flattened.rungSource);
@@ -3049,6 +3058,17 @@ function programContent(program: LadderProgram): string {
         .map((key) => [key, fields[key]])
     );
   });
+}
+
+/** What the scan depends on: no comments, labels or names. */
+function programsLogic(units: PlcProgramUnit[]): string {
+  return JSON.stringify(
+    units.map(({ id, calls, program }) => [
+      id,
+      calls,
+      program.rungs.map((r) => [r.id, r.enabled !== false, r.or_branches ?? [], r.elements]),
+    ]),
+  );
 }
 
 const COIL_TYPES = new Set(["coil", "coil_negated", "coil_set", "coil_reset"]);

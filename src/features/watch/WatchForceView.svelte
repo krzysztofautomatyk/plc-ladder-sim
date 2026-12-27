@@ -18,6 +18,8 @@
     resizedColumnWidths,
     WATCH_COLUMN_CHOICES,
   } from "../../shared/lib/watchTables";
+  import { trend } from "./trend.svelte";
+  import TrendChart from "./TrendChart.svelte";
   import type {
     WatchAccess,
     WatchColor,
@@ -77,6 +79,13 @@
       ? Math.max(availableWidth, columnsWidth + 2)
       : columnsWidth,
   );
+
+  /** Addresses of the table, for the time chart. */
+  const watched = $derived([
+    ...new Set(
+      (table?.sections ?? []).flatMap((s) => s.items.flatMap((i) => itemParsed(i)?.display ?? [])),
+    ),
+  ]);
 
   function symFor(parsed: ParsedVar) {
     return plc.symbols.find(
@@ -301,6 +310,14 @@
         onclick={() => plc.setWatchMode("work")}>▶ Praca</button
       >
     </div>
+    <button
+      type="button"
+      class="tia-btn"
+      class:tia-btn-primary={trend.open}
+      aria-pressed={trend.open}
+      title="Przebieg sygnałów w czasie, zapisywany w każdym skanie"
+      onclick={() => trend.toggle(watched)}>Wykres</button
+    >
     {#if plc.watchMode === "edit"}
       <button type="button" class="tia-btn" onclick={() => plc.addWatchTable()}
         >+ Nowa tabela</button
@@ -331,6 +348,10 @@
       >
     {/each}
   </div>
+
+  {#if trend.open}
+    <TrendChart {watched} />
+  {/if}
 
   {#if table}
     {#if plc.watchMode === "edit"}

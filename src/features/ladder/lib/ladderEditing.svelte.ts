@@ -11,6 +11,7 @@ import { plc } from "../../../shared/stores/plc.svelte";
 import { createElement, isCoilType } from "../elements";
 import { newId } from "../elements/_shared/id";
 import { symbolDraft } from "../../symbols/symbolDraft.svelte";
+import { trend } from "../../watch/trend.svelte";
 import { formatAddress } from "./addressFormat";
 import type { ReplacePlan } from "./addressReplace";
 import {
@@ -48,6 +49,7 @@ import {
 } from "./ladderPlace";
 import { makeCopies, type CopyPlan } from "./shiftedCopies";
 import { watchAddresses } from "./watchPick";
+import { blockingIds, findElement, whyOff, type WhyPlace } from "./whyOff";
 
 /** Larger commands with a window of their own. */
 export type LadderDialog = "replace" | "templates" | "copies";
@@ -87,6 +89,8 @@ class LadderEditing {
   dialog = $state<LadderDialog | null>(null);
   /** Simulation mode: the program is read-only. */
   readOnly = $state(false);
+  /** Elements asked about, the current one last: each one led to the next. */
+  private asked = $state.raw<string[]>([]);
 
   drag = $state.raw<LadderDrag | null>(null);
   dragAt = $state({ x: 0, y: 0 });
@@ -128,6 +132,24 @@ class LadderEditing {
     }
     return map;
   });
+
+  /** Why the element asked about is off, live; `null` when nothing is asked. */
+  readonly why = $derived.by(() => {
+    const id = this.asked.at(-1);
+    if (!id) return null;
+    return whyOff(id, {
+      programs: plc.programs,
+      mainProgramId: plc.mainProgramId,
+      symbols: plc.symbols,
+      memory: plc.memory,
+      forces: plc.forces,
+      runState: plc.status?.run_state ?? "stop",
+      behind: plc.logicBehind,
+      active: (x) => plc.isActive(x),
+    });
+  });
+  /** What to mark on the diagram as the cause. */
+  readonly blocking = $derived(new Set(this.why ? blockingIds(this.why.steps) : []));
 
   // ── Lookup ───────────────────────────────────────────────────────────────
 
@@ -177,6 +199,8 @@ class LadderEditing {
     else if (this.selected.has(id)) this.chosen = this.selection.filter((x) => x !== id);
     else this.chosen = [...this.selection, id];
     plc.selectRung(rung.id);
+    // The open answer follows the selection.
+    if (mode === "single" && this.asked.length && this.asked.at(-1) !== id) this.asked = [id];
   }
 
   /** A whole branch or parallel group. */
@@ -692,6 +716,49 @@ class LadderEditing {
     void this.load();
   }
 
+  // ── Why is it off? ───────────────────────────────────────────────────────
+
+  /** About the element, else the selected one, else the coil of the current network. */
+  askWhy(id = this.selection.at(-1)) {
+    const rung = plc.program.rungs.find((r) => r.id === (this.networks[0] ?? plc.selectedRungId));
+    const all = rung ? rungElements(rung) : [];
+    const about = id ?? (all.find(isCoilNode) ?? all.at(-1))?.id;
+    if (!about || !this.element(about)) {
+      plc.message = "Najpierw zaznacz cewkę albo inny element.";
+      return;
+    }
+    if (plc.view !== "ladder") plc.setView("ladder");
+    this.inline = null;
+    this.asked = [about];
+  }
+
+  closeWhy() {
+    this.asked = [];
+  }
+
+  /** Go to an element that the answer names, and ask about that one. */
+  followWhy(to: Pick<WhyPlace, "programId" | "elementId">) {
+    this.showAsked([...this.asked, to.elementId]);
+  }
+
+  get canGoBack(): boolean {
+    return this.asked.length > 1;
+  }
+
+  backWhy() {
+    if (this.canGoBack) this.showAsked(this.asked.slice(0, -1));
+  }
+
+  private showAsked(trail: string[]) {
+    const id = trail.at(-1)!;
+    const spot = findElement(plc.programs, id);
+    if (!spot) return;
+    this.collapsed.delete(spot.rung.id);
+    plc.jumpToRung(spot.unit.id, spot.rung.id, id);
+    this.asked = trail;
+    this.select(id);
+  }
+
   // ── Watch table ──────────────────────────────────────────────────────────
 
   /** Elements of the selection, or of the chosen networks. */
@@ -720,6 +787,13 @@ class LadderEditing {
       ? `Dodano do Watch: ${done.added.join(", ")}${old}`
       : `W tabeli Watch już są: ${done.skipped.join(", ")}`;
     void this.showWatchSection(done.sectionId);
+  }
+
+  /** The signals of the selection on the time chart, and in Watch with it. */
+  showOnChart(elements = this.chosenElements()) {
+    this.addToWatch(undefined, elements);
+    const addresses = watchAddresses(elements);
+    if (addresses.length) trend.show(addresses);
   }
 
   private async showWatchSection(id: string) {

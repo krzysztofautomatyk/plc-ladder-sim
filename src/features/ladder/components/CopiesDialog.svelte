@@ -27,6 +27,8 @@
     planCopies({ rungs, labels }, copies, steps, withTags, plc.programs, plc.symbols, plc.memoryConfig),
   );
 
+  const insert = () => ladder.insertCopies(plan);
+
   const numbers = $derived(rungs.map((r) => plc.program.rungs.findIndex((x) => x.id === r.id) + 1));
   const shownTargets = (key: string) => {
     const all = plan.targets[key] ?? [];
@@ -39,11 +41,11 @@
   subtitle={numbers.length === 1 ? `Network ${numbers[0]} · ${rungs[0]!.comment || "bez opisu"}` : `Sieci: ${numbers.join(", ")}`}
   width={620}
   {onClose}
-  onSubmit={() => ladder.insertCopies(plan)}
+  onSubmit={insert}
 >
   <label class="count">
     Ile kopii
-    <NumberInput value={copies} min={1} max={MAX_COPIES} label="Ile kopii" oninput={(n) => (copies = n)} class="num" />
+    <NumberInput value={copies} min={1} max={MAX_COPIES} label="Ile kopii" oninput={(n) => (copies = n)} onEnter={insert} class="num" />
   </label>
 
   {#if operands.length}
@@ -64,6 +66,7 @@
                 max={999}
                 label={`Co ile zmienia się ${address}`}
                 oninput={(n) => (own = { ...own, [o.key]: n })}
+                onEnter={insert}
                 class="num"
               />
             </td>
