@@ -29,6 +29,18 @@ import type {
   SymbolTableSnapshot,
   TracePoint,
   TraceRead,
+  TiaAccess,
+  TiaDifferences,
+  TiaFinding,
+  TiaImport,
+  TiaInspection,
+  TiaPreview,
+  TiaProject,
+  TiaRequest,
+  TiaResult,
+  TiaSide,
+  TiaStatus,
+  TiaTarget,
   UpdateInfo,
 } from "./types";
 
@@ -110,6 +122,10 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
       typeof localStorage !== "undefined" ? localStorage.getItem("plc-sim-workspace") : null;
     return { ok: true, data: json as T };
   }
+  // TIA Portal is out of reach in the browser. Not logged: the store asks often.
+  if (cmd === "tia_requests") return { ok: true, data: [] as T };
+  if (cmd === "tia_set_project") return { ok: true, data: null as T };
+  if (cmd.startsWith("tia_")) return { ok: false, error: "TIA Portal działa tylko z aplikacją desktopową" };
   // The browser has nothing to update.
   if (cmd === "check_update") return { ok: false, error: "no updates in the browser" };
   console.warn(`[mock] ${cmd}`, _args);
@@ -282,6 +298,34 @@ export const api = {
   setUnsavedChanges: (unsaved: boolean) =>
     invoke<null>("set_unsaved_changes", { unsaved }),
   discardAndClose: () => invoke<null>("discard_and_close"),
+  tiaStatus: () => invoke<TiaStatus>("tia_status"),
+  tiaInspect: (processId: number, version: number) =>
+    invoke<TiaInspection>("tia_inspect", { processId, version }),
+  tiaSetProject: (project: TiaProject | null) => invoke<null>("tia_set_project", { project }),
+  tiaCheck: (project: TiaProject) => invoke<TiaFinding[]>("tia_check", { project }),
+  tiaPreview: (project: TiaProject, target: TiaTarget) =>
+    invoke<TiaPreview>("tia_preview", { project, target }),
+  tiaExport: (project: TiaProject, target: TiaTarget, hash: string, save: boolean, keepOld: boolean) =>
+    invoke<TiaResult>("tia_export", { project, target, hash, save, keepOld }),
+  tiaCreate: (
+    project: TiaProject,
+    target: { version: number; folder: string; name: string; cpu: string; order: string },
+  ) => invoke<TiaResult>("tia_create", { project, target }),
+  tiaImport: (target: TiaTarget, compile: boolean) =>
+    invoke<TiaImport>("tia_import", { target, compile }),
+  tiaCompare: (project: TiaProject, target: TiaTarget, compile: boolean) =>
+    invoke<TiaDifferences>("tia_compare", { project, target, compile }),
+  tiaMerge: (project: TiaProject, target: TiaTarget, tia: string, choices: Record<string, TiaSide>) =>
+    invoke<TiaProject>("tia_merge", { project, target, tia, choices }),
+  tiaOpenCreated: (folder: boolean) => invoke<null>("tia_open_created", { folder }),
+  tiaSideBySide: (session: TiaTarget | null) => invoke<null>("tia_side_by_side", { session }),
+  tiaDefaultFolder: () => invoke<string>("tia_default_folder"),
+  tiaAccess: () => invoke<TiaAccess>("tia_access"),
+  tiaAddAccess: () => invoke<TiaAccess>("tia_add_access"),
+  leaveWindows: (how: "restart" | "sign_out") => invoke<null>("leave_windows", { how }),
+  tiaRequests: () => invoke<TiaRequest[]>("tia_requests"),
+  tiaDecide: (id: string, done: boolean, note: string) =>
+    invoke<TiaRequest[]>("tia_decide", { id, done, note }),
   checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
   downloadUpdate: () => invoke<UpdateInfo>("download_update"),
   installUpdate: () => invoke<null>("install_update"),
@@ -295,6 +339,16 @@ export async function listenUpdateProgress(
     return await listen<{ downloaded: number; total: number | null }>("app://update-progress", (e) =>
       handler(e.payload.downloaded, e.payload.total),
     );
+  } catch {
+    return () => {};
+  }
+}
+
+/** What the worker for TIA Portal is doing. */
+export async function listenTiaStage(handler: (stage: string) => void): Promise<() => void> {
+  try {
+    const { listen } = await import("@tauri-apps/api/event");
+    return await listen<string>("tia://stage", (e) => handler(e.payload));
   } catch {
     return () => {};
   }

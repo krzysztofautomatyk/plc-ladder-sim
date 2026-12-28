@@ -120,6 +120,7 @@ fn get_plc_bit(memory: &PlcMemory, area: MemArea, index: u16) -> Result<bool, Ex
             .get_memory_word(index)
             .map(|v| v != 0)
             .map_err(|_| ExceptionCode::IllegalDataAddress),
+        MemArea::Constant => Err(ExceptionCode::IllegalDataAddress),
     }
 }
 
@@ -148,6 +149,7 @@ fn set_plc_bit(
         MemArea::MemoryWord => memory
             .set_memory_word(index, if value { 1 } else { 0 })
             .map_err(|_| ExceptionCode::IllegalDataAddress),
+        MemArea::Constant => Err(ExceptionCode::IllegalDataAddress),
     }
 }
 
@@ -174,6 +176,7 @@ fn get_plc_word(memory: &PlcMemory, area: MemArea, index: u16) -> Result<u16, Ex
             .get_memory_bit(index)
             .map(|b| if b { 1 } else { 0 })
             .map_err(|_| ExceptionCode::IllegalDataAddress),
+        MemArea::Constant => Err(ExceptionCode::IllegalDataAddress),
     }
 }
 
@@ -202,6 +205,7 @@ fn set_plc_word(
         MemArea::MemoryBit => memory
             .set_memory_bit(index, value != 0)
             .map_err(|_| ExceptionCode::IllegalDataAddress),
+        MemArea::Constant => Err(ExceptionCode::IllegalDataAddress),
     }
 }
 

@@ -6,24 +6,12 @@
  */
 import { plc } from "../../shared/stores/plc.svelte";
 import { unsaved } from "../../shared/stores/unsaved.svelte";
+import { formatAddress } from "../ladder/lib/addressFormat";
 import { INPUT_REGISTERS } from "../ladder/lib/elementFields";
 import type { MemArea, MemoryConfig, PlcSymbol } from "../../shared/lib/types";
 
 export function displayFor(area: MemArea, index: number) {
-  switch (area) {
-    case "discrete":
-      return `I${index}`;
-    case "coil":
-      return `Q${index}`;
-    case "holding":
-      return `R${index}`;
-    case "input_reg":
-      return `IW${index}`;
-    case "memory_bit":
-      return `M${index}`;
-    case "memory_word":
-      return `MR${index}`;
-  }
+  return formatAddress({ area, index });
 }
 
 /** Highest address a tag can have. R goes on above the user data: the timer and counter banks. */
@@ -35,6 +23,7 @@ export function lastIndex(area: MemArea, memory: MemoryConfig): number {
     memory_word: memory.internal16,
     input_reg: INPUT_REGISTERS,
     holding: 4096,
+    constant: 1,
   }[area];
   return Math.max(0, size - 1);
 }

@@ -7,13 +7,26 @@
  * TV/CV compile as holding addresses so MOVE/math can copy T/C → R.
  * Pure bit areas (I/Q/M) reject .bit syntax.
  */
-import type { Address, MemArea } from "../../../shared/lib/types";
+import type { Address, Controller, MemArea } from "../../../shared/lib/types";
+import { formatSiemens, parseSiemens } from "./siemensAddress";
+
+/**
+ * Notation of the open project. One value for the window, as only one project is
+ * open; the store sets it before it puts the project in.
+ */
+let notation: Controller = "plc_sim";
+
+export function setNotation(controller: Controller) {
+  notation = controller;
+}
+
+export const isSiemens = () => notation === "siemens";
 
 /** Must match backend `TIMER_HR_BASE` / `COUNTER_HR_BASE`. */
 export const TIMER_HR_BASE = 2048;
 export const COUNTER_HR_BASE = 3072;
 
-export type VarPrefix = "I" | "Q" | "M" | "R" | "MR" | "IW" | "TV" | "CV" | "T" | "C";
+export type VarPrefix = "I" | "Q" | "M" | "R" | "MR" | "IW" | "TV" | "CV" | "T" | "C" | "#";
 
 export interface ParsedVar {
   prefix: VarPrefix;
@@ -21,6 +34,12 @@ export interface ParsedVar {
   bit: number | null;
   address: Address;
   display: string;
+}
+
+/** Name of the memory of a timer or counter: T0, or its instance DB. */
+export function instanceName(letter: "T" | "C", n: number): string {
+  if (!isSiemens()) return `${letter}${n}`;
+  return `IEC_${letter === "T" ? "Timer" : "Counter"}_${n}_DB`;
 }
 
 export function timerValueAddress(n: number): Address {
@@ -58,6 +77,8 @@ export function prefixToArea(prefix: VarPrefix): MemArea {
       return "holding";
     case "IW":
       return "input_reg";
+    case "#":
+      return "constant";
   }
 }
 
@@ -75,6 +96,8 @@ export function areaToPrefix(area: MemArea, _hasBit: boolean): VarPrefix {
       return "R";
     case "input_reg":
       return "IW";
+    case "constant":
+      return "#";
   }
 }
 
@@ -99,6 +122,7 @@ function formatHolding(index: number, bit: number | null | undefined): string {
 
 export function formatAddress(addr: Address | null | undefined): string {
   if (!addr) return "—";
+  if (notation === "siemens") return formatSiemens(addr);
   const bit = addr.bit;
   switch (addr.area) {
     case "discrete":
@@ -111,15 +135,42 @@ export function formatAddress(addr: Address | null | undefined): string {
       return bit != null ? `MR${addr.index}.${bit}` : `MR${addr.index}`;
     case "holding":
       return formatHolding(addr.index, bit);
+    case "constant":
+      return String(addr.index);
     case "input_reg":
       return bit != null ? `IW${addr.index}.${bit}` : `IW${addr.index}`;
   }
 }
 
+/** Prefix that an address has in the notation of the PLC Sim. */
+function prefixOf(address: Address): VarPrefix {
+  if (address.area === "holding" && address.bit == null) {
+    const [timer, counter] = [address.index - TIMER_HR_BASE, address.index - COUNTER_HR_BASE];
+    if (timer >= 0 && timer < 512) return timer % 2 ? "T" : "TV";
+    if (counter >= 0 && counter < 512) return counter % 2 ? "C" : "CV";
+  }
+  return areaToPrefix(address.area, address.bit != null);
+}
+
+/** A whole number from 0 to 65535, also as 16#FF: an operand of a box. */
+export function parseConstant(raw: string): Address | null {
+  const text = raw.trim();
+  const hex = text.match(/^16#([\da-f]{1,4})$/i);
+  const index = hex ? parseInt(hex[1]!, 16) : /^\d{1,5}$/.test(text) ? Number(text) : NaN;
+  return index <= 65535 ? { area: "constant", index } : null;
+}
+
 /**
- * Parse: I0, Q1, M2, MR5, R10, R1.5, IW4, MW20, TV0, CV3, T0, C1, %I0
+ * Parse: I0, Q1, M2, MR5, R10, R1.5, IW4, MW20, TV0, CV3, T0, C1, %I0, and in a
+ * project for Siemens %I0.0, %MW10, %DB1.DBW4 and so on.
  */
-export function parseVarString(raw: string): ParsedVar | null {
+export function parseVarString(raw: string, controller: Controller = notation): ParsedVar | null {
+  if (controller === "siemens") {
+    const address = parseSiemens(raw);
+    if (!address) return null;
+    const { index, bit = null } = address;
+    return { prefix: prefixOf(address), index, bit: bit ?? null, address, display: formatSiemens(address) };
+  }
   const s = raw.trim().toUpperCase().replace(/^%/, "");
   // Longest tokens first: TV/CV/MR/IW/MW before T/C/M/I/R.
   const m = s.match(/^(TV|CV|MR|IW|MW|T|C|I|Q|M|R)(\d+)(?:\.(\d+))?$/);

@@ -16,7 +16,9 @@ use crate::plc::modbus_map::{
 use crate::plc::notation::{
     format_address, format_rung, is_bit_area, is_tag_name, parse, parse_address,
 };
+use crate::plc::siemens::format_siemens;
 use crate::plc::symbols::{address_text, DataType, PlcSymbol, SymbolTable};
+use crate::tia::service::TiaService;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -101,6 +103,8 @@ pub enum TagType {
     Bool,
     Word,
     Int,
+    #[serde(rename = "u_int")]
+    UInt,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -298,6 +302,7 @@ fn allocated(config: &MemoryConfig, area: MemArea) -> u16 {
         MemArea::Holding => config.data16,
         MemArea::MemoryWord => config.internal16,
         MemArea::InputReg => crate::plc::memory::INPUT_REGISTER_COUNT as u16,
+        MemArea::Constant => u16::MAX,
     }
 }
 
@@ -310,6 +315,9 @@ fn range_error(config: &MemoryConfig, a: &Address) -> Option<String> {
         };
         let number = (a.index - TIMER_HR_BASE) % (COUNTER_HR_BASE - TIMER_HR_BASE) / 2;
         return (number >= count).then(|| format!("{name}: only {count} {block} are allocated"));
+    }
+    if a.area == MemArea::Constant {
+        return None;
     }
     let count = allocated(config, a.area);
     let first = address_text(a.area, 0);
@@ -420,8 +428,12 @@ fn check_tags(tags: &[TagSpec], config: &MemoryConfig, out: &mut Checked) {
             (None | Some(TagType::Bool), true) => DataType::Bool,
             (None | Some(TagType::Word), false) => DataType::Word,
             (Some(TagType::Int), false) => DataType::Int,
+            (Some(TagType::UInt), false) => DataType::UInt,
             _ => {
-                out.error(&at, "I, Q and M are bool; the other areas are word or int");
+                out.error(
+                    &at,
+                    "I, Q and M are bool; the other areas are word, int or u_int",
+                );
                 continue;
             }
         };
@@ -563,7 +575,7 @@ fn check_map(spec: &MapSpec, out: &mut Checked) {
             MemArea::Coil | MemArea::MemoryBit => ModbusTable::Coil,
             MemArea::Discrete => ModbusTable::Discrete,
             MemArea::Holding | MemArea::MemoryWord => ModbusTable::Holding,
-            MemArea::InputReg => ModbusTable::InputReg,
+            MemArea::InputReg | MemArea::Constant => ModbusTable::InputReg,
         });
         let count = entry.count.unwrap_or(1);
         if !(1..=MAX_MAP_COUNT).contains(&count) {
@@ -814,8 +826,10 @@ fn lint(out: &mut Checked) {
                 }
                 continue;
             }
-            let known = matches!(a.area, MemArea::Discrete | MemArea::InputReg)
-                || written.contains(&key(&a))
+            let known = matches!(
+                a.area,
+                MemArea::Discrete | MemArea::InputReg | MemArea::Constant
+            ) || written.contains(&key(&a))
                 || from_clients.contains(&key(&a));
             if known || seeded.contains(&key(&a)) || !told.insert(name.clone()) {
                 continue;
@@ -879,6 +893,7 @@ fn read(memory: &PlcMemory, a: &Address) -> Option<u16> {
         MemArea::Holding => memory.get_holding(a.index).ok(),
         MemArea::InputReg => memory.get_input_reg(a.index).ok(),
         MemArea::MemoryWord => memory.get_memory_word(a.index).ok(),
+        MemArea::Constant => None,
     }
 }
 
@@ -1067,6 +1082,7 @@ pub struct Workshop {
     proposals: Mutex<Proposals>,
     /// One computation at a time, so that clients cannot take the processor.
     pub computing: tokio::sync::Semaphore,
+    pub tia: Arc<TiaService>,
 }
 
 impl Workshop {
@@ -1085,6 +1101,7 @@ impl Workshop {
             memory,
             proposals: Mutex::default(),
             computing: tokio::sync::Semaphore::new(1),
+            tia: TiaService::new(),
         })
     }
 
@@ -1098,13 +1115,24 @@ impl Workshop {
     pub fn current(&self) -> Value {
         let tags = self.symbols.list();
         let program = self.engine.program_snapshot();
+        // A project for Siemens is shown, and may be sent back, in that notation.
+        let siemens = self.tia.is_siemens();
+        let show = |a: &Address| siemens.then(|| format_siemens(a));
+        let text = |area, index| {
+            let a = Address {
+                area,
+                index,
+                bit: None,
+            };
+            show(&a).unwrap_or_else(|| address_text(area, index))
+        };
         let networks: Vec<Value> = program
             .iter()
             .flat_map(|p| &p.source.rungs)
             .map(|rung| {
                 json!({
                     "comment": clean_text(&rung.comment, MAX_TEXT),
-                    "logic": format_rung(rung, &|_| None),
+                    "logic": format_rung(rung, &show),
                     "enabled": rung.enabled,
                 })
             })
@@ -1114,7 +1142,7 @@ impl Workshop {
             .map(|t| {
                 json!({
                     "name": clean_text(&t.name, 80),
-                    "address": address_text(t.area, t.index),
+                    "address": text(t.area, t.index),
                     "type": t.data_type,
                     "comment": clean_text(&t.comment, MAX_TEXT),
                 })
@@ -1127,7 +1155,7 @@ impl Workshop {
             .filter(|e| e.enabled)
             .map(|e| {
                 json!({
-                    "plc": address_text(e.plc_area, e.plc_start),
+                    "plc": text(e.plc_area, e.plc_start),
                     "table": e.modbus_table,
                     "address": e.modbus_start,
                     "count": if e.mapping_type == MappingType::Direct { e.length } else { 1 },
@@ -1138,6 +1166,7 @@ impl Workshop {
             .collect();
         let config = self.allocation.get();
         json!({
+            "controller": if siemens { "siemens" } else { "plc_sim" },
             "program": program.map(|p| json!({
                 "name": clean_text(&p.name, 80),
                 "description": clean_text(&p.source.description, MAX_SUMMARY),

@@ -7,6 +7,7 @@
    * With `editable` it takes selection and drag & drop through `ladder`.
    * Without it (simulation, preview of a proposal) it is a drawing.
    */
+  import { plc } from "../../../shared/stores/plc.svelte";
   import { isModClick } from "../../../shared/lib/keys";
   import type {
     Address,
@@ -82,6 +83,8 @@
   const or = $derived(rung.or_branches ?? []);
   const split = $derived(splitRungElements(rung.elements ?? []));
   const empty = $derived(split.left.length + split.right.length + or.length === 0);
+  /** TIA Portal has something here that the editor cannot draw. */
+  const keptFromTia = $derived(!!plc.program.metadata?.[`tia:net:${rung.id}`]);
   const all = $derived(rungElements(rung));
   const anyActive = $derived(all.some((e) => isElementActive(e.id)));
   const troubles = $derived([
@@ -309,7 +312,11 @@
     <div class="body">
       <div class="rail" class:hot={online || anyActive}></div>
       <div class="flow">
-        {#if empty}
+        {#if empty && keptFromTia}
+          <div class="placeholder">
+            Sieć z TIA Portal, której edytor nie zna. Nie działa w symulacji, a przy transferze wróci bez zmian.
+          </div>
+        {:else if empty}
           <div class="placeholder">
             {editable ? "Pusta sieć. Przeciągnij tu instrukcję z paska albo naciśnij 1–8." : "Pusta sieć"}
           </div>

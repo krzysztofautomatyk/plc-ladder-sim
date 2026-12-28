@@ -327,6 +327,25 @@ impl LastSaved {
     }
 }
 
+/// Shows a file in its folder.
+pub fn show_path(path: &Path) -> Result<(), String> {
+    run(&mut show_command(path))
+}
+
+/// Opens a file with its own program, as a double click does. Only for a path that the
+/// application has made itself.
+pub fn open_path(path: &Path) -> Result<(), String> {
+    let mut command = if cfg!(windows) {
+        // Not `cmd /c start`: that would read `&` in a name as a command.
+        Command::new("explorer")
+    } else if cfg!(target_os = "macos") {
+        Command::new("open")
+    } else {
+        Command::new("xdg-open")
+    };
+    run(command.arg(path))
+}
+
 pub fn show(last: &LastSaved) -> Result<(), String> {
     let path = last.0.lock().clone().ok_or("nothing has been saved yet")?;
     if !path.is_file() {

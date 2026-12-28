@@ -272,6 +272,7 @@ impl PlcMemory {
                 MemArea::Holding => self.get_holding(index).map(PointValue::Word),
                 MemArea::InputReg => self.get_input_reg(index).map(PointValue::Word),
                 MemArea::MemoryWord => self.get_memory_word(index).map(PointValue::Word),
+                MemArea::Constant => Err(MemoryError::NotMemory),
             })
             .collect();
         let scan_end = self.last_scan_end.load(Ordering::SeqCst);
@@ -305,6 +306,8 @@ impl PlcMemory {
             MemArea::InputReg => ("input_register", INPUT_REGISTER_COUNT),
             MemArea::MemoryBit => ("memory_bit", MEMORY_BIT_COUNT),
             MemArea::MemoryWord => ("memory_word", MEMORY_WORD_COUNT),
+            // No index is inside it, so nothing can force a constant.
+            MemArea::Constant => ("constant", 0),
         }
     }
 
@@ -945,6 +948,8 @@ pub enum MemoryError {
     InvalidForceValue { area: &'static str, value: u16 },
     #[error("invalid force bit {bit} for {area}")]
     InvalidForceBit { area: &'static str, bit: u8 },
+    #[error("a constant is not in the memory")]
+    NotMemory,
 }
 
 #[cfg(test)]

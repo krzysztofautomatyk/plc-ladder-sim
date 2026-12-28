@@ -8,6 +8,7 @@ pub mod memory;
 pub mod modbus;
 pub mod modbus_map;
 pub mod notation;
+pub mod siemens;
 pub mod symbols;
 pub mod trace;
 pub mod write_log;

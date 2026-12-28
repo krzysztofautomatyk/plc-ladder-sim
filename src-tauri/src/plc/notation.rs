@@ -10,6 +10,7 @@
 
 use super::compiler::{Address, CmpOp, LadderElement, MathOp, MemArea, Rung};
 use super::memory::{COUNTER_HR_BASE, COUNTER_INSTANCE_COUNT, TIMER_HR_BASE, TIMER_INSTANCE_COUNT};
+use super::siemens::parse_siemens;
 
 /// Words that cannot name a tag.
 const RESERVED: [&str; 18] = [
@@ -32,8 +33,24 @@ type Parsed<T> = Result<T, NotationError>;
 
 /// `I0`, `Q1`, `M2`, `R10`, `R1.5`, `MR3`, `IW4`, the done bits `T0` and `C1` and
 /// the current values `TV0` and `CV1`.
+///
+/// With `%` it is the notation of Siemens, see `siemens`: `IW4` is input register 4,
+/// but `%IW4` is the word at byte 4.
 pub fn parse_address(text: &str) -> Option<Address> {
-    let text = text.strip_prefix('%').unwrap_or(text);
+    match text.strip_prefix('%') {
+        Some(bare) => parse_siemens(text).or_else(|| parse_own(bare)),
+        // The names of the instance DBs are the same in both notations.
+        None if text
+            .get(..4)
+            .is_some_and(|p| p.eq_ignore_ascii_case("IEC_")) =>
+        {
+            parse_siemens(text)
+        }
+        None => parse_own(text),
+    }
+}
+
+fn parse_own(text: &str) -> Option<Address> {
     let digits = text.find(|c: char| c.is_ascii_digit())?;
     let (prefix, rest) = text.split_at(digits);
     let (index, bit) = match rest.split_once('.') {
@@ -87,6 +104,7 @@ pub fn format_address(a: &Address) -> String {
         MemArea::MemoryBit => "M",
         MemArea::MemoryWord => "MR",
         MemArea::InputReg => "IW",
+        MemArea::Constant => "",
         MemArea::Holding => {
             if a.bit.is_none() {
                 for (base, count, value, done) in [
@@ -601,15 +619,24 @@ impl Reader<'_> {
     }
 
     fn address(&mut self) -> Parsed<Address> {
-        let word =
-            match self.peek() {
-                Some(Token::Word(word)) => word.clone(),
-                Some(Token::Number(..)) => return self.fail(
-                    "there are no constants in a network; keep the value in a register and give \
-                     it in initialValues",
-                ),
-                _ => return self.fail("expected an address such as I0 or the name of a tag"),
-            };
+        let word = match self.peek() {
+            Some(Token::Word(word)) => word.clone(),
+            Some(&Token::Number(value, false)) => match u16::try_from(value) {
+                Ok(index) => {
+                    self.next += 1;
+                    return Ok(Address {
+                        area: MemArea::Constant,
+                        index,
+                        bit: None,
+                    });
+                }
+                Err(_) => return self.fail("a constant is at most 65535"),
+            },
+            Some(Token::Number(..)) => {
+                return self.fail("a time stands only in a timer; give the number of ms")
+            }
+            _ => return self.fail("expected an address such as I0 or the name of a tag"),
+        };
         match parse_address(&word).or_else(|| (self.resolve)(&word)) {
             Some(address) => {
                 self.next += 1;
@@ -626,6 +653,10 @@ impl Reader<'_> {
         let start = self.next;
         let address = self.address()?;
         let name = format_address(&address);
+        if address.area == MemArea::Constant {
+            self.next = start;
+            return self.fail(format!("nothing can be written to the constant {name}"));
+        }
         if address.area == MemArea::InputReg || name.starts_with(['T', 'C']) {
             self.next = start;
             return self.fail(format!(
@@ -876,7 +907,9 @@ mod tests {
             ("I0", 3, "does nothing"),
             ("I0 -> ", 7, "expected an address"),
             ("I0 -> Q0 Q1", 10, "end of the network"),
-            ("R1 > 100 -> Q0", 6, "no constants"),
+            ("R1 > 70000 -> Q0", 6, "at most 65535"),
+            ("R1 > 5s -> Q0", 6, "number of ms"),
+            ("I0 -> MOVE(R1, 5)", 16, "the constant 5"),
             ("I0 & SET(Q0) -> Q1", 6, "after `->`"),
             ("I0 -> TON(T0, 5s)", 7, "before `->`"),
             ("I0 & TON(C0, 5s) -> Q0", 10, "T0 to T255"),

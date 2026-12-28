@@ -1,0 +1,1905 @@
+{
+  "name": "Przepompownia_sciekow",
+  "programs": [
+    {
+      "id": "main",
+      "name": "Main",
+      "kind": "main",
+      "description": "Przepompownia ścieków z dwiema pompami. Wywołuje bloki po kolei w każdym cyklu.",
+      "calls": [
+        "station_fc1",
+        "station_fc2",
+        "station_fc3",
+        "station_fc4"
+      ],
+      "program": {
+        "name": "Main",
+        "version": "1.0.0",
+        "description": "Przepompownia ścieków z dwiema pompami. Wywołuje bloki po kolei w każdym cyklu.",
+        "rungs": [],
+        "metadata": {}
+      }
+    },
+    {
+      "id": "station_fc1",
+      "name": "Symulacja_zbiornika",
+      "kind": "program",
+      "description": "Zbiornik na niby: pozwala sprawdzić program bez obiektu. Na obiekcie ustaw Symulacja = 0.",
+      "calls": [],
+      "program": {
+        "name": "Symulacja_zbiornika",
+        "version": "1.0.0",
+        "description": "Zbiornik na niby: pozwala sprawdzić program bez obiektu. Na obiekcie ustaw Symulacja = 0.",
+        "rungs": [
+          {
+            "id": "station_1_1",
+            "comment": "Takt co 0,5 s",
+            "elements": [
+              {
+                "type": "compare",
+                "id": "station_1_1_1",
+                "op": "eq",
+                "a": {
+                  "area": "holding",
+                  "index": 0
+                },
+                "b": {
+                  "area": "constant",
+                  "index": 1
+                }
+              },
+              {
+                "type": "contact_nc",
+                "id": "station_1_1_2",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 16
+                }
+              },
+              {
+                "type": "ton",
+                "id": "station_1_1_3",
+                "preset_ms": 500,
+                "timer_index": 0,
+                "done_address": null
+              },
+              {
+                "type": "coil",
+                "id": "station_1_1_4",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 16
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_1_2",
+            "comment": "Dopływ ścieków",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_1_2_1",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 16
+                }
+              },
+              {
+                "type": "compare",
+                "id": "station_1_2_2",
+                "op": "lt",
+                "a": {
+                  "area": "holding",
+                  "index": 1
+                },
+                "b": {
+                  "area": "holding",
+                  "index": 8
+                }
+              },
+              {
+                "type": "math",
+                "id": "station_1_2_3",
+                "op": "add",
+                "a": {
+                  "area": "holding",
+                  "index": 1
+                },
+                "b": {
+                  "area": "holding",
+                  "index": 6
+                },
+                "dest": {
+                  "area": "holding",
+                  "index": 1
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_1_3",
+            "comment": "Pompa 1 obniża poziom",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_1_3_1",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 16
+                }
+              },
+              {
+                "type": "contact_no",
+                "id": "station_1_3_2",
+                "address": {
+                  "area": "coil",
+                  "index": 0
+                }
+              },
+              {
+                "type": "compare",
+                "id": "station_1_3_3",
+                "op": "ge",
+                "a": {
+                  "area": "holding",
+                  "index": 1
+                },
+                "b": {
+                  "area": "holding",
+                  "index": 7
+                }
+              },
+              {
+                "type": "math",
+                "id": "station_1_3_4",
+                "op": "sub",
+                "a": {
+                  "area": "holding",
+                  "index": 1
+                },
+                "b": {
+                  "area": "holding",
+                  "index": 7
+                },
+                "dest": {
+                  "area": "holding",
+                  "index": 1
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_1_4",
+            "comment": "Pompa 2 obniża poziom",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_1_4_1",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 16
+                }
+              },
+              {
+                "type": "contact_no",
+                "id": "station_1_4_2",
+                "address": {
+                  "area": "coil",
+                  "index": 1
+                }
+              },
+              {
+                "type": "compare",
+                "id": "station_1_4_3",
+                "op": "ge",
+                "a": {
+                  "area": "holding",
+                  "index": 1
+                },
+                "b": {
+                  "area": "holding",
+                  "index": 7
+                }
+              },
+              {
+                "type": "math",
+                "id": "station_1_4_4",
+                "op": "sub",
+                "a": {
+                  "area": "holding",
+                  "index": 1
+                },
+                "b": {
+                  "area": "holding",
+                  "index": 7
+                },
+                "dest": {
+                  "area": "holding",
+                  "index": 1
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          }
+        ],
+        "metadata": {}
+      }
+    },
+    {
+      "id": "station_fc2",
+      "name": "Pomiary",
+      "kind": "program",
+      "description": "Skalowanie sondy i potwierdzenia pracy pomp.",
+      "calls": [],
+      "program": {
+        "name": "Pomiary",
+        "version": "1.0.0",
+        "description": "Skalowanie sondy i potwierdzenia pracy pomp.",
+        "rungs": [
+          {
+            "id": "station_2_1",
+            "comment": "Sonda 0-27648 na 0-400 cm",
+            "elements": [
+              {
+                "type": "compare",
+                "id": "station_2_1_1",
+                "op": "eq",
+                "a": {
+                  "area": "holding",
+                  "index": 0
+                },
+                "b": {
+                  "area": "constant",
+                  "index": 0
+                }
+              },
+              {
+                "type": "compare",
+                "id": "station_2_1_2",
+                "op": "ge",
+                "a": {
+                  "area": "input_reg",
+                  "index": 32
+                },
+                "b": {
+                  "area": "constant",
+                  "index": 0
+                }
+              },
+              {
+                "type": "math",
+                "id": "station_2_1_3",
+                "op": "div",
+                "a": {
+                  "area": "input_reg",
+                  "index": 32
+                },
+                "b": {
+                  "area": "constant",
+                  "index": 69
+                },
+                "dest": {
+                  "area": "holding",
+                  "index": 1
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_2_2",
+            "comment": "Pompa 1 pracuje",
+            "elements": [
+              {
+                "type": "coil",
+                "id": "station_2_2_6",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 8
+                }
+              }
+            ],
+            "or_branches": [
+              [
+                {
+                  "type": "compare",
+                  "id": "station_2_2_2",
+                  "op": "eq",
+                  "a": {
+                    "area": "holding",
+                    "index": 0
+                  },
+                  "b": {
+                    "area": "constant",
+                    "index": 1
+                  }
+                },
+                {
+                  "type": "contact_no",
+                  "id": "station_2_2_3",
+                  "address": {
+                    "area": "coil",
+                    "index": 0
+                  }
+                }
+              ],
+              [
+                {
+                  "type": "compare",
+                  "id": "station_2_2_4",
+                  "op": "eq",
+                  "a": {
+                    "area": "holding",
+                    "index": 0
+                  },
+                  "b": {
+                    "area": "constant",
+                    "index": 0
+                  }
+                },
+                {
+                  "type": "contact_no",
+                  "id": "station_2_2_5",
+                  "address": {
+                    "area": "discrete",
+                    "index": 6
+                  }
+                }
+              ]
+            ],
+            "enabled": true
+          },
+          {
+            "id": "station_2_3",
+            "comment": "Pompa 2 pracuje",
+            "elements": [
+              {
+                "type": "coil",
+                "id": "station_2_3_6",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 9
+                }
+              }
+            ],
+            "or_branches": [
+              [
+                {
+                  "type": "compare",
+                  "id": "station_2_3_2",
+                  "op": "eq",
+                  "a": {
+                    "area": "holding",
+                    "index": 0
+                  },
+                  "b": {
+                    "area": "constant",
+                    "index": 1
+                  }
+                },
+                {
+                  "type": "contact_no",
+                  "id": "station_2_3_3",
+                  "address": {
+                    "area": "coil",
+                    "index": 1
+                  }
+                }
+              ],
+              [
+                {
+                  "type": "compare",
+                  "id": "station_2_3_4",
+                  "op": "eq",
+                  "a": {
+                    "area": "holding",
+                    "index": 0
+                  },
+                  "b": {
+                    "area": "constant",
+                    "index": 0
+                  }
+                },
+                {
+                  "type": "contact_no",
+                  "id": "station_2_3_5",
+                  "address": {
+                    "area": "discrete",
+                    "index": 7
+                  }
+                }
+              ]
+            ],
+            "enabled": true
+          }
+        ],
+        "metadata": {}
+      }
+    },
+    {
+      "id": "station_fc3",
+      "name": "Sterowanie_pomp",
+      "kind": "program",
+      "description": "Pompowanie między poziomami, praca naprzemienna i pomoc drugiej pompy.",
+      "calls": [],
+      "program": {
+        "name": "Sterowanie_pomp",
+        "version": "1.0.0",
+        "description": "Pompowanie między poziomami, praca naprzemienna i pomoc drugiej pompy.",
+        "rungs": [
+          {
+            "id": "station_3_1",
+            "comment": "Poziom wysoki: zacznij pompować",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_3_1_1",
+                "address": {
+                  "area": "discrete",
+                  "index": 0
+                }
+              },
+              {
+                "type": "compare",
+                "id": "station_3_1_2",
+                "op": "ge",
+                "a": {
+                  "area": "holding",
+                  "index": 1
+                },
+                "b": {
+                  "area": "holding",
+                  "index": 2
+                }
+              },
+              {
+                "type": "coil_set",
+                "id": "station_3_1_3",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 0
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_3_2",
+            "comment": "Poziom niski albo tryb ręczny: przestań",
+            "elements": [
+              {
+                "type": "coil_reset",
+                "id": "station_3_2_4",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 0
+                }
+              }
+            ],
+            "or_branches": [
+              [
+                {
+                  "type": "compare",
+                  "id": "station_3_2_2",
+                  "op": "le",
+                  "a": {
+                    "area": "holding",
+                    "index": 1
+                  },
+                  "b": {
+                    "area": "holding",
+                    "index": 3
+                  }
+                }
+              ],
+              [
+                {
+                  "type": "contact_nc",
+                  "id": "station_3_2_3",
+                  "address": {
+                    "area": "discrete",
+                    "index": 0
+                  }
+                }
+              ]
+            ],
+            "enabled": true
+          },
+          {
+            "id": "station_3_3",
+            "comment": "Jedna pompa nie nadąża",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_3_3_1",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 0
+                }
+              },
+              {
+                "type": "compare",
+                "id": "station_3_3_2",
+                "op": "ge",
+                "a": {
+                  "area": "holding",
+                  "index": 1
+                },
+                "b": {
+                  "area": "holding",
+                  "index": 4
+                }
+              },
+              {
+                "type": "coil_set",
+                "id": "station_3_3_3",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 1
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_3_4",
+            "comment": "Koniec pompowania zwalnia drugą pompę",
+            "elements": [
+              {
+                "type": "contact_nc",
+                "id": "station_3_4_1",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 0
+                }
+              },
+              {
+                "type": "coil_reset",
+                "id": "station_3_4_2",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 1
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_3_5",
+            "comment": "Druga pompa rusza 2 s później",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_3_5_1",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 1
+                }
+              },
+              {
+                "type": "ton",
+                "id": "station_3_5_2",
+                "preset_ms": 2000,
+                "timer_index": 1,
+                "done_address": null
+              },
+              {
+                "type": "coil",
+                "id": "station_3_5_3",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 2
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_3_6",
+            "comment": "Po każdym cyklu zmiana kolejności: na pompę 2",
+            "elements": [
+              {
+                "type": "contact_falling",
+                "id": "station_3_6_1",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 0
+                }
+              },
+              {
+                "type": "contact_nc",
+                "id": "station_3_6_2",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 3
+                }
+              },
+              {
+                "type": "coil_set",
+                "id": "station_3_6_3",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 4
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_3_7",
+            "comment": "Po każdym cyklu zmiana kolejności: na pompę 1",
+            "elements": [
+              {
+                "type": "contact_falling",
+                "id": "station_3_7_1",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 0
+                }
+              },
+              {
+                "type": "contact_no",
+                "id": "station_3_7_2",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 3
+                }
+              },
+              {
+                "type": "coil_reset",
+                "id": "station_3_7_3",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 3
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_3_8",
+            "comment": "Zapamiętaj nową kolejność",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_3_8_1",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 4
+                }
+              },
+              {
+                "type": "coil_set",
+                "id": "station_3_8_2",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 3
+                }
+              },
+              {
+                "type": "coil_reset",
+                "id": "station_3_8_3",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 4
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_3_9",
+            "comment": "Pompa 1",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_3_9_9",
+                "address": {
+                  "area": "discrete",
+                  "index": 2
+                }
+              },
+              {
+                "type": "contact_nc",
+                "id": "station_3_9_10",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 10
+                }
+              },
+              {
+                "type": "contact_no",
+                "id": "station_3_9_11",
+                "address": {
+                  "area": "discrete",
+                  "index": 5
+                }
+              },
+              {
+                "type": "coil",
+                "id": "station_3_9_12",
+                "address": {
+                  "area": "coil",
+                  "index": 0
+                }
+              }
+            ],
+            "or_branches": [
+              [
+                {
+                  "type": "contact_no",
+                  "id": "station_3_9_2",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 0
+                  }
+                },
+                {
+                  "type": "contact_nc",
+                  "id": "station_3_9_3",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 3
+                  }
+                }
+              ],
+              [
+                {
+                  "type": "contact_no",
+                  "id": "station_3_9_4",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 0
+                  }
+                },
+                {
+                  "type": "contact_no",
+                  "id": "station_3_9_5",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 11
+                  }
+                }
+              ],
+              [
+                {
+                  "type": "contact_no",
+                  "id": "station_3_9_6",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 2
+                  }
+                }
+              ],
+              [
+                {
+                  "type": "contact_nc",
+                  "id": "station_3_9_7",
+                  "address": {
+                    "area": "discrete",
+                    "index": 0
+                  }
+                },
+                {
+                  "type": "contact_no",
+                  "id": "station_3_9_8",
+                  "address": {
+                    "area": "discrete",
+                    "index": 8
+                  }
+                }
+              ]
+            ],
+            "enabled": true
+          },
+          {
+            "id": "station_3_10",
+            "comment": "Pompa 2",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_3_10_9",
+                "address": {
+                  "area": "discrete",
+                  "index": 3
+                }
+              },
+              {
+                "type": "contact_nc",
+                "id": "station_3_10_10",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 11
+                }
+              },
+              {
+                "type": "contact_no",
+                "id": "station_3_10_11",
+                "address": {
+                  "area": "discrete",
+                  "index": 5
+                }
+              },
+              {
+                "type": "coil",
+                "id": "station_3_10_12",
+                "address": {
+                  "area": "coil",
+                  "index": 1
+                }
+              }
+            ],
+            "or_branches": [
+              [
+                {
+                  "type": "contact_no",
+                  "id": "station_3_10_2",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 0
+                  }
+                },
+                {
+                  "type": "contact_no",
+                  "id": "station_3_10_3",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 3
+                  }
+                }
+              ],
+              [
+                {
+                  "type": "contact_no",
+                  "id": "station_3_10_4",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 0
+                  }
+                },
+                {
+                  "type": "contact_no",
+                  "id": "station_3_10_5",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 10
+                  }
+                }
+              ],
+              [
+                {
+                  "type": "contact_no",
+                  "id": "station_3_10_6",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 2
+                  }
+                }
+              ],
+              [
+                {
+                  "type": "contact_nc",
+                  "id": "station_3_10_7",
+                  "address": {
+                    "area": "discrete",
+                    "index": 0
+                  }
+                },
+                {
+                  "type": "contact_no",
+                  "id": "station_3_10_8",
+                  "address": {
+                    "area": "discrete",
+                    "index": 9
+                  }
+                }
+              ]
+            ],
+            "enabled": true
+          }
+        ],
+        "metadata": {}
+      }
+    },
+    {
+      "id": "station_fc4",
+      "name": "Alarmy",
+      "kind": "program",
+      "description": "Awarie pomp i poziomu zostają do skasowania przyciskiem Reset.",
+      "calls": [],
+      "program": {
+        "name": "Alarmy",
+        "version": "1.0.0",
+        "description": "Awarie pomp i poziomu zostają do skasowania przyciskiem Reset.",
+        "rungs": [
+          {
+            "id": "station_4_1",
+            "comment": "Zadziałał termik pompy 1",
+            "elements": [
+              {
+                "type": "contact_nc",
+                "id": "station_4_1_1",
+                "address": {
+                  "area": "discrete",
+                  "index": 2
+                }
+              },
+              {
+                "type": "coil_set",
+                "id": "station_4_1_2",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 10
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_4_2",
+            "comment": "Zadziałał termik pompy 2",
+            "elements": [
+              {
+                "type": "contact_nc",
+                "id": "station_4_2_1",
+                "address": {
+                  "area": "discrete",
+                  "index": 3
+                }
+              },
+              {
+                "type": "coil_set",
+                "id": "station_4_2_2",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 11
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_4_3",
+            "comment": "Brak potwierdzenia pompy 1 przez 3 s",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_4_3_1",
+                "address": {
+                  "area": "coil",
+                  "index": 0
+                }
+              },
+              {
+                "type": "contact_nc",
+                "id": "station_4_3_2",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 8
+                }
+              },
+              {
+                "type": "ton",
+                "id": "station_4_3_3",
+                "preset_ms": 3000,
+                "timer_index": 2,
+                "done_address": null
+              },
+              {
+                "type": "coil_set",
+                "id": "station_4_3_4",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 10
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_4_4",
+            "comment": "Brak potwierdzenia pompy 2 przez 3 s",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_4_4_1",
+                "address": {
+                  "area": "coil",
+                  "index": 1
+                }
+              },
+              {
+                "type": "contact_nc",
+                "id": "station_4_4_2",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 9
+                }
+              },
+              {
+                "type": "ton",
+                "id": "station_4_4_3",
+                "preset_ms": 3000,
+                "timer_index": 3,
+                "done_address": null
+              },
+              {
+                "type": "coil_set",
+                "id": "station_4_4_4",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 11
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_4_5",
+            "comment": "Poziom alarmowy przez 2 s",
+            "elements": [
+              {
+                "type": "ton",
+                "id": "station_4_5_4",
+                "preset_ms": 2000,
+                "timer_index": 4,
+                "done_address": null
+              },
+              {
+                "type": "coil_set",
+                "id": "station_4_5_5",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 12
+                }
+              }
+            ],
+            "or_branches": [
+              [
+                {
+                  "type": "compare",
+                  "id": "station_4_5_2",
+                  "op": "ge",
+                  "a": {
+                    "area": "holding",
+                    "index": 1
+                  },
+                  "b": {
+                    "area": "holding",
+                    "index": 5
+                  }
+                }
+              ],
+              [
+                {
+                  "type": "contact_no",
+                  "id": "station_4_5_3",
+                  "address": {
+                    "area": "discrete",
+                    "index": 4
+                  }
+                }
+              ]
+            ],
+            "enabled": true
+          },
+          {
+            "id": "station_4_6",
+            "comment": "Kasowanie awarii pompy 1",
+            "elements": [
+              {
+                "type": "contact_rising",
+                "id": "station_4_6_1",
+                "address": {
+                  "area": "discrete",
+                  "index": 1
+                }
+              },
+              {
+                "type": "contact_no",
+                "id": "station_4_6_2",
+                "address": {
+                  "area": "discrete",
+                  "index": 2
+                }
+              },
+              {
+                "type": "coil_reset",
+                "id": "station_4_6_3",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 10
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_4_7",
+            "comment": "Kasowanie awarii pompy 2",
+            "elements": [
+              {
+                "type": "contact_rising",
+                "id": "station_4_7_1",
+                "address": {
+                  "area": "discrete",
+                  "index": 1
+                }
+              },
+              {
+                "type": "contact_no",
+                "id": "station_4_7_2",
+                "address": {
+                  "area": "discrete",
+                  "index": 3
+                }
+              },
+              {
+                "type": "coil_reset",
+                "id": "station_4_7_3",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 11
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_4_8",
+            "comment": "Kasowanie alarmu poziomu",
+            "elements": [
+              {
+                "type": "contact_rising",
+                "id": "station_4_8_1",
+                "address": {
+                  "area": "discrete",
+                  "index": 1
+                }
+              },
+              {
+                "type": "compare",
+                "id": "station_4_8_2",
+                "op": "lt",
+                "a": {
+                  "area": "holding",
+                  "index": 1
+                },
+                "b": {
+                  "area": "holding",
+                  "index": 5
+                }
+              },
+              {
+                "type": "contact_nc",
+                "id": "station_4_8_3",
+                "address": {
+                  "area": "discrete",
+                  "index": 4
+                }
+              },
+              {
+                "type": "coil_reset",
+                "id": "station_4_8_4",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 12
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_4_9",
+            "comment": "Awaria zbiorcza",
+            "elements": [
+              {
+                "type": "coil",
+                "id": "station_4_9_5",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 18
+                }
+              }
+            ],
+            "or_branches": [
+              [
+                {
+                  "type": "contact_no",
+                  "id": "station_4_9_2",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 10
+                  }
+                }
+              ],
+              [
+                {
+                  "type": "contact_no",
+                  "id": "station_4_9_3",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 11
+                  }
+                }
+              ],
+              [
+                {
+                  "type": "contact_no",
+                  "id": "station_4_9_4",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 12
+                  }
+                }
+              ]
+            ],
+            "enabled": true
+          },
+          {
+            "id": "station_4_10",
+            "comment": "Miganie co 0,5 s: przerwa",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_4_10_1",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 18
+                }
+              },
+              {
+                "type": "contact_nc",
+                "id": "station_4_10_2",
+                "address": {
+                  "area": "holding",
+                  "index": 2061
+                }
+              },
+              {
+                "type": "ton",
+                "id": "station_4_10_3",
+                "preset_ms": 500,
+                "timer_index": 5,
+                "done_address": null
+              },
+              {
+                "type": "coil",
+                "id": "station_4_10_4",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 17
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_4_11",
+            "comment": "Miganie co 0,5 s: światło",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_4_11_1",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 17
+                }
+              },
+              {
+                "type": "ton",
+                "id": "station_4_11_2",
+                "preset_ms": 500,
+                "timer_index": 6,
+                "done_address": null
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_4_12",
+            "comment": "Lampa awarii",
+            "elements": [
+              {
+                "type": "contact_no",
+                "id": "station_4_12_1",
+                "address": {
+                  "area": "memory_bit",
+                  "index": 17
+                }
+              },
+              {
+                "type": "coil",
+                "id": "station_4_12_2",
+                "address": {
+                  "area": "coil",
+                  "index": 3
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_4_13",
+            "comment": "Lampa pracy",
+            "elements": [
+              {
+                "type": "coil",
+                "id": "station_4_13_4",
+                "address": {
+                  "area": "coil",
+                  "index": 2
+                }
+              }
+            ],
+            "or_branches": [
+              [
+                {
+                  "type": "contact_no",
+                  "id": "station_4_13_2",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 8
+                  }
+                }
+              ],
+              [
+                {
+                  "type": "contact_no",
+                  "id": "station_4_13_3",
+                  "address": {
+                    "area": "memory_bit",
+                    "index": 9
+                  }
+                }
+              ]
+            ],
+            "enabled": true
+          },
+          {
+            "id": "station_4_14",
+            "comment": "Licznik załączeń pompy 1",
+            "elements": [
+              {
+                "type": "contact_rising",
+                "id": "station_4_14_1",
+                "address": {
+                  "area": "coil",
+                  "index": 0
+                }
+              },
+              {
+                "type": "ctu",
+                "id": "station_4_14_2",
+                "preset": 32000,
+                "counter_index": 0,
+                "done_address": null,
+                "reset_address": {
+                  "area": "memory_bit",
+                  "index": 19
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_4_15",
+            "comment": "Licznik załączeń pompy 2",
+            "elements": [
+              {
+                "type": "contact_rising",
+                "id": "station_4_15_1",
+                "address": {
+                  "area": "coil",
+                  "index": 1
+                }
+              },
+              {
+                "type": "ctu",
+                "id": "station_4_15_2",
+                "preset": 32000,
+                "counter_index": 1,
+                "done_address": null,
+                "reset_address": {
+                  "area": "memory_bit",
+                  "index": 19
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          },
+          {
+            "id": "station_4_16",
+            "comment": "Liczniki dla wizualizacji",
+            "elements": [
+              {
+                "type": "move",
+                "id": "station_4_16_1",
+                "source": {
+                  "area": "holding",
+                  "index": 3072
+                },
+                "dest": {
+                  "area": "holding",
+                  "index": 9
+                }
+              },
+              {
+                "type": "move",
+                "id": "station_4_16_2",
+                "source": {
+                  "area": "holding",
+                  "index": 3074
+                },
+                "dest": {
+                  "area": "holding",
+                  "index": 10
+                }
+              }
+            ],
+            "or_branches": [],
+            "enabled": true
+          }
+        ],
+        "metadata": {}
+      }
+    }
+  ],
+  "tags": [
+    {
+      "id": "station_tryb_auto",
+      "name": "Tryb_auto",
+      "area": "discrete",
+      "index": 0,
+      "data_type": "bool",
+      "comment": "Przełącznik: 1 = automatyka, 0 = ręcznie",
+      "address_display": "%I0.0"
+    },
+    {
+      "id": "station_reset",
+      "name": "Reset",
+      "area": "discrete",
+      "index": 1,
+      "data_type": "bool",
+      "comment": "Przycisk kasowania awarii",
+      "address_display": "%I0.1"
+    },
+    {
+      "id": "station_p1_termik_ok",
+      "name": "P1_termik_OK",
+      "area": "discrete",
+      "index": 2,
+      "data_type": "bool",
+      "comment": "Zabezpieczenie silnika pompy 1, 1 = sprawne",
+      "address_display": "%I0.2"
+    },
+    {
+      "id": "station_p2_termik_ok",
+      "name": "P2_termik_OK",
+      "area": "discrete",
+      "index": 3,
+      "data_type": "bool",
+      "comment": "Zabezpieczenie silnika pompy 2, 1 = sprawne",
+      "address_display": "%I0.3"
+    },
+    {
+      "id": "station_plywak_max",
+      "name": "Plywak_max",
+      "area": "discrete",
+      "index": 4,
+      "data_type": "bool",
+      "comment": "Pływak poziomu maksymalnego, 1 = zalewa",
+      "address_display": "%I0.4"
+    },
+    {
+      "id": "station_suchobieg_ok",
+      "name": "Suchobieg_OK",
+      "area": "discrete",
+      "index": 5,
+      "data_type": "bool",
+      "comment": "Czujnik suchobiegu, 1 = pompy zalane",
+      "address_display": "%I0.5"
+    },
+    {
+      "id": "station_p1_stycznik",
+      "name": "P1_stycznik",
+      "area": "discrete",
+      "index": 6,
+      "data_type": "bool",
+      "comment": "Potwierdzenie stycznika pompy 1",
+      "address_display": "%I0.6"
+    },
+    {
+      "id": "station_p2_stycznik",
+      "name": "P2_stycznik",
+      "area": "discrete",
+      "index": 7,
+      "data_type": "bool",
+      "comment": "Potwierdzenie stycznika pompy 2",
+      "address_display": "%I0.7"
+    },
+    {
+      "id": "station_p1_recznie",
+      "name": "P1_recznie",
+      "area": "discrete",
+      "index": 8,
+      "data_type": "bool",
+      "comment": "Praca ręczna pompy 1",
+      "address_display": "%I1.0"
+    },
+    {
+      "id": "station_p2_recznie",
+      "name": "P2_recznie",
+      "area": "discrete",
+      "index": 9,
+      "data_type": "bool",
+      "comment": "Praca ręczna pompy 2",
+      "address_display": "%I1.1"
+    },
+    {
+      "id": "station_pompa_1",
+      "name": "Pompa_1",
+      "area": "coil",
+      "index": 0,
+      "data_type": "bool",
+      "comment": "Stycznik pompy 1",
+      "address_display": "%Q0.0"
+    },
+    {
+      "id": "station_pompa_2",
+      "name": "Pompa_2",
+      "area": "coil",
+      "index": 1,
+      "data_type": "bool",
+      "comment": "Stycznik pompy 2",
+      "address_display": "%Q0.1"
+    },
+    {
+      "id": "station_lampa_praca",
+      "name": "Lampa_praca",
+      "area": "coil",
+      "index": 2,
+      "data_type": "bool",
+      "comment": "Pracuje przynajmniej jedna pompa",
+      "address_display": "%Q0.2"
+    },
+    {
+      "id": "station_lampa_awaria",
+      "name": "Lampa_awaria",
+      "area": "coil",
+      "index": 3,
+      "data_type": "bool",
+      "comment": "Awaria zbiorcza, miga do skasowania",
+      "address_display": "%Q0.3"
+    },
+    {
+      "id": "station_poziom_wejscie",
+      "name": "Poziom_wejscie",
+      "area": "input_reg",
+      "index": 32,
+      "data_type": "int",
+      "comment": "Sonda poziomu 4-20 mA, 0-27648",
+      "address_display": "%IW64"
+    },
+    {
+      "id": "station_zadanie_pompowania",
+      "name": "Zadanie_pompowania",
+      "area": "memory_bit",
+      "index": 0,
+      "data_type": "bool",
+      "comment": "Zbiornik ma być opróżniany",
+      "address_display": "%M0.0"
+    },
+    {
+      "id": "station_druga_pompa",
+      "name": "Druga_pompa",
+      "area": "memory_bit",
+      "index": 1,
+      "data_type": "bool",
+      "comment": "Jedna pompa nie nadąża",
+      "address_display": "%M0.1"
+    },
+    {
+      "id": "station_druga_zgoda",
+      "name": "Druga_zgoda",
+      "area": "memory_bit",
+      "index": 2,
+      "data_type": "bool",
+      "comment": "Druga pompa po opóźnieniu rozruchu",
+      "address_display": "%M0.2"
+    },
+    {
+      "id": "station_kolej_p2",
+      "name": "Kolej_P2",
+      "area": "memory_bit",
+      "index": 3,
+      "data_type": "bool",
+      "comment": "0 = zaczyna pompa 1, 1 = zaczyna pompa 2",
+      "address_display": "%M0.3"
+    },
+    {
+      "id": "station_zmiana_kolei",
+      "name": "Zmiana_kolei",
+      "area": "memory_bit",
+      "index": 4,
+      "data_type": "bool",
+      "comment": "Pomocniczy: przełącz kolej",
+      "address_display": "%M0.4"
+    },
+    {
+      "id": "station_p1_pracuje",
+      "name": "P1_pracuje",
+      "area": "memory_bit",
+      "index": 8,
+      "data_type": "bool",
+      "comment": "Pompa 1 rzeczywiście pracuje",
+      "address_display": "%M1.0"
+    },
+    {
+      "id": "station_p2_pracuje",
+      "name": "P2_pracuje",
+      "area": "memory_bit",
+      "index": 9,
+      "data_type": "bool",
+      "comment": "Pompa 2 rzeczywiście pracuje",
+      "address_display": "%M1.1"
+    },
+    {
+      "id": "station_p1_awaria",
+      "name": "P1_awaria",
+      "area": "memory_bit",
+      "index": 10,
+      "data_type": "bool",
+      "comment": "Awaria pompy 1, kasuje Reset",
+      "address_display": "%M1.2"
+    },
+    {
+      "id": "station_p2_awaria",
+      "name": "P2_awaria",
+      "area": "memory_bit",
+      "index": 11,
+      "data_type": "bool",
+      "comment": "Awaria pompy 2, kasuje Reset",
+      "address_display": "%M1.3"
+    },
+    {
+      "id": "station_alarm_poziom",
+      "name": "Alarm_poziom",
+      "area": "memory_bit",
+      "index": 12,
+      "data_type": "bool",
+      "comment": "Poziom alarmowy, kasuje Reset",
+      "address_display": "%M1.4"
+    },
+    {
+      "id": "station_takt_symulacji",
+      "name": "Takt_symulacji",
+      "area": "memory_bit",
+      "index": 16,
+      "data_type": "bool",
+      "comment": "Impuls co 0,5 s",
+      "address_display": "%M2.0"
+    },
+    {
+      "id": "station_miganie",
+      "name": "Miganie",
+      "area": "memory_bit",
+      "index": 17,
+      "data_type": "bool",
+      "comment": "Impuls lampy awarii",
+      "address_display": "%M2.1"
+    },
+    {
+      "id": "station_awaria",
+      "name": "Awaria",
+      "area": "memory_bit",
+      "index": 18,
+      "data_type": "bool",
+      "comment": "Jest dowolna awaria",
+      "address_display": "%M2.2"
+    },
+    {
+      "id": "station_symulacja",
+      "name": "Symulacja",
+      "area": "holding",
+      "index": 0,
+      "data_type": "int",
+      "comment": "1 = zbiornik liczony w programie, 0 = prawdziwa sonda",
+      "address_display": "%DB1.DBW0"
+    },
+    {
+      "id": "station_poziom_cm",
+      "name": "Poziom_cm",
+      "area": "holding",
+      "index": 1,
+      "data_type": "int",
+      "comment": "Poziom ścieków w cm",
+      "address_display": "%DB1.DBW2"
+    },
+    {
+      "id": "station_prog_start",
+      "name": "Prog_start",
+      "area": "holding",
+      "index": 2,
+      "data_type": "int",
+      "comment": "Poziom załączenia pierwszej pompy, cm",
+      "address_display": "%DB1.DBW4"
+    },
+    {
+      "id": "station_prog_stop",
+      "name": "Prog_stop",
+      "area": "holding",
+      "index": 3,
+      "data_type": "int",
+      "comment": "Poziom wyłączenia pomp, cm",
+      "address_display": "%DB1.DBW6"
+    },
+    {
+      "id": "station_prog_druga",
+      "name": "Prog_druga",
+      "area": "holding",
+      "index": 4,
+      "data_type": "int",
+      "comment": "Poziom załączenia drugiej pompy, cm",
+      "address_display": "%DB1.DBW8"
+    },
+    {
+      "id": "station_prog_alarm",
+      "name": "Prog_alarm",
+      "area": "holding",
+      "index": 5,
+      "data_type": "int",
+      "comment": "Poziom alarmowy, cm",
+      "address_display": "%DB1.DBW10"
+    },
+    {
+      "id": "station_doplyw",
+      "name": "Doplyw",
+      "area": "holding",
+      "index": 6,
+      "data_type": "int",
+      "comment": "Symulacja: dopływ w cm na takt",
+      "address_display": "%DB1.DBW12"
+    },
+    {
+      "id": "station_wydajnosc",
+      "name": "Wydajnosc",
+      "area": "holding",
+      "index": 7,
+      "data_type": "int",
+      "comment": "Symulacja: wydajność pompy w cm na takt",
+      "address_display": "%DB1.DBW14"
+    },
+    {
+      "id": "station_zbiornik_max",
+      "name": "Zbiornik_max",
+      "area": "holding",
+      "index": 8,
+      "data_type": "int",
+      "comment": "Wysokość zbiornika, cm",
+      "address_display": "%DB1.DBW16"
+    },
+    {
+      "id": "station_liczba_startow_p1",
+      "name": "Liczba_startow_P1",
+      "area": "holding",
+      "index": 9,
+      "data_type": "int",
+      "comment": "Liczba załączeń pompy 1",
+      "address_display": "%DB1.DBW18"
+    },
+    {
+      "id": "station_liczba_startow_p2",
+      "name": "Liczba_startow_P2",
+      "area": "holding",
+      "index": 10,
+      "data_type": "int",
+      "comment": "Liczba załączeń pompy 2",
+      "address_display": "%DB1.DBW20"
+    },
+    {
+      "id": "station_kasuj_liczniki",
+      "name": "Kasuj_liczniki",
+      "area": "memory_bit",
+      "index": 19,
+      "data_type": "bool",
+      "comment": "Zeruje liczniki załączeń",
+      "address_display": "%M2.3"
+    }
+  ],
+  "seeds": [
+    {
+      "area": "discrete",
+      "index": 0,
+      "value": 1
+    },
+    {
+      "area": "discrete",
+      "index": 2,
+      "value": 1
+    },
+    {
+      "area": "discrete",
+      "index": 3,
+      "value": 1
+    },
+    {
+      "area": "discrete",
+      "index": 5,
+      "value": 1
+    },
+    {
+      "area": "holding",
+      "index": 0,
+      "value": 1
+    },
+    {
+      "area": "holding",
+      "index": 1,
+      "value": 120
+    },
+    {
+      "area": "holding",
+      "index": 2,
+      "value": 200
+    },
+    {
+      "area": "holding",
+      "index": 3,
+      "value": 60
+    },
+    {
+      "area": "holding",
+      "index": 4,
+      "value": 280
+    },
+    {
+      "area": "holding",
+      "index": 5,
+      "value": 340
+    },
+    {
+      "area": "holding",
+      "index": 6,
+      "value": 3
+    },
+    {
+      "area": "holding",
+      "index": 7,
+      "value": 8
+    },
+    {
+      "area": "holding",
+      "index": 8,
+      "value": 400
+    }
+  ]
+}

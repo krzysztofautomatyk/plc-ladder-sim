@@ -1022,6 +1022,7 @@ impl PlcEngine {
             MemArea::Coil | MemArea::Holding | MemArea::MemoryBit | MemArea::MemoryWord => {
                 self.read_bit_live(area, index, bit)
             }
+            MemArea::Constant => Err(ScanError::Memory("a constant is not in the memory".into())),
         }
     }
 
@@ -1069,6 +1070,7 @@ impl PlcEngine {
                     None => v != 0,
                 })
             }
+            MemArea::Constant => Err(ScanError::Memory("a constant is not in the memory".into())),
         }
     }
 
@@ -1146,6 +1148,7 @@ impl PlcEngine {
                         .map_err(|e| ScanError::Memory(e.to_string()))
                 }
             }
+            MemArea::Constant => Err(ScanError::Memory("a constant is not in the memory".into())),
         }
     }
 
@@ -1183,6 +1186,7 @@ impl PlcEngine {
                     .map_err(|e| ScanError::Memory(e.to_string()))?;
                 Ok(if b { 1 } else { 0 })
             }
+            MemArea::Constant => Ok(index),
         }
     }
 
@@ -1212,6 +1216,7 @@ impl PlcEngine {
                 .memory
                 .set_memory_bit(index, value != 0)
                 .map_err(|e| ScanError::Memory(e.to_string())),
+            MemArea::Constant => Err(ScanError::Memory("a constant is not in the memory".into())),
         }
     }
 }
@@ -2489,6 +2494,63 @@ mod tests {
         mem.set_holding(8, 777).unwrap();
         run_n(&eng, 1, 20);
         assert_eq!(mem.get_memory_word(3).unwrap(), 777, "MR3 usable as dest");
+    }
+
+    /// `R0 > 100 -> MOVE(7, R1), ADD(R0, 5, R2)`
+    #[test]
+    fn constants_are_read_as_words_and_never_written() {
+        let rung = |logic: &str| {
+            let net = crate::plc::notation::parse(logic, "e", &|_| None).unwrap();
+            let rung = Rung {
+                id: "r".into(),
+                comment: String::new(),
+                elements: net.elements,
+                or_branches: net.or_branches,
+                enabled: true,
+            };
+            LadderProgram {
+                rungs: vec![rung],
+                ..LadderProgram::default()
+            }
+        };
+        let program = rung("R0 > 100 -> MOVE(7, R1), ADD(R0, 65000, R2)");
+        let mut run = OfflineRun::new(compile(program).unwrap());
+        let word = |run: &OfflineRun, i| run.memory().get_holding(i).unwrap();
+        run.put(MemArea::Holding, 0, 100);
+        run.scan(10).unwrap();
+        assert_eq!(word(&run, 1), 0);
+        run.put(MemArea::Holding, 0, 101);
+        run.scan(10).unwrap();
+        assert_eq!((word(&run, 1), word(&run, 2)), (7, 65_101));
+        // An overflow with a constant is a fault like any other.
+        run.put(MemArea::Holding, 0, 1000);
+        assert!(matches!(run.scan(10), Err(ScanError::ArithmeticOverflow)));
+
+        let constant = Address {
+            area: MemArea::Constant,
+            index: 5,
+            bit: None,
+        };
+        for element in [
+            LadderElement::ContactNo {
+                id: "x".into(),
+                address: constant.clone(),
+            },
+            LadderElement::Coil {
+                id: "x".into(),
+                address: constant.clone(),
+            },
+            LadderElement::Move {
+                id: "x".into(),
+                source: Address::holding(0),
+                dest: constant,
+            },
+        ] {
+            let mut program = rung("I0 -> Q0");
+            program.rungs[0].elements.push(element);
+            let error = compile(program).unwrap_err().to_string();
+            assert!(error.contains("constant 5 cannot be"), "{error}");
+        }
     }
 
     #[test]

@@ -67,6 +67,18 @@ Limits: 200 networks, 500 tags, 300 initial values, 300 map entries with 20000 a
 a test of 100 steps and 30000 scans. A client has one waiting proposal at a time.
 Proposals are kept until the app is closed.
 
+## TIA Portal
+
+For a [project written for Siemens](TIA_PORTAL.md) the engineer has five more tools.
+`tia_status` lists the running TIA Portals and their CPUs, `tia_preview_transfer` shows
+what a transfer would change, `tia_read_program` reads the program of a CPU. They change
+nothing. `tia_request_transfer` puts a request into the **TIA Portal** view, where you see
+the plan and start or reject it; `tia_get_transfer` gives the client your answer. A client
+cannot start a transfer, and no transfer reaches a real PLC.
+
+`tia_read_program` hands the program of the open TIA Portal project to the client, so open
+only projects that the client may see.
+
 ## With a file of your own
 
 For a setup without the window, `PLC_INDUSTRIAL_MCP_CONFIG` names a file in the same

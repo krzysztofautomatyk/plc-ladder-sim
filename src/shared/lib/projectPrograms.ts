@@ -7,6 +7,9 @@ import type { LadderProgram, LadderElement, PlcProgramUnit, ProjectFile, Rung, R
 
 export const MAIN_PROGRAM_ID = "main";
 
+/** `callat:<program id>`: the network in front of which a call stands, as in TIA Portal. */
+export const CALL_AT = "callat:";
+
 let localSeq = 0;
 
 function newId(prefix: string): string {
@@ -188,6 +191,8 @@ export interface CallGraphResult {
 export function validateProgramGraph(
   programs: PlcProgramUnit[],
   mainProgramId = MAIN_PROGRAM_ID,
+  /** A block that nothing calls is no mistake in a project for Siemens. */
+  allowUncalled = false,
 ): CallGraphResult {
   const errors: string[] = [];
   const invalid = new Set<string>();
@@ -258,7 +263,7 @@ export function validateProgramGraph(
     pathNames.pop();
   };
   visit(main);
-  for (const unit of programs) {
+  for (const unit of allowUncalled ? [] : programs) {
     if (unit.kind === "program" && !visited.has(unit.id)) {
       errors.push(`Program "${unit.name}" is not called from Main`);
       invalid.add(unit.id);
@@ -279,8 +284,9 @@ export function flattenProjectPrograms(
   programs: PlcProgramUnit[],
   projectName: string,
   mainProgramId = MAIN_PROGRAM_ID,
+  allowUncalled = false,
 ): FlattenedProjectProgram {
-  const graph = validateProgramGraph(programs, mainProgramId);
+  const graph = validateProgramGraph(programs, mainProgramId, allowUncalled);
   if (graph.errors.length) return { program: null, errors: graph.errors, rungSource: [] };
   const byId = new Map(programs.map((p) => [p.id, p] as const));
   const rungs: Rung[] = [];
@@ -302,10 +308,18 @@ export function flattenProjectPrograms(
     }
   };
 
-  for (const id of graph.order) {
+  /** A program runs its networks and then its calls, unless a call has a place. */
+  const add = (id: string) => {
     const unit = byId.get(id);
-    if (!unit) continue;
+    if (!unit) return;
+    const { metadata: notes = {} } = unit.program;
+    const placed = new Set<string>();
     for (const rung of unit.program.rungs) {
+      for (const callee of unit.calls) {
+        if (placed.has(callee) || notes[`${CALL_AT}${callee}`] !== rung.id) continue;
+        placed.add(callee);
+        add(callee);
+      }
       if (rungIds.has(rung.id)) {
         errors.push(`Duplicate network id "${rung.id}" in "${unit.name}"`);
       }
@@ -322,7 +336,9 @@ export function flattenProjectPrograms(
     for (const [key, value] of Object.entries(unit.program.metadata ?? {})) {
       if (key.startsWith("lbl:") && value) metadata[key] = value;
     }
-  }
+    for (const callee of unit.calls) if (!placed.has(callee)) add(callee);
+  };
+  if (graph.order[0]) add(graph.order[0]);
   if (errors.length) return { program: null, errors, rungSource: [] };
   const users = programs.filter((p) => p.kind === "program");
   const single = programs.find((p) => p.kind === "main");

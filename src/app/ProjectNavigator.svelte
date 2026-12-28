@@ -2,8 +2,10 @@
   /** Project-centric navigator: favorites above the active project tree. */
   import { plc } from "../shared/stores/plc.svelte";
   import Icon from "../shared/components/Icon.svelte";
+  import { tia } from "../shared/stores/tia.svelte";
   import { dialogs } from "../shared/stores/dialogs.svelte";
   import { askDeleteProject } from "./projectActions";
+  import { askNewProject } from "./newProject.svelte";
   import type { ThemeMode } from "../shared/lib/types";
 
   interface Props {
@@ -22,6 +24,7 @@
 
   const activeProject = $derived(plc.projects.find((p) => p.id === plc.activeProjectId) ?? null);
   const graphErrors = $derived(plc.programGraphErrors);
+  const siemens = $derived(plc.controller === "siemens");
   const filtering = $derived(search.trim().length > 0);
 
   function matches(text: string): boolean {
@@ -62,7 +65,6 @@
   }
 
   const PROMPTS = {
-    newProject: { title: "Nowy projekt", label: "Nazwa projektu", confirmLabel: "Utwórz projekt" },
     renameProject: { title: "Zmiana nazwy projektu", label: "Nazwa projektu" },
     renameProgram: { title: "Zmiana nazwy programu", label: "Nazwa programu" },
     renameWatch: { title: "Zmiana nazwy tabeli", label: "Nazwa tabeli Watch / Force" },
@@ -71,14 +73,12 @@
   async function promptFor(kind: keyof typeof PROMPTS, id = "") {
     ctx = null;
     const current = {
-      newProject: plc.uniqueProjectName("New_Project"),
       renameProject: plc.projects.find((p) => p.id === id)?.name,
       renameProgram: plc.programs.find((p) => p.id === id)?.name,
       renameWatch: plc.watchTables.find((t) => t.id === id)?.name,
     }[kind];
     // Projects and programs need a name of their own; the store refuses a second one.
     const others = {
-      newProject: plc.projects,
       renameProject: plc.projects.filter((p) => p.id !== id),
       renameProgram: plc.programs.filter((p) => p.id !== id),
       renameWatch: [],
@@ -90,8 +90,7 @@
       check: (text) => (others.includes(text.toLowerCase()) ? "Ta nazwa jest już zajęta." : null),
     });
     if (!name) return;
-    if (kind === "newProject") void plc.newProject(name);
-    else if (kind === "renameProject") plc.renameProject(id, name);
+    if (kind === "renameProject") plc.renameProject(id, name);
     else if (kind === "renameProgram") plc.renameProgram(id, name);
     else plc.renameWatchTable(id, name);
   }
@@ -173,7 +172,7 @@
           class="icon-btn"
           title="New project"
           aria-label="New project"
-          onclick={() => promptFor("newProject")}
+          onclick={() => askNewProject()}
         >
           <Icon name="plus" size={16} />
         </button>
@@ -250,6 +249,7 @@
             >
               <span class="fav-star"><Icon name="star-filled" size={13} /></span>
               <span class="fav-name">{project.name}</span>
+              {#if project.controller === "siemens"}<span class="nav-meta" title="Projekt Siemens S7">S7</span>{/if}
               {#if active && (plc.programDirty || plc.watchDirty)}
                 <span class="fav-dirty" title="Unsaved changes"></span>
               {/if}
@@ -273,6 +273,7 @@
               >
                 <span class="fav-star unfilled"><Icon name="star" size={13} /></span>
                 <span class="fav-name">{project.name}</span>
+              {#if project.controller === "siemens"}<span class="nav-meta" title="Projekt Siemens S7">S7</span>{/if}
               </button>
             </li>
           {/each}
@@ -334,7 +335,9 @@
                   </span>
                   <span class="nav-label">{unit.name}</span>
                   {#if unit.kind === "main"}
-                    <span class="nav-meta">ENTRY</span>
+                    <span class="nav-meta">{siemens ? "OB1" : "ENTRY"}</span>
+                  {:else if siemens && !(active && plc.programDirty)}
+                    <span class="nav-meta">FC</span>
                   {:else if active && plc.programDirty}
                     <span class="dirty-dot" title="Unsaved edits"></span>
                   {/if}
@@ -453,6 +456,19 @@
         </div>
 
         <div class="nav-items nav-bottom-items">
+          {#if siemens}
+            <button
+              type="button"
+              class="nav-item"
+              class:active={plc.view === "tia"}
+              title="Transfer programu do TIA Portal i z powrotem"
+              onclick={() => plc.setView("tia")}
+            >
+              <span class="nav-ico"><Icon name="swap" size={14} /></span>
+              <span class="nav-label">TIA Portal</span>
+              {#if tia.waiting.length}<span class="nav-meta">{tia.waiting.length}</span>{/if}
+            </button>
+          {/if}
           <button
             type="button"
             class="nav-item"
@@ -479,7 +495,7 @@
           <Icon name="folder-open" size={26} />
           <strong>No project open</strong>
           <p>Select a favorite project or create a new project to start.</p>
-          <button type="button" class="tia-btn tia-btn-primary" onclick={() => promptFor("newProject")}>
+          <button type="button" class="tia-btn tia-btn-primary" onclick={() => askNewProject()}>
             <Icon name="plus" size={14} /> New project
           </button>
         </div>

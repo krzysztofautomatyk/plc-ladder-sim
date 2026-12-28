@@ -1,0 +1,594 @@
+// The only program that talks to TIA Portal: a worker of one command.
+//
+//   TiaBridge.exe <folder of Siemens.Engineering.dll>   request (JSON) on stdin
+//
+// The answer is the last line of stdout. The worker opens no port, never goes online
+// and never downloads to a PLC. It is compiled on the computer of the user against
+// the Openness that is installed there, so no file of Siemens is distributed. The
+// compiler of .NET Framework knows C# 5 only.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Web.Script.Serialization;
+using Siemens.Engineering;
+using Siemens.Engineering.Compiler;
+using Siemens.Engineering.HW;
+using Siemens.Engineering.HW.Features;
+using Siemens.Engineering.Online;
+using Siemens.Engineering.SW;
+using Siemens.Engineering.SW.Blocks;
+using Siemens.Engineering.SW.Tags;
+using Siemens.Engineering.SW.Types;
+
+/// <summary>A refusal with a code that the application explains.</summary>
+public class Refusal : Exception
+{
+    public readonly string Code;
+    public Refusal(string code, string message) : base(message) { Code = code; }
+}
+
+public static class Program
+{
+    static string sdk;
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        var json = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 };
+        var answer = new Dictionary<string, object>();
+        try
+        {
+            sdk = args[0];
+            AppDomain.CurrentDomain.AssemblyResolve += Resolve;
+            var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)).ReadToEnd();
+            var request = json.Deserialize<Dictionary<string, object>>(input);
+            answer["data"] = Run(request);
+            answer["ok"] = true;
+        }
+        catch (Exception e)
+        {
+            if (e is TargetInvocationException && e.InnerException != null) e = e.InnerException;
+            var refusal = e as Refusal;
+            answer["ok"] = false;
+            answer["code"] = refusal != null ? refusal.Code : Classify(e);
+            answer["error"] = e.Message.Trim();
+        }
+        Console.WriteLine();
+        Console.WriteLine(json.Serialize(answer));
+        Console.Out.Flush();
+        return 0;
+    }
+
+    static string Classify(Exception e)
+    {
+        var name = e.GetType().Name;
+        if (name.Contains("Security")) return "AUTH_DENIED";
+        if (e is FileNotFoundException || e is BadImageFormatException) return "SDK_MISMATCH";
+        return "SDK_ERROR";
+    }
+
+    static Assembly Resolve(object sender, ResolveEventArgs e)
+    {
+        var name = new AssemblyName(e.Name).Name;
+        if (!name.StartsWith("Siemens.Engineering", StringComparison.Ordinal)) return null;
+        var path = Path.Combine(sdk, name + ".dll");
+        return File.Exists(path) ? Assembly.LoadFrom(path) : null;
+    }
+
+    // Apart from Main, so that the types of Siemens load after the resolver is there.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static object Run(Dictionary<string, object> request) { return new Worker(request).Run(); }
+}
+
+static class Native
+{
+    public struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    public delegate bool Seen(IntPtr window, IntPtr unused);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(Seen seen, IntPtr unused);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+    [DllImport("user32.dll")]
+    public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmGetWindowAttribute(IntPtr window, int what, out Rect rect, int size);
+}
+
+public class Worker
+{
+    readonly Dictionary<string, object> request;
+    public Worker(Dictionary<string, object> request) { this.request = request; }
+
+    string Text(string key)
+    {
+        object value;
+        return request.TryGetValue(key, out value) && value != null ? value.ToString() : "";
+    }
+
+    bool Flag(string key) { return Text(key) == "True"; }
+
+    static void Stage(string text)
+    {
+        Console.WriteLine("#" + text.Replace('\r', ' ').Replace('\n', ' '));
+        Console.Out.Flush();
+    }
+
+    static Dictionary<string, object> Map(params object[] pairs)
+    {
+        var map = new Dictionary<string, object>();
+        for (var i = 0; i + 1 < pairs.Length; i += 2) map[(string)pairs[i]] = pairs[i + 1];
+        return map;
+    }
+
+    /// TIA Portal asks the user whether this program may come in, in a window that often
+    /// lies under others. It is brought to the front; the answer is up to the user.
+    static void WatchForQuestion()
+    {
+        var watcher = new System.Threading.Thread(() =>
+        {
+            var shown = IntPtr.Zero;
+            while (true)
+            {
+                var found = IntPtr.Zero;
+                Native.EnumWindows((window, unused) =>
+                {
+                    if (!Native.IsWindowVisible(window)) return true;
+                    var title = new StringBuilder(64);
+                    Native.GetWindowText(window, title, title.Capacity);
+                    if (!title.ToString().StartsWith("Openness access", StringComparison.Ordinal)) return true;
+                    found = window;
+                    return false;
+                }, IntPtr.Zero);
+                if (found != IntPtr.Zero && found != shown)
+                {
+                    Stage("consent");
+                    Native.SetWindowPos(found, new IntPtr(-1), 0, 0, 0, 0, 0x0043);
+                    Native.SetForegroundWindow(found);
+                }
+                shown = found;
+                System.Threading.Thread.Sleep(500);
+            }
+        });
+        watcher.IsBackground = true;
+        watcher.Start();
+    }
+
+    public object Run()
+    {
+        if (Text("command") != "list") WatchForQuestion();
+        switch (Text("command"))
+        {
+            case "list": return List();
+            case "arrange": return Arrange();
+            case "inspect": return WithTia(tia => Inspect(tia));
+            case "export": return WithTia(tia => Export(tia));
+            case "import": return WithTia(tia => Import(tia));
+            case "create": return Create();
+            default: throw new Refusal("BAD_REQUEST", "unknown command");
+        }
+    }
+
+    // -- sessions -----------------------------------------------------------
+
+    static object List()
+    {
+        return TiaPortal.GetProcesses().Select(p => (object)Map(
+            "processId", p.Id,
+            "project", p.ProjectPath == null ? "" : p.ProjectPath.FullName,
+            "withWindow", p.Mode == TiaPortalMode.WithUserInterface)).ToList();
+    }
+
+    // -- the window -----------------------------------------------------------
+
+    /// Puts the window of TIA Portal into a rectangle of the screen. It is found by its
+    /// process, or by the file of its project, which may still be loading.
+    object Arrange()
+    {
+        try { Native.SetProcessDpiAwarenessContext(new IntPtr(-4)); }
+        catch (EntryPointNotFoundException) { }
+        var file = Text("project");
+        int wanted;
+        int.TryParse(Text("processId"), out wanted);
+        var end = DateTime.UtcNow.AddSeconds(180);
+        Stage("open");
+        while (DateTime.UtcNow < end)
+        {
+            var portal = TiaPortal.GetProcesses().FirstOrDefault(p => file == ""
+                ? p.Id == wanted
+                : p.ProjectPath != null && Same(p.ProjectPath.FullName, file));
+            if (portal != null)
+            {
+                if (portal.Mode != TiaPortalMode.WithUserInterface)
+                    throw new Refusal("NO_WINDOW", "this TIA Portal runs without a window");
+                using (var process = System.Diagnostics.Process.GetProcessById(portal.Id))
+                {
+                    var window = process.MainWindowHandle;
+                    if (window != IntPtr.Zero && Native.IsWindowVisible(window))
+                    {
+                        Place(window);
+                        return Map("processId", portal.Id);
+                    }
+                }
+            }
+            System.Threading.Thread.Sleep(1000);
+        }
+        throw new Refusal("NO_WINDOW", "TIA Portal has not opened the project in time");
+    }
+
+    int Number(string key) { return Convert.ToInt32(request[key]); }
+
+    void Place(IntPtr window)
+    {
+        Native.ShowWindow(window, 9);
+        int x = Number("x"), y = Number("y"), width = Number("width"), height = Number("height");
+        Native.SetWindowPos(window, IntPtr.Zero, x, y, width, height, 0x0040);
+        // Windows counts an invisible frame in, which would leave a gap between the two.
+        Native.Rect all, seen;
+        if (Native.GetWindowRect(window, out all)
+            && Native.DwmGetWindowAttribute(window, 9, out seen, 16) == 0)
+            Native.SetWindowPos(window, IntPtr.Zero, x - (seen.Left - all.Left), y - (seen.Top - all.Top),
+                width + (seen.Left - all.Left) + (all.Right - seen.Right),
+                height + (seen.Top - all.Top) + (all.Bottom - seen.Bottom), 0x0040);
+        Native.SetForegroundWindow(window);
+    }
+
+    object WithTia(Func<TiaPortal, object> work)
+    {
+        int id;
+        if (!int.TryParse(Text("processId"), out id)) throw new Refusal("BAD_REQUEST", "no processId");
+        var process = TiaPortal.GetProcesses().FirstOrDefault(p => p.Id == id);
+        if (process == null) throw new Refusal("PROJECT_CLOSED", "this TIA Portal is not running any more");
+        Stage("attach");
+        // Dispose of an attached portal only detaches; the window of the user stays.
+        using (var tia = process.Attach()) return work(tia);
+    }
+
+    static ProjectBase Project(TiaPortal tia)
+    {
+        ProjectBase project = tia.Projects.FirstOrDefault();
+        if (project == null) project = tia.LocalSessions.Select(s => (ProjectBase)s.Project).FirstOrDefault();
+        if (project == null) throw new Refusal("PROJECT_CLOSED", "no project is open in this TIA Portal");
+        return project;
+    }
+
+    class Cpu
+    {
+        public string Name, TypeName, OrderNumber;
+        public PlcSoftware Software;
+        public DeviceItem Item;
+    }
+
+    static IEnumerable<Device> Devices(ProjectBase project)
+    {
+        foreach (var d in project.Devices) yield return d;
+        foreach (var d in project.UngroupedDevicesGroup.Devices) yield return d;
+        var groups = new Stack<DeviceUserGroup>(project.DeviceGroups);
+        while (groups.Count > 0)
+        {
+            var group = groups.Pop();
+            foreach (var d in group.Devices) yield return d;
+            foreach (var g in group.Groups) groups.Push(g);
+        }
+    }
+
+    static List<Cpu> Cpus(ProjectBase project)
+    {
+        var found = new List<Cpu>();
+        foreach (var device in Devices(project))
+        {
+            var items = new Stack<DeviceItem>(device.DeviceItems);
+            while (items.Count > 0)
+            {
+                var item = items.Pop();
+                foreach (var child in item.DeviceItems) items.Push(child);
+                var container = item.GetService<SoftwareContainer>();
+                var software = container == null ? null : container.Software as PlcSoftware;
+                if (software == null || found.Any(c => c.Name == software.Name)) continue;
+                found.Add(new Cpu
+                {
+                    Name = software.Name,
+                    Software = software,
+                    Item = item,
+                    TypeName = Attribute(item, "TypeName"),
+                    OrderNumber = Attribute(item, "OrderNumber") + " " + Attribute(item, "FirmwareVersion"),
+                });
+            }
+        }
+        return found;
+    }
+
+    static string Attribute(IEngineeringObject item, string name)
+    {
+        try { return Convert.ToString(item.GetAttribute(name)); }
+        catch (EngineeringException) { return ""; }
+    }
+
+    Cpu Chosen(ProjectBase project)
+    {
+        var name = Text("cpu");
+        var cpu = Cpus(project).FirstOrDefault(c => c.Name == name);
+        if (cpu == null) throw new Refusal("TARGET_AMBIGUOUS", "there is no CPU " + name + " in the project");
+        return cpu;
+    }
+
+    // -- what is there ------------------------------------------------------
+
+    static IEnumerable<PlcBlock> Blocks(PlcBlockGroup group)
+    {
+        foreach (var b in group.Blocks) yield return b;
+        foreach (var g in group.Groups) foreach (var b in Blocks(g)) yield return b;
+    }
+
+    static IEnumerable<PlcTagTable> Tables(PlcTagTableGroup group)
+    {
+        foreach (var t in group.TagTables) yield return t;
+        foreach (var g in group.Groups) foreach (var t in Tables(g)) yield return t;
+    }
+
+    static IEnumerable<PlcType> Types(PlcTypeGroup group)
+    {
+        foreach (var t in group.Types) yield return t;
+        foreach (var g in group.Groups) foreach (var t in Types(g)) yield return t;
+    }
+
+    static object Inventory(PlcSoftware plc)
+    {
+        return Map(
+            "blocks", Blocks(plc.BlockGroup).Select(b => (object)Map(
+                "name", b.Name, "kind", b.GetType().Name, "number", b.Number,
+                "language", b.ProgrammingLanguage.ToString(), "protected", b.IsKnowHowProtected)).ToList(),
+            "tables", Tables(plc.TagTableGroup).Select(t => (object)Map(
+                "name", t.Name, "tags", t.Tags.Select(x => (object)Map(
+                    "name", x.Name, "address", x.LogicalAddress, "type", x.DataTypeName)).ToList())).ToList(),
+            "types", Types(plc.TypeGroup).Select(t => t.Name).ToList());
+    }
+
+    object Inspect(TiaPortal tia)
+    {
+        Stage("inspect");
+        var project = Project(tia);
+        var wanted = Text("cpu");
+        return Map(
+            "project", project.Name,
+            "path", project.Path == null ? "" : project.Path.FullName,
+            "modified", project.IsModified,
+            "culture", project.LanguageSettings.EditingLanguage.Culture.Name,
+            "cpus", Cpus(project).Select(c =>
+            {
+                var cpu = Map("name", c.Name, "type", c.TypeName, "order", c.OrderNumber.Trim(),
+                    "online", OnlineStateOf(c.Item));
+                if (c.Name == wanted) cpu["inventory"] = Inventory(c.Software);
+                return (object)cpu;
+            }).ToList());
+    }
+
+    static string OnlineStateOf(DeviceItem item)
+    {
+        var provider = item.GetService<OnlineProvider>();
+        return provider == null ? "unknown" : provider.State.ToString().ToLowerInvariant();
+    }
+
+    // -- TIA to files -------------------------------------------------------
+
+    object Export(TiaPortal tia)
+    {
+        var folder = Text("folder");
+        var plc = Chosen(Project(tia)).Software;
+        if (Flag("compile"))
+        {
+            Stage("compile");
+            plc.GetService<ICompilable>().Compile();
+        }
+        var files = new List<object>();
+        var number = 0;
+        Action<string, string, Action<FileInfo>> save = (kind, name, export) =>
+        {
+            var file = (++number).ToString("D4") + ".xml";
+            Stage("export " + name);
+            try
+            {
+                export(new FileInfo(Path.Combine(folder, file)));
+                files.Add(Map("kind", kind, "name", name, "file", file));
+            }
+            catch (EngineeringException e)
+            {
+                files.Add(Map("kind", kind, "name", name, "error", e.Message.Trim()));
+            }
+        };
+        foreach (var t in Tables(plc.TagTableGroup).ToList())
+            save("tags", t.Name, f => t.Export(f, ExportOptions.WithDefaults));
+        foreach (var t in Types(plc.TypeGroup).ToList())
+            save("type", t.Name, f => t.Export(f, ExportOptions.WithDefaults));
+        foreach (var b in Blocks(plc.BlockGroup).ToList())
+            save("block", b.Name, f => b.Export(f, ExportOptions.WithDefaults));
+        return Map("files", files,
+            "uncompiled", Blocks(plc.BlockGroup).Any(b => !b.IsConsistent) || Types(plc.TypeGroup).Any(t => !t.IsConsistent));
+    }
+
+    // -- files to TIA -------------------------------------------------------
+
+    object Import(TiaPortal tia)
+    {
+        var project = Project(tia);
+        var cpu = Chosen(project);
+        if (OnlineStateOf(cpu.Item) == "online")
+            throw new Refusal("CPU_ONLINE", "TIA Portal is online with this CPU; go offline first");
+        return Transfer(tia, project, cpu);
+    }
+
+    object Transfer(TiaPortal tia, ProjectBase project, Cpu cpu)
+    {
+        var files = Entries("files");
+        var plc = cpu.Software;
+        var folder = Text("folder");
+        var backup = Text("backup");
+        var done = new List<object>();
+        // TIA Portal exports only blocks that are compiled, and a new project never was.
+        if (backup != "" && Blocks(plc.BlockGroup).Any(b => !b.IsConsistent
+            && files.Any(f => Same(b.Name, (string)f["name"]))))
+        {
+            Stage("compile");
+            plc.GetService<ICompilable>().Compile();
+        }
+        Stage("access");
+        using (var access = tia.ExclusiveAccess("PLC Ladder Simulator: import"))
+        {
+            // Everything or nothing: an exception leaves the transaction without a commit.
+            using (var all = access.Transaction(project, "PLC Ladder Simulator: import"))
+            {
+                // Before the first change: it makes the blocks that use it inconsistent, and TIA
+                // Portal exports only consistent ones.
+                if (backup != "")
+                    foreach (var entry in files)
+                    {
+                        var old = Blocks(plc.BlockGroup).FirstOrDefault(b => Same(b.Name, (string)entry["name"]));
+                        if (old != null) Backup(old, Path.Combine(backup, (string)entry["file"]));
+                    }
+                Stage("tags");
+                foreach (var entry in Entries("tags")) done.Add(PutTag(plc, entry));
+                foreach (var entry in files)
+                {
+                    var name = (string)entry["name"];
+                    var file = new FileInfo(Path.Combine(folder, (string)entry["file"]));
+                    if (access.IsCancellationRequested) throw new Refusal("CANCELLED", "cancelled in TIA Portal");
+                    Stage("import " + name);
+                    access.Text = "PLC Ladder Simulator: " + name;
+                    var old = Blocks(plc.BlockGroup).FirstOrDefault(b => Same(b.Name, name));
+                    // What the user agreed to replace, and nothing that came up since then.
+                    if (old != null && !(bool)entry["replace"])
+                        throw new Refusal("CONFLICT", name + " is already in the project");
+                    // A block stays in the folder in which the user has put it.
+                    var into = old == null ? plc.BlockGroup : (old.Parent as PlcBlockGroup ?? plc.BlockGroup);
+                    try
+                    {
+                        into.Blocks.Import(file, old != null ? ImportOptions.Override : ImportOptions.None);
+                    }
+                    catch (EngineeringException e)
+                    {
+                        throw new Refusal("SDK_IMPORT_FAILED", name + ": " + e.Message.Trim());
+                    }
+                    done.Add(Map("name", name, "action", old != null ? "replaced" : "created"));
+                }
+                all.CommitOnDispose();
+            }
+        }
+        Stage("compile");
+        var messages = new List<object>();
+        var result = plc.GetService<ICompilable>().Compile();
+        Collect(result.Messages, "", messages);
+        var saved = false;
+        if (Flag("save") && result.ErrorCount == 0)
+        {
+            Stage("save");
+            var whole = project as Project;
+            if (whole != null) { whole.Save(); saved = true; }
+        }
+        return Map("objects", done, "errors", result.ErrorCount, "warnings", result.WarningCount,
+            "messages", messages, "saved", saved, "project", project.Name, "cpu", cpu.Name);
+    }
+
+    static bool Same(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+
+    List<Dictionary<string, object>> Entries(string key)
+    {
+        object list;
+        if (!request.TryGetValue(key, out list) || list == null) return new List<Dictionary<string, object>>();
+        return ((System.Collections.IEnumerable)list).Cast<Dictionary<string, object>>().ToList();
+    }
+
+    /// One tag at a time, so that the other tags of a table are never touched.
+    object PutTag(PlcSoftware plc, Dictionary<string, object> entry)
+    {
+        var name = (string)entry["name"];
+        var type = (string)entry["type"];
+        var address = (string)entry["address"];
+        var tag = Tables(plc.TagTableGroup).SelectMany(t => t.Tags).FirstOrDefault(t => Same(t.Name, name));
+        var action = tag == null ? "created" : "replaced";
+        try
+        {
+            if (tag == null)
+            {
+                var table = Tables(plc.TagTableGroup).FirstOrDefault(t => Same(t.Name, Text("table")))
+                    ?? plc.TagTableGroup.TagTables.Create(Text("table"));
+                tag = table.Tags.Create(name, type, address);
+            }
+            else if (!Same(tag.LogicalAddress, address) || !Same(tag.DataTypeName, type))
+            {
+                if (!(bool)entry["replace"]) throw new Refusal("CONFLICT", "the tag " + name + " is different");
+                tag.DataTypeName = type;
+                tag.LogicalAddress = address;
+            }
+            else action = "unchanged";
+            var comment = (string)entry["comment"];
+            var item = comment == "" ? null
+                : tag.Comment.Items.FirstOrDefault(i => i.Language.Culture.Name == Text("culture"));
+            if (item != null && item.Text != comment) item.Text = comment;
+        }
+        catch (EngineeringException e)
+        {
+            throw new Refusal("SDK_IMPORT_FAILED", "tag " + name + " " + address + ": " + e.Message.Trim());
+        }
+        return Map("name", name, "action", action);
+    }
+
+    static void Backup(PlcBlock old, string path)
+    {
+        try { old.Export(new FileInfo(path), ExportOptions.WithDefaults); }
+        catch (EngineeringException e)
+        {
+            throw new Refusal("BACKUP_FAILED",
+                "the old " + old.Name + " cannot be saved before it is replaced: " + e.Message.Trim());
+        }
+    }
+
+    static void Collect(CompilerResultMessageComposition list, string path, List<object> into)
+    {
+        foreach (var m in list)
+        {
+            var here = string.IsNullOrEmpty(m.Path) ? path : (path == "" ? m.Path : path + " / " + m.Path);
+            // The last line only repeats the numbers.
+            if (into.Count < 200 && here != "" && !string.IsNullOrEmpty(m.Description)
+                && (m.State == CompilerResultState.Error || m.State == CompilerResultState.Warning))
+                into.Add(Map("level", m.State == CompilerResultState.Error ? "error" : "warning",
+                    "path", here, "text", m.Description));
+            Collect(m.Messages, here, into);
+        }
+    }
+
+    // -- a new project ------------------------------------------------------
+
+    object Create()
+    {
+        var parent = new DirectoryInfo(Text("parent"));
+        var name = Text("name");
+        if (Directory.Exists(Path.Combine(parent.FullName, name)))
+            throw new Refusal("CONFLICT", "the folder " + name + " is there already");
+        parent.Create();
+        Stage("start");
+        using (var tia = new TiaPortal(TiaPortalMode.WithoutUserInterface))
+        {
+            Stage("create");
+            var project = tia.Projects.Create(parent, name);
+            var type = "OrderNumber:" + Text("order");
+            var device = project.Devices.CreateWithItem(type, Text("cpu"), Text("cpu"));
+            var cpu = Cpus(project).First();
+            var result = (Dictionary<string, object>)Transfer(tia, project, cpu);
+            // Kept also when it does not compile, so that the user can see why.
+            project.Save();
+            result["saved"] = true;
+            result["path"] = project.Path.FullName;
+            project.Close();
+            return result;
+        }
+    }
+}

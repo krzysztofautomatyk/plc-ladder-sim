@@ -96,6 +96,8 @@ export function readMemoryValue(
   if (!mem || !addr) return 0;
   const idx = addr.index;
   switch (addr.area) {
+    case "constant":
+      return idx;
     case "coil":
       return mem.coils[idx] ? 1 : 0;
     case "discrete":

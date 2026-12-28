@@ -50,6 +50,7 @@ const AREA_LIMIT: Record<MemArea, keyof MemoryConfig | null> = {
   holding: "data16",
   memory_word: "internal16",
   input_reg: null,
+  constant: null,
 };
 
 /** Highest numbers a rule can have, so that its whole span exists on both sides. */

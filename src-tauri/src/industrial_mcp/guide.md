@@ -51,9 +51,27 @@ After `->`, separated by commas: `Q0` (coil), `!Q0` (inverted coil), `SET(M0)`, 
 
 The name of a tag can stand for its address. `get_project` gives how many of each area may be used. R2048 to R3583 belong to the timers and counters.
 
+## Projects for Siemens
+
+`get_project` says `"controller": "siemens"` when the project is written for an S7-1200 or S7-1500. Use its addresses then, always with `%`:
+
+| Siemens | What |
+|---|---|
+| `%I0.0`, `%Q0.1`, `%M10.5` | bits, byte and bit 0 to 7 |
+| `%MW20`, `%QW64`, `%IW64` | words at an even byte. `%MW20.X3` is one bit |
+| `%DB1.DBW4`, `%DB1.DBX4.0` | word and bit of the data block `Data_block_1` |
+| `IEC_Timer_0_DB.Q`, `.ET` | output and elapsed ms of `TON(T0, ...)` |
+| `IEC_Counter_0_DB.QU`, `.CV` | output and count of `CTU(C0, ...)` |
+
+- `%M20.0` is a part of `%MW20` in the real PLC, but not in the simulator: never use both.
+- Tags are `bool`, `int`, `word` or `u_int`. A tag named `Motor.Speed` becomes the member `Speed` of the data block `Motor`.
+- Compare `.ET` only with a constant in ms, and count to 32767 at most.
+
+Transfer to TIA Portal: `tia_status` finds the running TIA Portal, and with `processId` its CPUs. `tia_preview_transfer` says what would change and what stops it. `tia_read_program` reads the program of a CPU. `tia_request_transfer` asks the user for a transfer `to_tia` or `from_tia`; they start it in the TIA Portal view, and `tia_get_transfer` tells the result. No tool writes to TIA Portal by itself, and none reaches a real PLC.
+
 ## What goes wrong most often
 
-- **No constants.** `R1 > 100` is an error. Choose a register, for example a tag `Level_High` at R107, and give 100 in `initialValues`.
+- **Constants are whole numbers.** `R1 > 100` and `MOVE(5, R1)` take 0 to 65535. A value that the user should be able to change belongs into a register with a tag, for example `Level_High` at R107, and 100 in `initialValues`.
 - **Words are unsigned, 0 to 65535, and errors stop the PLC.** A result below 0 or above 65535, or a division by 0, ends in FAULT with all outputs off. Compare before SUB; order MUL and DIV with care; scale values so that they fit.
 - **One coil per bit.** Two networks with `-> Q0` fight and the last one wins. Collect the conditions in one network, or use SET and RESET.
 - **Order matters.** A network sees what the networks above it wrote in this scan and what the ones below wrote in the scan before.

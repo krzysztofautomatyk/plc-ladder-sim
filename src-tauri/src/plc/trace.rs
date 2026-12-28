@@ -109,6 +109,7 @@ fn value_of(memory: &PlcMemory, point: TracePoint) -> Result<u16, MemoryError> {
         MemArea::Holding => memory.get_holding(point.index)?,
         MemArea::InputReg => memory.get_input_reg(point.index)?,
         MemArea::MemoryWord => memory.get_memory_word(point.index)?,
+        MemArea::Constant => return Err(MemoryError::NotMemory),
     };
     Ok(match point.bit {
         Some(bit) => (word >> bit.min(15)) & 1,

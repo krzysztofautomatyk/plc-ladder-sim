@@ -8,7 +8,7 @@
 
   const main = $derived(plc.mainProgram);
   const programs = $derived(plc.programs);
-  const graph = $derived(validateProgramGraph(plc.programs, plc.mainProgramId));
+  const graph = $derived(validateProgramGraph(plc.programs, plc.mainProgramId, plc.controller === "siemens"));
   const byId = $derived(new Map(programs.map((p) => [p.id, p] as const)));
   const callable = $derived(
     programs.filter(

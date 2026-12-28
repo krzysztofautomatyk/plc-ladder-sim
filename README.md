@@ -49,6 +49,7 @@ v1 builds are **unsigned** (expect Gatekeeper / SmartScreen prompts). Details: [
 - **Bit logic** — NO / NC contacts, rising / falling edge, coil, negated coil, **SET / RESET**
 - **Parallel OR branches** on rungs
 - **Timers / counters** — TON, TOF, RTO, CTU, CTD
+- **Siemens projects** — S7-1200/1500 addresses, tags, OB1/FC/DB, and transfer to **TIA Portal** and back over Openness ([details](./docs/TIA_PORTAL.md))
 - **Math / MOVE / Compare**
 - **Real-time scan** — cycle **5–100 ms**, live power-flow highlight
 - **Modbus TCP slave** — coils, discrete, holding & input registers

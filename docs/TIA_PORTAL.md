@@ -1,0 +1,110 @@
+# Projekty Siemens i transfer do TIA Portal
+
+Projekt może być napisany dla **PLC Sim** albo dla **Siemens S7-1200 / S7-1500**. Wybiera się to
+przy tworzeniu projektu. Projekt Siemens używa adresów, tagów i bloków jak w TIA Portal, a jego
+program można przenieść do TIA Portal i pobrać z powrotem.
+
+> Transfer zmienia tylko projekt inżynierski. Aplikacja nigdy nie łączy się online ze sterownikiem
+> i niczego do niego nie wgrywa. Kompilacja bez błędów nie zastępuje odbioru programu na obiekcie.
+
+## Wymagania
+
+1. Windows i TIA Portal **V17–V20** ze STEP 7 i składnikiem **TIA Portal Openness**.
+2. Konto Windows w grupie `Siemens TIA Openness`. Przycisk **Sprawdź dostęp** w widoku TIA Portal
+   sprawdza to, dodaje konto (Windows pyta o zgodę administratora) i proponuje ponowne uruchomienie
+   komputera. Samo wylogowanie też wystarczy: Windows uwzględnia nową grupę dopiero przy logowaniu.
+   Ręcznie, w PowerShell uruchomionym jako administrator:
+
+   ```powershell
+   net localgroup 'Siemens TIA Openness' $env:USERNAME /add
+   ```
+
+Przy pierwszym połączeniu TIA Portal pokazuje okno **Openness access** z pytaniem o dostęp dla
+`TiaBridge.exe`. Wybierz **Yes to all**, żeby nie pytało za każdym razem. Okno bywa ukryte pod innymi;
+sprawdź pasek zadań. Po aktualizacji aplikacji pytanie może wrócić.
+
+## Co chcesz zrobić?
+
+Widok **TIA Portal** w drzewie projektu zaczyna od tego pytania:
+
+- **Utwórz projekt w TIA Portal:** nowy projekt z wybranym CPU i programem z aplikacji. Zajęta nazwa
+  dostaje numer, np. `Linia_2`.
+- **Wyślij do TIA Portal:** program do projektu, który jest tam otwarty. Najpierw plan: co powstanie, co
+  zostanie zastąpione, co zostaje. Bloki, które są już takie same, zostają nietknięte. Zastąpienie
+  wymaga zgody, a kopie starych bloków zostają na dysku.
+- **Pobierz z TIA Portal:** cały program CPU jako nowy projekt albo w miejsce otwartego. Poprzedni
+  stan zostaje na liście projektów.
+- **Synchronizuj:** porównanie blok po bloku i tag po tagu. Gdzie zmieniły się obie strony, wybierasz
+  wersję; co jest tylko po jednej stronie, pojawia się po drugiej. Nic nie jest usuwane. Gdy obie strony
+  dodały timer o tej samej nazwie, ten z aplikacji dostaje nowy numer. Jeśli TIA Portal zmieni się po
+  porównaniu, synchronizacja odmówi i poprosi o nowe porównanie.
+
+Zapis do TIA Portal odbywa się w jednej transakcji: przy błędzie nic się nie zmienia. Potem TIA Portal
+kompiluje program, a aplikacja odczytuje go z powrotem i porównuje sieci. Zmiany w otwartym projekcie są
+zapisywane tylko wtedy, gdy zaznaczysz zapis.
+
+Po zakończeniu okna aplikacji i TIA Portal ustawiają się obok siebie, a **Przebieg** pokazuje każdy krok
+z czasem, każdy blok i komunikaty kompilacji. Log można skopiować lub zapisać.
+
+## Przykład: przepompownia ścieków
+
+W oknie nowego projektu (Siemens → Przepompownia ścieków) albo przyciskiem w widoku TIA Portal. Dwie
+pompy pracują na zmianę między poziomami, druga pomaga przy dużym dopływie i przejmuje pracę po awarii.
+Zbiornik liczy sam program, więc działa od razu po **Start PLC**, także w PLCSIM. Na obiekcie ustaw
+`Symulacja` = 0: poziom przychodzi wtedy z sondy `%IW64`, a praca pomp ze styczników.
+
+## Co czemu odpowiada
+
+| Aplikacja | TIA Portal |
+|---|---|
+| Main | OB1 |
+| program | FC w LAD |
+| `%I0.0`, `%Q0.0`, `%M0.0`, `%IW64`, `%QW64`, `%MW10` | tagi PLC (bez nazwy: `Tag_I0_0`) |
+| `%DB1.DBW4` | zmienna w `Data_block_1` o dostępie standardowym |
+| tag `Motor.Predkosc` | zmienna `Predkosc` w DB `Motor` |
+| TON, TOF, RTO, CTU, CTD | TON, TOF, TONR, CTU, CTD z DB instancji `IEC_Timer_0_DB` itd. |
+| styk zbocza | P/N z pamięcią w `PLC_Sim_Edges` |
+
+## Czego edytor nie zna
+
+Nic nie znika po cichu; każdy taki element jest na liście po pobraniu.
+
+- **Sieci** z parametrami bloku, typami Real, DInt, Time, tablicami lub instrukcjami spoza palety są
+  zachowane jako XML: nie działają w symulacji, a do TIA Portal wracają bez zmian.
+- **FB, bloki SCL/STL/FBD/GRAPH, inne OB, bloki chronione, UDT** zostają w TIA Portal nietknięte.
+  Przy transferze do *innego* projektu trzeba je skopiować w TIA Portal.
+- **DB ze zmiennymi nieznanych typów** wraca w całości bez zmian; nowe zmienne dodaje się w TIA Portal.
+
+## Różnice między symulatorem a S7
+
+- Słowa są tu bez znaku (0–65535). Wartości ujemne typu Int symulator liczy inaczej.
+- `%M20.0` i `%MW20` to tutaj osobna pamięć, a w S7 wspólna. Plan ostrzega, gdy program używa obu.
+- Przepełnienie i dzielenie przez 0 zatrzymują symulator, a S7 nie.
+- CTD: w S7 wyjście Q jest włączone już przed pierwszym LD.
+
+## Budowa
+
+`src-tauri/src/tia/` zawiera model, zapis i odczyt SimaticML oraz plan. Z TIA Portal rozmawia
+osobny proces `TiaBridge.exe`. Jego źródło (`src-tauri/tia-bridge/TiaBridge.cs`) jest częścią aplikacji,
+a kompiluje je na komputerze użytkownika kompilator z .NET Framework względem zainstalowanego Openness,
+więc aplikacja nie rozpowszechnia bibliotek Siemensa. Proces przyjmuje jedno polecenie na wejściu
+standardowym, nie otwiera portu i kończy się po odpowiedzi.
+
+Klient MCP z dostępem „Programowanie” może obejrzeć TIA Portal i **poprosić** o transfer. Uruchamia go
+wyłącznie użytkownik w widoku TIA Portal ([INDUSTRIAL_MCP.md](INDUSTRIAL_MCP.md)).
+
+## Testy z prawdziwym TIA Portal
+
+Nie działają w zwykłym `cargo test`, bo wymagają TIA Portal:
+
+```bash
+# nowy projekt; TIA_ORDER wybiera CPU
+TIA_LAB=<pusty folder> TIA_NAME=Lab cargo test --lib tia_lab_new -- --ignored --nocapture
+# pełna droga przez uruchomione TIA Portal, którego projekt leży w TIA_LAB
+TIA_LAB=<folder> cargo test --lib tia_lab_transfer -- --ignored --nocapture
+# zmiany po obu stronach i ich połączenie
+TIA_LAB=<folder> cargo test --lib tia_lab_sync -- --ignored --nocapture
+```
+
+Sprawdzone: **V19 Update 3**. V17, V18 i V20 korzystają z tego samego API, ale nie były sprawdzone. V21 ma inne
+biblioteki i nie jest obsługiwane.

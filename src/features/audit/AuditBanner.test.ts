@@ -9,12 +9,14 @@ vi.mock("../../shared/lib/api", () => ({
   api: {
     getAuditStatus: vi.fn(),
     getMcpStatus: vi.fn(async () => ({ ok: false, error: "not asked here" })),
+    tiaRequests: vi.fn(async () => ({ ok: false, error: "not asked here" })),
   },
   listenScanTick: vi.fn(),
   listenMemory: vi.fn(),
   listenFault: vi.fn(),
   listenCloseRequested: vi.fn(),
   listenUpdateProgress: vi.fn(async () => () => {}),
+  listenTiaStage: vi.fn(async () => () => {}),
 }));
 
 /** What the components would run in a window; rendering to HTML mounts nothing. */

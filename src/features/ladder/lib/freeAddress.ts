@@ -1,6 +1,7 @@
 /** The first address of an area that neither the program nor the tags use. */
 import type { MemArea, MemoryConfig, PlcProgramUnit, PlcSymbol } from "../../../shared/lib/types";
-import { formatAddress } from "./addressFormat";
+import { formatAddress, isSiemens } from "./addressFormat";
+import { QW_BASE } from "./siemensAddress";
 import { collectProgramUsage } from "./addressUsage";
 
 export type FreePrefix = "I" | "Q" | "M" | "R" | "MR";
@@ -13,6 +14,9 @@ const AREAS: Record<FreePrefix, { area: MemArea; size: keyof MemoryConfig }> = {
   MR: { area: "memory_word", size: "internal16" },
 };
 
+/** What a person types for each area in a project for Siemens. */
+const SIEMENS_PREFIXES: Record<string, FreePrefix> = { I: "I", Q: "Q", M: "M", MW: "MR", DB1: "R", "DB1.DBW": "R" };
+
 export const BIT_PREFIXES: FreePrefix[] = ["I", "Q", "M"];
 
 /** Indexes taken in each area, by the programs and by the tags. */
@@ -24,7 +28,27 @@ export function takenIndexes(programs: PlcProgramUnit[], symbols: PlcSymbol[]): 
     Object.entries(byArea).map(([area, indexes]) => [area, new Set(indexes)]),
   ) as TakenIndexes;
   for (const s of symbols) taken[s.area].add(s.index);
+  if (isSiemens()) shareBytes(taken);
   return taken;
+}
+
+/** In a PLC of Siemens %M10.0 is a part of %MW10, so one takes the other. */
+function shareBytes(taken: TakenIndexes) {
+  const pairs = [
+    ["memory_bit", "memory_word", 0],
+    ["coil", "memory_word", QW_BASE],
+    ["discrete", "input_reg", 0],
+  ] as const;
+  for (const [bits, words, base] of pairs) {
+    const usedBits = [...taken[bits]];
+    for (const word of taken[words]) {
+      const first = (word - base) * 16;
+      // Words of the other areas, and those behind the last bit.
+      if (first < 0 || first >= 4096) continue;
+      for (let i = 0; i < 16; i++) taken[bits].add(first + i);
+    }
+    for (const bit of usedBits) taken[words].add(base + Math.floor(bit / 16));
+  }
 }
 
 export function freeIndex(area: MemArea, taken: TakenIndexes, memory: MemoryConfig, from = 0): number | null {
@@ -44,7 +68,7 @@ export function freeAddress(prefix: FreePrefix, taken: TakenIndexes, memory: Mem
 export function freePrefixes(typed: string, kind: "bit" | "word" | "any", usual: FreePrefix[]): FreePrefix[] {
   const text = typed.trim().toUpperCase().replace(/^%/, "");
   if (!text) return usual;
-  const prefix = text as FreePrefix;
+  const prefix = (isSiemens() ? SIEMENS_PREFIXES[text] : text) as FreePrefix;
   if (!(prefix in AREAS)) return [];
   return kind === "any" || BIT_PREFIXES.includes(prefix) === (kind === "bit") ? [prefix] : [];
 }

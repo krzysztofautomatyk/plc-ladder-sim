@@ -7,7 +7,8 @@
 //! - Every request needs a token; who it belongs to decides the tools and tags.
 //! - No tool changes the simulator. Reads come from `PlcMemory`, so a call never
 //!   causes a scan or a request to a device. An engineer can hand in a program, which
-//!   stays a proposal until the user applies it in the window.
+//!   stays a proposal until the user applies it in the window. The same goes for a
+//!   transfer to or from TIA Portal.
 //!
 //! See docs/INDUSTRIAL_MCP.md.
 

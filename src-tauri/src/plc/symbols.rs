@@ -23,6 +23,7 @@ pub enum DataType {
     Word,
     Int,
     DInt,
+    UInt,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -110,6 +111,7 @@ pub fn address_text(area: MemArea, index: u16) -> String {
         MemArea::InputReg => "IW",
         MemArea::MemoryBit => "M",
         MemArea::MemoryWord => "MR",
+        MemArea::Constant => "",
     };
     format!("{prefix}{index}")
 }

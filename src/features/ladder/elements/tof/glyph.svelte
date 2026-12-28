@@ -2,7 +2,7 @@
   import FunctionBlockBox from "../../components/shared/FunctionBlockBox.svelte";
   import type { ElementRenderProps } from "../_shared/types";
   import type { LadderElement } from "../../../../shared/lib/types";
-  import { formatAddress } from "../../lib/addressFormat";
+  import { formatAddress, instanceName } from "../../lib/addressFormat";
   import { timeText } from "../../lib/elementFields";
   import { readTimerEt, readTimerQ } from "../../lib/memoryRead";
   import { plc } from "../../../../shared/stores/plc.svelte";
@@ -28,7 +28,7 @@
 
 <FunctionBlockBox
   title="TOF"
-  subtitle={`T${element.timer_index}`}
+  subtitle={instanceName("T", element.timer_index)}
   subtitleField="timer_index"
   online={online}
   rows={[

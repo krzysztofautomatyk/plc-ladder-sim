@@ -2,7 +2,7 @@
   import FunctionBlockBox from "../../components/shared/FunctionBlockBox.svelte";
   import type { ElementRenderProps } from "../_shared/types";
   import type { LadderElement } from "../../../../shared/lib/types";
-  import { formatAddress } from "../../lib/addressFormat";
+  import { formatAddress, instanceName } from "../../lib/addressFormat";
   import { readCounterCv, readCounterQ } from "../../lib/memoryRead";
   import { plc } from "../../../../shared/stores/plc.svelte";
 
@@ -27,7 +27,7 @@
 
 <FunctionBlockBox
   title="CTD"
-  subtitle={`C${element.counter_index}`}
+  subtitle={instanceName("C", element.counter_index)}
   subtitleField="counter_index"
   online={online}
   rows={[

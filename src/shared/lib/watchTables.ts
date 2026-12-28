@@ -8,6 +8,7 @@ import type {
   MemoryConfig,
   ModbusMapSnapshot,
   PlcSymbol,
+  TiaTarget,
   ProjectFile,
   ProjectLayout,
   Seed,
@@ -73,6 +74,18 @@ export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
   internal16: 1024,
   timers: 64,
   counters: 64,
+};
+
+/** All that the simulator has: a real S7 does not ask for an allocation either. */
+export const SIEMENS_MEMORY_CONFIG: MemoryConfig = {
+  inputs: 4096,
+  outputs: 4096,
+  markers: 4096,
+  data16: 2048,
+  data32: 0,
+  internal16: 4096,
+  timers: 256,
+  counters: 256,
 };
 
 let _seq = 0;
@@ -522,6 +535,7 @@ export function parseProjectFile(text: string): { project?: ProjectFile; error?:
   const watchTables = normalizeWatchTables(r.watchTables);
   const tables = watchTables.length ? watchTables : createDefaultWatchTables(tags);
   // Backfill stable tag references for legacy address-only watch items.
+  const controller = r.controller === "siemens" ? "siemens" : "plc_sim";
   const tagByAddress = new Map<string, string>();
   for (const t of tags) {
     if (t && typeof t.area === "string" && typeof t.index === "number") {
@@ -532,7 +546,7 @@ export function parseProjectFile(text: string): { project?: ProjectFile; error?:
     for (const section of table.sections) {
       for (const item of section.items) {
         if (item.tagId) continue;
-        const parsed = parseVarString(item.address);
+        const parsed = parseVarString(item.address, controller);
         if (!parsed) continue;
         const tagId = tagByAddress.get(
           `${parsed.address.area}:${parsed.address.index}`,
@@ -553,6 +567,8 @@ export function parseProjectFile(text: string): { project?: ProjectFile; error?:
       format: "plcproj",
       savedAt,
       name,
+      ...(controller === "siemens" ? { controller } : {}),
+      ...(r.tiaTarget && typeof r.tiaTarget === "object" ? { tiaTarget: r.tiaTarget as TiaTarget } : {}),
       programs: units.programs,
       mainProgramId: units.mainProgramId,
       program: baseProgram,

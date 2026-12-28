@@ -58,8 +58,12 @@ interface AddressUse {
   role: string;
 }
 
-/** What one element does with which address. */
+/** What one element does with which address. A constant is no address. */
 export function elementUses(el: LadderElement): AddressUse[] {
+  return operandUses(el).filter((use) => use.address.area !== "constant");
+}
+
+function operandUses(el: LadderElement): AddressUse[] {
   switch (el.type) {
     case "contact_no":
       return [{ address: el.address, role: "Styk zwierny (NO)" }];

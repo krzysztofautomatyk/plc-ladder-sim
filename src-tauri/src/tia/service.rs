@@ -1,0 +1,889 @@
+//! The steps of a transfer: look, preview, apply, read back. The window and MCP use
+//! the same ones, but only the window can apply.
+
+use super::bridge::{self, Installation, TiaError};
+use super::export::{export, Block, BlockKind, Package, TagOut, Target};
+use super::import::{import, Imported};
+use super::model::{keys, Finding, Findings, Level, Project, Unit, UnitKind};
+use super::sync::{self, Row, Side};
+use crate::plc::compiler::{Address, LadderElement, Rung};
+use crate::plc::notation::format_rung;
+use crate::plc::siemens::format_siemens;
+use chrono::Utc;
+use parking_lot::{Mutex, RwLock};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, VecDeque};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// Table of the tags that a transfer adds.
+const TABLE: &str = "PLC Sim";
+const KEPT_REQUESTS: usize = 20;
+
+pub type Outcome<T> = Result<T, TiaError>;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    pub process_id: u32,
+    pub project: String,
+    pub with_window: bool,
+    #[serde(default)]
+    pub version: u32,
+}
+
+/// The CPU of an open project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CpuRef {
+    pub process_id: u32,
+    pub version: u32,
+    pub cpu: String,
+}
+
+/// A project that does not exist yet.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewTiaProject {
+    pub version: u32,
+    pub folder: String,
+    pub name: String,
+    pub cpu: String,
+    /// `6ES7 511-1AK02-0AB0/V2.9`
+    pub order: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    Create,
+    Replace,
+    /// It is there and stays as it is.
+    Keep,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Step {
+    pub name: String,
+    /// `OB`, `FC`, `DB`, `IDB` or `tag`.
+    pub kind: String,
+    pub action: Action,
+    /// Address of a tag, or what is replaced.
+    pub detail: String,
+}
+
+/// The two sides next to each other.
+#[derive(Debug, Clone, Serialize)]
+pub struct Differences {
+    pub rows: Vec<Row>,
+    /// Stands for the program that TIA Portal has now.
+    pub tia: String,
+    pub findings: Vec<Finding>,
+    pub uncompiled: bool,
+}
+
+/// What a transfer would do. `hash` stands for exactly this plan.
+#[derive(Debug, Clone, Serialize)]
+pub struct Preview {
+    pub hash: String,
+    /// Stands for the program that TIA Portal has now.
+    pub tia: String,
+    pub project: String,
+    pub steps: Vec<Step>,
+    pub findings: Vec<Finding>,
+    pub ready: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    ToTia,
+    FromTia,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestState {
+    Pending,
+    Done,
+    Rejected,
+    Superseded,
+}
+
+/// A transfer that an AI client asks for. Only the user starts it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Request {
+    pub id: String,
+    pub client: String,
+    pub at: String,
+    pub direction: Direction,
+    pub target: CpuRef,
+    pub title: String,
+    pub summary: String,
+    pub state: RequestState,
+    pub note: String,
+}
+
+#[derive(Default)]
+struct Requests {
+    count: u32,
+    list: VecDeque<Request>,
+}
+
+#[derive(Default)]
+pub struct TiaService {
+    folder: RwLock<Option<PathBuf>>,
+    /// The project in the window while it is one for Siemens.
+    project: RwLock<Option<Project>>,
+    requests: Mutex<Requests>,
+    /// TIA Portal takes one change at a time.
+    busy: Mutex<()>,
+    /// File of the project that was made last.
+    created: Mutex<Option<PathBuf>>,
+}
+
+/// What the worker says about a project.
+#[derive(Debug, Default, Deserialize)]
+struct Inspection {
+    project: String,
+    #[serde(default)]
+    culture: String,
+    cpus: Vec<Value>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct Inventory {
+    blocks: Vec<OldBlock>,
+    tables: Vec<OldTable>,
+}
+
+#[derive(Debug, Deserialize)]
+struct OldBlock {
+    name: String,
+    kind: String,
+    number: u32,
+    #[serde(default)]
+    protected: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct OldTable {
+    tags: Vec<OldTag>,
+}
+
+#[derive(Debug, Deserialize)]
+struct OldTag {
+    name: String,
+    address: String,
+    r#type: String,
+}
+
+struct Prepared {
+    preview: Preview,
+    package: Package,
+    culture: String,
+}
+
+fn strange(e: serde_json::Error) -> TiaError {
+    TiaError::new("SDK_ERROR", format!("unexpected answer: {e}"))
+}
+
+fn on_disk(e: std::io::Error) -> TiaError {
+    TiaError::new("DISK", e.to_string())
+}
+
+/// A new folder for the files of one transfer. In the temporary files of the user and
+/// not beside the data of the application: Windows can hide those from TIA Portal when
+/// the application runs in a package.
+fn work_folder() -> Outcome<PathBuf> {
+    let name = format!("plc-ladder-sim-tia-{}", uuid::Uuid::new_v4());
+    let folder = std::env::temp_dir().join(name);
+    std::fs::create_dir_all(&folder).map_err(on_disk)?;
+    Ok(folder)
+}
+
+impl TiaService {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    /// The folder for the worker, its files and the backups.
+    pub fn open(&self, folder: PathBuf) {
+        *self.folder.write() = Some(folder);
+    }
+
+    pub fn set_project(&self, project: Option<Project>) {
+        *self.project.write() = project;
+    }
+
+    pub fn is_siemens(&self) -> bool {
+        self.project.read().is_some()
+    }
+
+    pub fn project(&self) -> Option<Project> {
+        self.project.read().clone()
+    }
+
+    fn folder(&self, name: &str) -> Outcome<PathBuf> {
+        let folder = self.folder.read().clone();
+        let folder = folder.ok_or_else(|| TiaError::new("DISK", "there is no data folder"))?;
+        let folder = folder.join(name);
+        std::fs::create_dir_all(&folder).map_err(on_disk)?;
+        Ok(folder)
+    }
+
+    fn installation(version: u32) -> Outcome<Installation> {
+        let all = bridge::installations();
+        all.into_iter()
+            .find(|i| i.version == version)
+            .ok_or_else(|| {
+                let message = format!("TIA Portal V{version} with Openness is not installed");
+                TiaError::new("BRIDGE_NOT_INSTALLED", message)
+            })
+    }
+
+    fn call(&self, version: u32, request: Value, stage: &dyn Fn(&str)) -> Outcome<Value> {
+        let folder = self.folder("tia-bridge")?;
+        bridge::call(&Self::installation(version)?, &folder, &request, stage)
+    }
+
+    // -- looking -------------------------------------------------------------
+
+    /// Installed versions and running portals. Asks TIA Portal for nothing.
+    pub fn status(&self) -> Outcome<Value> {
+        let mut installed = bridge::installations();
+        let mut unusable = Vec::new();
+        let mut sessions: Vec<Session> = Vec::new();
+        let mut problem = None;
+        for tia in &installed {
+            let list = self.call(tia.version, json!({"command": "list"}), &|_| {});
+            let list =
+                list.and_then(|l| serde_json::from_value::<Vec<Session>>(l).map_err(strange));
+            match list {
+                Ok(list) => {
+                    for mut session in list {
+                        session.version = tia.version;
+                        if !sessions.iter().any(|s| s.process_id == session.process_id) {
+                            sessions.push(session);
+                        }
+                    }
+                }
+                // A TIA Portal without STEP 7 has no programs to transfer.
+                Err(e) if e.code == "BRIDGE_BUILD_FAILED" => unusable.push((tia.version, e)),
+                Err(e) => problem = problem.or(Some(e)),
+            }
+        }
+        installed.retain(|i| !unusable.iter().any(|(version, _)| *version == i.version));
+        if installed.is_empty() {
+            problem = problem.or(unusable.pop().map(|(_, e)| e));
+        }
+        Ok(json!({"installed": installed, "sessions": sessions, "problem": problem}))
+    }
+
+    /// Project and CPUs of a running portal, which may ask the user for access.
+    pub fn inspect(&self, process: u32, version: u32, stage: &dyn Fn(&str)) -> Outcome<Value> {
+        let request = json!({"command": "inspect", "processId": process});
+        self.call(version, request, stage)
+    }
+
+    fn inventory(&self, target: &CpuRef, stage: &dyn Fn(&str)) -> Outcome<(Inspection, Inventory)> {
+        let request = json!({
+            "command": "inspect", "processId": target.process_id, "cpu": target.cpu,
+        });
+        let found = self.call(target.version, request, stage)?;
+        let found: Inspection = serde_json::from_value(found).map_err(strange)?;
+        let cpu = found.cpus.iter().find_map(|c| c.get("inventory"));
+        let inventory = cpu.ok_or_else(|| {
+            let message = format!("there is no CPU {} in the project", target.cpu);
+            TiaError::new("TARGET_AMBIGUOUS", message)
+        })?;
+        let inventory = serde_json::from_value(inventory.clone()).map_err(strange)?;
+        Ok((found, inventory))
+    }
+
+    // -- to TIA Portal ---------------------------------------------------------
+
+    fn prepare(
+        &self,
+        project: &Project,
+        target: &CpuRef,
+        stage: &dyn Fn(&str),
+    ) -> Outcome<Prepared> {
+        let (found, old) = self.inventory(target, stage)?;
+        // Without it the plan only knows less: everything is replaced.
+        let current = self.pull(target, false, stage).ok();
+        Ok(plan(project, target, &found, &old, current.as_ref()))
+    }
+
+    pub fn preview(
+        &self,
+        project: &Project,
+        target: &CpuRef,
+        stage: &dyn Fn(&str),
+    ) -> Outcome<Preview> {
+        Ok(self.prepare(project, target, stage)?.preview)
+    }
+
+    /// Checks a project without TIA Portal.
+    pub fn check(&self, project: &Project) -> Vec<Finding> {
+        export(project, &Target::default()).findings.0
+    }
+
+    fn write_files(
+        &self,
+        package: &Package,
+        steps: &[Step],
+    ) -> Outcome<(PathBuf, Vec<Value>, Vec<Value>)> {
+        let folder = work_folder()?;
+        let step = |name: &str, tag: bool| {
+            let mut all = steps.iter();
+            all.find(|s| s.name == name && (s.kind == "tag") == tag)
+                .map_or(Action::Create, |s| s.action)
+        };
+        let mut files = Vec::new();
+        for (i, block) in package.blocks.iter().enumerate() {
+            let action = step(&block.name, false);
+            if action == Action::Keep {
+                continue;
+            }
+            let file = format!("{:04}.xml", i + 1);
+            std::fs::write(folder.join(&file), &block.xml).map_err(on_disk)?;
+            files.push(json!({
+                "name": block.name, "file": file, "replace": action == Action::Replace,
+            }));
+        }
+        let tags = package.tags.iter().map(|t| {
+            json!({
+                "name": t.name, "type": t.r#type, "address": t.address, "comment": t.comment,
+                "replace": step(&t.name, true) == Action::Replace,
+            })
+        });
+        Ok((folder, files, tags.collect()))
+    }
+
+    /// Does what `preview` said, if nothing has changed since then. Without `keep_old` the
+    /// replaced blocks are gone: TIA Portal does not hand out a block that has errors.
+    pub fn apply(
+        &self,
+        project: &Project,
+        target: &CpuRef,
+        hash: &str,
+        save: bool,
+        keep_old: bool,
+        stage: &dyn Fn(&str),
+    ) -> Outcome<Value> {
+        let _turn = self.turn()?;
+        let prepared = self.prepare(project, target, stage)?;
+        if prepared.preview.hash != hash {
+            let message = "the project or TIA Portal has changed since the preview";
+            return Err(TiaError::new("STALE_PLAN", message));
+        }
+        if !prepared.preview.ready {
+            return Err(TiaError::new("NOT_READY", "the project has errors"));
+        }
+        let (folder, files, tags) = self.write_files(&prepared.package, &prepared.preview.steps)?;
+        let backup = format!("tia-backup/{}", Utc::now().format("%Y%m%d-%H%M%S-%3f"));
+        let backup = self.folder(&backup)?;
+        let request = json!({
+            "command": "import", "processId": target.process_id, "cpu": target.cpu,
+            "folder": folder, "backup": keep_old.then_some(&backup), "files": files, "tags": tags, "table": TABLE,
+            "culture": prepared.culture, "save": save,
+        });
+        let result = self.call(target.version, request, stage);
+        let _ = std::fs::remove_dir_all(&folder);
+        // An empty folder is no backup.
+        let kept = std::fs::remove_dir(&backup).is_err();
+        let mut result = result?;
+        stage("verify");
+        let verified = match self.pull(target, false, stage) {
+            Ok(back) => compare(project, &back.project),
+            Err(e) => json!({"error": e.message}),
+        };
+        if let Some(fields) = result.as_object_mut() {
+            fields.insert("verified".into(), verified);
+            fields.insert("backup".into(), json!(kept.then_some(backup)));
+        }
+        Ok(result)
+    }
+
+    /// Makes a project of TIA Portal with this program. It works without a window.
+    pub fn create(
+        &self,
+        project: &Project,
+        new: &NewTiaProject,
+        stage: &dyn Fn(&str),
+    ) -> Outcome<Value> {
+        let _turn = self.turn()?;
+        let name = new.name.trim();
+        let bad = |c: char| c.is_control() || r#"\/:*?"<>|."#.contains(c);
+        if name.is_empty() || name.chars().any(bad) || new.folder.trim().is_empty() {
+            return Err(TiaError::new(
+                "BAD_REQUEST",
+                "give a folder and a name of a project",
+            ));
+        }
+        let target = Target {
+            version: new.version,
+            ..Target::default()
+        };
+        let package = export(project, &target);
+        if package.findings.failed() {
+            return Err(TiaError::new("NOT_READY", "the project has errors"));
+        }
+        let parent = std::path::Path::new(new.folder.trim());
+        // A second attempt must not end at the folder of the first one.
+        let name = std::iter::once(name.to_string())
+            .chain((2..1000).map(|n| format!("{name}_{n}")))
+            .find(|name| !parent.join(name).exists())
+            .ok_or_else(|| TiaError::new("CONFLICT", "the folder has too many such projects"))?;
+        // A new CPU has an empty OB1.
+        let main = package.blocks.iter().filter(|b| b.kind == BlockKind::Ob);
+        let steps: Vec<Step> = main.map(|b| step(b, Action::Replace, "")).collect();
+        let (folder, files, tags) = self.write_files(&package, &steps)?;
+        let request = json!({
+            "command": "create", "parent": new.folder.trim(), "name": name, "cpu": new.cpu,
+            "order": new.order, "folder": folder, "files": files, "tags": tags, "table": TABLE,
+            "culture": target.culture,
+        });
+        let result = self.call(new.version, request, stage);
+        let _ = std::fs::remove_dir_all(&folder);
+        let path = result.as_ref().ok().and_then(|r| r.get("path")?.as_str());
+        *self.created.lock() = path.map(PathBuf::from);
+        result
+    }
+
+    /// The file of the project that `create` has made. The window never names a path.
+    pub fn created(&self) -> Result<PathBuf, String> {
+        let path = self.created.lock().clone();
+        let path = path.ok_or("no project has been created yet")?;
+        let known = path.extension().is_some_and(|e| {
+            let e = e.to_string_lossy().to_lowercase();
+            e.strip_prefix("ap")
+                .is_some_and(|v| v.chars().all(|c| c.is_ascii_digit() || c == '_'))
+        });
+        match known && path.is_file() {
+            true => Ok(path),
+            false => Err(format!("{} is gone", path.display())),
+        }
+    }
+
+    /// Puts the window of a TIA Portal into a rectangle: that of a running one, or of
+    /// the project that `create` has made, which is then waited for.
+    pub fn arrange(
+        &self,
+        session: Option<(u32, u32)>,
+        place: [i32; 4],
+        stage: &dyn Fn(&str),
+    ) -> Outcome<()> {
+        let [x, y, width, height] = place;
+        let mut request = json!({
+            "command": "arrange", "x": x, "y": y, "width": width, "height": height,
+        });
+        let (key, value, version) = match session {
+            Some((process, version)) => ("processId", json!(process), version),
+            None => {
+                let path = self.created().map_err(|e| TiaError::new("NO_WINDOW", e))?;
+                let ending = path.extension().unwrap_or_default().to_string_lossy();
+                let version: String = ending
+                    .chars()
+                    .filter(char::is_ascii_digit)
+                    .take(2)
+                    .collect();
+                ("project", json!(path), version.parse().unwrap_or_default())
+            }
+        };
+        if let Some(fields) = request.as_object_mut() {
+            fields.insert(key.into(), value);
+        }
+        self.call(version, request, stage).map(drop)
+    }
+
+    // -- both ways ---------------------------------------------------------------
+
+    /// What the project here and the program of the CPU do not have in common.
+    pub fn differences(
+        &self,
+        project: &Project,
+        target: &CpuRef,
+        compile: bool,
+        stage: &dyn Fn(&str),
+    ) -> Outcome<Differences> {
+        let back = self.pull(target, compile, stage)?;
+        Ok(Differences {
+            rows: sync::differences(project, &back.project),
+            tia: sync::fingerprint(&back.project),
+            findings: back.findings.0,
+            uncompiled: back.uncompiled,
+        })
+    }
+
+    /// One program out of both. `tia` is what `differences` has shown.
+    pub fn merge(
+        &self,
+        project: &Project,
+        target: &CpuRef,
+        tia: &str,
+        choices: &BTreeMap<String, Side>,
+        stage: &dyn Fn(&str),
+    ) -> Outcome<Project> {
+        let back = self.pull(target, false, stage)?;
+        if back.uncompiled || sync::fingerprint(&back.project) != tia {
+            let message = "the program in TIA Portal has changed since the comparison";
+            return Err(TiaError::new("STALE_PLAN", message));
+        }
+        let stamp = format!("{:x}", Utc::now().timestamp_millis());
+        sync::merge(project, &back.project, choices, &stamp)
+            .map_err(|e| TiaError::new("NOT_READY", e))
+    }
+
+    // -- from TIA Portal -------------------------------------------------------
+
+    /// With `compile` TIA Portal compiles the program first, which changes its project:
+    /// it hands out compiled blocks only.
+    pub fn pull(&self, target: &CpuRef, compile: bool, stage: &dyn Fn(&str)) -> Outcome<Imported> {
+        let folder = work_folder()?;
+        let request = json!({
+            "command": "export", "processId": target.process_id, "cpu": target.cpu,
+            "folder": folder, "compile": compile,
+        });
+        let answer = self.call(target.version, request, stage);
+        let (mut files, mut findings) = (Vec::new(), Findings::default());
+        let list = answer
+            .as_ref()
+            .ok()
+            .and_then(|a| a.get("files")?.as_array());
+        for file in list.into_iter().flatten() {
+            let text = |key: &str| file.get(key).and_then(Value::as_str).unwrap_or_default();
+            if !text("error").is_empty() {
+                // Protected or not compiled.
+                findings.add(
+                    Level::Warning,
+                    text("name"),
+                    format!("stays in TIA Portal: {}", text("error")),
+                );
+                continue;
+            }
+            // Only names that the worker makes: digits and `.xml`.
+            let name = text("file");
+            if !name
+                .trim_end_matches(".xml")
+                .bytes()
+                .all(|b| b.is_ascii_digit())
+            {
+                continue;
+            }
+            match std::fs::read_to_string(folder.join(name)) {
+                Ok(content) => files.push((text("name").to_string(), content)),
+                Err(e) => findings.add(Level::Warning, text("name"), e.to_string()),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+        let uncompiled = answer?.get("uncompiled") == Some(&Value::Bool(true));
+        let mut imported = import(&target.cpu, &files);
+        findings.0.append(&mut imported.findings.0);
+        imported.findings = findings;
+        imported.uncompiled = uncompiled;
+        Ok(imported)
+    }
+
+    fn turn(&self) -> Outcome<parking_lot::MutexGuard<'_, ()>> {
+        let turn = self.busy.try_lock();
+        turn.ok_or_else(|| TiaError::new("BUSY", "another transfer is running"))
+    }
+
+    // -- requests of AI clients ------------------------------------------------
+
+    pub fn ask(
+        &self,
+        client: &str,
+        direction: Direction,
+        target: CpuRef,
+        title: String,
+        summary: String,
+    ) -> String {
+        let mut requests = self.requests.lock();
+        for old in requests.list.iter_mut() {
+            if old.client == client && old.state == RequestState::Pending {
+                old.state = RequestState::Superseded;
+            }
+        }
+        requests.count += 1;
+        let id = format!("T{}", requests.count);
+        requests.list.push_front(Request {
+            id: id.clone(),
+            client: client.to_string(),
+            at: Utc::now().to_rfc3339(),
+            direction,
+            target,
+            title,
+            summary,
+            state: RequestState::Pending,
+            note: String::new(),
+        });
+        requests.list.truncate(KEPT_REQUESTS);
+        id
+    }
+
+    pub fn requests(&self) -> Vec<Request> {
+        self.requests.lock().list.iter().cloned().collect()
+    }
+
+    pub fn request(&self, client: &str, id: &str) -> Option<Request> {
+        let requests = self.requests.lock();
+        let mut all = requests.list.iter();
+        all.find(|r| r.id == id && r.client == client).cloned()
+    }
+
+    pub fn decide(&self, id: &str, done: bool, note: &str) -> Result<(), String> {
+        let mut requests = self.requests.lock();
+        let waiting = |r: &&mut Request| r.id == id && r.state == RequestState::Pending;
+        let found = requests.list.iter_mut().find(waiting);
+        let found = found.ok_or("this request no longer waits for a decision")?;
+        found.state = if done {
+            RequestState::Done
+        } else {
+            RequestState::Rejected
+        };
+        found.note = note.chars().filter(|c| !c.is_control()).take(500).collect();
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The plan
+// ---------------------------------------------------------------------------
+
+fn step(block: &Block, action: Action, detail: &str) -> Step {
+    let kind = serde_json::to_value(block.kind).unwrap_or_default();
+    Step {
+        name: block.name.clone(),
+        kind: kind.as_str().unwrap_or_default().to_string(),
+        action,
+        detail: detail.to_string(),
+    }
+}
+
+fn plan(
+    project: &Project,
+    cpu: &CpuRef,
+    found: &Inspection,
+    old: &Inventory,
+    current: Option<&Imported>,
+) -> Prepared {
+    let mut project = project.clone();
+    // OB1 can have any name in TIA Portal.
+    let main = old.blocks.iter().find(|b| b.kind == "OB" && b.number == 1);
+    if let Some(name) = main.map(|b| b.name.clone()) {
+        let mut units = project.programs.iter_mut();
+        if let Some(unit) = units.find(|u| u.kind == UnitKind::Main) {
+            unit.name = name;
+        }
+    }
+    let class = |kind: &str| match kind {
+        "FC" => Some("FC"),
+        kind if kind.ends_with("DB") => Some("DB"),
+        _ => None,
+    };
+    let numbers = old.blocks.iter();
+    let target = Target {
+        version: cpu.version,
+        culture: match found.culture.as_str() {
+            "" => "en-US".into(),
+            culture => culture.into(),
+        },
+        numbers: numbers
+            .filter_map(|b| Some((class(&b.kind)?, b.number, b.name.clone())))
+            .collect(),
+    };
+    let mut package = export(&project, &target);
+    let same_there = current.map(|c| sync::already_there(&project, &package, c));
+    let same_there = same_there.unwrap_or_default();
+    let mut steps = Vec::new();
+    for block in &package.blocks {
+        let there = old.blocks.iter().find(|b| same(&b.name, &block.name));
+        let expected = match block.kind {
+            BlockKind::Ob => "OB",
+            BlockKind::Fc => "FC",
+            BlockKind::Db => "GlobalDB",
+            BlockKind::Instance => "InstanceDB",
+        };
+        let action = match there {
+            None => Action::Create,
+            Some(_) if block.kind == BlockKind::Instance => Action::Keep,
+            Some(_) if same_there.contains(&block.name.to_lowercase()) => Action::Keep,
+            Some(_) => Action::Replace,
+        };
+        if let Some(there) = there {
+            if there.kind != expected {
+                let message = format!("is a {} in TIA Portal, not a {expected}", there.kind);
+                package.findings.add(Level::Error, &block.name, message);
+            }
+            if there.protected {
+                let message = "is protected in TIA Portal and cannot be replaced";
+                package.findings.add(Level::Error, &block.name, message);
+            }
+        }
+        steps.push(step(block, action, ""));
+    }
+    for tag in &package.tags {
+        steps.push(tag_step(tag, old));
+    }
+    let mut findings = std::mem::take(&mut package.findings.0);
+    findings.sort_by_key(|f| f.level);
+    let mut hash = Sha256::new();
+    hash.update(format!(
+        "{cpu:?}{}{steps:?}{:?}",
+        found.project, package.tags
+    ));
+    for block in &package.blocks {
+        hash.update(&block.xml);
+    }
+    let tia = current.map(|c| sync::fingerprint(&c.project));
+    let tia = tia.unwrap_or_default();
+    hash.update(&tia);
+    Prepared {
+        preview: Preview {
+            hash: hex::encode(hash.finalize()),
+            project: found.project.clone(),
+            tia,
+            steps,
+            ready: !findings.iter().any(|f| f.level == Level::Error),
+            findings,
+        },
+        package,
+        culture: target.culture,
+    }
+}
+
+fn same(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
+}
+
+fn tag_step(tag: &TagOut, old: &Inventory) -> Step {
+    let there = old.tables.iter().flat_map(|t| &t.tags);
+    let there = there.into_iter().find(|t| same(&t.name, &tag.name));
+    let (action, detail) = match there {
+        None => (Action::Create, tag.address.clone()),
+        Some(t) if same(&t.address, &tag.address) && same(&t.r#type, tag.r#type) => {
+            (Action::Keep, tag.address.clone())
+        }
+        Some(t) => (
+            Action::Replace,
+            format!(
+                "{} {} → {} {}",
+                t.address, t.r#type, tag.address, tag.r#type
+            ),
+        ),
+    };
+    Step {
+        name: tag.name.clone(),
+        kind: "tag".into(),
+        action,
+        detail,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Reading back
+// ---------------------------------------------------------------------------
+
+/// The networks of a program as text, with every address in one notation. The `Q`
+/// output of a block is a coil behind it, as TIA Portal has it.
+pub fn networks(unit: &Unit) -> Vec<String> {
+    fn plain(list: &[LadderElement]) -> Vec<LadderElement> {
+        use LadderElement as E;
+        let mut out = Vec::new();
+        for e in list {
+            let mut e = e.clone();
+            let done = match &mut e {
+                E::Ton { done_address, .. }
+                | E::Tof { done_address, .. }
+                | E::Rto { done_address, .. }
+                | E::Ctu { done_address, .. }
+                | E::Ctd { done_address, .. } => done_address.take(),
+                E::ParallelGroup { branches, .. } => {
+                    branches.iter_mut().for_each(|b| *b = plain(b));
+                    None
+                }
+                E::Wire { .. } => continue,
+                _ => None,
+            };
+            out.push(e);
+            out.extend(done.map(|address| E::Coil {
+                id: String::new(),
+                address,
+            }));
+        }
+        out
+    }
+    let name = |a: &Address| Some(format_siemens(a));
+    let kept = |rung: &&Rung| {
+        let key = format!("{}{}", keys::NETWORK, rung.id);
+        rung.enabled || unit.program.metadata.contains_key(&key)
+    };
+    let rungs = unit.program.rungs.iter().filter(kept);
+    rungs
+        .map(|rung| {
+            if !rung.enabled {
+                return "(kept from TIA Portal)".to_string();
+            }
+            let mut rung = rung.clone();
+            rung.elements = plain(&rung.elements);
+            rung.or_branches = rung.or_branches.iter().map(|b| plain(b)).collect();
+            if rung.or_branches.len() == 1 {
+                // One branch is no group.
+                rung.elements.splice(0..0, rung.or_branches.remove(0));
+            }
+            format_rung(&rung, &name)
+        })
+        .collect()
+}
+
+/// Whether TIA Portal now has the networks that were sent. Members of data blocks
+/// may come back at other addresses, so names are compared where there is one.
+pub fn compare(sent: &Project, back: &Project) -> Value {
+    let named = |project: &Project, unit: &Unit| -> Vec<String> {
+        let names: BTreeMap<String, String> = project
+            .tags
+            .iter()
+            .map(|t| {
+                let a = Address {
+                    area: t.area,
+                    index: t.index,
+                    bit: None,
+                };
+                (format_siemens(&a), t.name.to_lowercase())
+            })
+            .collect();
+        let replace = |word: &str| names.get(word).cloned().unwrap_or_else(|| word.to_string());
+        let end = |c: char| c == ' ' || c == ',' || c == ')' || c == '(' || c == '!';
+        let all = networks(unit).into_iter();
+        all.map(|text| {
+            let parts = text.split_inclusive(end).map(|part| {
+                let word = part.trim_end_matches(end);
+                part.replacen(word, &replace(word), usize::from(!word.is_empty()))
+            });
+            parts.collect()
+        })
+        .collect()
+    };
+    let (mut equal, mut different) = (0, Vec::new());
+    for unit in &sent.programs {
+        let other = back.programs.iter().find(|u| {
+            (u.kind == UnitKind::Main && unit.kind == UnitKind::Main) || same(&u.name, &unit.name)
+        });
+        let ours = named(sent, unit);
+        let theirs = other.map(|u| named(back, u)).unwrap_or_default();
+        for i in 0..ours.len().max(theirs.len()) {
+            if ours.get(i) == theirs.get(i) {
+                equal += 1;
+            } else {
+                different.push(format!("{}, network {}", unit.name, i + 1));
+            }
+        }
+    }
+    json!({"equal": equal, "different": different})
+}

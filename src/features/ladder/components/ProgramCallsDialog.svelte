@@ -15,7 +15,7 @@
   const candidates = $derived(
     plc.programs.filter((p) => p.kind === "program"),
   );
-  const graph = $derived(validateProgramGraph(plc.programs, plc.mainProgramId));
+  const graph = $derived(validateProgramGraph(plc.programs, plc.mainProgramId, plc.controller === "siemens"));
   const errors = $derived(
     unit
       ? graph.errors.filter(

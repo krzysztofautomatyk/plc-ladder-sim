@@ -15,7 +15,9 @@ use tauri::Manager;
 
 /// Commands that change the state of the simulator: each one leaves an entry and
 /// has a test of the change.
-const STATE_CHANGING: [&str; 33] = [
+const STATE_CHANGING: [&str; 39] = [
+    "tia_add_access",
+    "leave_windows",
     "update_program",
     "load_demo_program",
     "import_program_json",
@@ -49,10 +51,20 @@ const STATE_CHANGING: [&str; 33] = [
     "set_memory_config",
     "clear_logs",
     "install_update",
+    "tia_export",
+    "tia_create",
+    "tia_import",
+    "tia_decide",
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 34] = [
+const OTHER: [&str; 46] = [
+    "tia_side_by_side",
+    "tia_compare",
+    "tia_merge",
+    "tia_open_created",
+    "tia_default_folder",
+    "tia_access",
     "check_program",
     "get_memory_snapshot",
     "get_status",
@@ -87,6 +99,12 @@ const OTHER: [&str; 34] = [
     "discard_and_close",
     "check_update",
     "download_update",
+    "tia_status",
+    "tia_inspect",
+    "tia_set_project",
+    "tia_check",
+    "tia_preview",
+    "tia_requests",
 ];
 
 /// A new command has to be sorted into one of the two lists, so that nobody adds
@@ -108,7 +126,8 @@ fn every_registered_command_is_sorted() {
         .map(str::trim)
         .filter(|element| !element.is_empty())
         .map(|element| {
-            element.strip_prefix("commands::").unwrap_or_else(|| {
+            let name = element.strip_prefix("tia::").unwrap_or(element);
+            name.strip_prefix("commands::").unwrap_or_else(|| {
                 panic!("`{element}` in generate_handler! is not a plain `commands::name`")
             })
         })
@@ -153,6 +172,7 @@ fn app() -> tauri::App<MockRuntime> {
         Arc::clone(&memory),
     );
     app.manage(AppState {
+        tia: crate::tia::service::TiaService::new(),
         engine,
         mcp: McpController::new(
             Arc::clone(&memory),
@@ -1423,4 +1443,88 @@ fn install_update_refusal_changes_nothing() {
 
     assert_eq!(entries(&state), []);
     assert_eq!(fingerprint(&state), before);
+}
+
+/// Every attempt to change TIA Portal is in the log, also one that fails, and so is
+/// what the user answers to an AI client.
+#[test]
+fn transfers_to_tia_portal_leave_an_entry() {
+    use crate::tia::commands::{tia_create, tia_decide, tia_export, tia_import};
+    use crate::tia::model::Project;
+    use crate::tia::service::{CpuRef, Direction, NewTiaProject};
+    let app = app();
+    let handle = || app.handle().clone();
+    // No TIA Portal has this version, so nothing outside is touched.
+    let cpu = CpuRef {
+        process_id: 1,
+        version: 99,
+        cpu: "PLC_1".into(),
+    };
+    let new = NewTiaProject {
+        version: 99,
+        folder: String::new(),
+        name: "X".into(),
+        cpu: "PLC_1".into(),
+        order: "Y".into(),
+    };
+    let state = app.state::<AppState>();
+    let last = || {
+        let entry = state.audit.entries().last().cloned().unwrap();
+        (entry.action, entry.detail)
+    };
+    let wait = tauri::async_runtime::block_on::<
+        std::pin::Pin<Box<dyn std::future::Future<Output = CommandResult<serde_json::Value>>>>,
+    >;
+    let export = tia_export(
+        handle(),
+        Project::default(),
+        cpu.clone(),
+        "plan".into(),
+        true,
+        true,
+    );
+    assert!(!wait(Box::pin(export)).ok);
+    assert_eq!(last().0, "TIA_EXPORT_FAILED");
+    assert!(!wait(Box::pin(tia_create(handle(), Project::default(), new))).ok);
+    assert_eq!(last().0, "TIA_CREATE_FAILED");
+    assert!(!wait(Box::pin(tia_import(handle(), cpu.clone(), false))).ok);
+    assert_eq!(last().0, "TIA_IMPORT_FAILED");
+
+    let ask = || {
+        let (title, text) = ("t".to_string(), "s".to_string());
+        state
+            .tia
+            .ask("claude", Direction::ToTia, cpu.clone(), title, text)
+    };
+    let id = ask();
+    assert!(tia_decide(app.state(), id.clone(), false, "nie".into()).ok);
+    assert_eq!(last(), ("TIA_REQUEST_REJECTED".into(), id.clone()));
+    // Decided once: a second answer is refused and leaves nothing.
+    let entries = state.audit.entries().len();
+    assert!(!tia_decide(app.state(), id, true, String::new()).ok);
+    assert_eq!(state.audit.entries().len(), entries);
+    let id = ask();
+    assert!(tia_decide(app.state(), id.clone(), true, String::new()).ok);
+    assert_eq!(last(), ("TIA_REQUEST_DONE".into(), id));
+}
+
+#[test]
+fn windows_is_left_only_without_unsaved_edits() {
+    use crate::tia::access::Leave;
+    use crate::tia::commands::leave_with;
+    let app = app();
+    let (state, guard) = (app.state::<AppState>(), app.state::<CloseGuard>());
+    let last = || state.audit.entries().last().cloned().unwrap().action;
+    guard.set_unsaved(true);
+    let never = |_| panic!("the computer would restart");
+    assert!(leave_with(&state, &guard, Leave::Restart, never).is_err());
+    guard.set_unsaved(false);
+    leave_with(&state, &guard, Leave::Restart, |how| {
+        assert_eq!(how, Leave::Restart);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(last(), "LEAVE_WINDOWS");
+    assert!(leave_with(&state, &guard, Leave::SignOut, |_| Err("no".into())).is_err());
+    assert_eq!(last(), "LEAVE_WINDOWS_FAILED");
 }

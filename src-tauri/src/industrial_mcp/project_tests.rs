@@ -115,14 +115,14 @@ fn check_turns_a_project_into_what_the_application_loads() {
 fn check_names_every_error_and_its_place() {
     let mut project = motor();
     project["program"]["networks"][0]["logic"] = json!("(Start_PB | Motr) -> Motor");
-    project["program"]["networks"][1]["logic"] = json!("Temp > 80 -> Hot");
+    project["program"]["networks"][1]["logic"] = json!("Temp > 80000 -> Hot");
     let found = text(&checked(project).errors);
     assert!(
         found.contains("networks[0]: character 13: `Motr` is neither"),
         "{found}"
     );
     assert!(
-        found.contains("networks[1]: character 8: there are no constants"),
+        found.contains("networks[1]: character 8: a constant is at most"),
         "{found}"
     );
 
@@ -673,6 +673,11 @@ async fn tools_of_an_engineer_are_hidden_from_the_others() {
             "test_program",
             "submit_proposal",
             "get_proposal",
+            "tia_status",
+            "tia_preview_transfer",
+            "tia_read_program",
+            "tia_request_transfer",
+            "tia_get_transfer",
         ] {
             let reply = lab.call(token, tool, with(json!({}), motor())).await;
             assert_eq!(reply.body["error"]["code"], -32602, "{tool}");
@@ -680,13 +685,13 @@ async fn tools_of_an_engineer_are_hidden_from_the_others() {
     }
     let list = lab.rpc(ENGINEER, "tools/list", json!({})).await;
     let tools = list.body["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 10);
+    assert_eq!(tools.len(), 15);
     let writes: Vec<&str> = tools
         .iter()
         .filter(|t| t["annotations"]["readOnlyHint"] != true)
         .map(|t| t["name"].as_str().unwrap())
         .collect();
-    assert_eq!(writes, ["submit_proposal"]);
+    assert_eq!(writes, ["submit_proposal", "tia_request_transfer"]);
     // A proposal belongs to the client that sent it.
     let foreign = checked(motor());
     let id = lab.workshop.submit("somebody", "t", "s", foreign);
@@ -721,4 +726,54 @@ fn current_project_can_be_sent_back() {
     assert_eq!(text(&done.errors), "");
     assert_eq!(done.program.unwrap().rungs.len(), 50);
     assert_eq!(addresses(&done.map.unwrap()), count);
+}
+
+/// A client only asks for a transfer; the user decides.
+#[tokio::test]
+async fn a_transfer_to_tia_portal_waits_for_the_user() {
+    let lab = Lab::new().await;
+    let target = json!({"processId": 4, "version": 19, "cpu": "PLC_1"});
+    let ask = json!({
+        "assetId": "plc-sim", "direction": "to_tia", "target": target, "title": "t", "summary": "s",
+    });
+    let sent = lab
+        .call(ENGINEER, "tia_request_transfer", ask.clone())
+        .await;
+    assert_conforms("tia_request_transfer", sent.data());
+    let id = sent.data()["transferId"].as_str().unwrap().to_string();
+    let state = json!({"assetId": "plc-sim", "transferId": id});
+    let reply = lab.call(ENGINEER, "tia_get_transfer", state.clone()).await;
+    assert_conforms("tia_get_transfer", reply.data());
+    assert_eq!(reply.data()["state"], "pending");
+    // A newer request takes back the older one, which nobody can start any more.
+    lab.call(ENGINEER, "tia_request_transfer", ask).await;
+    assert!(lab.workshop.tia.decide(&id, true, "").is_err());
+    let reply = lab.call(ENGINEER, "tia_get_transfer", state).await;
+    assert_eq!(reply.data()["state"], "superseded");
+    assert!(lab.workshop.tia.decide("T2", false, "nie teraz").is_ok());
+    // Without a project for Siemens there is nothing to show.
+    let look = json!({"assetId": "plc-sim", "target": target});
+    let reply = lab.call(ENGINEER, "tia_preview_transfer", look).await;
+    assert_conforms("tia_preview_transfer", reply.data());
+    assert!(reply.data()["error"]
+        .as_str()
+        .unwrap()
+        .starts_with("NOT_SIEMENS"));
+}
+
+#[tokio::test]
+async fn a_project_for_siemens_is_shown_in_its_notation() {
+    let lab = Lab::new().await;
+    lab.workshop
+        .tia
+        .set_project(Some(crate::tia::model::Project::default()));
+    let asset = json!({"assetId": "plc-sim"});
+    let project = lab.call(ENGINEER, "get_project", asset).await;
+    assert_conforms("get_project", project.data());
+    assert_eq!(project.data()["controller"], "siemens");
+    let logic = json!({"program": {"name": "S", "networks": [
+        {"logic": "%I0.0 & %MW10 > 100 -> MOVE(5, %MW12), %Q0.1"},
+    ]}});
+    let checked = checked(logic);
+    assert!(checked.errors.is_empty(), "{:?}", checked.errors);
 }

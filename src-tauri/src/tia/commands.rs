@@ -1,0 +1,366 @@
+//! What the window asks for. An error starts with its code: `AUTH_DENIED: ...`.
+
+use super::access::{self, Access, Leave};
+use super::bridge::TiaError;
+use super::model::{Finding, Project};
+use super::service::{CpuRef, Differences, NewTiaProject, Preview, Request, TiaService};
+use super::sync::Side;
+use crate::close_guard::CloseGuard;
+use crate::commands::{AppState, CommandResult};
+use crate::desktop;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+
+/// Tells the window what the worker is doing.
+pub const STAGE_EVENT: &str = "tia://stage";
+
+/// Runs a step off the threads of the window: TIA Portal can take minutes, or wait
+/// for an answer of the user.
+async fn run<R: Runtime, T: Serialize + Send + 'static>(
+    app: AppHandle<R>,
+    work: impl FnOnce(&TiaService, &dyn Fn(&str)) -> Result<T, TiaError> + Send + 'static,
+) -> CommandResult<T> {
+    let service = Arc::clone(&app.state::<AppState>().tia);
+    let task = tauri::async_runtime::spawn_blocking(move || {
+        work(&service, &|stage| {
+            // A window that is gone needs no progress.
+            let _ = app.emit(STAGE_EVENT, stage);
+        })
+    });
+    match task.await {
+        Ok(Ok(data)) => CommandResult::ok(data),
+        Ok(Err(e)) => CommandResult::err(format!("{}: {}", e.code, e.message)),
+        Err(e) => CommandResult::err(format!("INTERNAL: {e}")),
+    }
+}
+
+fn record(state: &AppState, action: &str, detail: String) {
+    let hash = state.memory.program_hash();
+    state.audit.record("operator", action, detail, &hash);
+}
+
+/// Installed versions and running portals.
+#[tauri::command]
+pub async fn tia_status<R: Runtime>(app: AppHandle<R>) -> CommandResult<Value> {
+    run(app, |tia, _| tia.status()).await
+}
+
+#[tauri::command]
+pub async fn tia_inspect<R: Runtime>(
+    app: AppHandle<R>,
+    process_id: u32,
+    version: u32,
+) -> CommandResult<Value> {
+    run(app, move |tia, stage| {
+        tia.inspect(process_id, version, stage)
+    })
+    .await
+}
+
+/// The project in the window, for the MCP server; none if it is not for Siemens.
+#[tauri::command]
+pub fn tia_set_project(state: State<'_, AppState>, project: Option<Project>) -> CommandResult<()> {
+    state.tia.set_project(project);
+    CommandResult::ok(())
+}
+
+/// What would stop a transfer, without TIA Portal.
+#[tauri::command]
+pub fn tia_check(state: State<'_, AppState>, project: Project) -> CommandResult<Vec<Finding>> {
+    CommandResult::ok(state.tia.check(&project))
+}
+
+#[tauri::command]
+pub async fn tia_preview<R: Runtime>(
+    app: AppHandle<R>,
+    project: Project,
+    target: CpuRef,
+) -> CommandResult<Preview> {
+    run(app, move |tia, stage| tia.preview(&project, &target, stage)).await
+}
+
+/// Writes the project into the open project of TIA Portal, as the preview with
+/// this hash has shown it.
+#[tauri::command]
+pub async fn tia_export<R: Runtime>(
+    app: AppHandle<R>,
+    project: Project,
+    target: CpuRef,
+    hash: String,
+    save: bool,
+    keep_old: bool,
+) -> CommandResult<Value> {
+    let handle = app.clone();
+    let what = format!(
+        "project={} cpu={} backup={keep_old} plan={hash}",
+        project.name, target.cpu
+    );
+    let work = move |tia: &TiaService, stage: &dyn Fn(&str)| {
+        tia.apply(&project, &target, &hash, save, keep_old, stage)
+    };
+    let result = run(app, work).await;
+    log_transfer(&handle, "TIA_EXPORT", &what, &result);
+    result
+}
+
+#[tauri::command]
+pub async fn tia_create<R: Runtime>(
+    app: AppHandle<R>,
+    project: Project,
+    target: NewTiaProject,
+) -> CommandResult<Value> {
+    let handle = app.clone();
+    let what = format!(
+        "project={} new={} cpu={}",
+        project.name, target.name, target.order
+    );
+    let work = move |tia: &TiaService, stage: &dyn Fn(&str)| tia.create(&project, &target, stage);
+    let result = run(app, work).await;
+    log_transfer(&handle, "TIA_CREATE", &what, &result);
+    result
+}
+
+fn log_transfer<R: Runtime>(
+    app: &AppHandle<R>,
+    action: &str,
+    what: &str,
+    result: &CommandResult<Value>,
+) {
+    let state = app.state::<AppState>();
+    let count = |key: &str| {
+        let value = result.data.as_ref().and_then(|d| d.get(key));
+        value.and_then(Value::as_u64).unwrap_or_default()
+    };
+    match &result.error {
+        None => record(
+            &state,
+            action,
+            format!(
+                "{what} errors={} warnings={}",
+                count("errors"),
+                count("warnings")
+            ),
+        ),
+        Some(e) => record(&state, &format!("{action}_FAILED"), format!("{what} {e}")),
+    }
+}
+
+/// Reads the whole program of a CPU. The window decides what to do with it.
+#[tauri::command]
+pub async fn tia_import<R: Runtime>(
+    app: AppHandle<R>,
+    target: CpuRef,
+    compile: bool,
+) -> CommandResult<Value> {
+    let handle = app.clone();
+    let what = format!("cpu={} compile={compile}", target.cpu);
+    let work = move |tia: &TiaService, stage: &dyn Fn(&str)| {
+        let found = tia.pull(&target, compile, stage)?;
+        Ok(json!({
+            "project": found.project, "findings": found.findings.0, "networks": found.networks,
+            "kept": found.kept, "uncompiled": found.uncompiled,
+        }))
+    };
+    let result = run(app, work).await;
+    log_transfer(&handle, "TIA_IMPORT", &what, &result);
+    result
+}
+
+#[tauri::command]
+pub async fn tia_compare<R: Runtime>(
+    app: AppHandle<R>,
+    project: Project,
+    target: CpuRef,
+    compile: bool,
+) -> CommandResult<Differences> {
+    run(app, move |tia, stage| {
+        tia.differences(&project, &target, compile, stage)
+    })
+    .await
+}
+
+/// Gives the program out of both sides. Changes neither; the window puts it in, and
+/// `tia_export` sends it.
+#[tauri::command]
+pub async fn tia_merge<R: Runtime>(
+    app: AppHandle<R>,
+    project: Project,
+    target: CpuRef,
+    tia: String,
+    choices: BTreeMap<String, Side>,
+) -> CommandResult<Project> {
+    run(app, move |service, stage| {
+        service.merge(&project, &target, &tia, &choices, stage)
+    })
+    .await
+}
+
+/// Opens the project that was made last, as a double click does.
+#[tauri::command]
+pub fn tia_open_created(state: State<'_, AppState>, folder: bool) -> CommandResult<()> {
+    let opened = state.tia.created().and_then(|path| match folder {
+        true => desktop::show_path(&path),
+        false => desktop::open_path(&path),
+    });
+    match opened {
+        Ok(()) => CommandResult::ok(()),
+        Err(e) => CommandResult::err(e),
+    }
+}
+
+/// Puts the window of the application on the left half of its screen and TIA Portal on
+/// the right one. Without `session` it opens the project that was made last.
+#[tauri::command]
+pub async fn tia_side_by_side<R: Runtime>(
+    app: AppHandle<R>,
+    session: Option<CpuRef>,
+) -> CommandResult<()> {
+    let failed = |e: String| CommandResult::err(format!("NO_WINDOW: {e}"));
+    if session.is_none() {
+        let opened = app.state::<AppState>().tia.created();
+        if let Err(e) = opened.and_then(|path| desktop::open_path(&path)) {
+            return failed(e);
+        }
+    }
+    let place = match halve_screen(&app) {
+        Ok(place) => place,
+        Err(e) => return failed(e),
+    };
+    run(app, move |tia, stage| {
+        tia.arrange(session.map(|s| (s.process_id, s.version)), place, stage)
+    })
+    .await
+}
+
+/// Moves the main window to the left and gives what is left of the screen.
+fn halve_screen<R: Runtime>(app: &AppHandle<R>) -> Result<[i32; 4], String> {
+    let text = |e: tauri::Error| e.to_string();
+    let window = app.get_webview_window("main").ok_or("there is no window")?;
+    let monitor = window.current_monitor().map_err(text)?;
+    let monitor = monitor.ok_or("the window is on no screen")?;
+    let area = monitor.work_area();
+    let [x, y] = [area.position.x, area.position.y];
+    let [width, height] = [area.size.width, area.size.height];
+    // Not below the least width of the window, but never more than two thirds.
+    let least = (1024.0 * monitor.scale_factor()) as u32;
+    let own = (width / 2).max(least).min(width / 3 * 2);
+    window.unmaximize().map_err(text)?;
+    window
+        .set_position(tauri::PhysicalPosition::new(x, y))
+        .map_err(text)?;
+    // The frame does not count into the size that is set.
+    let outer = window.outer_size().map_err(text)?;
+    let inner = window.inner_size().map_err(text)?;
+    let [side, top] = [
+        outer.width.saturating_sub(inner.width),
+        outer.height.saturating_sub(inner.height),
+    ];
+    window
+        .set_size(tauri::PhysicalSize::new(
+            own.saturating_sub(side),
+            height.saturating_sub(top),
+        ))
+        .map_err(text)?;
+    let whole = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
+    Ok([
+        x.saturating_add(whole(own)),
+        y,
+        whole(width.saturating_sub(own)),
+        whole(height),
+    ])
+}
+
+/// Where TIA Portal itself keeps projects.
+#[tauri::command]
+pub fn tia_default_folder<R: Runtime>(app: AppHandle<R>) -> CommandResult<String> {
+    match app.path().document_dir() {
+        Ok(folder) => CommandResult::ok(folder.join("Automation").display().to_string()),
+        Err(e) => CommandResult::err(e.to_string()),
+    }
+}
+
+/// Whether Windows lets this user reach TIA Portal.
+#[tauri::command]
+pub async fn tia_access<R: Runtime>(app: AppHandle<R>) -> CommandResult<Access> {
+    run(app, |_, _| access::look()).await
+}
+
+/// Adds this user to the group; Windows asks for the consent of an administrator.
+#[tauri::command]
+pub async fn tia_add_access<R: Runtime>(app: AppHandle<R>) -> CommandResult<Access> {
+    let handle = app.clone();
+    let result = run(app, |_, _| access::add()).await;
+    let state = handle.state::<AppState>();
+    match (&result.data, &result.error) {
+        (Some(access), _) => record(
+            &state,
+            "TIA_ACCESS_ADDED",
+            format!("{} in {}", access.user, access::GROUP),
+        ),
+        (_, error) => record(
+            &state,
+            "TIA_ACCESS_FAILED",
+            error.clone().unwrap_or_default(),
+        ),
+    }
+    result
+}
+
+/// Restarts the computer or signs the user out, so that a new group counts. Refused
+/// while there are unsaved edits.
+#[tauri::command]
+pub fn leave_windows(
+    state: State<'_, AppState>,
+    guard: State<'_, CloseGuard>,
+    how: Leave,
+) -> CommandResult<()> {
+    match leave_with(&state, &guard, how, access::leave) {
+        Ok(()) => CommandResult::ok(()),
+        Err(e) => CommandResult::err(e),
+    }
+}
+
+pub(crate) fn leave_with(
+    state: &AppState,
+    guard: &CloseGuard,
+    how: Leave,
+    leave: impl FnOnce(Leave) -> Result<(), String>,
+) -> Result<(), String> {
+    if guard.has_unsaved() {
+        return Err("UNSAVED: there are unsaved changes".into());
+    }
+    // Outputs off before anything else happens to the program.
+    state.engine.stop();
+    record(state, "LEAVE_WINDOWS", format!("{how:?}"));
+    leave(how).inspect_err(|e| record(state, "LEAVE_WINDOWS_FAILED", e.clone()))
+}
+
+#[tauri::command]
+pub fn tia_requests(state: State<'_, AppState>) -> CommandResult<Vec<Request>> {
+    CommandResult::ok(state.tia.requests())
+}
+
+/// The user has done, or refuses, what an AI client asked for.
+#[tauri::command]
+pub fn tia_decide(
+    state: State<'_, AppState>,
+    id: String,
+    done: bool,
+    note: String,
+) -> CommandResult<Vec<Request>> {
+    match state.tia.decide(&id, done, &note) {
+        Ok(()) => {
+            let action = if done {
+                "TIA_REQUEST_DONE"
+            } else {
+                "TIA_REQUEST_REJECTED"
+            };
+            record(&state, action, id);
+            CommandResult::ok(state.tia.requests())
+        }
+        Err(e) => CommandResult::err(e),
+    }
+}

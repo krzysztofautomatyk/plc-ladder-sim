@@ -4,7 +4,7 @@
  */
 import type { Address, LadderElement, MemArea, MemoryConfig, PlcSymbol } from "../../../shared/lib/types";
 import { newId } from "../elements/_shared/id";
-import { formatAddress, parseVarString } from "./addressFormat";
+import { formatAddress, isSiemens, parseConstant, parseVarString } from "./addressFormat";
 
 export type FieldKind = "bit" | "word" | "time" | "count" | "timer" | "counter";
 
@@ -185,7 +185,7 @@ export function tagSymbol({ address, name }: NewTag): PlcSymbol {
     name,
     area,
     index,
-    data_type: bit ? "bool" : "word",
+    data_type: bit ? "bool" : isSiemens() ? "int" : "word",
     comment: "",
     address_display: formatAddress({ area, index }),
   };
@@ -222,7 +222,7 @@ export function addressError(a: Address, kind: "bit" | "word", memory: MemoryCon
   if (kind === "word" && a.bit != null) {
     return `${formatAddress(a)} to pojedynczy bit, a blok potrzebuje całego rejestru, np. ${formatAddress({ area: a.area, index: a.index })}.`;
   }
-  if (inStatusBank(a)) return null;
+  if (inStatusBank(a) || a.area === "constant") return null;
   if (a.area === "input_reg" && a.index >= INPUT_REGISTERS) {
     return `${formatAddress(a)} jest poza zakresem 0–${INPUT_REGISTERS - 1}.`;
   }
@@ -238,12 +238,18 @@ export function addressError(a: Address, kind: "bit" | "word", memory: MemoryCon
 
 /** Labels on the diagram have this many characters, and so do the names of tags. */
 export const TAG_NAME_LENGTH = 10;
+/** Siemens allows 128; longer ones than this are not readable on the diagram. */
+const SIEMENS_NAME_LENGTH = 60;
+
+export const tagNameLength = () => (isSiemens() ? SIEMENS_NAME_LENGTH : TAG_NAME_LENGTH);
 
 const TAG_NAME = /^[\p{L}_][\p{L}\d_]*$/u;
+/** `Motor.Speed` is the member Speed of the data block Motor. */
+const SIEMENS_NAME = /^[\p{L}_][\p{L}\d_]*(\.[\p{L}_][\p{L}\d_]*)*$/u;
 
 /** Address and name of "I5 Start"; null when the text is something else. */
 export function splitNamed(text: string): { address: Address; name: string } | null {
-  const m = text.match(/^\s*(%?[a-z]+\d+(?:\.\d+)?)\s+(\S.*?)\s*$/i);
+  const m = text.match(/^\s*(%?[a-z][\w.]*)\s+(\S.*?)\s*$/i);
   const parsed = m && parseVarString(m[1]!);
   return parsed ? { address: parsed.address, name: m[2]! } : null;
 }
@@ -252,15 +258,16 @@ export function splitNamed(text: string): { address: Address; name: string } | n
 export function newTagError({ address, name }: NewTag, symbols: PlcSymbol[]): string | null {
   const at = formatAddress(address);
   if (address.bit != null) return `${at} to jeden bit rejestru. Tag dostaje cały rejestr.`;
+  if (address.area === "constant") return "Stała nie dostaje tagu.";
   if (inStatusBank(address)) return `${at} należy do timera albo licznika i nie dostaje tagu.`;
   const old = symbolAt(symbols, address);
   if (old && old.name.toLowerCase() !== name.toLowerCase()) {
     return `${at} ma już tag „${old.name}”. Zmienisz go w PLC Tags.`;
   }
-  if (!TAG_NAME.test(name) || parseVarString(name)) {
+  if (!(isSiemens() ? SIEMENS_NAME : TAG_NAME).test(name) || parseVarString(name)) {
     return "Nazwa tagu to litery, cyfry i _, zaczyna się od litery i nie wygląda jak adres.";
   }
-  if (name.length > TAG_NAME_LENGTH) return `Nazwa tagu ma najwyżej ${TAG_NAME_LENGTH} znaków.`;
+  if (name.length > tagNameLength()) return `Nazwa tagu ma najwyżej ${tagNameLength()} znaków.`;
   const other = symbols.find((s) => s.name.toLowerCase() === name.toLowerCase());
   return other && other !== old
     ? `Tag „${other.name}” już jest, pod adresem ${formatAddress({ area: other.area, index: other.index })}.`
@@ -295,6 +302,11 @@ export function readValue(
   return parseField(null, { key: "", ...def }, raw, ctx);
 }
 
+/** A number can stand where a box reads a word, but nothing can be written to it. */
+function constantFor(def: { key: string; kind: FieldKind }, text: string): Address | null {
+  return def.kind === "word" && ["a", "b", "source"].includes(def.key) ? parseConstant(text) : null;
+}
+
 function parseField(el: LadderElement | null, def: FieldDef, raw: string, ctx: FieldContext): ReadValue {
   const text = raw.trim();
   if (!text || text === "—") {
@@ -303,11 +315,17 @@ function parseField(el: LadderElement | null, def: FieldDef, raw: string, ctx: F
   switch (def.kind) {
     case "bit":
     case "word": {
-      const known = resolveAddress(text, ctx.symbols);
+      const known = resolveAddress(text, ctx.symbols) ?? constantFor(def, text);
       const named = known ? null : splitNamed(text);
       const address = known ?? named?.address;
       if (!address) {
-        const example = def.kind === "bit" ? "I0, Q1, M2, R1.5" : "R10, IW4, TV0";
+        const example = isSiemens()
+          ? def.kind === "bit"
+            ? "%I0.0, %Q0.1, %M10.2, %DB1.DBX0.0"
+            : "%MW10, %IW64, %DB1.DBW2, 100"
+          : def.kind === "bit"
+            ? "I0, Q1, M2, R1.5"
+            : "R10, IW4, TV0, 100";
         return { error: `Nie ma takiego adresu ani tagu: „${text}”. Przykłady: ${example}.` };
       }
       const error = addressError(address, def.kind, ctx.memory);

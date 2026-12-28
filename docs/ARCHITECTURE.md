@@ -90,6 +90,7 @@ src-tauri/src/
 ├── close_guard.rs
 ├── audit.rs
 ├── industrial_mcp/        # MCP server for AI clients, off by default (docs/INDUSTRIAL_MCP.md)
+├── tia/                   # SimaticML and TIA Portal Openness (docs/TIA_PORTAL.md)
 └── plc/
     ├── memory.rs
     ├── compiler.rs
@@ -98,6 +99,7 @@ src-tauri/src/
     ├── modbus.rs
     ├── modbus_map.rs
     ├── notation.rs         # ladder networks as text
+    ├── siemens.rs          # addresses as Siemens writes them
     ├── trace.rs            # chosen signals from every scan, for the chart
     ├── write_log.rs        # audit entries and counts of Modbus writes
     └── symbols.rs

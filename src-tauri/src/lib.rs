@@ -12,6 +12,7 @@ mod dev_mcp;
 mod industrial_mcp;
 mod logbuf;
 mod plc;
+mod tia;
 mod updates;
 
 use audit::AuditTrail;
@@ -132,6 +133,7 @@ pub fn run() {
                 Arc::clone(&mem_config),
                 Arc::clone(&memory),
             );
+            let tia = Arc::clone(&workshop.tia);
             let mcp = McpController::new(
                 Arc::clone(&memory),
                 Arc::clone(&symbols),
@@ -140,7 +142,12 @@ pub fn run() {
             );
             industrial_mcp::open(app.handle(), &mcp);
 
+            match app.path().app_local_data_dir() {
+                Ok(folder) => tia.open(folder),
+                Err(e) => error!(error = %e, "no TIA Portal transfer: no data folder"),
+            }
             app.manage(AppState {
+                tia,
                 mcp,
                 memory,
                 engine,
@@ -223,6 +230,24 @@ pub fn run() {
             commands::check_update,
             commands::download_update,
             commands::install_update,
+            tia::commands::tia_status,
+            tia::commands::tia_inspect,
+            tia::commands::tia_set_project,
+            tia::commands::tia_check,
+            tia::commands::tia_preview,
+            tia::commands::tia_export,
+            tia::commands::tia_create,
+            tia::commands::tia_import,
+            tia::commands::tia_requests,
+            tia::commands::tia_compare,
+            tia::commands::tia_merge,
+            tia::commands::tia_open_created,
+            tia::commands::tia_side_by_side,
+            tia::commands::tia_default_folder,
+            tia::commands::tia_access,
+            tia::commands::tia_add_access,
+            tia::commands::leave_windows,
+            tia::commands::tia_decide,
         ])
         .build(tauri::generate_context!())
         .expect("error while running PLC Ladder Simulator Pro")

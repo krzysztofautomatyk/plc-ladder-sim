@@ -1,7 +1,8 @@
 /** Typing rules for the values of an instruction: addresses, tags, times and numbers. */
 import type { MemoryConfig, PlcSymbol } from "../../../shared/lib/types";
 import { fromStart, numberRule, type TypingRule } from "../../../shared/lib/typingRules";
-import { COUNTER_HR_BASE, TIMER_HR_BASE } from "./addressFormat";
+import { COUNTER_HR_BASE, isSiemens, TIMER_HR_BASE } from "./addressFormat";
+import { siemensPossible } from "./siemensAddress";
 import { isBitTag } from "./addressSuggest";
 import {
   addressError,
@@ -10,7 +11,7 @@ import {
   newTagError,
   parseTime,
   splitNamed,
-  TAG_NAME_LENGTH,
+  tagNameLength,
   type FieldKind,
 } from "./elementFields";
 
@@ -54,6 +55,7 @@ function indexPossible(digits: string, ranges: Range[]): boolean {
 const ADDRESS = /^%?(TV|CV|MR|IW|MW|T|C|I|Q|M|R)(?:(\d{1,5})(?:(\.)(\d|1[0-5])?)?)?$/i;
 
 function addressPossible(text: string, kind: "bit" | "word" | "any", memory: MemoryConfig): boolean {
+  if (isSiemens()) return siemensPossible(text, kind);
   if (text === "%") return true;
   const m = text.match(ADDRESS);
   if (!m) return false;
@@ -87,7 +89,7 @@ function newTagPossible(
 ): boolean {
   if (!/^\S+ \S*$/.test(text)) return false;
   const typed = text.endsWith(" ") ? "" : text.split(" ")[1]!;
-  if (!/^(?:[\p{L}_][\p{L}\d_]*)?$/u.test(typed) || typed.length > TAG_NAME_LENGTH) return false;
+  if (!(isSiemens() ? /^(?:[\p{L}_][\p{L}\d_.]*)?$/u : /^(?:[\p{L}_][\p{L}\d_]*)?$/u).test(typed) || typed.length > tagNameLength()) return false;
   // The name is not finished: only the address can be wrong already.
   const named = splitNamed(`${text.split(" ")[0]} _`);
   if (!named || addressError(named.address, kind, memory)) return false;
@@ -97,18 +99,24 @@ function newTagPossible(
     : newTagError({ ...named, name: "_" }, []) === null;
 }
 
+/** A constant, also as 16#FF. */
+const constantPossible = (text: string) =>
+  /^16#[\da-f]{0,4}$/i.test(text) || (/^\d{1,5}$/.test(text) && Number(text) <= 65535);
+
 /** With `naming` an address may be followed by the name of a new tag. */
 export function addressRule(
   kind: "bit" | "word" | "any",
   symbols: PlcSymbol[],
   memory: MemoryConfig,
   naming = false,
+  constants = false,
 ): TypingRule {
   return {
     accepts: fromStart(
       (text) =>
         text === "" ||
         addressPossible(text, kind, memory) ||
+        (constants && constantPossible(text)) ||
         tagPossible(text, kind, symbols) ||
         (naming && kind !== "any" && newTagPossible(text, kind, symbols, memory)),
     ),
@@ -139,7 +147,7 @@ export function fieldRule(kind: FieldKind, symbols: PlcSymbol[], memory: MemoryC
   switch (kind) {
     case "bit":
     case "word":
-      return addressRule(kind, symbols, memory, true);
+      return addressRule(kind, symbols, memory, true, kind === "word");
     case "time":
       return TIME_RULE;
     case "count":

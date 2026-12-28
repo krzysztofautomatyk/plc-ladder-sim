@@ -4,6 +4,7 @@
  * Water Tank keeps its hand-written operator table (with reserved HR 122…150),
  * while every other project is described by the rules in `plc.modbusMap`.
  */
+import { formatAddress, isSiemens } from "../ladder/lib/addressFormat";
 import type {
   MemArea,
   MemorySnapshot,
@@ -65,10 +66,11 @@ const AREA_PREFIX: Record<MemArea, string> = {
   holding: "R",
   memory_word: "MR",
   input_reg: "IW",
+  constant: "",
 };
 
 function addressLabel(area: MemArea, index: number): string {
-  return `${AREA_PREFIX[area]}${index}`;
+  return isSiemens() ? formatAddress({ area, index }) : `${AREA_PREFIX[area]}${index}`;
 }
 
 function isBitArea(area: MemArea): area is BitArea {

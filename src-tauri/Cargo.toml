@@ -46,6 +46,8 @@ thread-priority = "3"
 byteorder = "1"
 bincode = "1"
 once_cell = "1"
+# SimaticML, the XML of TIA Portal (src/tia). The updater brings the same version.
+quick-xml = "0.41"
 # The MCP server (src/industrial_mcp). Pinned: the wire behaviour is checked per release.
 rmcp = { version = "=3.17.0", default-features = false, features = ["transport-streamable-http-server"] }
 hyper = { version = "1", default-features = false, features = ["http1", "server"] }

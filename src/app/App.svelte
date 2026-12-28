@@ -33,6 +33,10 @@
   import ModbusConfigView from "../features/modbus/ModbusConfigView.svelte";
   import WaterTankRegisterMapView from "../features/modbus/WaterTankRegisterMapView.svelte";
   import McpView from "../features/mcp/McpView.svelte";
+  import TiaView from "../features/tia/TiaView.svelte";
+  import NewProjectDialog from "./NewProjectDialog.svelte";
+  import { askNewProject, newProject } from "./newProject.svelte";
+  import { tia } from "../shared/stores/tia.svelte";
   import MathHelpView from "../features/docs/MathHelpView.svelte";
   import AuditPanel from "../features/audit/AuditPanel.svelte";
   import AuditBanner from "../features/audit/AuditBanner.svelte";
@@ -97,6 +101,7 @@
     plc.watchAudit();
     plc.watchModbus();
     const stopMcpWatch = mcp.watch();
+    const stopTiaWatch = tia.watch();
     const closing = listenCloseRequested(() => void onCloseRequested());
     let cancelled = false;
     let stopClosing: (() => void) | undefined;
@@ -113,6 +118,7 @@
       cancelled = true;
       stopClosing?.();
       stopMcpWatch();
+      stopTiaWatch();
       stopUpdates();
       void progress.then((stop) => stop());
       clearInterval(clockTimer);
@@ -133,6 +139,11 @@
     void reportUnsaved(anyDirty);
   });
   const dirtyLabels = $derived(unsaved.dirtyLabels);
+
+  // The MCP server can look at a project for Siemens, so it has to know the open one.
+  $effect(() => {
+    tia.share(plc.controller === "siemens" && plc.activeProjectId !== null ? plc.tiaProject() : null);
+  });
 
   $effect(() => {
     void plc.historyEpoch;
@@ -233,6 +244,7 @@
     alloc: { id: "alloc", label: "Memory Allocation", icon: "memory" },
     modbus: { id: "modbus", label: "Modbus TCP", icon: "cpu" },
     mcp: { id: "mcp", label: "MCP AI", icon: "bot" },
+    tia: { id: "tia", label: "TIA Portal", icon: "swap" },
     diagnostics: { id: "diagnostics", label: "Diagnostics", icon: "activity" },
     logs: { id: "logs", label: "Logs", icon: "terminal" },
     audit: { id: "audit", label: "Audit Trail", icon: "activity" },
@@ -463,7 +475,7 @@
     if (mod && e.key.toLowerCase() === "n") {
       e.preventDefault();
       openMenu = null;
-      void plc.newProject();
+      askNewProject();
     } else if (mod && e.key.toLowerCase() === "o") {
       e.preventDefault();
       openMenu = null;
@@ -615,6 +627,8 @@
     <WaterTankRegisterMapView />
   {:else if v === "mcp"}
     <McpView />
+  {:else if v === "tia"}
+    <TiaView />
   {:else if v === "math"}
     <MathHelpView />
   {:else if v === "audit"}
@@ -646,7 +660,7 @@
         >
         {#if openMenu === "file"}
           <div class="app-menu-drop" role="menu" aria-label="File">
-            <button type="button" role="menuitem" onclick={() => runMenu(() => plc.newProject())}>
+            <button type="button" role="menuitem" onclick={() => runMenu(askNewProject)}>
               <Icon name="file-plus" size={14} /> New Project <span class="shortcut">{withMod("N")}</span>
             </button>
             <button
@@ -880,7 +894,7 @@
         >
         {#if openMenu === "project"}
           <div class="app-menu-drop" role="menu" aria-label="Project">
-            <button type="button" role="menuitem" onclick={() => runMenu(() => plc.newProject())}>
+            <button type="button" role="menuitem" onclick={() => runMenu(askNewProject)}>
               <Icon name="file-plus" size={14} /> New Project
             </button>
             <button type="button" role="menuitem" onclick={() => runMenu(() => plc.addProgram())}>
@@ -1084,7 +1098,7 @@
 
   <!-- Compact toolbar -->
   <div class="app-toolbar" role="toolbar" aria-label="Main toolbar">
-    <button type="button" class="tb-btn" title={`New project (${withMod("N")})`} onclick={() => void plc.newProject()}>
+    <button type="button" class="tb-btn" title={`New project (${withMod("N")})`} onclick={() => askNewProject()}>
       <Icon name="file-plus" size={15} /> <span class="tb-label">New</span>
     </button>
     <button
@@ -1324,7 +1338,7 @@
             No project is open. Choose a favorite project in the Project Navigator, open a
             <code>.plcproj</code> file, or create a new project.
           </p>
-          <button type="button" class="tia-btn tia-btn-primary" onclick={() => void plc.newProject()}>
+          <button type="button" class="tia-btn tia-btn-primary" onclick={() => askNewProject()}>
             <Icon name="file-plus" size={14} /> New Project
           </button>
         </div>
@@ -1544,6 +1558,7 @@
   />
 {/if}
 
+{#if newProject.asking}<NewProjectDialog />{/if}
 <DialogHost />
 
 {#if unsaved.question}

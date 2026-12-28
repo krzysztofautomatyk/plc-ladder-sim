@@ -6,6 +6,7 @@
   import type { LadderElement } from "../../../../shared/lib/types";
   import { plc } from "../../../../shared/stores/plc.svelte";
   import { COIL_TYPES, fieldsOf, fieldText, refusal } from "../../lib/elementFields";
+  import { isSiemens } from "../../lib/addressFormat";
   import type { FreePrefix } from "../../lib/freeAddress";
   import { ladder } from "../../lib/ladderEditing.svelte";
   import ValueInput from "./ValueInput.svelte";
@@ -26,7 +27,7 @@
   /** Where a free address is most often looked for. */
   const usual = $derived.by((): FreePrefix[] => {
     if ((COIL_TYPES as readonly string[]).includes(element.type)) return ["Q", "M"];
-    if (field === "dest") return ["R"];
+    if (field === "dest") return isSiemens() ? ["MR"] : ["R"];
     return field === "done_address" ? ["M"] : [];
   });
 

@@ -124,7 +124,7 @@ export function pathTo(rung: Rung, id: string): RungNode[] {
 
 /** Whether the live image of the window carries the address at all. */
 function shown(memory: MemorySnapshot, a: Address): boolean {
-  if (bankOf(a)) return true;
+  if (bankOf(a) || a.area === "constant") return true;
   const area = {
     coil: memory.coils,
     discrete: memory.discrete_inputs,

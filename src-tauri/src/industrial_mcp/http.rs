@@ -60,7 +60,8 @@ impl Default for Limits {
             // A program of 200 networks fits.
             body_bytes: 256 * 1024,
             header_time: Duration::from_secs(5),
-            request_time: Duration::from_secs(10),
+            // TIA Portal needs seconds for a small project, and a minute for a large one.
+            request_time: Duration::from_secs(120),
             connection_time: Duration::from_secs(300),
         }
     }

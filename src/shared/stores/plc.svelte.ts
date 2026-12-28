@@ -16,7 +16,8 @@ import {
 } from "../lib/waterTankProgram";
 import { downloadText } from "../lib/downloadText";
 import { mergeTags } from "../lib/mergeTags";
-import { formatAddress, parseVarString } from "../../features/ladder/lib/addressFormat";
+import { formatAddress, parseVarString, setNotation } from "../../features/ladder/lib/addressFormat";
+import { tagNameLength } from "../../features/ladder/lib/elementFields";
 import { createWaterTankModbusMap } from "../lib/waterTankModbusMap";
 import {
   createMainProgram,
@@ -36,6 +37,7 @@ import {
   createDefaultWatchTables,
   createWatchTable,
   DEFAULT_MEMORY_CONFIG,
+  SIEMENS_MEMORY_CONFIG,
   defaultWatchColors,
   normalizeLayout,
   normalizeWatchColors,
@@ -95,6 +97,8 @@ import type {
   WatchTable,
   WatchViewMode,
   WatchWriteMode,
+  Controller,
+  TiaProject,
 } from "../lib/types";
 import { unsaved, type UnsavedId } from "./unsaved.svelte";
 
@@ -233,6 +237,8 @@ class PlcStore {
     write_protect_mode: "strict",
   });
   logs = $state<LogEntry[]>([]);
+  /** The PLC that the open project is written for. */
+  controller = $state<Controller>("plc_sim");
   memoryConfig = $state<MemoryConfig>({
     inputs: 128,
     outputs: 128,
@@ -346,7 +352,7 @@ class PlcStore {
 
   /** Validation errors of the Main call graph, updated reactively with edits. */
   get programGraphErrors(): string[] {
-    return validateProgramGraph(this.programs, this.mainProgramId).errors;
+    return validateProgramGraph(this.programs, this.mainProgramId, this.controller === "siemens").errors;
   }
 
   get isMultiProgram(): boolean {
@@ -628,7 +634,7 @@ class PlcStore {
     const units = $state.snapshot(this.programs) as PlcProgramUnit[];
     const mainId = this.mainProgramId;
     const activeContent = programContent(this.program);
-    const flattened = flattenProjectPrograms(units, this.projectName, mainId);
+    const flattened = flattenProjectPrograms(units, this.projectName, mainId, this.controller === "siemens");
     if (!flattened.program) {
       this.busy = false;
       const error = flattened.errors.join("; ") || "invalid program graph";
@@ -1638,11 +1644,11 @@ class PlcStore {
   }, symbols: PlcSymbol[] = this.symbols): string {
     // Labels of the program in the editor are not for elements of another one.
     const override = symbols === this.symbols ? this.labelFor(el.id).trim() : "";
-    if (override) return override.slice(0, 10);
+    if (override) return override.slice(0, tagNameLength());
     const addr = this.resolveLabelAddress(el);
     if (!addr) return "";
     const sym = symbols.find((s) => s.area === addr.area && s.index === addr.index);
-    return (sym?.name ?? "").trim().slice(0, 10);
+    return (sym?.name ?? "").trim().slice(0, tagNameLength());
   }
 
   private resolveLabelAddress(el: {
@@ -1662,7 +1668,7 @@ class PlcStore {
   }
 
   setElementLabel(id: string, label: string) {
-    const trimmed = label.trim().slice(0, 10);
+    const trimmed = label.trim().slice(0, tagNameLength());
     const metadata = { ...(this.program.metadata ?? {}) };
     if (trimmed) metadata[`lbl:${id}`] = trimmed;
     else delete metadata[`lbl:${id}`];
@@ -2368,6 +2374,7 @@ class PlcStore {
       format: "plcproj",
       savedAt: new Date().toISOString(),
       name: this.projectName,
+      ...(this.controller === "siemens" ? { controller: this.controller } : {}),
       programs: units,
       mainProgramId: this.mainProgramId,
       program,
@@ -2574,11 +2581,20 @@ class PlcStore {
     const units = Array.isArray(doc.programs) && doc.programs.length
       ? normalizeProgramUnits(doc.programs, doc.mainProgramId)
       : migrateLegacyProgram(normalizeProgram(doc.program), doc.name);
-    const flattened = flattenProjectPrograms(units.programs, doc.name, units.mainProgramId);
+    const controller = doc.controller ?? "plc_sim";
+    const flattened = flattenProjectPrograms(
+      units.programs,
+      doc.name,
+      units.mainProgramId,
+      controller === "siemens",
+    );
 
     // Put the editor state in first: a saved project with a bad/cyclic call graph
     // or a program the compiler refuses must open so the error can be fixed, not
     // lock the user out of their project.
+    // Before the program: its addresses are shown in this notation.
+    setNotation(controller);
+    this.controller = controller;
     this.projectId = doc.id ?? stableProjectId(doc.name, doc.savedAt);
     this.projectName = doc.name;
     this.programs = units.programs;
@@ -2959,13 +2975,58 @@ class PlcStore {
     this.message = `Theme: ${theme}`;
   }
 
-  async newProject(name?: string) {
+  /** What a transfer to TIA Portal needs of the open project. */
+  tiaProject(): TiaProject {
+    return {
+      name: this.projectName,
+      programs: $state.snapshot(this.programs) as PlcProgramUnit[],
+      tags: $state.snapshot(this.symbols) as PlcSymbol[],
+      seeds: $state.snapshot(this.seeds) as Seed[],
+    };
+  }
+
+  /**
+   * Puts a program from TIA Portal into the open project. The Modbus map and the
+   * watch tables stay; a copy of the project as it was goes into the catalog.
+   */
+  async replaceFromTia(content: TiaProject): Promise<string | null> {
+    if (this.controller !== "siemens") return "Otwarty projekt nie jest projektem Siemens.";
+    const before = this.buildProjectFile();
+    const doc: ProjectFile = {
+      ...before,
+      programs: content.programs,
+      program: content.programs.find((p) => p.kind === "program")?.program ?? content.programs[0]!.program,
+      tags: content.tags,
+      seeds: content.seeds,
+      memoryConfig: { ...SIEMENS_MEMORY_CONFIG },
+    };
+    const name = this.uniqueProjectName(`${before.name} (przed TIA)`);
+    const copy = { ...before, id: stableProjectId(name, new Date().toISOString()), name };
+    this.projects = [...this.projects, copy];
+    const errors = await this.restoreProjectFile(doc);
+    if (errors.length) {
+      this.projects = this.projects.filter((p) => p !== copy);
+      return errors.join(" · ");
+    }
+    this.syncCurrentIntoCatalog();
+    await this.persistWorkspace();
+    this.message = this.withRestoreWarnings(`Pobrano z TIA Portal · poprzedni stan: ${name}`);
+    return null;
+  }
+
+  async newProject(
+    name?: string,
+    controller: Controller = "plc_sim",
+    content?: TiaProject,
+    watchTable: WatchTable = createWatchTable("Watch_Force_1", 4),
+  ) {
+    const siemens = controller === "siemens";
     if (this.projects.length > 0 || this.activeProjectId) this.syncCurrentIntoCatalog();
     const base = (name?.trim() || "New_Project").slice(0, 80);
     const projectName = this.uniqueProjectName(base);
     const newId = stableProjectId(projectName, new Date().toISOString() + Math.random().toString(36));
     const programId = `${newId}_prog_1`;
-    const unit = createUserProgram("Program_1", [], { id: programId });
+    const unit = createUserProgram(siemens ? "FC_1" : "Program_1", [], { id: programId });
     const main = createMainProgram([programId]);
     const now = new Date().toISOString();
     const doc: ProjectFile = {
@@ -2975,14 +3036,15 @@ class PlcStore {
       format: "plcproj",
       savedAt: now,
       name: projectName,
-      programs: [main, unit],
+      ...(siemens ? { controller } : {}),
+      programs: content?.programs ?? [main, unit],
       mainProgramId: main.id,
       program: unit.program,
-      tags: [],
+      tags: content?.tags ?? [],
       modbusMap: { entries: [], identity_fallback: true, write_protect_mode: "strict" },
-      memoryConfig: { ...DEFAULT_MEMORY_CONFIG },
-      seeds: [],
-      watchTables: [createWatchTable("Watch_Force_1", 4)],
+      memoryConfig: { ...(siemens ? SIEMENS_MEMORY_CONFIG : DEFAULT_MEMORY_CONFIG) },
+      seeds: content?.seeds ?? [],
+      watchTables: [watchTable],
       activeWatchTableId: null,
       layout: { splitView: false, splitRatio: 0.55, watchMode: "edit" },
     };

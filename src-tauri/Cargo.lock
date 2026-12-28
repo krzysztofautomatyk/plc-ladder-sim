@@ -2749,6 +2749,7 @@ dependencies = [
  "hyper-util",
  "once_cell",
  "parking_lot",
+ "quick-xml",
  "rmcp",
  "serde",
  "serde_json",

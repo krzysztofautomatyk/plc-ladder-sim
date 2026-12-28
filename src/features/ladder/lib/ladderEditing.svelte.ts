@@ -118,7 +118,7 @@ class LadderEditing {
   );
 
   readonly issues: LadderIssue[] = $derived.by(() => {
-    const graph = validateProgramGraph(plc.programs, plc.mainProgramId);
+    const graph = validateProgramGraph(plc.programs, plc.mainProgramId, plc.controller === "siemens");
     const called = graph.errors.length ? undefined : new Set(graph.order);
     return lintPrograms(plc.programs, plc.memoryConfig, called);
   });

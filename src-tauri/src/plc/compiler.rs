@@ -22,6 +22,8 @@ pub enum MemArea {
     MemoryBit,
     /// Internal memory register (MR) — ladder; Modbus only via explicit matrix rule.
     MemoryWord,
+    /// Not memory: the index is the value itself, an operand of MOVE, math or compare.
+    Constant,
 }
 
 /// Address reference used by contacts, coils, and function blocks.
@@ -246,6 +248,7 @@ fn bit_address_label(area: MemArea, index: u16, bit: u8) -> String {
         MemArea::InputReg => "IW",
         MemArea::MemoryBit => "M",
         MemArea::MemoryWord => "MR",
+        MemArea::Constant => "",
     };
     format!("{prefix}{index}.{bit}")
 }
@@ -266,6 +269,58 @@ fn word_ref(
             element: element.to_string(),
             operand,
         }),
+    }
+}
+
+/// A constant can only be read as a word. Anywhere else it would fault the scan.
+fn check_constants(network: usize, element: &LadderElement) -> Result<(), CompileError> {
+    use LadderElement as E;
+    let (id, bits, dest) = match element {
+        E::ContactNo { id, address }
+        | E::ContactNc { id, address }
+        | E::ContactRising { id, address }
+        | E::ContactFalling { id, address }
+        | E::Coil { id, address }
+        | E::CoilNegated { id, address }
+        | E::CoilSet { id, address }
+        | E::CoilReset { id, address } => (id, [Some(address), None], None),
+        E::Ton {
+            id, done_address, ..
+        }
+        | E::Tof {
+            id, done_address, ..
+        } => (id, [done_address.as_ref(), None], None),
+        E::Rto {
+            id,
+            done_address,
+            reset_address: input,
+            ..
+        }
+        | E::Ctu {
+            id,
+            done_address,
+            reset_address: input,
+            ..
+        }
+        | E::Ctd {
+            id,
+            done_address,
+            load_address: input,
+            ..
+        } => (id, [done_address.as_ref(), input.as_ref()], None),
+        E::Math { id, dest, .. } | E::Move { id, dest, .. } => (id, [None, None], Some(dest)),
+        E::Compare { .. } | E::Wire { .. } | E::ParallelGroup { .. } => return Ok(()),
+    };
+    let bits = bits.into_iter().flatten().map(|a| (a, "a bit"));
+    let dest = dest.into_iter().map(|a| (a, "a destination"));
+    match bits.chain(dest).find(|(a, _)| a.area == MemArea::Constant) {
+        Some((a, operand)) => Err(CompileError::ConstantMisused {
+            value: a.index,
+            network,
+            element: id.clone(),
+            operand,
+        }),
+        None => Ok(()),
     }
 }
 
@@ -464,6 +519,13 @@ pub enum CompileError {
         first_network: usize,
         first_element: String,
     },
+    #[error("constant {value} cannot be {operand}: network {network}, element {element}")]
+    ConstantMisused {
+        value: u16,
+        network: usize,
+        element: String,
+        operand: &'static str,
+    },
     #[error("serialization failed: {0}")]
     Serialize(String),
 }
@@ -545,6 +607,7 @@ fn compile_elements(
     debug_map: &mut BTreeMap<String, usize>,
 ) -> Result<(), CompileError> {
     for el in elements {
+        check_constants(context.network, el)?;
         let idx = instructions.len();
         match el {
             LadderElement::ContactNo { id, address } => {

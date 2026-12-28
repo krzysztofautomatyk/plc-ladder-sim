@@ -5,6 +5,7 @@ use super::project::{self, ProjectSpec, Scenario};
 use crate::plc::compiler::MemArea;
 use crate::plc::memory::{MemoryError, PlcRunState, PointRead, PointValue};
 use crate::plc::symbols::{address_text, DataType, PlcSymbol};
+use crate::tia::service::{CpuRef, Direction};
 use chrono::{DateTime, SecondsFormat, Utc};
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use serde::{Deserialize, Serialize};
@@ -33,6 +34,14 @@ pub const CHECK_PROJECT: &str = "check_project";
 pub const TEST_PROGRAM: &str = "test_program";
 pub const SUBMIT_PROPOSAL: &str = "submit_proposal";
 pub const GET_PROPOSAL: &str = "get_proposal";
+
+// TIA Portal, for an engineer as well. Nothing is written there by a tool: a client
+// asks for a transfer, and the user starts it in the window.
+pub const TIA_STATUS: &str = "tia_status";
+pub const TIA_PREVIEW: &str = "tia_preview_transfer";
+pub const TIA_READ: &str = "tia_read_program";
+pub const TIA_REQUEST: &str = "tia_request_transfer";
+pub const TIA_RESULT: &str = "tia_get_transfer";
 
 /// How to write a project; `get_engineering_guide` gives it.
 pub const GUIDE: &str = include_str!("guide.md");
@@ -136,6 +145,38 @@ pub struct SubmitArgs {
     pub title: String,
     pub summary: String,
     pub project: ProjectSpec,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TiaStatusArgs {
+    pub asset_id: String,
+    /// Look into this TIA Portal as well.
+    pub process_id: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TiaTargetArgs {
+    pub asset_id: String,
+    pub target: CpuRef,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TiaRequestArgs {
+    pub asset_id: String,
+    pub direction: Direction,
+    pub target: CpuRef,
+    pub title: String,
+    pub summary: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TiaResultArgs {
+    pub asset_id: String,
+    pub transfer_id: String,
 }
 
 #[derive(Deserialize)]
@@ -547,6 +588,7 @@ pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
              is allocated. Edits that the user has not loaded yet are not in it.",
             input(json!({"assetId": asset_id()}), &["assetId"]),
             object(json!({
+                "controller": {"enum": ["plc_sim", "siemens"]},
                 "program": {"type": ["object", "null"], "properties": {
                     "name": text(80),
                     "description": text(project::MAX_SUMMARY),
@@ -558,13 +600,13 @@ pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
                 }, "required": ["name", "description", "networks"], "additionalProperties": false},
                 "tags": {"type": "array", "items": object(json!({
                     "name": text(80),
-                    "address": text(16),
-                    "type": {"enum": ["bool", "word", "int", "d_int"]},
+                    "address": text(32),
+                    "type": {"enum": ["bool", "word", "int", "d_int", "u_int"]},
                     "comment": text(project::MAX_TEXT),
                 }))},
                 "modbusMap": object(json!({
                     "entries": {"type": "array", "items": object(json!({
-                        "plc": text(16),
+                        "plc": text(32),
                         "table": modbus_table(),
                         "address": word(),
                         "count": word(),
@@ -687,8 +729,126 @@ pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
                 "note": text(500),
             })),
         ),
+        tool(
+            TIA_STATUS,
+            "Find TIA Portal",
+            "The installed versions of TIA Portal and the running ones with their projects. With \
+             processId also the CPUs of that project; TIA Portal may then ask the user for access.",
+            input(
+                json!({"assetId": asset_id(), "processId": {"type": "integer", "minimum": 1}}),
+                &["assetId"],
+            ),
+            object(json!({
+                "installedVersions": {"type": "array", "items": {"type": "integer"}},
+                "sessions": {"type": "array", "items": object(json!({
+                    "processId": {"type": "integer"},
+                    "version": {"type": "integer"},
+                    "project": text(400),
+                }))},
+                "cpus": {"type": "array", "items": object(json!({
+                    "name": text(200), "type": text(200), "online": text(32),
+                }))},
+                "error": {"type": ["string", "null"]},
+            })),
+        ),
+        tool(
+            TIA_PREVIEW,
+            "Preview a transfer to TIA Portal",
+            "What a transfer of the project in the window would create, replace or keep in this CPU, \
+             and what stops it. Changes nothing. Only for a project of the kind Siemens.",
+            input(
+                json!({"assetId": asset_id(), "target": tia_target()}),
+                &["assetId", "target"],
+            ),
+            object(json!({
+                "ready": {"type": "boolean"},
+                "steps": {"type": "array", "items": object(json!({
+                    "name": text(200), "kind": text(8),
+                    "action": {"enum": ["create", "replace", "keep"]}, "detail": text(400),
+                }))},
+                "findings": tia_findings(),
+                "error": {"type": ["string", "null"]},
+            })),
+        ),
+        tool(
+            TIA_READ,
+            "Read a program from TIA Portal",
+            "The program of a CPU in the notation of the engineering guide, with its tags. A network \
+             that the editor cannot show is named in the findings. Changes nothing on either side.",
+            input(
+                json!({"assetId": asset_id(), "target": tia_target()}),
+                &["assetId", "target"],
+            ),
+            object(json!({
+                "blocks": {"type": "array", "items": object(json!({
+                    "name": text(200), "kind": {"enum": ["OB", "FC"]},
+                    "networks": {"type": "array", "items": {"type": "string"}},
+                }))},
+                "tags": {"type": "array", "items": object(json!({
+                    "name": text(200), "address": text(32), "type": text(16),
+                    "comment": text(project::MAX_TEXT),
+                }))},
+                "findings": tia_findings(),
+                "error": {"type": ["string", "null"]},
+            })),
+        ),
+        proposing(tool(
+            TIA_REQUEST,
+            "Ask for a transfer",
+            "Asks the user for a transfer between the project in the window and TIA Portal: to_tia \
+             or from_tia. The user sees the preview and starts or rejects it in the TIA Portal view \
+             of the app; nothing happens before. A new request takes back your older one. It never \
+             reaches a real PLC.",
+            input(
+                json!({
+                    "assetId": asset_id(),
+                    "direction": {"enum": ["to_tia", "from_tia"]},
+                    "target": tia_target(),
+                    "title": {"type": "string", "minLength": 1, "maxLength": project::MAX_TITLE},
+                    "summary": {"type": "string", "minLength": 1,
+                        "maxLength": project::MAX_SUMMARY},
+                }),
+                &["assetId", "direction", "target", "title", "summary"],
+            ),
+            object(json!({"transferId": text(16), "next": text(300)})),
+        )),
+        tool(
+            TIA_RESULT,
+            "Get the state of a transfer",
+            "Whether the user has done or rejected a transfer that you asked for, and the result.",
+            input(
+                json!({"assetId": asset_id(), "transferId": text(16)}),
+                &["assetId", "transferId"],
+            ),
+            object(json!({
+                "transferId": text(16),
+                "state": {"enum": ["pending", "done", "rejected", "superseded"]},
+                "note": text(500),
+            })),
+        ),
     ]
 });
+
+fn tia_target() -> Value {
+    let mut target = json!(object(json!({
+        "processId": {"type": "integer", "minimum": 1},
+        "version": {"type": "integer", "minimum": 17},
+        "cpu": {"type": "string", "minLength": 1, "maxLength": 200},
+    })));
+    if let Some(fields) = target.as_object_mut() {
+        let hint = "from tia_status: the running TIA Portal and the name of the CPU";
+        fields.insert("description".into(), json!(hint));
+    }
+    target
+}
+
+fn tia_findings() -> Value {
+    json!({"type": "array", "items": object(json!({
+        "level": {"enum": ["error", "warning", "info"]},
+        "at": text(400),
+        "message": {"type": "string"},
+    }))})
+}
 
 fn tool(
     name: &'static str,
@@ -779,8 +939,9 @@ fn project_schema() -> Value {
             ),
             "tags": {"type": "array", "maxItems": project::MAX_TAGS, "items": part(json!({
                 "name": {"type": "string", "minLength": 1, "maxLength": 40},
-                "address": {"type": "string", "description": "I0, Q1, M2, R10, MR3 or IW0"},
-                "type": {"enum": ["bool", "word", "int"]},
+                "address": {"type": "string", "description":
+                    "I0, Q1, M2, R10, MR3 or IW0; for Siemens %I0.0, %MW10 or %DB1.DBW4"},
+                "type": {"enum": ["bool", "word", "int", "u_int"]},
                 "comment": comment,
             }), &["name", "address"])},
             "initialValues": values("first values of I, M, R and MR, by address or tag"),

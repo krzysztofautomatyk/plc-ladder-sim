@@ -35,6 +35,7 @@ pub struct AppState {
     pub mcp: Arc<McpController>,
     pub symbols: Arc<SymbolTable>,
     pub mem_config: Arc<crate::plc::memconfig::MemoryConfigStore>,
+    pub tia: Arc<crate::tia::service::TiaService>,
 }
 
 #[derive(Debug, Serialize)]
@@ -45,14 +46,14 @@ pub struct CommandResult<T: Serialize> {
 }
 
 impl<T: Serialize> CommandResult<T> {
-    fn ok(data: T) -> Self {
+    pub(crate) fn ok(data: T) -> Self {
         Self {
             ok: true,
             data: Some(data),
             error: None,
         }
     }
-    fn err(msg: impl Into<String>) -> Self {
+    pub(crate) fn err(msg: impl Into<String>) -> Self {
         Self {
             ok: false,
             data: None,
