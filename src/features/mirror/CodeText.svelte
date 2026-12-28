@@ -2,9 +2,11 @@
   /** A network in SCL or STL with numbers of the lines. */
   import { pieces } from "./codeText";
   import { mirror } from "./mirror.svelte";
+  import { besideLines, type LiveNet } from "../sim7/live";
   import { touches } from "./operands";
 
-  let { text, network = 0 }: { text: string; network?: number } = $props();
+  let { text, network = 0, live }: { text: string; network?: number; live?: LiveNet["lines"] } = $props();
+  const beside = $derived(live ? besideLines(text, live) : null);
   const blockOf = (operand: string) => operand.match(/^"([^"]+)"/)?.[1] ?? "";
   /** Only a block with code is entered; a data block is a variable. */
   const isCode = (operand: string) => ["FB", "FC"].includes(mirror.byName.get(blockOf(operand).toLowerCase())?.class ?? "");
@@ -26,6 +28,7 @@
             if (blockOf(p.text)) mirror.goTo(blockOf(p.text));
           }}>{p.text}</button
         >{:else}<span class={p.kind}>{p.text}</span>{/if}{/each}</pre>
+  {#if beside}<pre class="now" aria-label="Wartości">{beside.join("\n")}</pre>{/if}
 </div>
 
 <style>
@@ -44,6 +47,11 @@
     color: var(--text-faint);
     text-align: right;
     user-select: none;
+  }
+  .now {
+    padding-left: 14px;
+    border-left: 1px solid var(--border);
+    color: var(--purple);
   }
   .word {
     color: var(--accent-text);

@@ -5,6 +5,8 @@
   import { addressText, KINDS, orderOf, parts } from "./hardware";
   import { tick } from "svelte";
   import { channelRows, isAnalog, moduleName } from "./io";
+  import { s7 } from "../sim7/s7.svelte";
+  import SimValue from "../sim7/SimValue.svelte";
   import { mirror } from "./mirror.svelte";
   import { readable, sameSettings } from "./parameters";
   import Rail from "./Rail.svelte";
@@ -20,6 +22,13 @@
   );
   const chosen = $derived(mirror.module && rows.some((r) => r.item === mirror.module) ? mirror.module : null);
   const channels = $derived(chosen ? channelRows(chosen, mirror.io) : []);
+  /** The CPU itself has no channels, but tags of its own in the clock byte and system byte. */
+  const own = $derived((chosen ? [chosen] : facts?.kind === "plc" ? rows.map((r) => r.item) : []).flatMap((item) => mirror.cpuTags(item)));
+  /** Inputs and outputs of the simulated CPU, also those without a tag. */
+  const sim = $derived(s7.on);
+  $effect(() => {
+    if (sim) return s7.want([...channels.map((c) => c.address), ...own.map((t) => `"${t.tag.name}"`)]);
+  });
   // The input that one came for is brought into sight.
   $effect(() => {
     if (!mirror.channel || !channels.length) return;
@@ -52,15 +61,36 @@
     <section class="told">
       <h2>Slot {chosen.position}: {chosen.name} [{moduleName({ device: "", item: chosen, slot: 0, area: "I", start: 0, bits: 0 })}]</h2>
       <table class="tia-table">
-        <thead><tr><th>Kanał</th><th>Adres</th><th>Tag</th><th>Typ</th><th>Komentarz</th></tr></thead>
+        <thead><tr><th>Kanał</th><th>Adres</th>{#if sim}<th>Wartość teraz</th>{/if}<th>Tag</th><th>Typ</th><th>Komentarz</th></tr></thead>
         <tbody>
           {#each channels as c (c.address)}
             <tr class:aim={c.address === mirror.channel} class:free={!c.tags.length}>
               <td>{c.channel}</td>
               <td><code>{c.address.replace("%", "")}</code></td>
+              {#if sim}<td><SimValue name={c.address} /></td>{/if}
               <td>{#each c.tags as t (t.tag)}<button type="button" class="link block" title="Pokaż w tabeli tagów" onclick={() => mirror.openTag(t.tag, t.item)}>{t.tag}</button>{:else}wolny{/each}</td>
               <td>{c.tags[0]?.type ?? ""}</td>
               <td>{c.tags.map((t) => mirror.tr(t.comment)).filter(Boolean).join("; ")}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </section>
+  {/if}
+  {#if own.length}
+    <section class="told">
+      <h2>IO tags</h2>
+      <table class="tia-table">
+        <thead><tr><th>Name</th><th>Type</th><th>Address</th>{#if sim}<th>Wartość teraz</th>{/if}<th>Tag table</th><th>Comment</th></tr></thead>
+        <tbody>
+          {#each own as t (t.tag.name)}
+            <tr>
+              <td><button type="button" class="link" title="Pokaż w tabeli tagów" onclick={() => mirror.openTag(t.tag.name, t.item)}>{t.tag.name}</button></td>
+              <td>{t.tag.type}</td>
+              <td><code>{t.tag.address}</code></td>
+              {#if sim}<td><SimValue name={`"${t.tag.name}"`} /></td>{/if}
+              <td>{t.table}</td>
+              <td>{mirror.tr(t.tag.comment)}</td>
             </tr>
           {/each}
         </tbody>

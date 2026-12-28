@@ -1,6 +1,7 @@
 /**
  * Tauri IPC helpers + browser mock fallback.
  */
+import type { S7Action, S7Live, S7Note, S7Probe, S7Reading, S7Status } from "../../features/sim7/types";
 import type {
   DevicePicture,
   GsdFacts,
@@ -107,6 +108,8 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
   if (cmd === "read_trace") {
     return { ok: true, data: { id: 1, next: 0, more: false, ms: [], starts: [], values: [] } as T };
   }
+  // The simulated CPU runs in the backend. Not logged: the window asks for it when it opens.
+  if (cmd === "s7_status") return { ok: false, error: "no simulated CPU in the browser" };
   // No server in the browser either.
   if (cmd.endsWith("_mcp_status")) return { ok: false, error: "no MCP server in the browser" };
   // Browser dev has no app data folder: keep the saved project in localStorage.
@@ -386,6 +389,19 @@ export const api = {
   tiaMirrorAlarms: (id: string, panel: string) => invoke<ReadProject | null>("tia_mirror_alarms", { id, panel }),
   saveWorkbook: (name: string, sheets: { name: string; rows: string[][] }[]) =>
     invoke<string | null>("save_workbook", { name, sheets }),
+  // The simulated CPU of Siemens.
+  s7Load: (id: string, cpu: number) => invoke<S7Status>("s7_load", { id, cpu }),
+  s7Unload: () => invoke<null>("s7_unload"),
+  s7Status: () => invoke<S7Status>("s7_status"),
+  s7Notes: () => invoke<S7Note[]>("s7_notes"),
+  s7Control: (action: S7Action) => invoke<S7Status>("s7_control", { action }),
+  s7Settings: (cycleMs: number, speed: number) => invoke<S7Status>("s7_settings", { cycleMs, speed }),
+  s7Read: (names: string[]) => invoke<Array<S7Reading | null>>("s7_read", { names }),
+  s7Write: (name: string, value: string) => invoke<null>("s7_write", { name, value }),
+  s7Force: (name: string, value: string | null) => invoke<S7Status>("s7_force", { name, value }),
+  s7ReleaseAll: () => invoke<S7Status>("s7_release_all"),
+  s7Probes: (item: number) => invoke<S7Probe[]>("s7_probes", { item }),
+  s7Live: (item: number | null, way: number) => invoke<S7Live>("s7_live", { item, way }),
   tiaMirrorIndex: (id: string) => invoke<MirrorIndex>("tia_mirror_index", { id }),
   tiaMirrorCalls: (id: string) => invoke<MirrorCall[]>("tia_mirror_calls", { id }),
   tiaMirrorUses: (id: string, operand: string, inside: number | null) =>

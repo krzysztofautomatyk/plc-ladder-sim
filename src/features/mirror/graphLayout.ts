@@ -40,6 +40,9 @@ export interface Placed {
 
 export interface Wire {
   points: [number, number][];
+  /** The output that it begins at; 0 is the power rail. */
+  from: number;
+  out: string;
 }
 
 export interface Layout {
@@ -50,6 +53,8 @@ export interface Layout {
 }
 
 const ROW = 18;
+/** With room for a value below each operand. */
+const LIVE_ROW = 27;
 const HEAD = 22;
 const CHAR = 6.7;
 const GAP = 34;
@@ -178,7 +183,7 @@ const isContact = (part: MirrorPart, ladder: boolean) => ladder && ["Contact", "
 const isCoil = (part: MirrorPart, ladder: boolean) =>
   ladder && ["Coil", "SCoil", "RCoil", "NegCoil", "PCoil", "NCoil", "Jump", "JumpNot", "Return", "TrCoil", "SvCoil", "IlCoil"].includes(part.name);
 
-function measure(part: MirrorPart, ends: Ends, ladder: boolean, show: Show): Placed {
+function measure(part: MirrorPart, ends: Ends, ladder: boolean, show: Show, row: number): Placed {
   const { left, right, above } = pinsOf(part, ends, ladder, show);
   const base = { id: part.id, x: 0, y: 0, above, left, right, part, note: "" };
   if (isContact(part, ladder) || isCoil(part, ladder)) {
@@ -197,18 +202,19 @@ function measure(part: MirrorPart, ends: Ends, ladder: boolean, show: Show): Pla
   const slim = part.name in GATES || part.name in ASSIGN;
   const head = slim ? 6 : HEAD + (note ? 12 : 0);
   const rows = Math.max(left.length, right.length, 1);
-  left.forEach((p, i) => (p.y = head + i * ROW + ROW / 2));
-  right.forEach((p, i) => (p.y = head + (rows - right.length + i) * ROW + ROW / 2));
+  left.forEach((p, i) => (p.y = head + i * row + ROW / 2));
+  right.forEach((p, i) => (p.y = head + (rows - right.length + i) * row + ROW / 2));
   // The result of a gate leaves at the bottom, as in TIA Portal; ENO of a box as well.
   const widest = (pins: Pin[]) => Math.max(0, ...pins.map((p) => textWidth(p.label)));
   const width = Math.max(slim ? 44 : 64, textWidth(title) + 18, textWidth(note) + 14, widest(left) + widest(right) + 26);
-  return { ...base, shape: "box", title, note, width, height: head + rows * ROW + 4 };
+  return { ...base, shape: "box", title, note, width, height: head + rows * row + 4 };
 }
 
 /** Texts beside a box need room in its column. */
 const beside = (pins: Pin[]) => Math.max(0, ...pins.map((p) => (p.shown ? textWidth(p.shown) + STUB + 6 : 0)));
 
-export function layoutGraph(graph: MirrorGraph, ladder = false, show: Show = (text) => text): Layout {
+export function layoutGraph(graph: MirrorGraph, ladder = false, show: Show = (text) => text, live = false): Layout {
+  const row = live ? LIVE_ROW : ROW;
   const ends = new Map<number, Ends>();
   const of = (id: number) => {
     if (!ends.has(id)) ends.set(id, { ins: new Set(), outs: new Set() });
@@ -219,7 +225,7 @@ export function layoutGraph(graph: MirrorGraph, ladder = false, show: Show = (te
     of(to).ins.add(into);
   }
   const boxes = new Map<number, Placed>();
-  for (const part of graph.parts) boxes.set(part.id, measure(part, of(part.id), ladder, show));
+  for (const part of graph.parts) boxes.set(part.id, measure(part, of(part.id), ladder, show, row));
   const wires = graph.wires.filter(([from, , to]) => (from === 0 || boxes.has(from)) && boxes.has(to));
 
   // Column: one more than the longest way from the left. A loop ends the search.
@@ -305,7 +311,7 @@ export function layoutGraph(graph: MirrorGraph, ladder = false, show: Show = (te
     const end: [number, number] = [b.x, b.y + pinY(b, "left", into)];
     if (from === 0) {
       rail.push(end[1]);
-      lines.push({ points: [[8, end[1]], end] });
+      lines.push({ points: [[8, end[1]], end], from: 0, out: "" });
       continue;
     }
     const a = boxes.get(from)!;
@@ -317,9 +323,11 @@ export function layoutGraph(graph: MirrorGraph, ladder = false, show: Show = (te
     const middle = Math.max(start[0] + 4, lane0[column.get(to)!]! - ((lanes.get(key)! * 6) % 24));
     lines.push({
       points: start[1] === end[1] ? [start, end] : [start, [middle, start[1]], [middle, end[1]], end],
+      from,
+      out,
     });
   }
   const height = Math.max(0, ...all.map((b) => b.y + b.height)) + 10;
-  if (rail.length) lines.push({ points: [[8, 0], [8, height]] });
+  if (rail.length) lines.push({ points: [[8, 0], [8, height]], from: 0, out: "" });
   return { boxes: all, wires: lines, width: Math.ceil(x) + 12, height };
 }

@@ -4,6 +4,9 @@
   import { SvelteSet } from "svelte/reactivity";
   import Icon from "../../shared/components/Icon.svelte";
   import { childrenOf, roots, rows, wayTo, type TreeNode } from "./dbTree";
+  import { within } from "../sim7/live";
+  import { s7 } from "../sim7/s7.svelte";
+  import SimValue from "../sim7/SimValue.svelte";
   import { mirror } from "./mirror.svelte";
   import { touches } from "./operands";
   import type { MirrorMember } from "./types";
@@ -48,6 +51,12 @@
       rows: rows(t.nodes, open, resolve).filter(({ node }) => !wanted || `${node.key} ${node.type} ${node.member.comment ?? ""}`.toLowerCase().includes(wanted)),
     })),
   );
+  /** Values of the simulated CPU, for what is unfolded. */
+  const sim = $derived(s7.on && !!path);
+  const nameOf = (n: TreeNode) => within(n.key, s7.instance);
+  $effect(() => {
+    if (sim) return s7.want(shown.flatMap((s) => s.rows.map((r) => nameOf(r.node))));
+  });
   const flat = $derived(shown.flatMap((s) => s.rows.map((r) => r.node)));
   const way = $derived(current ? wayTo(current, all, resolve) : []);
   const typeName = (type: string) => type.match(/"([^"]+)"/)?.[1] ?? "";
@@ -114,11 +123,11 @@
 <div class="tia-table-wrap" style:--head-top="{38 + bar}px" bind:this={table} tabindex="0" role="region" aria-label="Zmienne" onkeydown={key}>
   <table class="tia-table">
     <thead>
-      <tr><th>Name</th><th>Data type</th><th>{startLabel}</th><th>Retain</th><th>Accessible</th><th>Writable</th><th>Visible</th><th>Setpoint</th><th>Comment</th></tr>
+      <tr><th>Name</th><th>Data type</th>{#if sim}<th>Wartość teraz</th>{/if}<th>{startLabel}</th><th>Retain</th><th>Accessible</th><th>Writable</th><th>Visible</th><th>Setpoint</th><th>Comment</th></tr>
     </thead>
     <tbody>
       {#each shown as s (s.name)}
-        {#if s.name !== "None"}<tr class="section"><td colspan="9">{s.name}</td></tr>{/if}
+        {#if s.name !== "None"}<tr class="section"><td colspan={sim ? 10 : 9}>{s.name}</td></tr>{/if}
         {#each s.rows as { node: n, loading } (n.key)}
           {@const type = typeName(n.type)}
           {@const no = n.member.no ?? ""}
@@ -141,6 +150,7 @@
                 <button type="button" class="type" title="Otwórz definicję {type}" onclick={() => mirror.goTo(type)}>{n.type}</button>
               {:else}{n.type}{/if}
             </td>
+            {#if sim}<td><SimValue name={nameOf(n)} /></td>{/if}
             <td><code>{n.start}</code></td>
             <td class="tick">{n.member.retain ? "✓" : ""}</td>
             <td class="tick">{no.includes("a") ? "" : "✓"}</td>

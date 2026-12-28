@@ -4,6 +4,8 @@
   import { api } from "../../shared/lib/api";
   import { plc } from "../../shared/stores/plc.svelte";
   import { moduleName, rangeOf } from "./io";
+  import { s7 } from "../sim7/s7.svelte";
+  import SimValue from "../sim7/SimValue.svelte";
   import { mirror } from "./mirror.svelte";
 
   let search = $state("");
@@ -20,6 +22,10 @@
   );
   const lost = $derived(rows.filter((r) => !r.module).length);
   const MOST = 1500;
+  const sim = $derived(s7.on);
+  $effect(() => {
+    if (sim) return s7.want(shown.slice(0, MOST).map((r) => `"${r.tag}"`));
+  });
 
   async function save() {
     const head = ["Tag", "Typ", "Adres", "Urządzenie", "Slot", "Moduł", "Numer katalogowy", "Zakres modułu", "Kanał", "Komentarz"];
@@ -56,13 +62,14 @@
 </div>
 <div class="tia-table-wrap" style:--head-top="{bar}px">
   <table class="tia-table">
-    <thead><tr><th>Tag</th><th>Typ</th><th>Adres</th><th>Urządzenie</th><th>Slot</th><th>Moduł</th><th>Zakres modułu</th><th>Kanał</th><th>Komentarz</th></tr></thead>
+    <thead><tr><th>Tag</th><th>Typ</th><th>Adres</th>{#if sim}<th>Wartość teraz</th>{/if}<th>Urządzenie</th><th>Slot</th><th>Moduł</th><th>Zakres modułu</th><th>Kanał</th><th>Komentarz</th></tr></thead>
     <tbody>
       {#each shown.slice(0, MOST) as r, i (i)}
         <tr class:lost={!r.module} class:next={i > 0 && r.module?.item !== shown[i - 1]?.module?.item}>
           <td><button type="button" onclick={() => mirror.openTag(r.tag, r.item)}>{r.tag}</button></td>
           <td>{r.type}</td>
           <td><button type="button" class="address" disabled={!r.module} onclick={() => mirror.openModule(r.address)}>{r.address}</button></td>
+          {#if sim}<td><SimValue name={`"${r.tag}"`} /></td>{/if}
           <td>{#if r.module}{@const name = r.module.device}<button type="button" class="link" title="Otwórz urządzenie" onclick={() => mirror.openDevice(name)}>{name}</button>{/if}</td>
           <td>{r.module?.slot ?? ""}</td>
           <td>{#if r.module}<button type="button" class="link" title="Pokaż to wejście w module" onclick={() => mirror.openModule(r.address)}>{moduleName(r.module)}</button>{:else}brak modułu{/if}</td>

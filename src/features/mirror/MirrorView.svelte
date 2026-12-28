@@ -17,6 +17,8 @@
   import { printing } from "./printing.svelte";
   import ReportView from "./ReportView.svelte";
   import SearchDialog from "./SearchDialog.svelte";
+  import SimBar from "../sim7/SimBar.svelte";
+  import SimView from "../sim7/SimView.svelte";
   import TableView from "./TableView.svelte";
   import ToolsView from "../tia/ToolsView.svelte";
   import { languageName } from "./texts";
@@ -58,6 +60,7 @@
       <button type="button" class="tia-btn" onclick={() => (printing.asking = true)}><Icon name="printer" size={13} /> Drukuj / PDF…</button>
     </div>
   {/if}
+  {#if mirror.index}<SimBar />{/if}
   {#if mirror.changes}
     {@const c = mirror.changes}
     <div class="done" role="status">
@@ -92,6 +95,7 @@
   {:else if active === "gsd"}<GsdView />
   {:else if active === "io"}<IoView />
   {:else if active === "report"}<ReportView />
+  {:else if active === "sim"}<SimView />
   {:else if active === "tools"}<ToolsView />
   {:else if active.startsWith("table:")}{#key active}<TableView name={active.slice(6)} />{/key}
   {:else if active === "calls"}

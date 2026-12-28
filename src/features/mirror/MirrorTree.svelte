@@ -140,6 +140,7 @@
       {@render leaf("topology", "Topology", 1, "swap", "", "", "Kable między portami", () => mirror.open({ key: "topology", label: "Topology" }))}
       {@render leaf("gsd", "GSD files", 1, "file", "", "", "Opisy urządzeń innych producentów", () => mirror.open({ key: "gsd", label: "GSD files" }))}
       {@render leaf("io", "Lista I/O", 1, "table", String(mirror.io.length || ""), "", "Wejścia i wyjścia z modułami, także do Excela", () => mirror.open({ key: "io", label: "Lista I/O" }))}
+      {@render leaf("sim", "Symulacja", 1, "play", "", "", "Program wykonywany w aplikacji: wartości, zdarzenia, wymuszenia", () => mirror.open({ key: "sim", label: "Symulacja" }))}
       {@render leaf("report", "Raport problemów", 1, "warning", "", "", "Podwójne zapisy, nieużywane bloki i tagi", () => mirror.open({ key: "report", label: "Raport problemów" }))}
       {@render leaf("tools", "Narzędzia TIA", 1, "zap", "", "", "Odsyłacze, sumy, Safety, eksporty i porównanie ze sterownikiem", () => mirror.open({ key: "tools", label: "Narzędzia TIA" }))}
       {#each mirror.index.tables ?? [] as t (t.key)}

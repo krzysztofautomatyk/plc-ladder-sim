@@ -8,7 +8,10 @@
   import GraphSvg from "./GraphSvg.svelte";
   import { kindOf, mirror, reasonOf } from "./mirror.svelte";
   import SequenceView from "./SequenceView.svelte";
-  import type { MirrorNet } from "./types";
+  import { netOf } from "../sim7/live";
+  import { s7 } from "../sim7/s7.svelte";
+  import SimValue from "../sim7/SimValue.svelte";
+  import type { MirrorNet, MirrorTag } from "./types";
   import UsesPanel from "./UsesPanel.svelte";
 
   let { id }: { id: number } = $props();
@@ -33,6 +36,21 @@
     const name = head?.kind === "tags" && mirror.selected.match(/^"(.+)"$/)?.[1];
     if (!name || !body) return;
     void tick().then(() => document.querySelector(`[data-tag="${CSS.escape(name)}"]`)?.scrollIntoView({ block: "center" }));
+  });
+
+  // -- the simulated CPU ----------------------------------------------------------
+  const sim = $derived(s7.on);
+  const followed = $derived(sim && head?.kind === "block" && ["OB", "FB", "FC"].includes(head.class ?? "") && !!body);
+  $effect(() => {
+    if (!followed) return;
+    const mine = id;
+    void s7.look(mine);
+    return () => s7.leave(mine);
+  });
+  /** A tag by its name, and a line of a watch table by what stands in it. */
+  const simName = (t: MirrorTag) => (t.constant ? "" : head?.kind === "watch" ? t.name : `"${t.name}"`);
+  $effect(() => {
+    if (sim && body?.tags) return s7.want(body.tags.map(simName));
   });
 
   let search = $state("");
@@ -115,15 +133,28 @@
     {#if body.tags?.length || head.kind === "tags" || head.kind === "watch"}
       <div class="tia-table-wrap">
         <table class="tia-table">
-          <thead><tr><th>Name</th><th>{head.kind === "watch" ? "Display format" : "Data type"}</th><th>Address</th><th>Comment</th></tr></thead>
+          <thead><tr><th>Name</th><th>{head.kind === "watch" ? "Display format" : "Data type"}</th><th>Address</th>{#if sim}<th>Wartość teraz</th>{/if}<th>Comment</th></tr></thead>
           <tbody>
             {#each body.tags ?? [] as t, i (i)}
               <tr class:chosen={mirror.selected === `"${t.name}"`} data-tag={t.name}>
-                <td>{#if head.kind === "tags" && !t.constant}<button type="button" class="tag" title="Zaznacz wszędzie" onclick={() => mirror.select(`"${t.name}"`)}>{t.name}</button>{:else}{t.name}{/if}{#if t.constant}<span class="chip">stała</span>{/if}</td><td>{t.type}</td><td>{#if mirror.moduleAt(t.address)}<button type="button" class="link" title="Pokaż moduł" onclick={() => mirror.openModule(t.address)}><code>{t.address}</code></button>{:else}<code>{t.address}</code>{/if}</td><td>{mirror.tr(t.comment)}</td>
+                <td>{#if head.kind === "tags" && !t.constant}<button type="button" class="tag" title="Zaznacz wszędzie" onclick={() => mirror.select(`"${t.name}"`)}>{t.name}</button>{:else}{t.name}{/if}{#if t.constant}<span class="chip">stała</span>{/if}</td><td>{t.type}</td><td>{#if mirror.moduleAt(t.address)}<button type="button" class="link" title="Pokaż moduł" onclick={() => mirror.openModule(t.address)}><code>{t.address}</code></button>{:else}<code>{t.address}</code>{/if}</td>{#if sim}<td><SimValue name={simName(t)} /></td>{/if}<td>{mirror.tr(t.comment)}</td>
               </tr>
             {/each}
           </tbody>
         </table>
+      </div>
+    {/if}
+    {#if followed}
+      <div class="calls" role="status">
+        {#if s7.live.ways.length}
+          <label>
+            Podgląd wywołania
+            <select value={s7.live.chosen} onchange={(e) => (s7.way = Number(e.currentTarget.value))}>
+              {#each s7.live.ways as w, i (i)}<option value={i}>{w.caller ? `${w.caller}, sieć ${w.network}` : "wywołuje CPU"}{w.instance ? ` · ${w.instance}` : ""}</option>{/each}
+            </select>
+          </label>
+          <span>{s7.live.ways.length > 1 ? `${s7.live.ways.length} wywołań w programie${s7.live.ways.length === 2000 ? ", dalszych nie widać" : ""}` : ""}</span>
+        {:else}<span>{s7.status?.state === "run" ? "Program nie wywołuje teraz tego bloku." : "Uruchom symulację, aby zobaczyć wartości."}</span>{/if}
       </div>
     {/if}
     {#if members.length}
@@ -144,7 +175,7 @@
         {/if}
       </div>
     {/if}
-    {#if body.sequence}<SequenceView sequence={body.sequence} />{/if}
+    {#if body.sequence}<SequenceView sequence={body.sequence} nets={followed && s7.live.ways.length ? s7.nets : undefined} />{/if}
     {#each nets as { net, number } (number)}
       <section class="net" class:lit={lit === number} id="net-{id}-{number}">
         <button type="button" class="net-head" aria-expanded={!closed[number]} onclick={() => (closed = { ...closed, [number]: !closed[number] })}>
@@ -158,8 +189,8 @@
           <div class="canvas" style:zoom>
             {#if net.graph}
               {#each net.graph.labels ?? [] as label (label)}<p class="label">{label}:</p>{/each}
-              {#if net.graph.parts.length}<GraphSvg graph={net.graph} ladder={net.language.endsWith("LAD")} marked={wanted} network={number} />{/if}
-            {:else if net.text !== undefined}<CodeText text={net.text} network={number} />
+              {#if net.graph.parts.length}<GraphSvg graph={net.graph} ladder={net.language.endsWith("LAD")} marked={wanted} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).pins : undefined} />{/if}
+            {:else if net.text !== undefined}<CodeText text={net.text} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).lines : undefined} />
             {:else if !body.sequence}<p class="blank">Pusta sieć</p>{/if}
           </div>
         {/if}
@@ -243,6 +274,23 @@
   .net {
     content-visibility: auto;
     contain-intrinsic-size: auto 260px;
+  }
+  .calls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin: 10px 16px 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .calls label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .calls select {
+    max-width: 560px;
   }
   .net-head,
   .face-head {

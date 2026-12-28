@@ -39,6 +39,8 @@ pub struct AppState {
     pub symbols: Arc<SymbolTable>,
     pub mem_config: Arc<crate::plc::memconfig::MemoryConfigStore>,
     pub tia: Arc<crate::tia::service::TiaService>,
+    /// The simulated CPU of Siemens.
+    pub s7: Arc<crate::s7::sim::Simulator>,
 }
 
 #[derive(Debug, Serialize)]

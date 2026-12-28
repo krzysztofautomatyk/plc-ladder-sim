@@ -1,6 +1,6 @@
 {
   "name": "plc-ladder-sim",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "private": true,
   "description": "PLC Ladder Simulator Pro — desktop LAD editor and simulator with Modbus TCP slave",
   "license": "MIT",

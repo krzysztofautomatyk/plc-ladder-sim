@@ -2,11 +2,17 @@
   /** A LAD or FBD network, drawn as the editor of TIA Portal shows it. */
   import { layoutGraph, textWidth } from "./graphLayout";
   import { mirror } from "./mirror.svelte";
+  import { pinKey, type PinValues } from "../sim7/live";
   import { touches } from "./operands";
   import type { MirrorGraph } from "./types";
 
-  let { graph, ladder = false, marked = "", network = 0 }: { graph: MirrorGraph; ladder?: boolean; marked?: string; network?: number } = $props();
-  const plan = $derived(layoutGraph(graph, ladder, (text) => mirror.shown(text)));
+  let { graph, ladder = false, marked = "", network = 0, live }: { graph: MirrorGraph; ladder?: boolean; marked?: string; network?: number; live?: PinValues } = $props();
+  const plan = $derived(layoutGraph(graph, ladder, (text) => mirror.shown(text), !!live));
+  /** `true`, `false` or nothing for a bit; the values of a simulated CPU. */
+  const flow = (part: number, pin: string) => (!live ? "" : !part ? "hot" : ({ TRUE: "hot", FALSE: "cold" }[live.get(pinKey(part, pin)) ?? ""] ?? ""));
+  /** For the value behind the last operand above a box. */
+  const spare = $derived(live ? 60 : 0);
+  const valueAt = (part: number, pin: string) => live?.get(pinKey(part, pin)) ?? "";
   const path = (points: [number, number][]) => points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join("");
   const hit = (text: string) => !!marked && text.toLowerCase().includes(marked);
   const chosen = (text: string) => !!mirror.selected && touches(text, mirror.selected);
@@ -42,12 +48,14 @@
   >
 {/snippet}
 
-<svg width={plan.width} height={plan.height + 6} viewBox="0 -4 {plan.width} {plan.height + 6}" role="img" aria-label="Sieć {ladder ? 'LAD' : 'FBD'}">
-  {#each plan.wires as wire, i (i)}<path class="wire" d={path(wire.points)} />{/each}
+<svg width={plan.width + spare} height={plan.height + 6} viewBox="0 -4 {plan.width + spare} {plan.height + 6}" role="img" aria-label="Sieć {ladder ? 'LAD' : 'FBD'}">
+  {#each plan.wires as wire, i (i)}<path class="wire {flow(wire.from, wire.out)}" d={path(wire.points)} />{/each}
   {#each plan.boxes as box (box.id)}
     <g transform="translate({box.x} {box.y})">
       {#each box.above as { text, shown }, i (i)}
         {@render operand(text, shown, box.width / 2, -6 - (box.above.length - 1 - i) * 15, "middle")}
+        {@const value = i === box.above.length - 1 || !box.part?.instance ? valueAt(box.id, box.part?.reads?.operand === text ? "operand" : "bit") : ""}
+        {#if value}<text class="now {flow(box.id, box.part?.reads?.operand === text ? 'operand' : 'bit')}" x={box.width / 2 + textWidth(shown) / 2 + 6} y={-6 - (box.above.length - 1 - i) * 15}>{value}</text>{/if}
       {/each}
       {#if box.shape === "contact"}
         <path class="glyph" d="M0 12H10M20 12H30M10 3V21M20 3V21" />
@@ -70,8 +78,9 @@
       {/if}
       {#each box.left as pin (pin.name)}
         {#if pin.text}
-          <path class="wire" d="M{-14} {pin.y}H0" />
+          <path class="wire {flow(box.id, pin.name)}" d="M{-14} {pin.y}H0" />
           {@render operand(pin.text, pin.shown, -18, pin.y + 4, "end")}
+          {#if valueAt(box.id, pin.name)}<text class="now {flow(box.id, pin.name)}" x="-18" y={pin.y + 14} text-anchor="end">{valueAt(box.id, pin.name)}</text>{/if}
         {:else if box.shape === "box" && !graph.wires.some((w) => w[2] === box.id && w[3] === pin.name)}
           <path class="wire open" d="M-10 {pin.y}H0" />
         {/if}
@@ -80,8 +89,9 @@
       {/each}
       {#each box.right as pin (pin.name)}
         {#if pin.text}
-          <path class="wire" d="M{box.width} {pin.y}h14" />
+          <path class="wire {flow(box.id, pin.name)}" d="M{box.width} {pin.y}h14" />
           {@render operand(pin.text, pin.shown, box.width + 18, pin.y + 4, "start")}
+          {#if valueAt(box.id, pin.name)}<text class="now {flow(box.id, pin.name)}" x={box.width + 18} y={pin.y + 14}>{valueAt(box.id, pin.name)}</text>{/if}
         {/if}
         {#if pin.negated}<circle class="not" cx={box.width + 4} cy={pin.y} r="3.6" />{/if}
         {#if pin.label}<text class="pin" x={box.width - 6 - textWidth(pin.label) * 0} y={pin.y + 4} text-anchor="end">{pin.label}</text>{/if}
@@ -100,6 +110,26 @@
     fill: none;
     stroke: var(--wire);
     stroke-width: 1.3;
+  }
+  /* As TIA Portal shows a program that runs. */
+  .wire.hot {
+    stroke: var(--wire-hot);
+    stroke-width: 2.2;
+  }
+  .wire.cold {
+    stroke: var(--accent);
+    stroke-dasharray: 5 3;
+  }
+  text.now {
+    fill: var(--purple);
+    font-size: 10px;
+    font-weight: 700;
+  }
+  text.now.hot {
+    fill: var(--green-text);
+  }
+  text.now.cold {
+    fill: var(--text-muted);
   }
   .open {
     stroke: var(--border-strong);

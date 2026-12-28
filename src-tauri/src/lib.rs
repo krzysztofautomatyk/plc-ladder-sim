@@ -13,6 +13,7 @@ mod files;
 mod industrial_mcp;
 mod logbuf;
 mod plc;
+mod s7;
 mod tia;
 mod updates;
 mod xlsx;
@@ -150,6 +151,7 @@ pub fn run() {
             }
             app.manage(files::Files::default());
             app.manage(AppState {
+                s7: s7::commands::new(),
                 tia,
                 mcp,
                 memory,
@@ -277,6 +279,18 @@ pub fn run() {
             tia::commands::tia_add_access,
             tia::commands::leave_windows,
             tia::commands::tia_decide,
+            s7::commands::s7_load,
+            s7::commands::s7_unload,
+            s7::commands::s7_status,
+            s7::commands::s7_notes,
+            s7::commands::s7_control,
+            s7::commands::s7_settings,
+            s7::commands::s7_read,
+            s7::commands::s7_write,
+            s7::commands::s7_force,
+            s7::commands::s7_release_all,
+            s7::commands::s7_probes,
+            s7::commands::s7_live,
         ])
         .build(tauri::generate_context!())
         .expect("error while running PLC Ladder Simulator Pro")

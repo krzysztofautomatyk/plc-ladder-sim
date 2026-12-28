@@ -3,7 +3,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { api } from "../../shared/lib/api";
 import { plc } from "../../shared/stores/plc.svelte";
 import { deviceFacts, titleOf, type DeviceFacts } from "./hardware";
-import { ioList, ioModules, moduleOf, parseAddress, withAddress } from "./io";
+import { cpuTags, ioList, ioModules, moduleOf, parseAddress, withAddress } from "./io";
 import { pictures } from "./pictures.svelte";
 import { intoCall, outOfCall } from "./operands";
 import { inLanguage } from "./texts";
@@ -120,6 +120,8 @@ class MirrorStore {
   });
   readonly languages = $derived(this.index?.languages ?? []);
   readonly language = $derived(this.languages.includes(this.wantedLanguage) ? this.wantedLanguage : (this.languages[0] ?? ""));
+  /** Tags in the clock byte and system byte of a CPU. */
+  cpuTags = (item: MirrorHardware) => cpuTags(item, this.tables);
   readonly io = $derived.by(() => ioList(this.tables, this.devices));
   private readonly ioModules = $derived.by(() => ioModules(this.devices));
   private readonly tags = $derived(

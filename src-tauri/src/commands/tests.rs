@@ -58,7 +58,19 @@ const STATE_CHANGING: [&str; 39] = [
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 72] = [
+const OTHER: [&str; 84] = [
+    "s7_load",
+    "s7_unload",
+    "s7_status",
+    "s7_notes",
+    "s7_control",
+    "s7_settings",
+    "s7_read",
+    "s7_write",
+    "s7_force",
+    "s7_release_all",
+    "s7_probes",
+    "s7_live",
     "tia_tools",
     "tia_mirror_table",
     "tia_mirror_base",
@@ -153,6 +165,7 @@ fn every_registered_command_is_sorted() {
         .filter(|element| !element.is_empty())
         .map(|element| {
             let name = element.strip_prefix("tia::").unwrap_or(element);
+            let name = name.strip_prefix("s7::").unwrap_or(name);
             name.strip_prefix("commands::").unwrap_or_else(|| {
                 panic!("`{element}` in generate_handler! is not a plain `commands::name`")
             })
@@ -198,6 +211,7 @@ fn app() -> tauri::App<MockRuntime> {
         Arc::clone(&memory),
     );
     app.manage(AppState {
+        s7: crate::s7::commands::new(),
         tia: crate::tia::service::TiaService::new(),
         engine,
         mcp: McpController::new(

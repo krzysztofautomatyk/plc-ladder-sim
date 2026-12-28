@@ -1,9 +1,16 @@
 <script lang="ts">
   /** Steps and transitions of a GRAPH block, in the order of the sequence. */
+  import { netOf, type LiveNet } from "../sim7/live";
+  import { s7 } from "../sim7/s7.svelte";
+  import { quoted } from "./dbTree";
   import GraphSvg from "./GraphSvg.svelte";
   import type { MirrorNet, MirrorSequence } from "./types";
 
-  let { sequence }: { sequence: MirrorSequence } = $props();
+  let { sequence, nets }: { sequence: MirrorSequence; /** Values of a simulated CPU. */ nets?: Map<string, LiveNet> } = $props();
+  const pins = (of: string) => (nets ? netOf(nets, 1, of).pins : undefined);
+  const bitOf = (name: string) => (nets && s7.instance ? `${s7.instance}.${quoted(name)}.X` : "");
+  $effect(() => s7.want(sequence.steps.map((s) => bitOf(s.name))));
+  const stands = (name: string) => s7.value(bitOf(name))?.value === "TRUE";
 
   /** Where it goes on from here, through the branches between. */
   function after(from: string): string[] {
@@ -24,26 +31,26 @@
   const step = (key: string) => sequence.steps.find((s) => `S${s.number}` === key);
 </script>
 
-{#snippet permanent(title: string, nets: MirrorNet[] | undefined)}
-  {#each nets ?? [] as net, i (i)}
+{#snippet permanent(title: string, of: string, all: MirrorNet[] | undefined)}
+  {#each all ?? [] as net, i (i)}
     {#if net.graph?.parts.length}
-      <div class="permanent"><p class="kind">{title} {i + 1}</p><GraphSvg graph={net.graph} ladder={net.language.startsWith("LAD")} /></div>
+      <div class="permanent"><p class="kind">{title} {i + 1}</p><GraphSvg graph={net.graph} ladder={net.language.startsWith("LAD")} live={pins(of)} /></div>
     {/if}
   {/each}
 {/snippet}
 
-{@render permanent("Permanent pre-instructions", sequence.before)}
+{@render permanent("Permanent pre-instructions", "before", sequence.before)}
 <ol>
   {#each sequence.steps as s (s.number)}
     <li>
-      <div class="step" class:init={s.init}>
+      <div class="step" class:init={s.init} class:stands={stands(s.name)}>
         <strong>S{s.number}</strong> {s.name}
         {#if s.actions.length}
           <table><tbody>{#each s.actions as [head, text], i (i)}<tr><td>{head}</td><td><code>{text}</code></td></tr>{/each}</tbody></table>
         {/if}
         {#each s.conditions as [kind, graph], i (i)}
           <!-- Every step has both; without anything in front of the coil they say nothing. -->
-          {#if graph.parts.length > 1 || Object.keys(graph.parts[0]?.reads ?? {}).length}<p class="kind">{kind}</p><GraphSvg {graph} ladder />{/if}
+          {#if graph.parts.length > 1 || Object.keys(graph.parts[0]?.reads ?? {}).length}<p class="kind">{kind}</p><GraphSvg {graph} ladder live={pins(`S${s.number}${kind.startsWith("Super") ? "V" : "C"}`)} />{/if}
         {/each}
       </div>
       {#each after(`S${s.number}`) as key (key)}
@@ -51,14 +58,14 @@
         {#if t}
           <div class="transition">
             <span><strong>{key}</strong> {t.name} → {after(key).map((k) => `${k} ${step(k)?.name ?? ""}`).join(", ") || "koniec"}</span>
-            {#if t.graph?.parts.length}<div class="condition"><GraphSvg graph={t.graph} ladder={!t.language.startsWith("FBD")} /></div>{/if}
+            {#if t.graph?.parts.length}<div class="condition"><GraphSvg graph={t.graph} ladder={!t.language.startsWith("FBD")} live={pins(key)} /></div>{/if}
           </div>
         {/if}
       {/each}
     </li>
   {/each}
 </ol>
-{@render permanent("Permanent post-instructions", sequence.after)}
+{@render permanent("Permanent post-instructions", "after", sequence.after)}
 
 <style>
   ol {
@@ -75,6 +82,11 @@
   }
   .init {
     border: 3px double var(--accent);
+  }
+  .stands {
+    border-color: var(--green);
+    background: var(--green-soft);
+    box-shadow: 0 0 0 2px var(--green);
   }
   .transition {
     margin-left: 26px;

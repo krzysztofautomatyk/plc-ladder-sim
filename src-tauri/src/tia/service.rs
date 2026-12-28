@@ -1203,7 +1203,7 @@ impl TiaService {
     }
 
     /// The list of everything that was read, without the contents of the blocks.
-    fn mirrored(&self, id: &str) -> Outcome<Arc<Mirror>> {
+    pub(crate) fn mirrored(&self, id: &str) -> Outcome<Arc<Mirror>> {
         let mut open = self.mirror.lock();
         if let Some((known, mirror)) = open.as_ref() {
             if known == id {

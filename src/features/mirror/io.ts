@@ -1,6 +1,6 @@
 /** Inputs and outputs: which module an address belongs to, and the list of all of them. */
 import { addressText, orderOf, type DeviceFacts } from "./hardware";
-import type { MirrorHardware, MirrorItem } from "./types";
+import type { MirrorHardware, MirrorItem, MirrorTag } from "./types";
 
 export interface IoModule {
   device: string;
@@ -149,3 +149,24 @@ export function channelRows(item: MirrorHardware, io: IoRow[]): ChannelRow[] {
 
 /** `I1.0 – I1.7` of the module that a row belongs to. */
 export const rangeOf = (m: IoModule) => addressText({ io: m.area === "I" ? "Input" : "Output", start: m.start, bits: m.bits }, isAnalog(m.item));
+
+export interface CpuTag {
+  tag: MirrorTag;
+  /** The table that it is in, and its id. */
+  table: string;
+  item: number;
+}
+
+/** What TIA Portal lists as IO tags of a CPU: the tags in its clock byte and system byte. */
+export function cpuTags(item: MirrorHardware, tables: MirrorItem[]): CpuTag[] {
+  const bytes = ["ClockMemoryByte", "SystemMemoryByte"]
+    .filter((key) => item.params?.[key]?.toLowerCase() === "true")
+    .map((key) => Number(item.params?.[`${key}Address`]));
+  const place = (t: MirrorTag) => {
+    const [, wide, byte, bit] = t.address.match(/^%M(B?)(\d+)(?:\.(\d))?$/) ?? [];
+    return byte !== undefined && (wide || bit) && bytes.includes(Number(byte)) ? Number(byte) * 10 + Number(bit ?? -1) : -9;
+  };
+  return tables
+    .flatMap((t) => (t.body?.tags ?? []).filter((tag) => !tag.constant && place(tag) > -9).map((tag) => ({ tag, table: t.name, item: t.id })))
+    .sort((a, b) => place(a.tag) - place(b.tag));
+}
