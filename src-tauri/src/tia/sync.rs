@@ -6,13 +6,15 @@
 
 use super::export::{instance_name, Package};
 use super::import::{Imported, FIRST_BIT, FIRST_WORD, LAST_BIT, LAST_WORD};
-use super::model::{keys, metadata_of, Project, StartValue, Unit, UnitKind};
+use super::model::{
+    keys, metadata_of, vars_of, Project, StartValue, Unit, UnitKind, Var, DATA_BLOCK,
+};
 use super::service::networks;
 use super::xml::{self, Node};
 use crate::plc::compiler::{Address, LadderElement, MemArea};
 use crate::plc::memory::{COUNTER_HR_BASE, TIMER_HR_BASE};
 use crate::plc::siemens::{format_siemens, instance_of};
-use crate::plc::symbols::PlcSymbol;
+use crate::plc::symbols::{PlcSymbol, SiemensTag};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -49,13 +51,16 @@ pub enum Side {
 }
 
 /// Metadata that belongs to the whole project and not to one block.
-const SHARED: [&str; 6] = [
+const SHARED: [&str; 8] = [
     keys::TIMER,
     keys::COUNTER,
     keys::DATA_BLOCK,
     keys::DB_NUMBER,
     keys::DB_GROUP,
     keys::GROUPS,
+    keys::ORDER,
+    // Merged one by one, below.
+    keys::VAR,
 ];
 
 fn unit_key(unit: &Unit) -> String {
@@ -67,6 +72,10 @@ fn unit_key(unit: &Unit) -> String {
 
 fn tag_key(tag: &PlcSymbol) -> String {
     format!("tag:{}", tag.name.to_lowercase())
+}
+
+fn drop_start(seeds: &mut Vec<StartValue>, place: Place) {
+    seeds.retain(|s| (s.area, s.index) != place);
 }
 
 /// Whether the tag is a member of a data block of its own, which has no fixed address.
@@ -410,22 +419,100 @@ fn tag_text(project: &Project, tag: &PlcSymbol) -> String {
             text.push_str(" · Setpoint");
         }
     }
+    text + &access_text(&more)
+}
+
+fn access_text(more: &SiemensTag) -> String {
     let access = [
         (more.accessible, "accessible"),
         (more.writable, "writable"),
         (more.visible, "visible"),
     ];
-    for (_, name) in access.iter().filter(|(yes, _)| !yes) {
-        text.push_str(&format!(" · not {name}"));
-    }
-    text
+    let not = access.iter().filter(|(yes, _)| !yes);
+    not.map(|(_, name)| format!(" · not {name}")).collect()
 }
 
-fn same_tag(here: &Project, a: &PlcSymbol, tia: &Project, b: &PlcSymbol) -> bool {
-    // A comment that only one side has is no conflict.
-    let comments = [a.comment.trim(), b.comment.trim()];
-    tag_text(here, a) == tag_text(tia, b)
-        && (comments.contains(&"") || comments.iter().all(|c| *c == a.comment.trim()))
+/// A tag or a declared member, as the two sides are compared.
+struct Entry {
+    key: String,
+    name: String,
+    text: String,
+    comment: String,
+}
+
+impl Entry {
+    fn same(&self, other: &Entry) -> bool {
+        // A comment that only one side has is no conflict.
+        let comments = [self.comment.trim(), other.comment.trim()];
+        self.text == other.text && (comments.contains(&"") || comments[0] == comments[1])
+    }
+
+    fn shown(&self) -> String {
+        match self.comment.trim() {
+            "" => self.text.clone(),
+            comment => format!("{} · {comment}", self.text),
+        }
+    }
+}
+
+/// The key of a declared member: the one that it would have as a tag, because a change
+/// of the type in TIA Portal can make one out of the other.
+fn var_key(project: &Project, name: &str) -> String {
+    let full = format!("tag:{}", name.to_lowercase());
+    let Some(own) = name.strip_prefix(&format!("{DATA_BLOCK}.")) else {
+        return full;
+    };
+    let key = format!("tag:{}", own.to_lowercase());
+    let other = |t: &PlcSymbol| tag_key(t) == key && t.area != MemArea::Holding;
+    match project.tags.iter().any(other) {
+        true => full,
+        false => key,
+    }
+}
+
+fn entries(project: &Project) -> Vec<Entry> {
+    let tags = project.tags.iter().map(|tag| Entry {
+        key: tag_key(tag),
+        name: tag.name.clone(),
+        text: tag_text(project, tag),
+        comment: tag.comment.clone(),
+    });
+    let vars = vars_of(project).into_iter().map(|(name, var)| Entry {
+        key: var_key(project, &name),
+        text: var_text(&var),
+        name,
+        comment: var.comment,
+    });
+    tags.chain(vars).collect()
+}
+
+/// Without the values that TIA Portal writes or leaves out as it likes.
+fn plain_start(text: &str) -> String {
+    let text = text.trim().to_lowercase();
+    let value = text.rsplit('#').next().unwrap_or_default();
+    let zero = value.chars().all(|c| "0._:".contains(c))
+        || ["false", "0ms", "0s", "0ns", "''"].contains(&value);
+    if zero {
+        String::new()
+    } else {
+        text
+    }
+}
+
+fn var_text(var: &Var) -> String {
+    let mut text = var.r#type.clone();
+    let start = plain_start(&var.start);
+    if !start.is_empty() {
+        text.push_str(&format!(" = {}", var.start.trim()));
+    }
+    let more = var.siemens.clone().unwrap_or_default();
+    if more.retain {
+        text.push_str(" · Retain");
+    }
+    if more.setpoint {
+        text.push_str(" · Setpoint");
+    }
+    text + &access_text(&more)
 }
 
 pub fn differences(here: &Project, tia: &Project) -> Vec<Row> {
@@ -453,16 +540,17 @@ fn rows(here: &Project, tia: &Project) -> Vec<Row> {
             tia: other.map(describe).unwrap_or_default(),
         });
     }
-    for tag in &here.tags {
-        let other = tia.tags.iter().find(|t| tag_key(t) == tag_key(tag));
-        let same = other.map(|o| same_tag(here, tag, tia, o));
+    let (ours, theirs) = (entries(here), entries(tia));
+    for entry in &ours {
+        let other = theirs.iter().find(|e| e.key == entry.key);
+        let same = other.map(|o| entry.same(o));
         rows.push(Row {
-            key: tag_key(tag),
-            name: tag.name.clone(),
+            key: entry.key.clone(),
+            name: entry.name.clone(),
             kind: "tag",
             state: state(same, State::OnlyHere),
-            here: with_comment(tag_text(here, tag), tag),
-            tia: other.map_or(String::new(), |o| with_comment(tag_text(tia, o), o)),
+            here: entry.shown(),
+            tia: other.map(Entry::shown).unwrap_or_default(),
         });
     }
     let known: HashSet<String> = rows.iter().map(|r| r.key.clone()).collect();
@@ -480,24 +568,17 @@ fn rows(here: &Project, tia: &Project) -> Vec<Row> {
             tia: describe(unit),
         });
     }
-    for tag in tia.tags.iter().filter(|t| !known.contains(&tag_key(t))) {
+    for entry in theirs.iter().filter(|e| !known.contains(&e.key)) {
         rows.push(Row {
-            key: tag_key(tag),
-            name: tag.name.clone(),
+            key: entry.key.clone(),
+            name: entry.name.clone(),
             kind: "tag",
             state: State::OnlyTia,
             here: String::new(),
-            tia: with_comment(tag_text(tia, tag), tag),
+            tia: entry.shown(),
         });
     }
     rows
-}
-
-fn with_comment(text: String, tag: &PlcSymbol) -> String {
-    match tag.comment.trim() {
-        "" => text,
-        comment => format!("{text} · {comment}"),
-    }
 }
 
 /// Stands for exactly this program in TIA Portal.
@@ -543,9 +624,10 @@ pub fn merge(
     // Tags first: a tag that moved in TIA Portal takes its uses along.
     let mut moves = Moves::default();
     let (mut tags, mut seeds) = (Vec::new(), here.seeds.clone());
-    let mut seed = |tag: &PlcSymbol, old: Option<Place>| {
-        let gone = [old, Some(place(tag))];
-        seeds.retain(|s| !gone.contains(&Some((s.area, s.index))));
+    let seed = |seeds: &mut Vec<StartValue>, tag: &PlcSymbol, old: Option<Place>| {
+        old.into_iter()
+            .chain([place(tag)])
+            .for_each(|p| drop_start(seeds, p));
         let value = start_of(&tia, tag);
         if value != 0 && (is_member(tag) || tag.area == MemArea::Holding) {
             seeds.push(StartValue {
@@ -555,8 +637,17 @@ pub fn merge(
             });
         }
     };
+    let (ours, theirs) = (vars_of(here), vars_of(&tia));
+    let their_vars: HashSet<String> = theirs.keys().map(|n| var_key(&tia, n)).collect();
+    let our_vars: HashSet<String> = ours.keys().map(|n| var_key(here, n)).collect();
     for tag in &here.tags {
         let other = tia.tags.iter().find(|t| tag_key(t) == tag_key(tag));
+        let key = tag_key(tag);
+        if other.is_none() && from_tia.contains(&key) && their_vars.contains(&key) {
+            // It has a type now that the simulator does not calculate.
+            drop_start(&mut seeds, place(tag));
+            continue;
+        }
         let mut kept = tag.clone();
         if let Some(other) = other {
             if from_tia.contains(&tag_key(tag)) {
@@ -564,7 +655,7 @@ pub fn merge(
                     id: tag.id.clone(),
                     ..other.clone()
                 };
-                seed(&kept, Some(place(tag)));
+                seed(&mut seeds, &kept, Some(place(tag)));
                 if place(tag) != place(&kept) {
                     moves.places.insert(place(tag), place(&kept));
                 }
@@ -586,7 +677,11 @@ pub fn merge(
         if here.tags.iter().any(|t| tag_key(t) == tag_key(tag)) {
             continue;
         }
-        seed(tag, None);
+        let key = tag_key(tag);
+        if our_vars.contains(&key) && !from_tia.contains(&key) {
+            continue;
+        }
+        seed(&mut seeds, tag, None);
         tags.push(PlcSymbol {
             id: format!("tia_{stamp}_{i}"),
             ..tag.clone()
@@ -602,6 +697,36 @@ pub fn merge(
             index: tag.index,
             bit: None,
         });
+    }
+
+    let mut vars: BTreeMap<String, Var> = BTreeMap::new();
+    let mut listed = HashSet::new();
+    for (name, var) in ours {
+        let key = var_key(here, &name);
+        let other = theirs
+            .iter()
+            .find(|(n, _)| var_key(&tia, n) == key)
+            .map(|(_, v)| v);
+        let kept = match (from_tia.contains(&key), other) {
+            (true, other) => other.map(|o| (o, &var)),
+            (false, other) => Some((&var, other.unwrap_or(&var))),
+        };
+        if let Some((kept, other)) = kept {
+            let mut kept = kept.clone();
+            if kept.comment.trim().is_empty() {
+                kept.comment = other.comment.clone();
+            }
+            vars.insert(name, kept);
+        }
+        listed.insert(key);
+    }
+    let here_tags: HashSet<String> = here.tags.iter().map(tag_key).collect();
+    for (name, var) in theirs {
+        let key = var_key(&tia, &name);
+        let ours = listed.contains(&key) || here_tags.contains(&key) && !from_tia.contains(&key);
+        if !ours {
+            vars.insert(name, var);
+        }
     }
 
     // Blocks: the ids of this side stay, so that open editors find their program.
@@ -652,6 +777,11 @@ pub fn merge(
         .flat_map(|g| g.lines().map(String::from))
         .collect::<BTreeSet<String>>();
     common.extend(shared(&tia));
+    common.retain(|key, _| !key.starts_with(keys::VAR));
+    for (name, var) in &vars {
+        let text = serde_json::to_string(var).map_err(|e| e.to_string())?;
+        common.insert(format!("{}{name}", keys::VAR), text);
+    }
     if !folders.is_empty() {
         let folders: Vec<String> = folders.into_iter().collect();
         common.insert(keys::GROUPS.into(), folders.join("\n"));
@@ -790,6 +920,80 @@ pub fn already_there(project: &Project, package: &Package, tia: &Imported) -> Ha
     same
 }
 
+/// Whether the parts of a member of this type have start values that only TIA Portal shows.
+fn has_parts(kind: &str) -> bool {
+    let kind = kind.to_lowercase();
+    ["array", "\"", "iec_", "t", "ct"]
+        .iter()
+        .any(|start| kind.starts_with(start))
+        && kind != "time"
+        && kind != "time_of_day"
+}
+
+/// The start values of array elements are typed in TIA Portal, so a block that replaces
+/// the one there takes them over.
+pub fn keep_values(package: &mut Package, tia: &Imported) {
+    fn values(node: &Node) -> impl Iterator<Item = &Node> {
+        let own = ["AttributeList", "Comment", "StartValue"];
+        let all = node.children.iter();
+        all.filter(move |c| !own.contains(&c.name.as_str()))
+    }
+    fn take(new: &mut Node, old: &Node) -> bool {
+        let mut any = false;
+        for member in &mut new.children {
+            if member.name != "Member" {
+                // Down to the section with the members.
+                if let Some(there) = old.child(&member.name) {
+                    any |= take(member, there);
+                }
+                continue;
+            }
+            let name = member.attr("Name").unwrap_or_default().to_lowercase();
+            let kind = member.attr("Datatype").unwrap_or_default().to_lowercase();
+            let same = |m: &&Node| {
+                m.attr("Name").unwrap_or_default().to_lowercase() == name
+                    && m.attr("Datatype").unwrap_or_default().to_lowercase() == kind
+            };
+            let Some(there) = old.all("Member").find(same) else {
+                continue;
+            };
+            if kind == "struct" {
+                any |= take(member, there);
+            } else if has_parts(&kind)
+                && values(there).next().is_some()
+                && !values(member).eq(values(there))
+            {
+                let theirs: Vec<Node> = values(there).cloned().collect();
+                let ours: Vec<Node> = values(member).cloned().collect();
+                member.children.retain(|c| !ours.contains(c));
+                member.children.extend(theirs);
+                any = true;
+            }
+        }
+        any
+    }
+    for block in &mut package.blocks {
+        let there = tia.data_blocks.get(&block.name.to_lowercase());
+        let (Some(there), Ok(mut new)) = (there, xml::parse(&block.xml)) else {
+            continue;
+        };
+        let Ok(there) = xml::parse(there) else {
+            continue;
+        };
+        let changed = new
+            .children
+            .iter_mut()
+            .find(|n| n.name == there.name)
+            .is_some_and(|node| take(node, &there));
+        if changed {
+            block.xml = format!(
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n{}",
+                new.write()
+            );
+        }
+    }
+}
+
 /// Path, type, start value and what else is unusual of the members of a data block.
 fn members(block: &str) -> Vec<[String; 4]> {
     fn add(node: &Node, path: &str, out: &mut Vec<[String; 4]>) {
@@ -802,17 +1006,17 @@ fn members(block: &str) -> Vec<[String; 4]> {
             let kind = child.attr("Datatype").unwrap_or_default().to_lowercase();
             let start = child.child("StartValue").map_or("", |v| v.text.trim());
             // TIA Portal writes the default value or leaves it out.
-            let start = match start.to_lowercase().as_str() {
-                "0" | "false" | "16#0" => String::new(),
-                other => other.to_string(),
-            };
+            let start = plain_start(start);
             out.push([
                 path.to_lowercase(),
                 kind,
                 start,
                 format!("{:?}", super::import::access_of(child)),
             ]);
-            add(child, &path, out);
+            // The parts of a timer or an array come with its type.
+            if child.attr("Datatype") == Some("Struct") {
+                add(child, &path, out);
+            }
         }
     }
     let mut out = Vec::new();

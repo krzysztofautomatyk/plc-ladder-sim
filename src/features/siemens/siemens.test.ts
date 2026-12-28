@@ -139,6 +139,92 @@ describe("a data block", () => {
   });
 });
 
+describe("types that the simulator does not calculate", () => {
+  const names = (db: string) => siemens.members(db).map((m) => m.name);
+  const member = (db: string, name: string) => siemens.members(db).find((m) => m.name === name)!;
+  const create = async () => {
+    siemens.addBlock("DB", "Receptura", null, "");
+    for (let i = 0; i < 3; i++) await siemens.addMember("Receptura");
+  };
+
+  it("are declared, and the member stays in its line with its value", async () => {
+    await create();
+    siemens.setStart(tag("Receptura.Zmienna_1"), 5);
+    await siemens.change(tag("Receptura.Zmienna_1"), { comment: "Opis" });
+    expect(await siemens.setType("Receptura", member("Receptura", "Zmienna_1"), "Real")).toBe("");
+    expect(tag("Receptura.Zmienna_1")).toBeUndefined();
+    expect(names("Receptura")).toEqual(["Zmienna_1", "Zmienna_2", "Zmienna_3"]);
+    expect(member("Receptura", "Zmienna_1").declared).toEqual({ type: "Real", start: "5.0", comment: "Opis" });
+    // From Real to String the value has another meaning, but its text fits.
+    await siemens.setType("Receptura", member("Receptura", "Zmienna_1"), "Time");
+    expect(member("Receptura", "Zmienna_1").declared).toEqual({ type: "Time", comment: "Opis" });
+    await siemens.setType("Receptura", member("Receptura", "Zmienna_1"), "Word");
+    expect(tag("Receptura.Zmienna_1")).toMatchObject({ data_type: "word", comment: "Opis" });
+    expect(names("Receptura")).toEqual(["Zmienna_1", "Zmienna_2", "Zmienna_3"]);
+  });
+
+  it("go to TIA Portal and into the file, and follow the name of the block", async () => {
+    await create();
+    await siemens.setType("Receptura", member("Receptura", "Zmienna_2"), "Array[0..9] of Real");
+    expect(await siemens.rename("Receptura", member("Receptura", "Zmienna_2"), "Zmienna_3")).toContain("zajęta");
+    expect(await siemens.rename("Receptura", member("Receptura", "Zmienna_2"), "Pomiary")).toBe("");
+    expect(await siemens.changeBlock("db:Receptura", "Przepis", 50)).toBe("");
+    expect(names("Przepis")).toEqual(["Zmienna_1", "Pomiary", "Zmienna_3"]);
+    const sent = plc.tiaProject().programs[0]!.program.metadata;
+    expect(JSON.parse(sent["tia:var:Przepis.Pomiary"]!)).toEqual({ type: "Array[0..9] of Real" });
+    expect(sent["tia:order:Przepis"]).toBe("Zmienna_1\nPomiary\nZmienna_3");
+    expect(Object.keys(sent).some((k) => k.includes("Receptura"))).toBe(false);
+    await siemens.removeDb("Przepis");
+    expect(Object.keys(notes()).some((k) => k.includes("Przepis"))).toBe(false);
+  });
+
+  it("keep a block that has nothing else", async () => {
+    siemens.addBlock("DB", "Receptura", null, "");
+    await siemens.addMember("Receptura");
+    await siemens.setType("Receptura", member("Receptura", "Zmienna_1"), "DTL");
+    expect(block("Receptura")).toBeDefined();
+    await siemens.removeMember("Receptura", member("Receptura", "Zmienna_1"));
+    expect(names("Receptura")).toEqual([]);
+  });
+
+  it("make a new counter retentive, as TIA Portal does", async () => {
+    await create();
+    await siemens.setType("Receptura", member("Receptura", "Zmienna_1"), "IEC_COUNTER");
+    expect(member("Receptura", "Zmienna_1").declared!.siemens?.retain).toBe(true);
+    await siemens.setMemberAccess("Receptura", member("Receptura", "Zmienna_1"), { retain: false });
+    expect(member("Receptura", "Zmienna_1").declared).toEqual({ type: "IEC_COUNTER" });
+  });
+
+  it("cannot take a member away from a program", async () => {
+    const used = member("Data_block_1", "Poziom_cm");
+    expect(await siemens.setType("Data_block_1", used, "Real")).toContain("używają");
+    expect(tag("Poziom_cm")).toBeDefined();
+  });
+
+  it("stand behind the registers of Data_block_1, also Bool", async () => {
+    for (const type of ["Real", "Bool"]) {
+      await siemens.addMember("Data_block_1");
+      const last = siemens.members("Data_block_1").filter((m) => m.tag).at(-1)!;
+      expect(await siemens.setType("Data_block_1", last, type)).toBe("");
+    }
+    await siemens.addMember("Data_block_1");
+    const all = siemens.members("Data_block_1");
+    expect(all.slice(-3).map((m) => m.declared?.type)).toEqual([undefined, "Real", "Bool"]);
+    expect(new Set(names("Data_block_1")).size).toBe(all.length);
+    await siemens.setMemberAccess("Data_block_1", all.at(-1)!, { retain: true });
+    expect(siemens.members("Data_block_1").every((m) => accessOf(m.tag ?? m.declared!).retain)).toBe(true);
+  });
+
+  it("share Retain within a structure only", async () => {
+    await create();
+    await siemens.rename("Receptura", member("Receptura", "Zmienna_1"), "Grupa.A");
+    await siemens.rename("Receptura", member("Receptura", "Zmienna_2"), "Grupa.B");
+    await siemens.setType("Receptura", member("Receptura", "Grupa.B"), "Real");
+    await siemens.setMemberAccess("Receptura", member("Receptura", "Grupa.B"), { retain: true });
+    expect(siemens.members("Receptura").map((m) => accessOf(m.tag ?? m.declared!).retain)).toEqual([true, true, false]);
+  });
+});
+
 describe("tags", () => {
   it("that nobody can reach can neither be written nor seen", async () => {
     await siemens.setAccess(tag("Reset"), { accessible: false });

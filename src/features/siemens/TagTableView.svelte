@@ -105,7 +105,14 @@
             </td>
             <td><ValueCell mono value={placeText(tag)} label={`${tag.name}: adres`} accept={(t) => move(tag, t)} /></td>
             <td><code class:live={running}>{valueText(readMemoryValue(plc.memory, { area: tag.area, index: tag.index }), tag.data_type)}</code></td>
-            <AccessCells {tag} />
+            <AccessCells
+                  name={tag.name}
+                  of={tag}
+                  set={async (change) => {
+                    const error = await siemens.setAccess(tag, change);
+                    if (error) plc.message = error;
+                  }}
+                />
             <td><ValueCell value={tag.comment} label={`${tag.name}: komentarz`} accept={(t) => siemens.change(tag, { comment: t })} /></td>
             <td><button type="button" class="tia-btn" aria-label={`Usuń ${tag.name}`} title="Usuń tag" onclick={() => tell(siemens.removeTags([tag]))}>×</button></td>
           </tr>

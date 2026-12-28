@@ -78,6 +78,12 @@ Drzewo projektu Siemens jest ułożone jak w TIA Portal:
 Blok danych ma kolumny z TIA Portal: typ, wartość początkową, wartość bieżącą, Retain, dostęp, zapis i
 widoczność dla HMI/OPC UA/Web API, Setpoint i komentarz. Tagi PLC mają te same kolumny dostępu.
 
+- **Typy danych:** wszystkie typy podstawowe z TIA Portal, `Array[0..9] of Real`, `String[20]` i typy PLC z projektu
+  (nazwa w cudzysłowie). Symulator liczy Bool, Int, UInt i Word. Pozostałe typy są tylko zadeklarowane: trafiają
+  do TIA Portal z wartością początkową i wracają, ale w programie tutaj nie można ich użyć.
+- Wartości elementów tablic i pól timerów ustawia się w TIA Portal. Kolejne transfery ich nie zmieniają.
+- W `Data_block_1` takie zmienne (tam także Bool) stoją za rejestrami, żeby adresy `%DB1.DBW` się nie przesunęły.
+- Retain w strukturze (`Grupa.Czas`) obejmuje całą strukturę, jak w TIA Portal.
 - W programie zmienną z DB wpisuje się nazwą, np. `Receptura.Czas`. Bloki mają dostęp zoptymalizowany,
   tylko `Data_block_1` ma stałe adresy `%DB1.DBW`, a w nim Retain obejmuje cały blok.
 - **Wpisz wartości początkowe** przepisuje je do pamięci symulatora, jak wgranie bloku do sterownika.
@@ -93,8 +99,7 @@ Nic nie znika po cichu; każdy taki element jest na liście po pobraniu.
   zachowane jako XML: nie działają w symulacji, a do TIA Portal wracają bez zmian.
 - **FB, bloki SCL/STL/FBD/GRAPH, inne OB, bloki chronione, UDT** zostają w TIA Portal nietknięte.
   Przy transferze do *innego* projektu trzeba je skopiować w TIA Portal.
-- **Zmienne DB nieznanych typów** (Real, tablice) widać na szaro i wracają bez zmian. Pozostałe zmienne tego
-  bloku można normalnie edytować, dodawać i usuwać.
+- **Zmienne DB z kropką w nazwie** widać na szaro i wracają bez zmian.
 
 ## Różnice między symulatorem a S7
 

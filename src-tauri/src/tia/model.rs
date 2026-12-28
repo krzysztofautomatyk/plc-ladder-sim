@@ -1,7 +1,7 @@
 //! A Siemens project as the window keeps it, and what the transfer says about it.
 
 use crate::plc::compiler::{LadderProgram, MemArea};
-use crate::plc::symbols::PlcSymbol;
+use crate::plc::symbols::{PlcSymbol, SiemensTag};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -31,6 +31,20 @@ pub struct StartValue {
     pub area: MemArea,
     pub index: u16,
     pub value: u16,
+}
+
+/// A member of a data block whose type the simulator does not calculate, such as Real or
+/// String. It is declared here and lives in the PLC only.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Var {
+    pub r#type: String,
+    /// As TIA Portal writes it, for example `T#5s`; empty for the usual one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub start: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub comment: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub siemens: Option<SiemensTag>,
 }
 
 /// The parts of a project file that concern TIA Portal; the others are ignored.
@@ -100,13 +114,18 @@ pub mod keys {
     pub const DB_GROUP: &str = "tia:dbgroup:";
     /// All folders of the program blocks, one in a line, also the empty ones.
     pub const GROUPS: &str = "tia:groups";
+    /// `tia:var:<block>.<member>`: a `Var` as JSON, in the main program.
+    pub const VAR: &str = "tia:var:";
+    /// `tia:order:<block>`: the members in their order, one in a line.
+    pub const ORDER: &str = "tia:order:";
     /// `callat:<program id>`: the call stands before this network and not at the end.
     pub const CALL_AT: &str = "callat:";
 }
 
 /// The data block of the registers `%DB1.DBW` that have no block of their own.
 pub const DATA_BLOCK: &str = "Data_block_1";
-/// Marks a member of a kept data block that has no address here.
+/// Marks a member of a kept data block that the editor does not list. On the block
+/// itself it says that all such members are marked.
 pub const SKIPPED: &str = "plc-sim-skipped";
 /// The data block with the memory of the edge contacts.
 pub const EDGE_BLOCK: &str = "PLC_Sim_Edges";
@@ -114,5 +133,12 @@ pub const EDGE_BLOCK: &str = "PLC_Sim_Edges";
 pub fn metadata_of(project: &Project, prefix: &str) -> BTreeMap<String, String> {
     let all = project.programs.iter().flat_map(|u| &u.program.metadata);
     all.filter_map(|(key, value)| Some((key.strip_prefix(prefix)?.to_string(), value.clone())))
+        .collect()
+}
+
+/// The declared members by their full name. What cannot be read is left out.
+pub fn vars_of(project: &Project) -> BTreeMap<String, Var> {
+    let all = metadata_of(project, keys::VAR).into_iter();
+    all.filter_map(|(name, text)| Some((name, serde_json::from_str(&text).ok()?)))
         .collect()
 }

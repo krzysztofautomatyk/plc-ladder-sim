@@ -739,6 +739,9 @@ fn plan(
             .collect(),
     };
     let mut package = export(&project, &target);
+    if let Some(current) = current {
+        sync::keep_values(&mut package, current);
+    }
     let same_there = current.map(|c| sync::already_there(&project, &package, c));
     let same_there = same_there.unwrap_or_default();
     let mut steps = Vec::new();

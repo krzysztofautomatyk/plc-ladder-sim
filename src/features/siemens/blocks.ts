@@ -14,6 +14,10 @@ export const DB_NUMBER = "tia:dbnumber:";
 export const DB_GROUP = "tia:dbgroup:";
 /** XML of a data block that came from TIA Portal. */
 export const DB_SOURCE = "tia:db:";
+/** A member with a type that the simulator does not calculate, as JSON. */
+export const VAR = "tia:var:";
+/** The members of a block in their order, one in a line. */
+export const ORDER = "tia:order:";
 const TIMER = "tia:timer:";
 const COUNTER = "tia:counter:";
 
@@ -36,17 +40,19 @@ export const USUAL: SiemensTag = {
   table: "",
 };
 
-export const accessOf = (tag: PlcSymbol): SiemensTag => ({ ...USUAL, ...tag.siemens });
+type WithAccess = { siemens?: SiemensTag | null };
+
+export const accessOf = (tag: WithAccess): SiemensTag => ({ ...USUAL, ...tag.siemens });
 
 /** With `change`, and nothing stored where all is as usual. */
-export function withAccess(tag: PlcSymbol, change: Partial<SiemensTag>): PlcSymbol {
+export function withAccess<T extends WithAccess>(tag: T, change: Partial<SiemensTag>): T {
   const next = { ...accessOf(tag), ...change };
   // What cannot be reached can neither be written nor seen, as in TIA Portal.
   if (change.accessible === false) next.writable = next.visible = false;
   if (change.writable || change.visible) next.accessible = true;
   const usual = (Object.keys(USUAL) as (keyof SiemensTag)[]).every((k) => next[k] === USUAL[k]);
   const { siemens: _, ...rest } = tag;
-  return usual ? rest : { ...rest, siemens: next };
+  return (usual ? rest : { ...rest, siemens: next }) as T;
 }
 
 /** A tag such as `Motor.Speed`: the member Speed of the data block Motor. */
@@ -108,6 +114,7 @@ export function listBlocks(programs: PlcProgramUnit[], symbols: PlcSymbol[]): Bl
   for (const tag of symbols) if (isMember(tag)) add(tag.name.split(".")[0]!);
   for (const key of Object.keys(main)) {
     if (key.startsWith(DB_SOURCE)) add(key.slice(DB_SOURCE.length));
+    if (key.startsWith(VAR)) add(key.slice(VAR.length).split(".")[0]!);
     // A number alone may be left from a timer that is gone.
     if (key.startsWith(DB_NUMBER) && !/^IEC_(Timer|Counter)_\d+_DB$/.test(key.slice(DB_NUMBER.length))) {
       add(key.slice(DB_NUMBER.length));
@@ -247,6 +254,37 @@ export function membersOf(block: string, symbols: PlcSymbol[]): PlcSymbol[] {
   if (block === DATA_BLOCK) return symbols.filter(isRegister).sort((a, b) => a.index - b.index);
   const prefix = `${block.toLowerCase()}.`;
   return symbols.filter((s) => s.name.toLowerCase().startsWith(prefix));
+}
+
+/** A member that is only declared; `start` is the text for TIA Portal. */
+export interface Declared {
+  type: string;
+  start?: string;
+  comment?: string;
+  siemens?: SiemensTag;
+}
+
+/** One line of a data block: a tag of the simulator, or a declared member. */
+export type Member = { name: string; tag: PlcSymbol; declared?: undefined } | { name: string; tag?: undefined; declared: Declared };
+
+export function membersInOrder(block: string, symbols: PlcSymbol[], main: Record<string, string>): Member[] {
+  const prefix = `${VAR}${block}.`.toLowerCase();
+  const tags = membersOf(block, symbols).map((tag): Member => ({ name: memberName(tag), tag }));
+  const declared: Member[] = [];
+  for (const [key, text] of Object.entries(main)) {
+    if (!key.toLowerCase().startsWith(prefix)) continue;
+    try {
+      const value = JSON.parse(text) as Declared;
+      if (typeof value?.type === "string") declared.push({ name: key.slice(prefix.length), declared: value });
+    } catch {
+      // The transfer names a declaration that cannot be read.
+    }
+  }
+  const order = new Map((main[`${ORDER}${block}`] ?? "").split("\n").map((name, i) => [name.toLowerCase(), i]));
+  const at = (m: Member) => order.get(m.name.toLowerCase()) ?? order.size;
+  const sorted = (list: Member[]) => list.sort((a, b) => at(a) - at(b));
+  // The addresses %DB1.DBW are counted from the beginning, so the registers stay there.
+  return block === DATA_BLOCK ? [...tags, ...sorted(declared)] : sorted([...tags, ...declared]);
 }
 
 export const memberName = (tag: PlcSymbol) => (isMember(tag) ? tag.name.slice(tag.name.indexOf(".") + 1) : tag.name);

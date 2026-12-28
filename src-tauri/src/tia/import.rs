@@ -4,7 +4,7 @@
 //! reported. It stays switched off here and goes back to TIA Portal unchanged.
 
 use super::export::{automatic_name, instance_name, register_name};
-use super::model::{keys, Findings, Level, Project, StartValue, Unit, UnitKind};
+use super::model::{keys, Findings, Level, Project, StartValue, Unit, UnitKind, Var};
 use super::model::{DATA_BLOCK, EDGE_BLOCK, SKIPPED};
 use super::xml::{self, Node};
 use crate::plc::compiler::{Address, CmpOp, LadderElement, LadderProgram, MathOp, MemArea, Rung};
@@ -340,12 +340,25 @@ impl Importer {
             let known = m.attr("Datatype").and_then(data_type);
             known.is_some_and(|t| t != DataType::Bool)
         };
+        // The registers come first; what follows them has no address in the simulator.
+        let count = flat().take_while(|m| words(m)).count();
+        let plain = |m: &Node| {
+            let kind = m.attr("Datatype").unwrap_or_default();
+            kind != "Struct" && !m.attr("Name").unwrap_or_default().contains('.')
+        };
         let registers = name == DATA_BLOCK
             && block.property("MemoryLayout") == "Standard"
-            && flat().count() <= usize::from(FIRST_WORD)
-            && flat().all(words);
+            && count <= usize::from(FIRST_WORD)
+            && flat().skip(count).all(|m| !words(m) && plain(m));
         if registers {
-            for (index, member) in (0u16..).zip(flat()) {
+            let mut order = Vec::new();
+            for member in flat().skip(count) {
+                let own = member.attr("Name").unwrap_or_default();
+                order.push(own.to_string());
+                self.var(&format!("{name}.{own}"), member, access_of(member));
+            }
+            self.order(&name, &order);
+            for (index, member) in (0u16..).zip(flat().take(count)) {
                 let member_name = member.attr("Name").unwrap_or_default().to_string();
                 let a = Address::holding(index);
                 let key = format!("{name}.{member_name}").to_lowercase();
@@ -378,12 +391,17 @@ impl Importer {
                 None => return self.stays(&name, "DB"),
             }
         }
-        let left_out = self.members(section, &name);
+        let mut order = Vec::new();
+        let left_out = self.members(section, &name, false, &mut order);
+        let start = name.len() + 1;
+        order.iter_mut().for_each(|path| drop(path.drain(..start)));
+        self.order(&name, &order);
+        kept.attrs.push((SKIPPED.into(), "listed".into()));
         self.main
             .insert(format!("{}{name}", keys::DATA_BLOCK), kept.write());
         if left_out > 0 {
             let message = format!(
-                "{left_out} members have a type that the editor does not know; the block goes back \
+                "{left_out} members cannot be shown by the editor; they go back \
                  unchanged"
             );
             self.report(Level::Info, &name, message);
@@ -398,15 +416,46 @@ impl Importer {
         }
     }
 
-    /// Gives every member it can an address and marks the others.
-    fn members(&mut self, parent: &mut Node, path: &str) -> usize {
+    fn var(&mut self, name: &str, member: &Node, more: SiemensTag) {
+        let var = Var {
+            r#type: member.attr("Datatype").unwrap_or_default().to_string(),
+            start: member
+                .child("StartValue")
+                .map_or(String::new(), |v| v.text.trim().to_string()),
+            comment: member_comment(member),
+            siemens: (more != SiemensTag::default()).then_some(more),
+        };
+        if let Ok(text) = serde_json::to_string(&var) {
+            self.main.insert(format!("{}{name}", keys::VAR), text);
+        }
+    }
+
+    fn order(&mut self, block: &str, members: &[String]) {
+        if !members.is_empty() {
+            let key = format!("{}{block}", keys::ORDER);
+            self.main.insert(key, members.join("\n"));
+        }
+    }
+
+    /// Gives every member that the simulator can calculate an address, lists the others
+    /// as declared and marks the ones that cannot be told by their name.
+    fn members(
+        &mut self,
+        parent: &mut Node,
+        path: &str,
+        retain: bool,
+        order: &mut Vec<String>,
+    ) -> usize {
         let mut left_out = 0;
         for member in parent.children.iter_mut().filter(|n| n.name == "Member") {
             let own = member.attr("Name").unwrap_or_default().to_string();
             let name = format!("{path}.{own}");
             let kind = member.attr("Datatype").unwrap_or_default().to_string();
+            let mut more = access_of(member);
+            // A structure is retentive as a whole.
+            more.retain |= retain;
             if kind == "Struct" {
-                left_out += self.members(member, &name);
+                left_out += self.members(member, &name, more.retain, order);
                 continue;
             }
             let known = data_type(&kind).filter(|_| !own.contains('.'));
@@ -422,9 +471,14 @@ impl Importer {
                 }
                 Some(_) => None,
             };
-            let (Some(kind), Some((area, index))) = (known, address) else {
+            if own.contains('.') {
                 left_out += 1;
                 member.attrs.push((SKIPPED.into(), "1".into()));
+                continue;
+            }
+            order.push(name.clone());
+            let (Some(kind), Some((area, index))) = (known, address) else {
+                self.var(&name, member, more);
                 continue;
             };
             let a = Address {
@@ -434,7 +488,7 @@ impl Importer {
             };
             self.names.insert(name.to_lowercase(), a.clone());
             self.seed(member, &a, kind);
-            self.symbol(&name, a, kind, member_comment(member), access_of(member));
+            self.symbol(&name, a, kind, member_comment(member), more);
         }
         left_out
     }

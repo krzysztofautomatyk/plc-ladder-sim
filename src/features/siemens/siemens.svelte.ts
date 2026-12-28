@@ -19,12 +19,21 @@ import {
   listBlocks,
   listGroups,
   memberName,
+  membersInOrder,
   membersOf,
   nameError,
   NUMBER,
+  ORDER,
+  parseValue,
+  TYPES,
+  valueText,
+  VAR,
   withAccess,
   type Block,
+  type Declared,
+  type Member,
 } from "./blocks";
+import { startOfType } from "./dataTypes";
 
 class SiemensProject {
   /** The data block on the screen. */
@@ -182,6 +191,13 @@ class SiemensProject {
         if (failed) return failed;
         const main = plc.mainProgram.program.metadata;
         const source = main[`${DB_SOURCE}${block.name}`];
+        const own = this.members(block.name).filter((m) => m.declared);
+        const order = main[`${ORDER}${block.name}`] ?? null;
+        this.note(this.mainId, { ...this.withoutMembers(block.name) });
+        this.note(this.mainId, {
+          ...Object.fromEntries(own.map((m) => [`${VAR}${clean}.${m.name}`, JSON.stringify(m.declared)])),
+          [`${ORDER}${clean}`]: order,
+        });
         this.note(this.mainId, {
           [`${DB_NUMBER}${block.name}`]: null,
           [`${DB_GROUP}${block.name}`]: null,
@@ -218,6 +234,7 @@ class SiemensProject {
       [`${DB_NUMBER}${name}`]: null,
       [`${DB_GROUP}${name}`]: null,
       [`${DB_SOURCE}${name}`]: null,
+      ...this.withoutMembers(name),
     });
     if (this.openDb === name) {
       this.openDb = "";
@@ -235,6 +252,148 @@ class SiemensProject {
   showTable(name: string | null) {
     this.openTable = name;
     plc.setView("tags");
+  }
+
+  // -- declared members ---------------------------------------------------------------------
+
+  /** All members of a data block in their order. */
+  members(db: string): Member[] {
+    return membersInOrder(db, plc.symbols, plc.mainProgram.program.metadata);
+  }
+
+  /** What takes the declarations of a block away. */
+  private withoutMembers(db: string): Record<string, null> {
+    const prefix = `${VAR}${db}.`.toLowerCase();
+    const keys = Object.keys(plc.mainProgram.program.metadata).filter((k) => k.toLowerCase().startsWith(prefix));
+    return Object.fromEntries([...keys, `${ORDER}${db}`].map((k) => [k, null]));
+  }
+
+  private keepOrder(db: string, names: string[]) {
+    this.note(this.mainId, { [`${ORDER}${db}`]: names.join("\n") });
+  }
+
+  private declare(db: string, name: string, value: Declared | null) {
+    this.note(this.mainId, { [`${VAR}${db}.${name}`]: value && JSON.stringify(value) });
+  }
+
+  private memberError(db: string, name: string, old: string): string {
+    const others = db === DATA_BLOCK ? this.otherNames() : [];
+    const own = this.members(db).map((m) => m.name).filter((n) => n !== old);
+    // `Zadane.Czas` is a member of the structure `Zadane`.
+    const parts = db === DATA_BLOCK ? [name] : name.split(".");
+    return (
+      parts.map((p) => nameError(p, [])).find(Boolean) ||
+      nameError(parts.join("_"), []) ||
+      ([...own, ...others].some((o) => o.toLowerCase() === name.trim().toLowerCase()) ? "Ta nazwa jest już zajęta." : "")
+    );
+  }
+
+  /** Another name for a member of either kind; it stays in its line. */
+  async rename(db: string, member: Member, name: string): Promise<string> {
+    const clean = name.trim();
+    const order = this.members(db).map((m) => (m.name === member.name ? clean : m.name));
+    if (member.tag) {
+      const error = await this.renameMember(db, member.tag, clean);
+      if (error) return error;
+    } else {
+      const error = this.memberError(db, clean, member.name);
+      if (error) return error;
+      this.declare(db, member.name, null);
+      this.declare(db, clean, member.declared);
+    }
+    this.keepOrder(db, order);
+    await this.save();
+    return "";
+  }
+
+  setDeclared(db: string, member: Member, change: Partial<Declared>) {
+    if (!member.declared) return;
+    this.declare(db, member.name, { ...member.declared, ...change });
+    void this.save();
+  }
+
+  /**
+   * Any type of TIA Portal. A type that the simulator calculates makes a tag, another one a
+   * declaration, so a member that a program uses can only change among the calculated ones.
+   */
+  async setType(db: string, member: Member, type: string): Promise<string> {
+    const own = TYPES.find((t) => t.name === type && !(db === DATA_BLOCK && t.id === "bool"));
+    if (member.tag && own) return this.retype(db, member.tag, own.id);
+    const names = this.members(db).map((m) => m.name);
+    // Behind the registers a new declaration is the last one.
+    const order = db === DATA_BLOCK && member.tag ? [...names.filter((n) => n !== member.name), member.name] : names;
+    const start = (text: string) => {
+      const result = startOfType(text, type);
+      return "value" in result && result.value ? { start: result.value } : {};
+    };
+    // TIA Portal makes a new counter retentive, but not one in a structure or in DB1.
+    const single = db !== DATA_BLOCK && !member.name.includes(".");
+    const counter = /^(IEC_COUNTER|CT.*)$/.test(type) ? { retain: true } : {};
+    if (member.tag) {
+      const { tag } = member;
+      const used = this.uses([tag]);
+      if (used.length) return `Zmiennej używają sieci (${used[0]}), a symulator nie liczy typu ${type}. Najpierw usuń ją z programu.`;
+      const old = this.startOf(tag);
+      const error = await symbolDraft.edit((tags) => tags.filter((t) => t.id !== tag.id));
+      if (error) return error;
+      this.dropStart([tag]);
+      const value: Declared = {
+        type,
+        ...(old ? start(valueText(old, tag.data_type)) : {}),
+        ...(tag.comment ? { comment: tag.comment } : {}),
+        ...(tag.siemens ? { siemens: tag.siemens } : {}),
+      };
+      this.declare(db, member.name, withAccess(value, single ? counter : {}));
+    } else if (own) {
+      const place = freePlace(db, own.id, plc.symbols);
+      if (!place) return "W pamięci symulatora nie ma już miejsca na taką zmienną.";
+      const { declared } = member;
+      const tag: PlcSymbol = {
+        id: uid("tag"),
+        name: db === DATA_BLOCK ? member.name : `${db}.${member.name}`,
+        ...place,
+        data_type: own.id,
+        comment: declared.comment ?? "",
+        address_display: "",
+        ...(declared.siemens ? { siemens: declared.siemens } : {}),
+      };
+      const error = await symbolDraft.edit((tags) => [...tags, tag]);
+      if (error) return error;
+      this.declare(db, member.name, null);
+      this.setStart(tag, parseValue(declared.start ?? "", own.id) ?? 0);
+    } else {
+      const { start: old, ...rest } = member.declared;
+      this.declare(db, member.name, withAccess({ ...rest, type, ...start(old ?? "") }, single ? counter : {}));
+      await this.save();
+      return "";
+    }
+    this.keepOrder(db, order);
+    // Undo knows the programs only, and the tag is not in them.
+    plc.historyEpoch += 1;
+    await this.save();
+    return "";
+  }
+
+  async setMemberAccess(db: string, member: Member, change: Partial<SiemensTag>): Promise<string> {
+    // Without optimized access a block is retentive as a whole, and so is a structure.
+    const struct = member.name.includes(".") ? member.name.slice(0, member.name.indexOf(".") + 1).toLowerCase() : "";
+    if (change.retain !== undefined && (db === DATA_BLOCK || struct)) {
+      const all = this.members(db).filter((m) => m.name.toLowerCase().startsWith(struct));
+      const ids = new Set(all.map((m) => m.tag?.id));
+      const error = await symbolDraft.edit((tags) => tags.map((t) => (ids.has(t.id) ? withAccess(t, { retain: change.retain }) : t)));
+      if (error) return error;
+      for (const m of all) if (m.declared) this.declare(db, m.name, withAccess(m.declared, { retain: change.retain }));
+    } else if (member.tag) return this.setAccess(member.tag, change);
+    else this.declare(db, member.name, withAccess(member.declared, change));
+    await this.save();
+    return "";
+  }
+
+  async removeMember(db: string, member: Member): Promise<string> {
+    if (member.tag) return this.removeTags([member.tag]);
+    this.declare(db, member.name, null);
+    await this.save();
+    return "";
   }
 
   // -- members of a data block ----------------------------------------------------------
@@ -257,23 +416,19 @@ class SiemensProject {
   async addMember(db: string, type: DataType = "int"): Promise<string> {
     const place = freePlace(db, type, plc.symbols);
     if (!place) return "W pamięci symulatora nie ma już miejsca na taką zmienną.";
-    const own = membersOf(db, plc.symbols).map(memberName);
+    const own = this.members(db).map((m) => m.name);
     const plain = freeName("Zmienna", own);
-    const name = db === DATA_BLOCK ? freeName("Zmienna", plc.symbols.map((t) => t.name)) : `${db}.${plain}`;
+    const name = db === DATA_BLOCK ? freeName("Zmienna", [...own, ...plc.symbols.map((t) => t.name)]) : `${db}.${plain}`;
     const tag: PlcSymbol = { id: uid("tag"), name, ...place, data_type: type, comment: "", address_display: "" };
     const error = await symbolDraft.edit((tags) => [...tags, tag]);
-    if (!error) await this.save();
-    return error ?? "";
+    if (error) return error;
+    this.keepOrder(db, [...own, memberName(tag)]);
+    await this.save();
+    return "";
   }
 
   async renameMember(db: string, tag: PlcSymbol, name: string): Promise<string> {
-    const others = db === DATA_BLOCK ? this.otherNames() : [];
-    const own = membersOf(db, plc.symbols).filter((t) => t.id !== tag.id).map(memberName);
-    // `Zadane.Czas` is a member of the structure `Zadane`.
-    const parts = db === DATA_BLOCK ? [name] : name.split(".");
-    const error =
-      parts.map((p) => nameError(p, [])).find(Boolean) || nameError(parts.join("_"), []) ||
-      ([...own, ...others].some((o) => o.toLowerCase() === name.trim().toLowerCase()) ? "Ta nazwa jest już zajęta." : "");
+    const error = this.memberError(db, name, memberName(tag));
     if (error) return error;
     const clean = name.trim();
     return this.change(tag, { name: db === DATA_BLOCK ? clean : `${db}.${clean}` });

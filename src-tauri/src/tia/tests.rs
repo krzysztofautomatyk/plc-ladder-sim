@@ -299,7 +299,7 @@ fn members_of_a_data_block_become_tags_with_a_dot() {
         .find(|b| b.name == "Motor1")
         .unwrap()
         .xml;
-    let nested = r#"<Member Name="Set" Datatype="Struct"><Member Name="Speed""#;
+    let nested = r#"<Member Name="Set" Datatype="Struct" Remanence="Retain"><Member Name="Speed""#;
     assert!(xml.contains(nested), "{xml}");
 }
 
@@ -642,6 +642,7 @@ fn tia_lab_new_project() {
     };
     let project = match std::env::var("TIA_STATION") {
         Ok(kind) if kind == "tree" => with_tree(),
+        Ok(kind) if kind == "types" => with_types(),
         Ok(_) => super::station::station(),
         Err(_) => everything(),
     };
@@ -847,6 +848,198 @@ fn tia_lab_sync() {
     assert_eq!(seed.unwrap().value, 210);
 }
 
+/// Type and start value of the members that are only declared.
+const DECLARED: [(&str, &str); 33] = [
+    ("Byte", "16#FF"),
+    ("DWord", "16#1234_ABCD"),
+    ("LWord", "16#1"),
+    ("SInt", "-5"),
+    ("USInt", "200"),
+    ("DInt", "-100000"),
+    ("UDInt", "4000000000"),
+    ("LInt", "-5000000000"),
+    ("ULInt", "5000000000"),
+    ("Real", "1.5"),
+    ("LReal", "2.25"),
+    ("S5Time", "S5T#5s"),
+    ("Time", "T#1m30s"),
+    ("LTime", "LT#5ms"),
+    ("Char", "'A'"),
+    ("WChar", "WCHAR#'A'"),
+    ("String", "'Pompa'"),
+    ("String[20]", "'Pompa'"),
+    ("WString", "WSTRING#'Pompa'"),
+    ("WString[20]", "WSTRING#'Pompa'"),
+    ("Date", "D#2026-12-28"),
+    ("Time_Of_Day", "TOD#12:30:00"),
+    ("LTime_Of_Day", "LTOD#12:30:00"),
+    ("Date_And_Time", "DT#2026-12-28-12:30:00"),
+    ("LDT", "LDT#2026-12-28-12:30:00"),
+    ("DTL", "DTL#2026-12-28-12:30:00"),
+    ("Array[0..9] of Real", ""),
+    ("Array[1..3, 0..1] of Bool", ""),
+    ("Array[0..4] of String[10]", ""),
+    ("IEC_TIMER", ""),
+    ("IEC_COUNTER", ""),
+    ("TON_TIME", ""),
+    ("CTU_INT", ""),
+];
+
+/// A block with every type, and Real and Time behind the registers of `Data_block_1`.
+fn with_types() -> Project {
+    let mut project = with_tree();
+    let skip = std::env::var("TIA_SKIP").unwrap_or_default();
+    let mut order = vec!["Czas".to_string()];
+    let main = &mut project.programs[0].program.metadata;
+    let mut put = |name: String, kind: &str, start: &str, siemens| {
+        let var = super::model::Var {
+            r#type: kind.into(),
+            start: start.into(),
+            comment: format!("Typ {kind}"),
+            siemens,
+        };
+        let text = serde_json::to_string(&var).unwrap();
+        main.insert(format!("tia:var:{name}"), text);
+    };
+    for (i, (kind, start)) in DECLARED.iter().enumerate() {
+        if skip.split(';').any(|s| s == *kind) {
+            continue;
+        }
+        order.push(format!("V{i}"));
+        // One counter with Retain, which is the usual one there, and one without.
+        let retain = (*kind == "IEC_COUNTER").then(|| SiemensTag {
+            retain: true,
+            ..SiemensTag::default()
+        });
+        put(format!("Receptura.V{i}"), kind, start, retain);
+    }
+    let retain = SiemensTag {
+        retain: true,
+        ..SiemensTag::default()
+    };
+    put(
+        "Receptura.Grupa.Temp".into(),
+        "Real",
+        "20.5",
+        Some(retain.clone()),
+    );
+    order.push("Grupa.Temp".into());
+    put(
+        "Data_block_1.Srednia".into(),
+        "Real",
+        "3.5",
+        Some(retain.clone()),
+    );
+    put("Data_block_1.Praca".into(), "Bool", "", Some(retain));
+    main.insert("tia:order:Data_block_1".into(), "Srednia\nPraca".into());
+    main.insert("tia:order:Receptura".into(), order.join("\n"));
+    project
+}
+
+#[test]
+fn declared_types_go_there_and_back() {
+    use super::model::vars_of;
+    use super::sync::{differences, merge, Side, State};
+    let project = with_types();
+    let back = round_trip(&project);
+    assert_eq!(vars_of(&back.project), vars_of(&project));
+    let notes = |p: &Project, key: &str| p.programs[0].program.metadata.get(key).cloned();
+    for key in ["tia:order:Receptura", "tia:order:Data_block_1"] {
+        assert_eq!(notes(&back.project, key), notes(&project, key));
+    }
+    let other = |p: &Project| {
+        let rows = differences(&project, p).into_iter();
+        // `round_trip` leaves out the access of the tags.
+        rows.filter(|r| r.state != State::Same && r.name != "Start")
+            .map(|r| (r.name, r.key))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(other(&back.project), []);
+    let package = export(&project, &Target::default());
+    let same = super::sync::already_there(&project, &package, &back);
+    assert!(same.contains("receptura") && same.contains("data_block_1"));
+
+    // Once more through the kept XML: one gone, one with another type and value.
+    let mut changed = back.project.clone();
+    let main = &mut changed.programs[0].program.metadata;
+    main.remove("tia:var:Receptura.V0");
+    let real = r#"{"type":"LReal","start":"7.5"}"#;
+    main.insert("tia:var:Receptura.V26".into(), real.into());
+    let again = round_trip(&changed).project;
+    let vars = vars_of(&again);
+    assert!(!vars.contains_key("Receptura.V0"));
+    assert_eq!(vars["Receptura.V26"].r#type, "LReal");
+    assert_eq!(vars["Receptura.V26"].start, "7.5");
+    assert_eq!(vars["Receptura.V27"], vars_of(&project)["Receptura.V27"]);
+
+    // Both sides keep what they have, and a conflict asks.
+    let rows = differences(&project, &again);
+    let row = |name: &str| rows.iter().find(|r| r.name == name).unwrap();
+    assert_eq!(row("Receptura.V0").state, State::OnlyHere);
+    assert_eq!(row("Receptura.V26").state, State::Changed);
+    assert!(merge(&project, &again, &Default::default(), "1").is_err());
+    let choose = |side| rows.iter().map(|r| (r.key.clone(), side)).collect();
+    for (side, kind) in [(Side::Here, "Array[0..9] of Real"), (Side::Tia, "LReal")] {
+        let merged = vars_of(&merge(&project, &again, &choose(side), "1").unwrap());
+        assert_eq!(merged["Receptura.V26"].r#type, kind);
+        assert!(merged.contains_key("Receptura.V0"));
+    }
+}
+
+/// The value of an array element that only TIA Portal has.
+fn with_element(xml: &str) -> String {
+    let member = r#"Name="V26" Datatype="Array[0..9] of Real""#;
+    let (before, rest) = xml.split_once(member).unwrap();
+    let element = r#"<Subelement Path="5"><StartValue>7.5</StartValue></Subelement></Member>"#;
+    format!("{before}{member}{}", rest.replacen("</Member>", element, 1))
+}
+
+#[test]
+fn values_of_array_elements_survive_a_transfer() {
+    let project = with_types();
+    let mut tia = round_trip(&project);
+    let there = tia.data_blocks.get_mut("receptura").unwrap();
+    *there = with_element(there);
+    let mut package = export(&project, &Target::default());
+    super::sync::keep_values(&mut package, &tia);
+    let of = |p: &super::export::Package, name: &str| {
+        let block = p.blocks.iter().find(|b| b.name == name).unwrap();
+        block.xml.clone()
+    };
+    let new = of(&package, "Receptura");
+    assert_eq!(new.matches("<Subelement").count(), 1, "{new}");
+    assert!(new.starts_with("<?xml") && new.contains("Pompa"));
+    let plain = export(&project, &Target::default());
+    assert_eq!(of(&package, "Data_block_1"), of(&plain, "Data_block_1"));
+}
+
+/// A tag of the simulator whose type becomes a declared one in TIA Portal, and back.
+#[test]
+fn a_member_can_change_between_calculated_and_declared() {
+    use super::model::vars_of;
+    use super::sync::{differences, merge, Side, State};
+    let here = with_types();
+    let mut there = here.clone();
+    there.tags.retain(|t| t.name != "Receptura.Czas");
+    let main = &mut there.programs[0].program.metadata;
+    main.insert("tia:var:Receptura.Czas".into(), r#"{"type":"Time"}"#.into());
+    let there = round_trip(&there).project;
+    let has = |p: &Project| {
+        let tag = p.tags.iter().filter(|t| t.name == "Receptura.Czas").count();
+        (tag, vars_of(p).contains_key("Receptura.Czas"))
+    };
+    for (a, b) in [(&here, &there), (&there, &here)] {
+        let rows = differences(a, b);
+        let row = rows.iter().find(|r| r.name == "Receptura.Czas").unwrap();
+        assert_eq!(row.state, State::Changed);
+        for (side, from) in [(Side::Here, a), (Side::Tia, b)] {
+            let choices = rows.iter().map(|r| (r.key.clone(), side)).collect();
+            let merged = merge(a, b, &choices, "1").unwrap();
+            assert_eq!(has(&merged), has(from));
+        }
+    }
+}
+
 /// What `tia_lab_new_project` has made with `TIA_STATION=tree`, once it is open.
 #[test]
 #[ignore = "needs a running TIA Portal with the project in TIA_LAB"]
@@ -866,7 +1059,7 @@ fn tia_lab_tree() {
         cpu: "PLC_1".into(),
     };
     let stage = |text: &str| println!("  {text}");
-    let project = with_tree();
+    let project = with_types();
     let mut preview = service.preview(&project, &target, &stage).unwrap();
     if preview
         .steps
@@ -904,6 +1097,27 @@ fn tia_lab_tree() {
         .filter(|(k, _)| !k.starts_with("tia:db:"))
         .collect();
     println!("{notes:#?}");
+    // An element gets a value there, and a later transfer from here leaves it alone.
+    let mut other = back.clone();
+    let source = "tia:db:Receptura";
+    let raw = main.get(source).unwrap();
+    std::fs::write(std::path::Path::new(&folder).join("receptura.xml"), raw).unwrap();
+    let notes = &mut other.programs[0].program.metadata;
+    notes.insert(source.into(), with_element(raw));
+    notes.insert("tia:var:Receptura.Inna".into(), r#"{"type":"Real"}"#.into());
+    let mut more = project.clone();
+    let notes = &mut more.programs[0].program.metadata;
+    notes.insert("tia:var:Receptura.Nowa".into(), r#"{"type":"Real"}"#.into());
+    for next in [&other, &more] {
+        let preview = service.preview(next, &target, &stage).unwrap();
+        let result = service
+            .apply(next, &target, &preview.hash, false, true, &stage)
+            .unwrap();
+        assert_eq!(result["errors"], 0, "{result:#}");
+        let now = service.pull(&target, false, &stage).unwrap().project;
+        let raw = &now.programs[0].program.metadata[source];
+        assert_eq!(raw.matches("7.5").count(), 1, "{raw}");
+    }
     let motor = back.programs.iter().find(|u| u.name == "Motor").unwrap();
     println!(
         "{:?} {:?}",
