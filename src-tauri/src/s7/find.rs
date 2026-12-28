@@ -3,15 +3,35 @@
 use super::build::{address, Address, Tag};
 use super::exec::Cpu;
 use super::ir::{Program, BLOCKS};
-use super::scl::{Ex, Parser, Root, Seg};
+use super::scl::{Ex, Parser, Path, Root, Seg};
 use super::types::{Elem, Ty, TyId};
 use super::value::{self, Kind, Ptr, V};
 
 /// Where a global variable lies: `"DB".member[3].%X1`, `"Tag"`, `%MW20`.
 pub fn locate(prog: &Program, text: &str) -> Option<Ptr> {
-    let Ok(Ex::Var(path)) = Parser::operand(text) else {
-        return None;
-    };
+    match Parser::operand(text) {
+        Ok(Ex::Var(path)) => locate_path(prog, &path),
+        _ => None,
+    }
+}
+
+/// The name of a variable for a message.
+pub fn spell(path: &Path) -> String {
+    match &path.root {
+        Root::Local(name) => format!("#{name}"),
+        Root::Global(name) => {
+            let fields = path.segs.iter().map(|s| match s {
+                Seg::Field(f) => format!(".{f}"),
+                Seg::Index(_) => "[]".into(),
+                Seg::Slice(kind, n) => format!(".%{kind}{n}"),
+            });
+            format!("\"{name}\"{}", fields.collect::<String>())
+        }
+        Root::Absolute(text) => format!("%{text}"),
+    }
+}
+
+pub fn locate_path(prog: &Program, path: &Path) -> Option<Ptr> {
     let at = |area, bit, ty| Ptr { area, bit, ty };
     let mut p = match &path.root {
         Root::Local(_) => return None,

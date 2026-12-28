@@ -5,7 +5,7 @@ use super::bridge::{self, Installation, TiaError};
 use super::export::{export, Block, BlockKind, Package, TagOut, Target};
 use super::find::{self, Hit, Problem};
 use super::import::{import, Imported, Tree};
-use super::mirror::{self, Base, Changes, Item, Mirror, Table};
+use super::mirror::{self, Base, Changes, Draft, Item, Mirror, Table};
 use super::model::{keys, Finding, Findings, Level, Project, Unit, UnitKind};
 use super::panel;
 use super::pictures::{self, Catalogue, Gsd, GsdFacts, Picture};
@@ -218,6 +218,8 @@ pub struct TiaService {
     reading: Mutex<Option<PathBuf>>,
     /// The mirror that was opened last.
     mirror: Mutex<Option<(String, Arc<Mirror>)>>,
+    /// Ids of the imports that edits have made in this session, the oldest first.
+    drafts: Mutex<std::collections::VecDeque<String>>,
     /// Where the drawings of the devices are; read once, because it takes seconds.
     catalogue: Mutex<Option<Arc<Catalogue>>>,
 }
@@ -1033,6 +1035,39 @@ impl TiaService {
         }
         let kept = self.keep(mirror)?;
         Ok(ToolsDone { kept, files, notes })
+    }
+
+    /// Changes the import, not the project in TIA Portal.
+    fn changed(
+        &self,
+        id: &str,
+        work: impl FnOnce(&mut Mirror) -> Result<usize, String>,
+    ) -> Outcome<(Archived, usize)> {
+        let before = self.mirrored(id)?;
+        let mut mirror = Mirror::clone(&before);
+        let item = work(&mut mirror).map_err(|e| {
+            let (code, text) = e.split_once(": ").unwrap_or(("BAD_BLOCK", &e));
+            TiaError::new(code, text)
+        })?;
+        let kept = self.keep(mirror)?;
+        // Of a row of changes only the last ones are kept: each has the size of the import.
+        let mut row = self.drafts.lock();
+        row.push_back(kept.id.clone());
+        if row.len() > 20 {
+            let folder = self.folder("tia-mirror")?;
+            if let Some(old) = row.pop_front().filter(|old| *old != kept.id) {
+                let _ = std::fs::remove_file(folder.join(format!("{old}.json.gz")));
+            }
+        }
+        Ok((kept, item))
+    }
+
+    pub fn edit(&self, id: &str, draft: Draft) -> Outcome<(Archived, usize)> {
+        self.changed(id, |m| m.edit(draft))
+    }
+
+    pub fn revert(&self, id: &str, item: usize) -> Outcome<(Archived, usize)> {
+        self.changed(id, |m| m.revert(item).map(|()| item))
     }
 
     pub fn table(&self, id: &str, key: &str) -> Outcome<Table> {

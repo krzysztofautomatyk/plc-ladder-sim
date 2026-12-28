@@ -71,6 +71,7 @@ pub struct Builder<'a> {
     pub notes: BTreeSet<Note>,
     /// Blocks with standard access hand their outputs over by reference.
     pub standard: Vec<bool>,
+    devices: &'a serde_json::Value,
     /// Members of data blocks without contents, as the program names them.
     met: HashMap<String, BTreeSet<String>>,
 }
@@ -86,6 +87,18 @@ impl<'a> Builder<'a> {
                 network,
             });
         }
+    }
+
+    /// The number of a module that a constant of the hardware names, such as
+    /// `Station~Head~Free_telegram`. TIA Portal gives out numbers of its own; here they
+    /// only have to lead to the addresses.
+    pub fn module(&mut self, name: &str) -> Option<i64> {
+        if let Some(i) = self.program.modules.iter().position(|m| m.name == name) {
+            return Some(FIRST_MODULE + i as i64);
+        }
+        let module = module(self.devices, name)?;
+        self.program.modules.push(module);
+        Some(FIRST_MODULE + self.program.modules.len() as i64 - 1)
     }
 
     pub fn parse(&mut self, text: &str, own: &[Member]) -> TyId {
@@ -420,6 +433,7 @@ impl<'a> Builder<'a> {
             name: item.name.clone(),
             item: item.id,
             class: item.class.clone(),
+            number: item.number,
             empty: item.body.is_none(),
             ..Code::default()
         };
@@ -518,7 +532,7 @@ impl<'a> Builder<'a> {
                 // Without its code nobody knows what a call hands over.
                 let plain = target.filter(|t| {
                     let code = self.program.codes.get(**t as usize);
-                    code.is_some_and(|c| c.params.is_empty() && c.class == "FC")
+                    code.is_some_and(|c| c.params.is_empty() && (c.class == "FC" || c.empty))
                 });
                 if let Some(target) = plain {
                     calls.push((net.unwrap_or(0), *target));
@@ -543,6 +557,52 @@ impl<'a> Builder<'a> {
                 code.body = body;
             }
         }
+        self.safety_start();
+    }
+
+    /// The organization block of the safety program has not even references. It does one
+    /// thing: it calls the main safety block, which nobody else calls.
+    fn safety_start(&mut self) {
+        let codes = &self.program.codes;
+        let called: BTreeSet<u32> = codes
+            .iter()
+            .flat_map(|c| &c.body)
+            .filter_map(|s| {
+                if let S::Eval(E::Call(call)) = s {
+                    Some(call.code)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let main: Vec<u32> = (0u32..)
+            .zip(codes)
+            .filter(|(i, c)| {
+                c.empty && c.class != "OB" && !c.body.is_empty() && !called.contains(i)
+            })
+            .map(|(i, _)| i)
+            .collect();
+        let start = codes
+            .iter()
+            .position(|c| c.empty && c.class == "OB" && c.body.is_empty());
+        let Some(ob) = start.and_then(|i| self.program.codes.get_mut(i)) else {
+            return;
+        };
+        ob.calls = main.len() as u32;
+        ob.body = (0u32..)
+            .zip(main)
+            .map(|(site, code)| {
+                S::Eval(E::Call(Box::new(Call {
+                    code,
+                    site,
+                    net: 1,
+                    inst: None,
+                    ins: vec![],
+                    outs: vec![],
+                    ret: None,
+                })))
+            })
+            .collect();
     }
 }
 
@@ -635,20 +695,86 @@ pub fn address(text: &str) -> Option<Address> {
     Some(Address::Bits { area, bit, elem })
 }
 
-/// The time of an organization block for cyclic interrupts, by its number.
-fn period(number: u32) -> i64 {
-    match number {
-        30 => 5000,
-        31 => 2000,
-        32 => 1000,
-        33 => 500,
-        34 => 200,
-        35 => 100,
-        36 => 50,
-        37 => 20,
-        38 => 10,
-        _ => 100,
+/// The time of a cyclic interrupt that nobody has told: the preset one of an S7-1500.
+const PERIOD: i64 = 100;
+
+fn module(devices: &serde_json::Value, name: &str) -> Option<Module> {
+    fn walk<'v>(v: &'v serde_json::Value, out: &mut Vec<&'v serde_json::Value>) {
+        out.push(v);
+        let inner = v.get("items").and_then(|i| i.as_array());
+        inner.into_iter().flatten().for_each(|v| walk(v, out));
     }
+    let text = |v: &serde_json::Value| {
+        v.get("name")
+            .and_then(|n| n.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let parts: Vec<&str> = name.split('~').collect();
+    let (first, last) = (parts.first()?, parts.last()?);
+    if parts.len() < 2 {
+        return None;
+    }
+    let mut own = Vec::new();
+    for device in devices.as_array()? {
+        let mut all = Vec::new();
+        walk(device, &mut all);
+        if all.iter().any(|v| text(v).eq_ignore_ascii_case(first)) {
+            own.extend(all);
+        }
+    }
+    /// Direction, first byte and bytes.
+    type Range = (bool, u32, u32);
+    let ranges = |v: &serde_json::Value| -> Vec<Range> {
+        let all = v.get("addresses").and_then(|a| a.as_array());
+        let one = |a: &serde_json::Value| {
+            let input = match a.get("io")?.as_str()? {
+                "Input" => true,
+                "Output" => false,
+                _ => return None,
+            };
+            let start = u32::try_from(a.get("start")?.as_i64()?).ok()?;
+            Some((
+                input,
+                start,
+                u32::try_from(a.get("bits")?.as_i64()?).ok()?.div_ceil(8),
+            ))
+        };
+        all.into_iter().flatten().filter_map(one).collect()
+    };
+    let named = own
+        .iter()
+        .find(|v| text(v).eq_ignore_ascii_case(last) && !ranges(v).is_empty());
+    // `JX180_IQ4900` tells where it begins.
+    let digits: String = last
+        .chars()
+        .rev()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    let start: Option<u32> = digits.chars().rev().collect::<String>().parse().ok();
+    let at = own
+        .iter()
+        .find(|v| start.is_some_and(|s| ranges(v).iter().any(|r| r.1 == s)));
+    let any = own.iter().find(|v| !ranges(v).is_empty());
+    let mut found = ranges(named.or(at).or(any)?);
+    if named.is_none() && at.is_none() && found.len() > 2 {
+        // A drive has two telegrams at one place: that for safety is the shorter one.
+        let safe = last.to_lowercase().contains("safe");
+        let sizes = found.iter().map(|r| r.2);
+        let size = if safe { sizes.min() } else { sizes.max() }?;
+        found.retain(|r| r.2 == size);
+    }
+    let pick = |input: bool| {
+        found
+            .iter()
+            .find(|r| r.0 == input)
+            .map_or((0, 0), |r| (r.1, r.2))
+    };
+    Some(Module {
+        name: name.into(),
+        inputs: pick(true),
+        outputs: pick(false),
+    })
 }
 
 /// Parameters of the CPU by their names in TIA Portal.
@@ -723,7 +849,8 @@ pub fn build(mirror: &Mirror, cpu: &MirrorCpu) -> Program {
         startup: vec![],
         main: vec![],
         cyclic: vec![],
-        forgives: false,
+        modules: vec![],
+        error_ob: None,
         clock_byte: byte("ClockMemoryByte"),
         system_byte: byte("SystemMemoryByte"),
         notes: vec![],
@@ -734,6 +861,7 @@ pub fn build(mirror: &Mirror, cpu: &MirrorCpu) -> Program {
         templates: HashMap::new(),
         notes: BTreeSet::new(),
         standard: vec![],
+        devices: &mirror.devices,
         met: HashMap::new(),
     };
 
@@ -826,10 +954,10 @@ pub fn build(mirror: &Mirror, cpu: &MirrorCpu) -> Program {
             ("CyclicInterrupt", _) | ("", 30..=38) => {
                 let time = codes.get(code as usize).and_then(|i| i.body.as_ref());
                 let time = time.and_then(|b| b.facts.get("CyclicTime")?.parse::<i64>().ok());
-                let period_ms = time.map_or(period(number), |us| (us / 1000).max(1));
+                let period_ms = time.map_or(PERIOD, |us| (us / 1000).max(1));
                 b.program.cyclic.push(Cyclic { code, period_ms });
             }
-            ("ProgrammingError", _) => b.program.forgives = true,
+            ("ProgrammingError", _) => b.program.error_ob = Some(code),
             _ => {}
         }
     }

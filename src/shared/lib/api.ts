@@ -1,6 +1,8 @@
 /**
  * Tauri IPC helpers + browser mock fallback.
  */
+import type { BlockDraft, EditedBlock } from "../../features/mirror/edit";
+import type { PlantPicture, PlantPlan, PlantProblem } from "../../features/sim7/plant";
 import type { S7Action, S7Live, S7Note, S7Probe, S7Reading, S7Status } from "../../features/sim7/types";
 import type {
   DevicePicture,
@@ -402,6 +404,13 @@ export const api = {
   s7ReleaseAll: () => invoke<S7Status>("s7_release_all"),
   s7Probes: (item: number) => invoke<S7Probe[]>("s7_probes", { item }),
   s7Live: (item: number | null, way: number) => invoke<S7Live>("s7_live", { item, way }),
+  s7Plant: (plan: PlantPlan | null) => invoke<PlantProblem[]>("s7_plant", { plan }),
+  s7PlantPicture: () => invoke<PlantPicture | null>("s7_plant_picture"),
+  s7PlantLaunch: () => invoke<null>("s7_plant_launch"),
+  s7PlantCarry: (carrier: number, track: number, at: number) => invoke<null>("s7_plant_carry", { carrier, track, at }),
+  s7PlantTrip: (drive: number, on: boolean) => invoke<null>("s7_plant_trip", { drive, on }),
+  tiaEdit: (id: string, draft: BlockDraft) => invoke<EditedBlock>("tia_edit", { id, draft }),
+  tiaRevert: (id: string, item: number) => invoke<EditedBlock>("tia_revert", { id, item }),
   tiaMirrorIndex: (id: string) => invoke<MirrorIndex>("tia_mirror_index", { id }),
   tiaMirrorCalls: (id: string) => invoke<MirrorCall[]>("tia_mirror_calls", { id }),
   tiaMirrorUses: (id: string, operand: string, inside: number | null) =>

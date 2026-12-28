@@ -197,15 +197,32 @@ impl Cpu {
             F::FromText => {
                 let raw = text(0);
                 let raw = raw.trim();
-                let number = raw.replace(',', "").parse::<f64>().ok();
-                self.f.good &= number.is_some() || value::literal(raw).is_some();
+                let typed = raw.contains('#').then(|| value::literal(raw)).flatten();
+                if let Some((v, _)) = typed {
+                    return Ok(v);
+                }
+                // It reads as far as there is a number; an exponent is none.
+                let end = raw.char_indices().find(|(i, c)| {
+                    !(c.is_ascii_digit()
+                        || (*i == 0 && "+-".contains(*c))
+                        || elem.float() && *c == '.')
+                });
+                let digits = raw
+                    .get(..end.map_or(raw.len(), |(i, _)| i))
+                    .unwrap_or_default();
+                let number = digits.parse::<f64>().ok();
+                self.f.good &= number.is_some() && end.is_none();
                 match number {
                     Some(n) if elem.float() => own(n),
                     Some(n) => {
                         self.f.good &= fits(n, elem);
-                        V::I(wrap(raw.parse().unwrap_or(n as i64), elem))
+                        V::I(wrap(
+                            digits.trim_start_matches('+').parse().unwrap_or(n as i64),
+                            elem,
+                        ))
                     }
-                    None => value::literal(raw).map_or(V::I(0), |(v, _)| v),
+                    None if elem.float() => V::F(0.0),
+                    None => V::I(0),
                 }
             }
             F::TextOfChar => V::S(
@@ -324,6 +341,68 @@ impl Cpu {
             }
             F::S5Done => V::B(self.old_look(int(0)).1),
             F::S5Rest => V::I(self.old_look(int(0)).0),
+            F::Counter => {
+                self.old_counter(
+                    int(0),
+                    [v(1).bool(), v(2).bool(), v(3).bool()],
+                    int(4),
+                    v(5).bool(),
+                );
+                V::B(true)
+            }
+            F::CounterValue if elem == Elem::Bool => V::B(self.counted(int(0)) > 0),
+            F::CounterValue => V::I(self.counted(int(0))),
+            F::ReadModule | F::WriteModule => {
+                let module = usize::try_from(int(0) - FIRST_MODULE)
+                    .ok()
+                    .and_then(|i| prog.modules.get(i));
+                let read = f == F::ReadModule;
+                let (Some(module), Some(record)) = (module, ptr(1)) else {
+                    self.f.good = false;
+                    return Ok(V::I(i64::from(0x8090u16 as i16)));
+                };
+                let (begin, bytes) = if read { module.inputs } else { module.outputs };
+                let area = if read { INPUTS } else { OUTPUTS };
+                let image = Ptr {
+                    area,
+                    bit: begin * 8,
+                    ty: 0,
+                };
+                let bits = (bytes * 8).min(prog.types.info(record.ty).bits);
+                if bits == 0 {
+                    self.f.good = false;
+                    return Ok(V::I(i64::from(0x80B1u16 as i16)));
+                }
+                if read {
+                    self.copy(image, record, bits)
+                } else {
+                    self.copy(record, image, bits)
+                };
+                V::I(0)
+            }
+            F::ResetTimer => {
+                if let Some(at) = ptr(0) {
+                    self.reset_timer(at, prog);
+                }
+                V::B(true)
+            }
+            F::PresetTimer => {
+                let pt =
+                    ptr(0).and_then(|at| Some((at, prog.types.structure(at.ty)?.field("PT")?)));
+                if let Some((at, f)) = pt {
+                    if let Ty::El(e) = prog.types.info(f.ty).ty {
+                        self.write(
+                            Ptr {
+                                bit: at.bit + f.off,
+                                ..at
+                            },
+                            e,
+                            &v(1),
+                        );
+                    }
+                }
+                V::B(true)
+            }
             F::Combine => V::I((int(0) + 7305) * DAY_MS * 1_000_000 + int(1)),
             F::Valid => V::B(float(0).is_finite()),
         })

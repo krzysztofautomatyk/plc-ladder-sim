@@ -111,12 +111,18 @@ pub struct Item {
     /// Why TIA Portal does not hand it out.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
+    /// Changed or made in the application, and not yet in TIA Portal.
+    #[serde(skip_serializing_if = "is_false")]
+    pub edited: bool,
     /// When it was changed last, as TIA Portal tells it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub stamp: String,
     /// Left out in the list; asked for one by one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<Body>,
+    /// What it was before the first change; a block that was made here has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original: Option<Box<Body>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -388,12 +394,15 @@ pub fn build(
                 protected: entry.get("protected") == Some(&Value::Bool(true)),
                 error: text_at(&entry, "error"),
                 stamp: text_at(&entry, "stamp"),
-                body: None,
+                ..Item::default()
             };
             let file = text_at(&entry, "file");
             if entry.get("same") == Some(&Value::Bool(true)) {
                 if let Some(known) = old.get(&stamp_key(owner, &item)) {
+                    // What was changed here stays until TIA Portal has something newer.
                     item.body = known.body.clone();
+                    item.original = known.original.clone();
+                    item.edited = known.edited;
                     item.error = known.error.clone();
                 }
             } else if !file.is_empty() {
@@ -432,6 +441,21 @@ pub fn build(
             name,
             device: text_at(&panel, "device"),
         });
+    }
+    // Blocks that were made here are known to nobody else.
+    for cpu in &mut cpus {
+        let old = before.and_then(|m| m.cpus.iter().find(|c| c.name == cpu.name));
+        let made = old.into_iter().flat_map(|c| &c.items);
+        for item in made.filter(|i| i.edited && i.original.is_none()) {
+            if !cpu
+                .items
+                .iter()
+                .any(|i| i.name.eq_ignore_ascii_case(&item.name))
+            {
+                id += 1;
+                cpu.items.push(Item { id, ..item.clone() });
+            }
+        }
     }
     let mut languages = vec![culture];
     for language in list_at(answer, "languages") {
@@ -538,7 +562,121 @@ impl Table {
     }
 }
 
+/// A block as the editor hands it over; without an id it is a new one.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Draft {
+    pub id: Option<usize>,
+    pub cpu: usize,
+    pub kind: String,
+    pub name: String,
+    pub group: String,
+    pub class: String,
+    pub number: u32,
+    pub language: String,
+    pub body: Body,
+}
+
 impl Mirror {
+    /// Puts an edited or a new block into the project, and says which one it is.
+    pub fn edit(&mut self, draft: Draft) -> Result<usize, String> {
+        let name = draft.name.trim().to_string();
+        if name.is_empty() || name.chars().count() > 125 || name.contains('"') {
+            return Err(format!("BAD_NAME: {name}"));
+        }
+        let next = self.items().map(|i| i.id).max().unwrap_or_default() + 1;
+        let cpu = match draft.id {
+            Some(id) => self
+                .cpus
+                .iter_mut()
+                .find(|c| c.items.iter().any(|i| i.id == id)),
+            None => self.cpus.get_mut(draft.cpu),
+        };
+        let cpu = cpu.ok_or("NO_BLOCK: there is no such block")?;
+        let twin = |i: &&Item| {
+            let named = matches!(i.kind.as_str(), "block" | "system" | "type");
+            Some(i.id) != draft.id && named && i.name.eq_ignore_ascii_case(&name)
+        };
+        if cpu.items.iter().any(|i| twin(&i)) {
+            return Err(format!("NAME_TAKEN: {name}"));
+        }
+        if let Some(id) = draft.id {
+            let item = cpu.items.iter_mut().find(|i| i.id == id);
+            let item = item.ok_or("NO_BLOCK: there is no such block")?;
+            let old = item.body.take();
+            if item.protected || !matches!(item.kind.as_str(), "block" | "type") {
+                item.body = old;
+                return Err(format!("READ_ONLY: {}", item.name));
+            }
+            if !item.edited {
+                // Also a block whose code did not come along belongs to TIA Portal.
+                item.original = Some(Box::new(old.unwrap_or_default()));
+            }
+            // The name of a block of TIA Portal stays: everything that calls it knows it.
+            if item.original.is_none() {
+                (item.name, item.number) = (name, draft.number);
+            }
+            item.edited = true;
+            item.error.clear();
+            item.body = Some(draft.body);
+            return Ok(id);
+        }
+        let number = match draft.number {
+            0 => {
+                let same = |i: &&Item| short(&i.class) == short(&draft.class);
+                cpu.items
+                    .iter()
+                    .filter(same)
+                    .map(|i| i.number)
+                    .max()
+                    .unwrap_or(0)
+                    + 1
+            }
+            n => n,
+        };
+        cpu.items.push(Item {
+            id: next,
+            kind: if draft.kind.is_empty() {
+                "block".into()
+            } else {
+                draft.kind
+            },
+            name,
+            group: draft.group,
+            class: draft.class,
+            number,
+            language: draft.language,
+            edited: true,
+            body: Some(draft.body),
+            ..Item::default()
+        });
+        Ok(next)
+    }
+
+    /// Takes the changes of a block back; one that was made here goes away.
+    pub fn revert(&mut self, id: usize) -> Result<(), String> {
+        for cpu in &mut self.cpus {
+            let Some(at) = cpu.items.iter().position(|i| i.id == id && i.edited) else {
+                continue;
+            };
+            match cpu
+                .items
+                .get_mut(at)
+                .and_then(|i| Some((i.original.take()?, i)))
+            {
+                Some((original, item)) => {
+                    item.body = Some(*original);
+                    item.edited = false;
+                }
+                None => {
+                    cpu.items.remove(at);
+                }
+            }
+            return Ok(());
+        }
+        Err("NO_BLOCK: there is no such block".into())
+    }
+
     /// Puts a new table in the place of the old one; the state to compare with stays.
     pub fn put(&mut self, table: Table) {
         match self.tables.iter_mut().find(|t| t.key == table.key) {
@@ -563,8 +701,8 @@ impl Mirror {
                 language: i.language.clone(),
                 protected: i.protected,
                 error: i.error.clone(),
-                stamp: String::new(),
-                body: None,
+                edited: i.edited,
+                ..Item::default()
             });
             all.collect()
         };
@@ -1376,6 +1514,69 @@ mod tests {
         format!(
             r#"<Document><SW.Blocks.FB ID="0"><AttributeList><HeaderAuthor>AB</HeaderAuthor><Interface><Sections xmlns="i"><Section Name="Input"><Member Name="Start" Datatype="Bool" Remanence="Retain"><Comment><MultiLanguageText Lang="sv-SE">Starta</MultiLanguageText><MultiLanguageText Lang="en-GB">Start it</MultiLanguageText></Comment></Member><Member Name="Dane" Datatype="&quot;Typ&quot;"><Sections><Section Name="None"><Member Name="A" Datatype="Array[0..1] of Int"><Subelement Path="1"><StartValue>7</StartValue></Subelement></Member></Section></Sections></Member></Section></Sections></Interface><Name>Napęd</Name></AttributeList><ObjectList><SW.Blocks.CompileUnit ID="1"><AttributeList><NetworkSource>{source}</NetworkSource><ProgrammingLanguage>{language}</ProgrammingLanguage></AttributeList><ObjectList><MultilingualText ID="2" CompositionName="Title"><ObjectList><MultilingualTextItem ID="3"><AttributeList><Culture>en-GB</Culture><Text>Drive</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText></ObjectList></SW.Blocks.CompileUnit></ObjectList></SW.Blocks.FB></Document>"#
         )
+    }
+
+    #[test]
+    fn a_block_is_edited_taken_back_and_kept_over_a_refresh() {
+        let answer = |same: bool| {
+            json!({"project": "P", "cpus": [{"name": "PLC", "entries": [
+                {"kind": "block", "name": "Main", "class": "OB", "number": 1, "stamp": "1", "same": same},
+                {"kind": "block", "name": "Locked", "class": "FC", "number": 1, "protected": true}]}]})
+        };
+        let mut mirror = build(&answer(false), None, &|_| Err(String::new()), &|_| {});
+        let titled = |t: &str| Body {
+            title: t.into(),
+            ..Body::default()
+        };
+        mirror.cpus[0].items[0].body = Some(titled("TIA"));
+        let draft = |id, name: &str, title: &str| Draft {
+            id,
+            name: name.into(),
+            class: "FC".into(),
+            body: titled(title),
+            ..Draft::default()
+        };
+        assert_eq!(mirror.edit(draft(Some(1), "Else", "one")), Ok(1));
+        assert_eq!(mirror.edit(draft(Some(1), "Else", "two")), Ok(1));
+        assert_eq!(mirror.edit(draft(None, "New", "mine")), Ok(3));
+        assert!(mirror
+            .edit(draft(None, "main", ""))
+            .unwrap_err()
+            .starts_with("NAME_TAKEN"));
+        assert!(mirror
+            .edit(draft(Some(2), "Locked", ""))
+            .unwrap_err()
+            .starts_with("READ_ONLY"));
+        let main = mirror.item(1).unwrap();
+        assert_eq!(
+            (main.name.as_str(), main.edited),
+            ("Main", true),
+            "TIA Portal knows it by its name"
+        );
+        assert_eq!(mirror.item(3).unwrap().number, 2, "the next free number");
+
+        let mut fresh = build(
+            &answer(true),
+            Some(&mirror),
+            &|_| Err(String::new()),
+            &|_| {},
+        );
+        let names: Vec<_> = fresh.cpus[0]
+            .items
+            .iter()
+            .map(|i| (i.name.as_str(), i.edited))
+            .collect();
+        assert_eq!(names, [("Main", true), ("Locked", false), ("New", true)]);
+        let title = |m: &Mirror| m.cpus[0].items[0].body.as_ref().unwrap().title.clone();
+        assert_eq!(title(&fresh), "two");
+        fresh.revert(1).unwrap();
+        assert_eq!(
+            (title(&fresh).as_str(), fresh.cpus[0].items[0].edited),
+            ("TIA", false)
+        );
+        fresh.revert(3).unwrap();
+        assert_eq!(fresh.cpus[0].items.len(), 2);
+        assert!(fresh.revert(1).is_err(), "nothing is left to take back");
     }
 
     #[test]

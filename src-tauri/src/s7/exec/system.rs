@@ -33,6 +33,7 @@ impl Cpu {
                 let span = self.read(there(1), e).map_or(0, |v| v.int()).max(0);
                 let input = on(self, 4);
                 let show = |cpu: &mut Self, t: i64| cpu.write(there(2), e, &V::I(t.min(span)));
+                self.set_bit(at, off(7), input);
                 match kind {
                     System::Ton => {
                         if !input {
@@ -171,8 +172,9 @@ impl Cpu {
                 }
                 let q = wanted && !on(self, 7) && (on(self, 6) || back);
                 self.set_bit(at, off(6), q);
-                // The contact that reads back is closed while the output is off.
-                let strange = back == q;
+                // The contact that reads back is closed while the output is off. A module
+                // that is passivated tells nothing about it.
+                let strange = back == q && !on(self, 2);
                 if strange && !on(self, 10) {
                     begin(self, 12);
                 }
@@ -186,39 +188,65 @@ impl Cpu {
                 self.set_bit(at, off(8), error && back && on(self, 3));
             }
             System::Door => {
-                // IN1, IN2, QBAD_IN1, QBAD_IN2, OPEN_NEC, ACK_NEC, ACK, Q, ACK_REQ, DIAG, _OPENED, _ACK
-                let shut = on(self, 0) && on(self, 1) && !on(self, 2) && !on(self, 3);
-                if !on(self, 0) && !on(self, 1) || !on(self, 4) {
-                    self.set_bit(at, off(10), true);
-                }
+                // IN1, IN2, QBAD_IN1, QBAD_IN2, OPEN_NEC, ACK_NEC, ACK, Q, ACK_REQ, DIAG,
+                // _OPENED, _ACK, _RAN, _WAS
+                let (a, b) = (on(self, 0), on(self, 1));
+                let bad = on(self, 2) || on(self, 3);
+                let shut = a && b && !bad;
                 let ack = on(self, 6);
                 let edge = ack && !on(self, 11);
                 self.set_bit(at, off(11), ack);
-                let ready = shut && on(self, 10);
-                let q = ready && (on(self, 7) || !on(self, 5) || edge);
-                if on(self, 7) && !q && on(self, 4) {
-                    self.set_bit(at, off(10), !on(self, 0) && !on(self, 1));
+                if !on(self, 12) {
+                    // Only the start of the safety system can do without opening the door,
+                    // and then without an acknowledgement too.
+                    self.set_bit(at, off(12), true);
+                    self.set_bit(at, off(10), !on(self, 4));
+                    self.set_bit(at, off(13), !on(self, 4));
                 }
+                if !a && !b && !bad {
+                    self.set_bit(at, off(10), true);
+                }
+                if on(self, 7) && !shut {
+                    // Only a passivated module spares the door from being opened.
+                    self.set_bit(at, off(10), !a && !b || bad);
+                    self.set_bit(at, off(13), false);
+                }
+                let ready = shut && on(self, 10);
+                let q = ready && (on(self, 7) || !on(self, 5) || edge || on(self, 13));
                 self.set_bit(at, off(7), q);
                 self.set_bit(at, off(8), ready && !q);
             }
             System::TwoHand => {
-                // IN1, IN2, DISCTIME, Q, _ST, _RU, _BAD
+                // IN1, IN2, (ENABLE), DISCTIME, Q, (DIAG), _ST, _RU, _BAD
+                let enabled = s.field("ENABLE").is_none_or(|f| self.bit(at, f.off));
+                let place = |name: &str| s.fields.iter().position(|f| f.name == name).unwrap_or(0);
+                let (time, q_at, st, ru, spoilt) = (
+                    place("DISCTIME"),
+                    place("Q"),
+                    place("_ST"),
+                    place("_RU"),
+                    place("_BAD"),
+                );
                 let (a, b) = (on(self, 0), on(self, 1));
                 if !a && !b {
-                    self.set_bit(at, off(5), false);
-                    self.set_bit(at, off(6), false);
+                    self.set_bit(at, off(ru), false);
+                    self.set_bit(at, off(spoilt), false);
                 }
-                if (a || b) && !on(self, 5) {
-                    self.set_bit(at, off(5), true);
-                    begin(self, 4);
+                if (a || b) && !on(self, ru) {
+                    self.set_bit(at, off(ru), true);
+                    begin(self, st);
                 }
-                let span = self.read(there(2), Elem::Time).map_or(0, |v| v.int());
-                let q = on(self, 3);
-                if q && !(a && b) || !q && on(self, 5) && !(a && b) && since(self, 4) > span {
-                    self.set_bit(at, off(6), true);
+                // Longer than half a second is no use of both hands.
+                let span = self
+                    .read(there(time), Elem::Time)
+                    .map_or(0, |v| v.int())
+                    .clamp(0, 500);
+                let q = on(self, q_at);
+                let late = !q && on(self, ru) && !(a && b) && since(self, st) > span;
+                if q && !(a && b && enabled) || late || !enabled && (a || b) {
+                    self.set_bit(at, off(spoilt), true);
                 }
-                self.set_bit(at, off(3), a && b && !on(self, 6));
+                self.set_bit(at, off(q_at), a && b && enabled && !on(self, spoilt));
             }
             System::TwoOfTwo => {
                 // IN1, IN2, QBAD_IN1, QBAD_IN2, DISCTIME, ACK_NEC, ACK, Q, ACK_REQ, DISC_FLT, DIAG, _ST, _RU, _ACK
@@ -231,14 +259,29 @@ impl Cpu {
                 }
                 self.set_bit(at, off(12), a != b);
                 let span = self.read(there(4), Elem::Time).map_or(0, |v| v.int());
-                if a != b && since(self, 11) > span {
+                let sound = (0..=60_000).contains(&span);
+                if a != b && since(self, 11) > span || !sound {
                     self.set_bit(at, off(9), true);
                 } else if a == b && on(self, 9) && (edge || !on(self, 5)) {
                     self.set_bit(at, off(9), false);
                 }
                 let fault = on(self, 9);
                 self.set_bit(at, off(7), a && b && !fault);
-                self.set_bit(at, off(8), fault && a == b && on(self, 5));
+                self.set_bit(at, off(8), fault && sound && a == b && on(self, 5));
+            }
+            System::Confirm => {
+                // The acknowledgement by the panel comes in two steps, 6 and then its number.
+                // ACK_ID, IN, OUT, Q, DIAG
+                let word =
+                    |cpu: &Self, i: usize| cpu.read(there(i), Elem::Int).map_or(0, |v| v.int());
+                let (id, input) = (word(self, 0), word(self, 1));
+                let done = on(self, 3) && input == id;
+                self.set_bit(at, off(2), done);
+                self.set_bit(
+                    at,
+                    off(3),
+                    input == 6 || on(self, 3) && input != id && input != 0,
+                );
             }
             System::Nothing => {}
         }
@@ -291,5 +334,83 @@ impl Cpu {
             _ => t.done || rest > 0,
         };
         (rest, q)
+    }
+
+    /// `RESET_TIMER`: as if it had never run.
+    pub(super) fn reset_timer(&mut self, at: Ptr, prog: &Program) {
+        let Some(s) = prog.types.structure(at.ty) else {
+            return;
+        };
+        for f in s.fields.iter().filter(|f| f.name != "PT") {
+            if let Ty::El(e) = prog.types.info(f.ty).ty {
+                self.write(
+                    Ptr {
+                        bit: at.bit + f.off,
+                        ..at
+                    },
+                    e,
+                    &V::I(0),
+                );
+            }
+        }
+    }
+
+    pub(super) fn old_count(&mut self, n: i64, what: Count, preset: i64) {
+        let Some(c) = usize::try_from(n).ok().and_then(|n| self.counts.get_mut(n)) else {
+            return;
+        };
+        c.value = match what {
+            Count::Set => preset.clamp(0, 999),
+            Count::Up => (c.value + 1).min(999),
+            Count::Down => (c.value - 1).max(0),
+            Count::Reset => 0,
+        };
+    }
+
+    /// The box of a counter: every input counts when it comes.
+    pub(super) fn old_counter(&mut self, n: i64, inputs: [bool; 3], preset: i64, reset: bool) {
+        let Some(c) = usize::try_from(n).ok().and_then(|n| self.counts.get_mut(n)) else {
+            return;
+        };
+        let [up, down, set] = inputs;
+        let came = [
+            (set && !c.set, Count::Set),
+            (up && !c.up, Count::Up),
+            (down && !c.down, Count::Down),
+        ];
+        (c.up, c.down, c.set) = (up, down, set);
+        for (_, what) in came.into_iter().filter(|(came, _)| *came) {
+            self.old_count(n, what, preset);
+        }
+        if reset {
+            self.old_count(n, Count::Reset, 0);
+        }
+    }
+
+    pub(super) fn counted(&self, n: i64) -> i64 {
+        usize::try_from(n)
+            .ok()
+            .and_then(|n| self.counts.get(n))
+            .map_or(0, |c| c.value)
+    }
+
+    /// `CU C1` in STL: counts when the result of logic operation comes.
+    pub fn count_edge(&mut self, n: i64, what: Count, rlo: bool, preset: i64) {
+        let Some(c) = usize::try_from(n).ok().and_then(|n| self.counts.get_mut(n)) else {
+            return;
+        };
+        let before = match what {
+            Count::Up => std::mem::replace(&mut c.up, rlo),
+            Count::Down => std::mem::replace(&mut c.down, rlo),
+            Count::Set => std::mem::replace(&mut c.set, rlo),
+            Count::Reset => false,
+        };
+        if rlo && !before {
+            self.old_count(n, what, preset);
+        }
+    }
+
+    pub fn set_eno(&mut self, on: bool) {
+        self.f.eno = on;
     }
 }

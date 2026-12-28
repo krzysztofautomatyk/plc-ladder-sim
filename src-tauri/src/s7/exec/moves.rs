@@ -32,6 +32,10 @@ impl Cpu {
                 let good = p > 0 && count(p) <= x.len();
                 ok(good && n > 0, self);
                 let from = count(p - 1);
+                // Without a place or with a negative length nothing is left.
+                if f == F::Delete && (p <= 0 || int(1) < 0) {
+                    return V::S(super::value::Text::default());
+                }
                 match (f, good) {
                     (F::Mid, true) => part(from, from + n),
                     (F::Mid, false) => String::new(),
@@ -42,11 +46,17 @@ impl Cpu {
             F::Insert => {
                 let p = count(int(2));
                 ok(int(2) >= 0 && p <= x.len(), self);
+                if int(2) < 0 {
+                    return V::S(super::value::Text::default());
+                }
                 part(0, p) + &text(1).iter().collect::<String>() + &part(p, x.len())
             }
             F::Replace => {
                 let (n, from) = (count(int(2)), count(int(3) - 1));
                 ok(int(3) > 0 && from < x.len(), self);
+                if int(3) <= 0 || int(2) < 0 {
+                    return V::S(super::value::Text::default());
+                }
                 part(0, from) + &text(1).iter().collect::<String>() + &part(from + n, x.len())
             }
             _ => {
@@ -210,7 +220,13 @@ impl Cpu {
                     return failed(self, bad);
                 }
                 if i < 0 || j < 0 || i + count > m || j + count > n {
-                    return failed(self, 0x8281);
+                    let code = match () {
+                        _ if i < 0 || i >= m => 0x8382,
+                        _ if i + count > m => 0x8383,
+                        _ if j < 0 || j >= n => 0x8482,
+                        _ => 0x8483,
+                    };
+                    return failed(self, code);
                 }
                 let at = |p: Ptr, i: i64| Ptr {
                     bit: p.bit + i as u32 * step,
@@ -233,8 +249,11 @@ impl Cpu {
                     (to, from)
                 };
                 let size = bits(value).div_ceil(8) * 8;
+                if at.saturating_mul(8) >= bits(array) {
+                    return failed(self, 0x8382);
+                }
                 if at.saturating_mul(8).saturating_add(size) > bits(array) {
-                    return failed(self, 0x80B4);
+                    return failed(self, 0x8253);
                 }
                 let inside = Ptr {
                     bit: array.bit + at * 8,

@@ -2,7 +2,9 @@
   import { tick } from "svelte";
   /** A block, data type or table of the imported project, in its own language. */
   import Icon from "../../shared/components/Icon.svelte";
+  import BlockEditor from "./BlockEditor.svelte";
   import BlockWay from "./BlockWay.svelte";
+  import { editor } from "./editor.svelte";
   import CodeText from "./CodeText.svelte";
   import DbTree from "./DbTree.svelte";
   import GraphSvg from "./GraphSvg.svelte";
@@ -89,6 +91,8 @@
 
 {#if !head}
   <p class="empty">Tego obiektu nie ma w imporcie.</p>
+{:else if editor.item === id && editor.body}
+  <BlockEditor {head} />
 {:else}
   {#if head.kind !== "tags" && head.kind !== "watch"}<BlockWay item={head} />{/if}
   <div class="tia-page-header">
@@ -97,6 +101,7 @@
         <span class="mark s7-{kindOf(head).toLowerCase()}"></span>{head.name}
         {#if head.kind === "block" || head.kind === "system"}<span class="number">[{kindOf(head)}{head.number}]</span>{/if}
         {#if head.language && head.language !== "DB"}<span class="chip">{head.language}</span>{/if}
+        {#if head.edited}<span class="chip mine">zmieniony w aplikacji</span>{/if}
       </h1>
       <p>
         {mirror.tr(body?.title)}
@@ -105,6 +110,12 @@
       </p>
       {#if body?.comment}<p class="comment">{mirror.tr(body.comment)}</p>{/if}
     </div>
+    {#if editor.can(head)}
+      <div class="tia-actions">
+        <button type="button" class="tia-btn tia-btn-primary" disabled={!body && !head.error} onclick={() => editor.open(head, body)}><Icon name="edit" size={13} /> {head.error ? "Napisz kod" : "Edytuj"}</button>
+        {#if head.edited}<button type="button" class="tia-btn" title="Zmiany zrobione w aplikacji przepadną; blok zrobiony w aplikacji zniknie" onclick={() => void editor.revert(id)}><Icon name="undo" size={13} /> Cofnij do TIA</button>{/if}
+      </div>
+    {/if}
     {#if code}
       <div class="tia-actions">
         <input type="search" placeholder="Szukaj w sieciach…" aria-label="Szukaj w sieciach bloku" bind:value={search} />
@@ -244,6 +255,10 @@
     background: var(--bg-hover);
     color: var(--text-muted);
     white-space: nowrap;
+  }
+  .mine {
+    background: var(--accent);
+    color: #fff;
   }
   .comment,
   .net-comment {

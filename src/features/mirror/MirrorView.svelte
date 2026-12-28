@@ -18,6 +18,7 @@
   import ReportView from "./ReportView.svelte";
   import SearchDialog from "./SearchDialog.svelte";
   import SimBar from "../sim7/SimBar.svelte";
+  import PlantView from "../sim7/PlantView.svelte";
   import SimView from "../sim7/SimView.svelte";
   import TableView from "./TableView.svelte";
   import ToolsView from "../tia/ToolsView.svelte";
@@ -96,6 +97,7 @@
   {:else if active === "io"}<IoView />
   {:else if active === "report"}<ReportView />
   {:else if active === "sim"}<SimView />
+  {:else if active === "plant"}<PlantView />
   {:else if active === "tools"}<ToolsView />
   {:else if active.startsWith("table:")}{#key active}<TableView name={active.slice(6)} />{/key}
   {:else if active === "calls"}

@@ -1,7 +1,7 @@
 //! STL: two accumulators, the result of logic operation and jumps.
 
 use super::build::address;
-use super::exec::{Cpu, Halt};
+use super::exec::{Count, Cpu, Halt};
 use super::graph::path_of;
 use super::ir::{Base, Far, Place, Program, E, F, S};
 use super::lower::{Low, Named, Res, Target, A, T, X};
@@ -34,6 +34,7 @@ pub enum When {
     PlusZero,
     MinusZero,
     Over,
+    Stored,
     Unordered,
     Loop,
 }
@@ -69,6 +70,7 @@ pub enum Step {
     /// Ends the block; the condition is the result of logic operation.
     End(bool),
     Run(Vec<S>),
+    Counter(u32, Count),
     /// Timer, kind and time in the accumulator.
     Timer(u32, i64),
     Line(u32),
@@ -108,6 +110,8 @@ pub struct State {
     before: bool,
     saved: bool,
     over: bool,
+    /// It stays until somebody asks for it.
+    stored: bool,
     /// -1, 0 or 1; 2 where there is no order.
     order: i8,
     nest: Vec<(bool, bool, bool, Op, bool)>,
@@ -190,6 +194,7 @@ impl State {
             When::PlusZero => matches!(self.order, 0 | 1),
             When::MinusZero => matches!(self.order, 0 | -1),
             When::Over => self.over,
+            When::Stored => std::mem::take(&mut self.stored),
             When::Unordered => self.order == 2,
             When::Loop => {
                 let n = (self.a1 as u16).wrapping_sub(1);
@@ -354,7 +359,11 @@ impl Stl {
                     cpu.stl.before = false;
                     (cpu.stl.rlo, cpu.stl.open) = (*on, true);
                 }
-                Step::Save => cpu.stl.saved = cpu.stl.take(),
+                Step::Save => {
+                    cpu.stl.saved = cpu.stl.take();
+                    // BR is ENO for the one who calls.
+                    cpu.set_eno(cpu.stl.saved);
+                }
                 Step::Load(e, elem) => {
                     let v = cpu.eval(e, prog)?;
                     let raw = match v {
@@ -377,6 +386,11 @@ impl Stl {
                     let s = &mut cpu.stl;
                     let (v, over) = number(*op, *num, &s.value(s.a2, *num), &s.value(s.a1, *num));
                     s.judge(&v, over);
+                    if *num != Num::R && matches!(op, Op::Div | Op::Mod) && over && v.int() == 0 {
+                        // Divided by zero: neither more nor less nor equal.
+                        s.order = 2;
+                    }
+                    s.stored |= over;
                     s.a1 = match &v {
                         V::F(f) => (*f as f32).to_bits(),
                         v if *num == Num::I && matches!(op, Op::Add | Op::Sub) => {
@@ -439,6 +453,17 @@ impl Stl {
                     let e = E::Fun(*f, *elem, vec![E::Const(x), E::Const(V::I(i64::from(n)))]);
                     let out = cpu.eval(&e, prog)?.int() as u32;
                     let s = &mut cpu.stl;
+                    if n > 0 {
+                        // CC 1 holds the bit that went last.
+                        let size = elem.bits();
+                        let from = if matches!(f, F::Shl | F::Rol) {
+                            size.checked_sub(n)
+                        } else {
+                            Some(n - 1)
+                        };
+                        let bit = from.is_some_and(|i| i < 32 && s.a1 >> i & 1 == 1);
+                        (s.order, s.over) = (i8::from(bit), false);
+                    }
                     s.a1 = if elem.bits() == 16 {
                         s.a1 & 0xFFFF_0000 | out & 0xFFFF
                     } else {
@@ -531,6 +556,13 @@ impl Stl {
                 }
                 Step::Run(then) => {
                     cpu.list(then, prog)?;
+                    cpu.stl.open = true;
+                }
+                Step::Counter(n, what) => {
+                    let rlo = cpu.stl.take();
+                    let word = i64::from(cpu.stl.a1 & 0xFFF);
+                    let preset = (word >> 8) * 100 + (word >> 4 & 15) * 10 + (word & 15);
+                    cpu.count_edge(i64::from(*n), *what, rlo, preset);
                     cpu.stl.open = true;
                 }
                 Step::Timer(n, kind) => {
@@ -828,6 +860,29 @@ impl Low<'_, '_> {
                 let (reg, then) = self.stl_then(operand, Elem::Bool, line, bool_reg)?;
                 Step::Rlo(reg, then)
             }
+            "CU" | "CD" | "S" | "R"
+                if matches!(
+                    path_of(operand).and_then(|p| self.path(&p)),
+                    Ok(Target::Value(X {
+                        t: T::Counter(_),
+                        ..
+                    }))
+                ) =>
+            {
+                let Ok(Target::Value(X {
+                    t: T::Counter(n), ..
+                })) = path_of(operand).and_then(|p| self.path(&p))
+                else {
+                    return Err(operand.into());
+                };
+                let what = match upper.as_str() {
+                    "CU" => Count::Up,
+                    "CD" => Count::Down,
+                    "S" => Count::Set,
+                    _ => Count::Reset,
+                };
+                Step::Counter(n, what)
+            }
             "S" | "R" => {
                 let on = upper == "S";
                 if let Ok(Target::Value(X { t: T::Timer(n), .. })) =
@@ -951,6 +1006,38 @@ impl Low<'_, '_> {
                 Step::AddAr(upper == "+AR2", n)
             }
             "JL" => Step::List(0),
+            "L" | "LC"
+                if matches!(
+                    path_of(operand).and_then(|p| self.path(&p)),
+                    Ok(Target::Value(X {
+                        t: T::Timer(_) | T::Counter(_),
+                        ..
+                    }))
+                ) =>
+            {
+                let bcd = upper == "LC";
+                let e = match path_of(operand).and_then(|p| self.path(&p))? {
+                    Target::Value(X { t: T::Timer(n), .. }) => {
+                        let ms =
+                            E::Fun(F::S5Rest, Elem::S5Time, vec![E::Const(V::I(i64::from(n)))]);
+                        let word = E::Cast(Elem::S5Time, Elem::Word, Box::new(ms));
+                        if bcd {
+                            word
+                        } else {
+                            super::lib::bcd(word)
+                        }
+                    }
+                    Target::Value(X {
+                        t: T::Counter(n), ..
+                    }) => E::Fun(
+                        F::CounterValue,
+                        Elem::Word,
+                        vec![E::Const(V::I(i64::from(n)))],
+                    ),
+                    _ => return Err(operand.into()),
+                };
+                Step::Load(e, Elem::Word)
+            }
             "L" => {
                 let x = self.stl_value(operand, line)?;
                 match x.t {
@@ -1023,7 +1110,7 @@ impl Low<'_, '_> {
                 }
             }
             other => {
-                const JUMPS: [(&str, When); 16] = [
+                const JUMPS: [(&str, When); 17] = [
                     ("JU", When::Always),
                     ("JC", When::On),
                     ("JCN", When::Off),
@@ -1038,6 +1125,7 @@ impl Low<'_, '_> {
                     ("JPZ", When::PlusZero),
                     ("JMZ", When::MinusZero),
                     ("JO", When::Over),
+                    ("JOS", When::Stored),
                     ("JUO", When::Unordered),
                     ("LOOP", When::Loop),
                 ];

@@ -9,8 +9,6 @@ use super::value::V;
 /// Instructions that talk to hardware or to other devices. They end at once, without
 /// an error and without data.
 const SILENT: &[&str] = &[
-    "DPRD_DAT",
-    "DPWR_DAT",
     "LED",
     "GEO2LOG",
     "LOG2GEO",
@@ -107,6 +105,17 @@ fn is_ret(name: &str) -> bool {
 
 fn c(n: i64) -> E {
     E::Const(V::I(n))
+}
+
+/// The number that three digits in BCD stand for.
+pub fn bcd(e: E) -> E {
+    let digit = |shift: i64, weight: i64| {
+        let at = E::Fun(F::Shr, Elem::Word, vec![e.clone(), c(shift)]);
+        let one = E::Bin(Op::And, Elem::Word, Box::new(at), Box::new(c(15)));
+        E::Bin(Op::Mul, Elem::Int, Box::new(one), Box::new(c(weight)))
+    };
+    let sum = |a, b| E::Bin(Op::Add, Elem::Int, Box::new(a), Box::new(b));
+    sum(sum(digit(8, 100), digit(4, 10)), digit(0, 1))
 }
 
 impl Low<'_, '_> {
@@ -672,6 +681,39 @@ impl Low<'_, '_> {
             }
             _ => {}
         }
+        if name == "DPRD_DAT" || name == "DPWR_DAT" {
+            let n = self.arg_as(args, &["LADDR"], 0, UInt)?;
+            let record = self.arg_ptr(args, &["RECORD"], 1)?;
+            taken.extend(
+                args.all
+                    .iter()
+                    .filter(|a| a.name.eq_ignore_ascii_case("RECORD"))
+                    .map(|a| a.name.as_str()),
+            );
+            let f = if name == "DPRD_DAT" {
+                F::ReadModule
+            } else {
+                F::WriteModule
+            };
+            return fun(f, Int, vec![n, record]);
+        }
+        if name == "RESET_TIMER" || name == "PRESET_TIMER" {
+            let at = self.arg_ptr(args, &["TIMER"], usize::from(name == "PRESET_TIMER"))?;
+            let what = if name == "RESET_TIMER" {
+                E::Fun(F::ResetTimer, Bool, vec![at])
+            } else {
+                E::Fun(
+                    F::PresetTimer,
+                    Bool,
+                    vec![at, self.arg_as(args, &["PT"], 0, Time)?],
+                )
+            };
+            self.out.push(S::Eval(what));
+            return Ok(None);
+        }
+        if ["S_CU", "S_CD", "S_CUD"].contains(&name) {
+            return self.old_counter(args, taken).map(Some);
+        }
         // `INT_TO_REAL`, `REAL_TO_STRING`
         if let Some((from, to)) = name.split_once("_TO_") {
             let x = self.arg(args, input, 0)?;
@@ -826,12 +868,74 @@ impl Low<'_, '_> {
         )));
         for name in ["BI", "RT", "BCD", "RTBCD"] {
             if let Some(a) = args.get(&[name], usize::MAX) {
-                let rest = X::el(E::Fun(F::S5Rest, Elem::S5Time, vec![c(n)]), Elem::S5Time);
+                let ms = E::Fun(F::S5Rest, Elem::S5Time, vec![c(n)]);
                 taken.push(a.name.as_str());
+                // With its base and in BCD, or as the bare count in this base.
+                let rest = if name.ends_with("BCD") {
+                    X::el(ms, Elem::S5Time)
+                } else {
+                    X::el(
+                        bcd(E::Cast(Elem::S5Time, Elem::Word, Box::new(ms))),
+                        Elem::Int,
+                    )
+                };
                 self.give(&a.a, rest)?;
             }
         }
         Ok(X::bool(E::Fun(F::S5Done, Elem::Bool, vec![c(n)])))
+    }
+
+    /// `S_CU`, `S_CD` and `S_CUD`.
+    fn old_counter<'n>(&mut self, args: &Args<'n>, taken: &mut Vec<&'n str>) -> Res<X> {
+        let found = args
+            .get(&["C_NO", "counter", "C"], 0)
+            .ok_or("without a counter")?;
+        let super::lower::A::Ex(Ex::Var(path)) = &found.a else {
+            return Err("without a counter".into());
+        };
+        let super::lower::Target::Value(X {
+            t: T::Counter(n), ..
+        }) = self.path(path)?
+        else {
+            return Err("a counter as a parameter".into());
+        };
+        let n = c(i64::from(n));
+        let mut all = vec![n.clone()];
+        for (name, elem) in [
+            ("CU", Elem::Bool),
+            ("CD", Elem::Bool),
+            ("S", Elem::Bool),
+            ("PV", Elem::Word),
+            ("R", Elem::Bool),
+        ] {
+            all.push(match args.get(&[name], usize::MAX) {
+                Some(a) => {
+                    let x = self.value(&a.a)?;
+                    let e = self.conv(x, elem)?;
+                    // `C#100` is written in BCD.
+                    if name == "PV" {
+                        bcd(e)
+                    } else {
+                        e
+                    }
+                }
+                None => c(0),
+            });
+        }
+        self.out.push(S::Eval(E::Fun(F::Counter, Elem::Bool, all)));
+        for name in ["CV", "CV_BCD"] {
+            if let Some(a) = args.get(&[name], usize::MAX) {
+                taken.push(a.name.as_str());
+                self.give(
+                    &a.a,
+                    X::el(
+                        E::Fun(F::CounterValue, Elem::Word, vec![n.clone()]),
+                        Elem::Word,
+                    ),
+                )?;
+            }
+        }
+        Ok(X::bool(E::Fun(F::CounterValue, Elem::Bool, vec![n])))
     }
 
     fn old_number(&mut self, args: &Args) -> Res<u32> {

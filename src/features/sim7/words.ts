@@ -9,6 +9,7 @@ const ERRORS: Record<string, string> = {
   S7_NO_STATE: "Nie ma zapamiętanego stanu.",
   S7_NO_VARIABLE: "Symulator nie zna takiej zmiennej",
   S7_BAD_VALUE: "Ta wartość nie pasuje do typu zmiennej",
+  S7_NO_PLACE: "W instalacji nie ma takiego miejsca.",
   S7_NO_CPU: "W imporcie nie ma tego sterownika.",
   NO_MIRROR: "Na tym komputerze nie ma danych importu. Zaimportuj projekt jeszcze raz.",
 };

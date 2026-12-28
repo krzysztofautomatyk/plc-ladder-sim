@@ -248,6 +248,8 @@ pub fn run() {
             tia::commands::tia_mirror_index,
             tia::commands::tia_mirror_item,
             tia::commands::tia_mirror_cancel,
+            tia::commands::tia_edit,
+            tia::commands::tia_revert,
             tia::commands::tia_tools,
             tia::commands::tia_mirror_table,
             tia::commands::tia_mirror_base,
@@ -291,6 +293,11 @@ pub fn run() {
             s7::commands::s7_release_all,
             s7::commands::s7_probes,
             s7::commands::s7_live,
+            s7::commands::s7_plant,
+            s7::commands::s7_plant_picture,
+            s7::commands::s7_plant_launch,
+            s7::commands::s7_plant_carry,
+            s7::commands::s7_plant_trip,
         ])
         .build(tauri::generate_context!())
         .expect("error while running PLC Ladder Simulator Pro")

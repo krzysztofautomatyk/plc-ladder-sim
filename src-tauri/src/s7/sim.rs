@@ -5,6 +5,7 @@ use super::build::build;
 use super::exec::{Cpu, Event, Force, Saved, Way};
 use super::find;
 use super::ir::{Note, Probe, Program};
+use super::plant::{Picture, Plan, Plant, Problem};
 use super::types::Ty;
 use super::value::{self, Ptr, V};
 use crate::tia::mirror::Mirror;
@@ -95,7 +96,9 @@ struct Machine {
     mirror: String,
     state: State,
     speed: f64,
-    saved: Option<Saved>,
+    saved: Option<(Saved, Option<Plant>)>,
+    /// The machines around it, if somebody has described them.
+    plant: Option<Plant>,
     times: VecDeque<u64>,
     longest: u64,
     /// When the pace was counted last, and what the clocks showed then.
@@ -117,6 +120,7 @@ impl Machine {
             state: State::Stop,
             speed: 1.0,
             saved: None,
+            plant: None,
             times: VecDeque::new(),
             longest: 0,
             pace: (Instant::now(), 0, 0.0),
@@ -127,6 +131,9 @@ impl Machine {
     fn scan(&mut self) -> bool {
         let begin = Instant::now();
         let goes = self.cpu.scan();
+        if let Some(plant) = self.plant.as_mut().filter(|_| goes) {
+            plant.step(&mut self.cpu);
+        }
         let us = begin.elapsed().as_micros() as u64;
         self.longest = self.longest.max(us);
         self.times.push_back(us);
@@ -291,6 +298,12 @@ impl Simulator {
                 Action::Cold | Action::Warm => {
                     m.cpu.events.clear();
                     m.cpu.fresh(action == Action::Warm);
+                    // The machines stand where the plan puts them.
+                    if let Some(old) = m.plant.take() {
+                        let mut plant = Plant::new(Plan::clone(&old.plan), &m.cpu.program);
+                        plant.begin(&mut m.cpu);
+                        m.plant = Some(plant);
+                    }
                     m.times.clear();
                     m.longest = 0;
                     m.pace = (Instant::now(), 0, 0.0);
@@ -298,10 +311,11 @@ impl Simulator {
                         m.state = State::Stop;
                     }
                 }
-                Action::Save => m.saved = Some(m.cpu.save()),
+                Action::Save => m.saved = Some((m.cpu.save(), m.plant.clone())),
                 Action::Restore => {
                     let saved = m.saved.clone().ok_or("S7_NO_STATE: no state was saved")?;
-                    m.cpu.restore(&saved);
+                    m.cpu.restore(&saved.0);
+                    m.plant = saved.1;
                     m.pace = (Instant::now(), m.cpu.now, 0.0);
                     if m.state != State::Run {
                         m.state = State::Pause;
@@ -371,6 +385,55 @@ impl Simulator {
                 None => {}
             }
         }
+    }
+
+    /// Puts machines around the CPU, and says what of them the program does not have.
+    pub fn plant(&self, plan: Option<Plan>) -> Result<Vec<Problem>, String> {
+        self.with(|m| {
+            m.plant = plan.map(|plan| Plant::new(plan, &m.cpu.program));
+            if let Some(plant) = &mut m.plant {
+                plant.begin(&mut m.cpu);
+            }
+            Ok(m.plant
+                .as_ref()
+                .map(|p| p.problems.clone())
+                .unwrap_or_default())
+        })
+    }
+
+    pub fn picture(&self) -> Result<Option<Picture>, String> {
+        self.with(|m| Ok(m.plant.as_ref().map(|p| p.picture(&m.cpu))))
+    }
+
+    /// Presses the buttons that start the plant.
+    pub fn launch(&self) -> Result<(), String> {
+        self.with(|m| match &mut m.plant {
+            Some(plant) => {
+                plant.launch(&m.cpu);
+                Ok(())
+            }
+            None => Err("S7_NO_PLACE: there is no plant".into()),
+        })
+    }
+
+    /// Moves a carrier by hand.
+    pub fn carry(&self, carrier: usize, track: usize, at: f64) -> Result<(), String> {
+        self.with(
+            |m| match m.plant.as_mut().is_some_and(|p| p.put(carrier, track, at)) {
+                true => Ok(()),
+                false => Err("S7_NO_PLACE: there is no such place".into()),
+            },
+        )
+    }
+
+    /// Lets a drive fail, or takes the reason of its fault away.
+    pub fn trip(&self, drive: usize, on: bool) -> Result<(), String> {
+        self.with(
+            |m| match m.plant.as_mut().is_some_and(|p| p.trip(drive, on)) {
+                true => Ok(()),
+                false => Err("S7_NO_PLACE: there is no such drive".into()),
+            },
+        )
     }
 
     pub fn read(&self, names: &[String]) -> Result<Vec<Option<Reading>>, String> {

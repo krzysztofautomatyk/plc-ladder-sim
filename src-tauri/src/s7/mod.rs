@@ -8,6 +8,7 @@
 
 pub mod build;
 pub mod commands;
+pub mod drive;
 pub mod exec;
 pub mod fast;
 pub mod find;
@@ -17,6 +18,7 @@ pub mod lean;
 pub mod lib;
 pub mod lower;
 pub mod mem;
+pub mod plant;
 pub mod scl;
 pub mod seq;
 pub mod sim;

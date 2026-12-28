@@ -137,6 +137,14 @@ pub enum F {
     S5,
     S5Done,
     S5Rest,
+    /// Number, up, down, set, start value, reset.
+    Counter,
+    CounterValue,
+    ResetTimer,
+    /// `DPRD_DAT` and `DPWR_DAT`: number of the module, record.
+    ReadModule,
+    WriteModule,
+    PresetTimer,
     Combine,
     /// Whether it is a number at all.
     Valid,
@@ -315,12 +323,23 @@ pub struct Param {
     pub how: How,
 }
 
+/// Start information of an organization block with standard access.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Start {
+    First,
+    Cycle,
+    Number,
+    Moment,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Code {
     pub name: String,
     /// Of the import; 0 for one that the simulator has made up.
     pub item: usize,
     pub class: String,
+    pub number: u32,
+    pub starts: Vec<(Start, u32, Elem)>,
     pub body: Vec<S>,
     /// The same without what is only shown; this one runs while nobody looks.
     pub fast: super::fast::Fast,
@@ -366,6 +385,17 @@ pub struct Note {
     pub network: u32,
 }
 
+/// Bytes that a module has in the process image: begin and length.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Module {
+    pub name: String,
+    pub inputs: (u32, u32),
+    pub outputs: (u32, u32),
+}
+
+/// The number of the first module.
+pub const FIRST_MODULE: i64 = 257;
+
 #[derive(Debug, Clone)]
 pub struct Cyclic {
     pub code: u32,
@@ -385,8 +415,10 @@ pub struct Program {
     pub startup: Vec<u32>,
     pub main: Vec<u32>,
     pub cyclic: Vec<Cyclic>,
-    /// There is an organization block for errors of the program, so that they do not stop the CPU.
-    pub forgives: bool,
+    /// Modules by the numbers that the simulator gives them.
+    pub modules: Vec<Module>,
+    /// The organization block for errors of the program; without one they stop the CPU.
+    pub error_ob: Option<u32>,
     pub clock_byte: Option<u32>,
     pub system_byte: Option<u32>,
     pub notes: Vec<Note>,

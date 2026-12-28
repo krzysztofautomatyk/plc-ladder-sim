@@ -40,11 +40,21 @@ pub enum System {
     Door,
     TwoHand,
     TwoOfTwo,
+    Confirm,
     Nothing,
 }
 
+/// What is asked of an old counter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Count {
+    Set,
+    Up,
+    Down,
+    Reset,
+}
+
 impl System {
-    const ALL: [(&'static str, System); 16] = [
+    const ALL: [(&'static str, System); 17] = [
         ("TON", System::Ton),
         ("TOF", System::Tof),
         ("TP", System::Tp),
@@ -58,9 +68,10 @@ impl System {
         ("FDBACK", System::Feedback),
         ("SFDOOR", System::Door),
         ("TWO_HAND", System::TwoHand),
+        ("TWO_H_EN", System::TwoHand),
+        ("ACK_OP", System::Confirm),
         ("EV1oo2DI", System::TwoOfTwo),
         ("ACK_GL", System::Nothing),
-        ("RESET_TIMER", System::Nothing),
     ];
 
     pub fn by_name(name: &str) -> Option<System> {
@@ -68,6 +79,10 @@ impl System {
             .iter()
             .find(|(n, _)| n.eq_ignore_ascii_case(name))
             .map(|(_, s)| *s)
+    }
+
+    pub fn is_timer(self) -> bool {
+        matches!(self, Self::Ton | Self::Tof | Self::Tp | Self::Tonr)
     }
 
     fn by_number(n: i64) -> Option<System> {
@@ -135,6 +150,15 @@ pub(super) struct Frame {
     pub(super) line: u32,
 }
 
+/// A counter of STEP 7: 0 to 999, with the inputs of the call before.
+#[derive(Debug, Clone, Copy, Default)]
+struct OldCounter {
+    value: i64,
+    up: bool,
+    down: bool,
+    set: bool,
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 struct OldTimer {
     kind: i64,
@@ -188,6 +212,11 @@ pub struct Cpu {
     fuel: u64,
     pub stl: State,
     old: Vec<OldTimer>,
+    counts: Vec<OldCounter>,
+    /// What sequences remember, by the place of their instance.
+    marks: BTreeMap<(u32, u32), sequence::Marks>,
+    /// The organization block for errors runs.
+    erring: bool,
     /// Milliseconds since the start, in steps of whole scans.
     pub now: i64,
     pub scans: u64,
@@ -214,6 +243,8 @@ pub struct Cpu {
 pub struct Saved {
     mem: Mem,
     old: Vec<OldTimer>,
+    counts: Vec<OldCounter>,
+    marks: BTreeMap<(u32, u32), sequence::Marks>,
     now: i64,
     due: Vec<i64>,
     begun: bool,
@@ -226,6 +257,8 @@ pub fn cast(v: &V, from: Elem, to: Elem) -> V {
         return v.clone();
     }
     match (from, to) {
+        // The lowest bit decides, and not whether there is any.
+        (f, Bool) if !f.float() => V::B(v.int() & 1 == 1),
         (_, Bool) => V::B(v.bool()),
         (f, t) if f.float() && t.float() => V::F(if t == Real {
             f64::from(v.float() as f32)
@@ -276,6 +309,9 @@ impl Cpu {
             fuel: 0,
             stl: State::default(),
             old: vec![OldTimer::default(); 2048],
+            counts: vec![OldCounter::default(); 2048],
+            marks: BTreeMap::new(),
+            erring: false,
             now: 0,
             scans: 0,
             clock,
@@ -319,6 +355,8 @@ impl Cpu {
             }
         }
         self.old.fill(OldTimer::default());
+        self.counts.fill(OldCounter::default());
+        self.marks.clear();
         self.now = 0;
         self.scans = 0;
         self.due.fill(0);
@@ -331,6 +369,8 @@ impl Cpu {
         Saved {
             mem: self.mem.clone(),
             old: self.old.clone(),
+            counts: self.counts.clone(),
+            marks: self.marks.clone(),
             now: self.now,
             due: self.due.clone(),
             begun: self.begun,
@@ -345,6 +385,8 @@ impl Cpu {
         }
         self.mem.clone_from(&saved.mem);
         self.old.clone_from(&saved.old);
+        self.counts.clone_from(&saved.counts);
+        self.marks.clone_from(&saved.marks);
         self.now = saved.now;
         self.due.clone_from(&saved.due);
         self.begun = saved.begun;
@@ -400,11 +442,34 @@ impl Cpu {
     /// An error of the program: without an organization block for it the CPU stops.
     #[inline(never)]
     pub(super) fn wrong(&mut self, kind: &str, text: impl Into<String>) -> Ran<V> {
-        let stops = !self.program.forgives;
-        self.event(kind, text.into(), stops);
-        self.f.good = false;
-        if stops {
+        let Some(ob) = self.program.error_ob else {
+            self.event(kind, text.into(), true);
+            self.f.good = false;
             return Err(Halt);
+        };
+        self.event(kind, text.into(), false);
+        self.f.good = false;
+        // An error in the block for errors has no block of its own.
+        if !self.erring && self.depth < DEPTH {
+            self.erring = true;
+            let call = Call {
+                code: ob,
+                site: 0,
+                net: 0,
+                inst: None,
+                ins: vec![],
+                outs: vec![],
+                ret: None,
+            };
+            let (mine, stl) = (self.f, std::mem::take(&mut self.stl));
+            // Behind everything that the block that failed has on the stack.
+            let top = self.top;
+            self.top += 1 << 16;
+            let prog = Arc::clone(&self.program);
+            let done = self.call(&call, &prog);
+            (self.f, self.stl, self.top) = (mine, stl, top);
+            self.erring = false;
+            done?;
         }
         Ok(V::None)
     }
@@ -1273,6 +1338,23 @@ impl Cpu {
             let need = (self.top / 8) as usize + 8;
             stack.get_mut(..need).into_iter().for_each(|s| s.fill(0));
         }
+        for (what, bit, elem) in &ob.starts {
+            let v = match what {
+                Start::First => i64::from(if self.scans == 0 { 1 } else { 3 }),
+                Start::Cycle => self.cycle,
+                Start::Number => i64::from(ob.number),
+                Start::Moment => self.time() + self.zone,
+            };
+            self.write(
+                Ptr {
+                    area: LOCALS,
+                    bit: *bit,
+                    ty: 0,
+                },
+                *elem,
+                &V::I(v),
+            );
+        }
         for p in &ob.params {
             if let (true, How::Slot(slot)) = (p.name.eq_ignore_ascii_case("Initial_Call"), p.how) {
                 self.write(self.slot(slot, &frame), Elem::Bool, &V::B(self.scans == 0));
@@ -1382,23 +1464,37 @@ impl Cpu {
     fn round(&mut self, prog: &Program) -> Ran<()> {
         if !self.begun {
             self.begun = true;
+            // Inputs read zero until the first cycle begins.
+            let area = INPUTS as usize;
+            let inputs = self.mem.get(area).map(<[u8]>::to_vec).unwrap_or_default();
+            self.mem.get_mut(area).into_iter().for_each(|m| m.fill(0));
+            let mut done = Ok(());
             for ob in &prog.startup {
-                self.organization(*ob, prog)?;
+                done = done.and_then(|()| self.organization(*ob, prog));
             }
+            if let Some(m) = self.mem.get_mut(area) {
+                m.copy_from_slice(&inputs);
+            }
+            done?;
         }
         for ob in &prog.main {
             self.organization(*ob, prog)?;
         }
         for (i, cyclic) in prog.cyclic.iter().enumerate() {
             let due = self.due.get(i).copied().unwrap_or_default();
-            if self.now < due {
-                continue;
-            }
-            let next = (due + cyclic.period_ms).max(self.now + 1);
+            // More than once if a scan takes longer than the period.
+            let period = cyclic.period_ms.max(1);
+            let times = if self.now < due {
+                0
+            } else {
+                (self.now - due) / period + 1
+            };
             if let Some(d) = self.due.get_mut(i) {
-                *d = next;
+                *d = due + times * period;
             }
-            self.organization(cyclic.code, prog)?;
+            for _ in 0..times.min(200) {
+                self.organization(cyclic.code, prog)?;
+            }
         }
         Ok(())
     }

@@ -176,6 +176,10 @@ impl<'b, 'a> Low<'b, 'a> {
         }
         out.temps = out.code.local.div_ceil(16) * 16;
         out.code.local = out.temps;
+        let standard = body
+            .facts
+            .get("MemoryLayout")
+            .is_some_and(|l| l == "Standard");
         for m in members("Temp") {
             let ty = match (m.r#type.to_lowercase().as_str(), m.members.is_empty()) {
                 // Only a structure that is written out has members of its own.
@@ -192,6 +196,20 @@ impl<'b, 'a> Low<'b, 'a> {
             };
             let slot = out.local(ty);
             out.vars.insert(m.name.to_lowercase(), Var::At(slot, ty));
+            let (Slot::Local(bit), Ty::El(e)) = (slot, out.ty(ty).clone()) else {
+                continue;
+            };
+            if standard && item.class == "OB" {
+                let name = m.name.to_uppercase();
+                let what = match name.split_once('_').map_or("", |(_, rest)| rest) {
+                    "SCAN_1" => Start::First,
+                    "PREV_CYCLE" | "MIN_CYCLE" | "MAX_CYCLE" => Start::Cycle,
+                    "OB_NUMBR" => Start::Number,
+                    "DATE_TIME" => Start::Moment,
+                    _ => continue,
+                };
+                out.code.starts.push((what, bit, e));
+            }
         }
         out
     }
@@ -601,6 +619,9 @@ impl<'b, 'a> Low<'b, 'a> {
                         }
                         // Numbers of the hardware: TIA Portal gives them out itself.
                         None if path.segs.is_empty() => {
+                            if let Some(n) = self.b.module(name) {
+                                return Ok(Target::Value(X::int(n)));
+                            }
                             self.note("constant", name);
                             return Ok(Target::Value(X::int(0)));
                         }
@@ -847,7 +868,11 @@ impl<'b, 'a> Low<'b, 'a> {
                 Elem::Bool,
                 vec![E::Const(V::I(i64::from(n)))],
             )),
-            T::Counter(_) => X::bool(E::Const(V::B(false))),
+            T::Counter(n) => X::bool(E::Fun(
+                F::CounterValue,
+                Elem::Bool,
+                vec![E::Const(V::I(i64::from(n)))],
+            )),
             _ => x,
         }
     }
@@ -1355,12 +1380,30 @@ impl<'b, 'a> Low<'b, 'a> {
             bit: place.bit + f.off,
             ..place.clone()
         };
-        for arg in args.iter().filter(|a| !a.out) {
+        // A timer takes its time over when its input changes, and not while it runs.
+        let timer = kind.is_some_and(super::exec::System::is_timer);
+        let mut inputs: Vec<&Named> = args.iter().filter(|a| !a.out).collect();
+        inputs.sort_by_key(|a| timer && a.name.eq_ignore_ascii_case("PT"));
+        for arg in inputs {
             // The buffers of a communication block have no place in its instance.
             let Some(f) = s.field(&arg.name) else {
                 continue;
             };
             let x = self.value(&arg.a)?;
+            let changes = s
+                .field("IN")
+                .zip(s.field("_IN"))
+                .filter(|_| timer && f.name == "PT");
+            if let Some((input, before)) = changes {
+                let (now, before) = (
+                    self.load(part(input), input.ty),
+                    self.load(part(before), before.ty),
+                );
+                let when = E::Odd(vec![now.e, before.e]);
+                let (place, ty) = (part(f), f.ty);
+                self.when(when, |s| s.put(place, ty, x))?;
+                continue;
+            }
             self.put(part(f), f.ty, x)?;
         }
         if let Some(kind) = kind {

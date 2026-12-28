@@ -107,7 +107,7 @@
 
   <section>
     <h2>Co symulator pomija</h2>
-    <p class="about">Wykonuje {s.blocks} bloków. Sprzęt nie istnieje: wejścia mają wartości, które wpiszesz, a wyjścia nikogo nie poruszają.</p>
+    <p class="about">Wykonuje {s.blocks} bloków. {s7.plan ? "Na wyjścia odpowiada opis ze strony Instalacja; pozostałe wejścia mają wartości, które wpiszesz." : "Sprzęt nie istnieje: wejścia mają wartości, które wpiszesz, a wyjścia niczego nie poruszają."}</p>
     {#each kinds as k (k.kind)}
       <details>
         <summary><b>{k.title}</b> <span>{k.found.length}</span> {k.about}</summary>

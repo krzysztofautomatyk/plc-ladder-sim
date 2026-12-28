@@ -3,7 +3,7 @@
 use super::access::{self, Access, Leave};
 use super::bridge::TiaError;
 use super::find::{Hit, Problem};
-use super::mirror::{Item, Mirror, Table};
+use super::mirror::{Draft, Item, Mirror, Table};
 use super::model::{Finding, Project};
 use super::pictures::{GsdFacts, Picture};
 use super::refs::{Call, Use};
@@ -216,6 +216,67 @@ pub async fn tia_mirror_item<R: Runtime>(
     item: usize,
 ) -> CommandResult<Item> {
     run(app, move |tia, _| tia.mirror_item(&id, item)).await
+}
+
+/// An edited import, and what the simulator thinks of the block.
+#[derive(Debug, Serialize)]
+pub struct Edited {
+    pub archived: Archived,
+    pub item: usize,
+    pub notes: Vec<crate::s7::ir::Note>,
+}
+
+fn edited(tia: &TiaService, (archived, item): (Archived, usize)) -> Result<Edited, TiaError> {
+    let mirror = tia.mirrored(&archived.id)?;
+    let cpu = mirror
+        .cpus
+        .iter()
+        .find(|c| c.items.iter().any(|i| i.id == item));
+    let notes = cpu.map(|cpu| crate::s7::build::build(&mirror, cpu).notes);
+    let notes = notes
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.item == item);
+    Ok(Edited {
+        notes: notes.collect(),
+        archived,
+        item,
+    })
+}
+
+/// Takes over a block from the editor. The project in TIA Portal stays as it is.
+#[tauri::command]
+pub async fn tia_edit<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    draft: Draft,
+) -> CommandResult<Edited> {
+    let name = draft.name.clone();
+    let handle = app.clone();
+    let result = run(app, move |tia, _| edited(tia, tia.edit(&id, draft)?)).await;
+    if result.ok {
+        record(&handle.state::<AppState>(), "TIA_EDIT_BLOCK", name);
+    }
+    result
+}
+
+/// Goes back to the block as TIA Portal has it, or removes one that was made here.
+#[tauri::command]
+pub async fn tia_revert<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    item: usize,
+) -> CommandResult<Edited> {
+    let handle = app.clone();
+    let result = run(app, move |tia, _| edited(tia, tia.revert(&id, item)?)).await;
+    if result.ok {
+        record(
+            &handle.state::<AppState>(),
+            "TIA_REVERT_BLOCK",
+            format!("item={item}"),
+        );
+    }
+    result
 }
 
 /// Asks a reading of a whole project to stop.

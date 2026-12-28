@@ -7,6 +7,8 @@
   import { TABLES } from "./tables";
   import type { MirrorItem } from "./types";
 
+  import NewBlockDialog from "./NewBlockDialog.svelte";
+  let making = $state(false);
   let { search = "" }: { search?: string } = $props();
   let open = $state<Record<string, boolean>>({ top: true, plc: true, "plc/blocks": true });
 
@@ -130,6 +132,7 @@
   {/each}
 {/snippet}
 
+{#if making}<NewBlockDialog onClose={() => (making = false)} />{/if}
 <div class="nav-group tree">
   {#if mirror.loading}<p class="nav-empty">Wczytywanie importu z TIA Portal…</p>{/if}
   {#if mirror.error && !mirror.index}<p class="nav-empty">{mirror.error}</p>{/if}
@@ -141,6 +144,7 @@
       {@render leaf("gsd", "GSD files", 1, "file", "", "", "Opisy urządzeń innych producentów", () => mirror.open({ key: "gsd", label: "GSD files" }))}
       {@render leaf("io", "Lista I/O", 1, "table", String(mirror.io.length || ""), "", "Wejścia i wyjścia z modułami, także do Excela", () => mirror.open({ key: "io", label: "Lista I/O" }))}
       {@render leaf("sim", "Symulacja", 1, "play", "", "", "Program wykonywany w aplikacji: wartości, zdarzenia, wymuszenia", () => mirror.open({ key: "sim", label: "Symulacja" }))}
+      {@render leaf("plant", "Instalacja", 1, "activity", "", "", "Napędy, czujniki i wózki wokół symulowanego sterownika", () => mirror.open({ key: "plant", label: "Instalacja" }))}
       {@render leaf("report", "Raport problemów", 1, "warning", "", "", "Podwójne zapisy, nieużywane bloki i tagi", () => mirror.open({ key: "report", label: "Raport problemów" }))}
       {@render leaf("tools", "Narzędzia TIA", 1, "zap", "", "", "Odsyłacze, sumy, Safety, eksporty i porównanie ze sterownikiem", () => mirror.open({ key: "tools", label: "Narzędzia TIA" }))}
       {#each mirror.index.tables ?? [] as t (t.key)}
@@ -152,6 +156,7 @@
         {@render row(key, `${cpu.name} [${cpu.type}]`, 1, "cpu", "")}
         {#if isOpen(key)}
           {#if !i}{@render leaf("calls", "Call structure", 2, "layers", "", "", "Hierarchia wywołań od OB w dół", () => mirror.open({ key: "calls", label: "Call structure" }))}{/if}
+          {#if !i}{@render leaf("newblock", "Nowy blok…", 2, "plus", "", "", "FB, FC, OB, DB albo typ danych", () => (making = true))}{/if}
           {#each parts as p (p.key)}
             {@render row(`${key}/${p.key}`, p.label, 2, p.icon, String(p.tree.count))}
             {#if isOpen(`${key}/${p.key}`)}{@render inside(p.tree, `${key}/${p.key}`, 3)}{/if}

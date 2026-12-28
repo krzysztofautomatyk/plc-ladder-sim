@@ -4,6 +4,7 @@ import { api } from "../../shared/lib/api";
 import { plc } from "../../shared/stores/plc.svelte";
 import { mirror } from "../mirror/mirror.svelte";
 import { sortValues } from "./live";
+import { parsePlan, type PlantPicture, type PlantPlan, type PlantProblem } from "./plant";
 import type { S7Action, S7Live, S7Note, S7Probe, S7Reading, S7Status } from "./types";
 import { errorText } from "./words";
 
@@ -13,6 +14,8 @@ const MOST = 4000;
 /** So many values of a watched variable make its curve. */
 const CURVE = 240;
 const LIST = "s7-watch:";
+/** Where the description of the plant stands in the metadata of the main program. */
+const PLANT = "s7:plant";
 const NO_LIVE: S7Live = { ways: [], chosen: 0, values: [] };
 
 class S7Store {
@@ -23,6 +26,15 @@ class S7Store {
   /** Variables that the user has put on the list, for this project. */
   list = $state.raw<string[]>([]);
   curves = $state.raw<Record<string, number[]>>({});
+
+  /** The machines around the CPU; they are saved with the project. */
+  readonly plan = $derived.by<PlantPlan | null>(() => {
+    const found = parsePlan(plc.mainProgram.program.metadata?.[PLANT] ?? "null");
+    return "plan" in found ? found.plan : null;
+  });
+  problems = $state.raw<PlantProblem[]>([]);
+  picture = $state.raw<PlantPicture | null>(null);
+  private drawn = 0;
 
   /** The block on the screen, and in which of its calls it is looked at. */
   private item = 0;
@@ -62,11 +74,20 @@ class S7Store {
     if (res.data && res.data.blocks > 150) this.take((await api.s7Settings(20, 1)).data);
     const notes = await api.s7Notes();
     this.notes = notes.data ?? [];
+    await this.build();
     this.readList();
     const { item } = this;
     this.item = 0;
     if (item) void this.look(item);
     this.beat();
+  }
+
+  /** A changed program goes into the CPU, which goes on if it has run. */
+  async reload(run: boolean) {
+    const { status } = this;
+    await this.load();
+    if (status && this.on) await this.settings(status.cycleMs, status.speed);
+    if (run) await this.control("run");
   }
 
   /** After a reload of the window the CPU still runs. */
@@ -123,6 +144,56 @@ class S7Store {
     this.beat();
   }
 
+  // -- the plant ----------------------------------------------------------------
+
+  /** Hands the plant of this project to the CPU. */
+  private async build() {
+    const res = await api.s7Plant(this.plan);
+    this.problems = res.data ?? [];
+    this.picture = null;
+    if (!res.ok) this.refuse(res.error);
+  }
+
+  async setPlan(plan: PlantPlan | null) {
+    const main = plc.mainProgram.id;
+    plc.programs = plc.programs.map((p) => {
+      if (p.id !== main) return p;
+      const { [PLANT]: _, ...rest } = p.program.metadata ?? {};
+      return { ...p, program: { ...p.program, metadata: plan ? { ...rest, [PLANT]: JSON.stringify(plan) } : rest } };
+    });
+    void plc.persistWorkspace();
+    if (this.on) await this.build();
+    this.beat();
+  }
+
+  /** Asks for the picture of the plant until the returned function is called. */
+  watchPlant(): () => void {
+    this.drawn += 1;
+    this.beat();
+    return () => (this.drawn -= 1);
+  }
+
+  /** Presses the buttons that start the plant; the CPU runs for it. */
+  async launch() {
+    if (this.status?.state !== "run") await this.control("run");
+    const res = await api.s7PlantLaunch();
+    if (!res.ok) this.refuse(res.error);
+    else plc.message = "Rozruch: symulator naciska kolejno przyciski z opisu instalacji.";
+    this.beat();
+  }
+
+  async carry(carrier: number, track: number, at: number) {
+    const res = await api.s7PlantCarry(carrier, track, at);
+    if (!res.ok) this.refuse(res.error);
+    this.beat();
+  }
+
+  async trip(drive: number, on: boolean) {
+    const res = await api.s7PlantTrip(drive, on);
+    if (!res.ok) this.refuse(res.error);
+    this.beat();
+  }
+
   // -- what is on the screen ----------------------------------------------------
 
   /** Asks for the values of these variables until the returned function is called. */
@@ -167,12 +238,14 @@ class S7Store {
     try {
       const { item, way } = this;
       const names = [...new Set([...[...this.wanted.values()].flat(), ...this.list])].slice(0, MOST);
-      const [status, values, live] = await Promise.all([
+      const [status, values, live, picture] = await Promise.all([
         api.s7Status(),
         this.on && names.length ? api.s7Read(names) : null,
         this.on && item ? api.s7Live(item, way) : null,
+        this.on && this.drawn > 0 ? api.s7PlantPicture() : null,
       ]);
       if (status.ok) this.take(status.data);
+      if (picture?.ok) this.picture = picture.data ?? null;
       if (values?.ok && values.data) {
         values.data.forEach((v, i) => {
           const name = names[i]!;

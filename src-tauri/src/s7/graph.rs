@@ -378,7 +378,10 @@ impl Low<'_, '_> {
             }
             "return" | "ret" => {
                 let e = self.power(seat, "in")?.unwrap_or_else(yes);
-                self.out.push(S::If(vec![(e, vec![S::Return])], vec![]));
+                // The operand becomes ENO of the call; without one it is the current itself.
+                let eno = self.power(seat, "operand")?.unwrap_or_else(yes);
+                self.out
+                    .push(S::If(vec![(e, vec![S::Eno(eno), S::Return])], vec![]));
                 Ok(())
             }
             "trcoil" | "svcoil" | "ilcoil" => {
@@ -387,6 +390,33 @@ impl Low<'_, '_> {
                 let e = e.unwrap_or(E::Const(V::B(lower != "svcoil")));
                 let reg = self.condition_reg();
                 self.out.push(S::Reg(reg, e));
+                Ok(())
+            }
+            "rtcoil" | "rt" | "reset_timer" | "ptcoil" | "pt" | "preset_timer" => {
+                let e = self.power(seat, "in")?.unwrap_or_else(yes);
+                let pin = ["timer", "operand"]
+                    .into_iter()
+                    .find(|p| seat.read(p).is_some());
+                let at = match pin {
+                    Some(pin) => self.address_of(seat, pin)?,
+                    None => match self.path(&path_of(&part.instance)?)? {
+                        Target::At(place, ty) => E::Addr(Box::new(place), ty),
+                        Target::Value(_) => return Err("without a timer".into()),
+                    },
+                };
+                let what = if lower.starts_with('r') {
+                    E::Fun(F::ResetTimer, Elem::Bool, vec![at])
+                } else {
+                    let x = self.pin(seat, "pt")?.ok_or("without PT")?;
+                    E::Fun(
+                        F::PresetTimer,
+                        Elem::Bool,
+                        vec![at, self.conv(x, Elem::Time)?],
+                    )
+                };
+                self.out
+                    .push(S::If(vec![(e.clone(), vec![S::Eval(what)])], vec![]));
+                self.drive(seat, "out", e);
                 Ok(())
             }
             "inrange" | "outrange" | "in_range" | "out_range" => {

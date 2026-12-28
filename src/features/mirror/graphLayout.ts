@@ -153,7 +153,7 @@ function pinsOf(part: MirrorPart, ends: Ends, ladder: boolean, show: Show): Pick
     (section === "Output" || section === "Return" ? outs : ins).add(name);
   }
   for (const name of part.open ?? []) {
-    if (!outs.has(name) && !ins.has(name)) (/^(out|eno|q|ret_val)/i.test(name) ? outs : ins).add(name);
+    if (!outs.has(name) && !ins.has(name) && !ABOVE.includes(name)) (/^(out|eno|q|et$|cv$|ret_val)/i.test(name) || ["Output", "Return"].includes(part.pins?.find(([n]) => n === name)?.[1] ?? "") ? outs : ins).add(name);
   }
   if (part.call || (!lone && ends.outs.has("eno"))) {
     if (part.call) ins.add("en");

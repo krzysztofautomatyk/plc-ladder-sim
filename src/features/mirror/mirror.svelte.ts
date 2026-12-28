@@ -122,6 +122,7 @@ class MirrorStore {
   readonly language = $derived(this.languages.includes(this.wantedLanguage) ? this.wantedLanguage : (this.languages[0] ?? ""));
   /** Tags in the clock byte and system byte of a CPU. */
   cpuTags = (item: MirrorHardware) => cpuTags(item, this.tables);
+  readonly tagNames = $derived(this.tables.flatMap((t) => (t.body?.tags ?? []).map((tag) => tag.name)));
   readonly io = $derived.by(() => ioList(this.tables, this.devices));
   private readonly ioModules = $derived.by(() => ioModules(this.devices));
   private readonly tags = $derived(
@@ -437,6 +438,13 @@ class MirrorStore {
   /** The whole block; it is loaded when it is looked at for the first time. */
   item(id: number): MirrorItem | undefined {
     return this.bodies.get(id);
+  }
+
+  /** After a change every block is asked for again. */
+  forget() {
+    this.bodies.clear();
+    this.asked.clear();
+    if (this.loaded) this.draw(this.loaded);
   }
 
   async load(id: number) {

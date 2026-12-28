@@ -1,6 +1,7 @@
 //! What the window asks the simulated CPU for.
 
 use super::ir::{Note, Probe};
+use super::plant::{Picture, Plan, Problem};
 use super::sim::{Action, Live, Reading, Status};
 use crate::commands::{AppState, CommandResult};
 use std::sync::Arc;
@@ -127,6 +128,45 @@ pub fn s7_probes(state: State<'_, AppState>, item: usize) -> CommandResult<Vec<P
 #[tauri::command]
 pub fn s7_live(state: State<'_, AppState>, item: Option<usize>, way: usize) -> CommandResult<Live> {
     answer(state.s7.live(item, way))
+}
+
+/// Machines around the CPU from a file; none takes them away.
+#[tauri::command]
+pub fn s7_plant(state: State<'_, AppState>, plan: Option<Plan>) -> CommandResult<Vec<Problem>> {
+    let name = plan
+        .as_ref()
+        .map_or_else(|| "none".into(), |p| p.name.clone());
+    let result = state.s7.plant(plan);
+    if result.is_ok() {
+        record(&state, "S7_PLANT", &name);
+    }
+    answer(result)
+}
+
+#[tauri::command]
+pub fn s7_plant_picture(state: State<'_, AppState>) -> CommandResult<Option<Picture>> {
+    answer(state.s7.picture())
+}
+
+#[tauri::command]
+pub fn s7_plant_launch(state: State<'_, AppState>) -> CommandResult<()> {
+    record(&state, "S7_PLANT", "start");
+    answer(state.s7.launch())
+}
+
+#[tauri::command]
+pub fn s7_plant_carry(
+    state: State<'_, AppState>,
+    carrier: usize,
+    track: usize,
+    at: f64,
+) -> CommandResult<()> {
+    answer(state.s7.carry(carrier, track, at))
+}
+
+#[tauri::command]
+pub fn s7_plant_trip(state: State<'_, AppState>, drive: usize, on: bool) -> CommandResult<()> {
+    answer(state.s7.trip(drive, on))
 }
 
 /// The simulator belongs to the window and ends with it.

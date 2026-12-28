@@ -1,7 +1,8 @@
 //! Sequences of GRAPH: which steps are active, when they are left, and what they do.
 
+use super::exec::{Count, System};
 use super::ir::{E, S};
-use super::lower::{Low, Target, X};
+use super::lower::{Low, Target, T, X};
 use super::scl::{Ex, Parser, St};
 use super::types::{Elem, Ty};
 use super::value::V;
@@ -15,17 +16,41 @@ pub struct StepBits {
     pub fields: HashMap<&'static str, u32>,
 }
 
+/// The qualifier of an action.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Does {
+    /// `N`: on while the step is active.
+    Hold,
+    Set,
+    Reset,
+    /// `D` and `L`.
+    Late,
+    Limited,
+    /// Statements that run while the step is active, or at an event.
+    Text,
+    /// Another step begins or ends.
+    On,
+    Off,
+    /// `TL`, `TD`, `TF`; none is `TR`.
+    Timer(Option<System>),
+    Count(Count),
+}
+
 #[derive(Debug, Clone)]
 pub struct Action {
-    /// `N`, `S`, `R`, `D`, `L` or empty for one that runs at an event.
-    pub kind: char,
+    pub does: Does,
     /// `S1`, `S0`, `V1` and so on; empty while the step is active.
     pub event: String,
     pub interlock: bool,
     /// For a bit: switched on and off. Else the first list runs.
     pub on: Vec<S>,
     pub off: Vec<S>,
+    /// Time, or the start value of a counter.
     pub time: Option<E>,
+    /// Timer or counter.
+    pub target: Option<E>,
+    /// For `ON` and `OFF`; none are all of them.
+    pub steps: Vec<usize>,
 }
 
 #[derive(Debug, Clone)]
@@ -61,11 +86,13 @@ pub struct Sequencer {
 }
 
 const FIELDS: [&str; 17] = [
-    "X", "X1", "S1", "S0", "LA", "L1", "L0", "VA", "V1", "V0", "RA", "A1", "SNO", "T", "U", "_ST",
+    "X", "S1", "S0", "LA", "L1", "L0", "VA", "V1", "V0", "RA", "R1", "A1", "SNO", "T", "U", "_ST",
     "_US",
 ];
-const PINS: [&str; 7] = [
-    "OFF_SQ", "INIT_SQ", "ACK_EF", "S_NO", "S_MORE", "S_ACTIVE", "ERR_FLT",
+const PINS: [&str; 26] = [
+    "OFF_SQ", "INIT_SQ", "ACK_EF", "SW_AUTO", "SW_TAP", "SW_TOP", "SW_MAN", "S_SEL", "S_ON",
+    "S_OFF", "S_NEXT", "S_PREV", "T_PUSH", "HALT_SQ", "S_NO", "S_TIME", "S_MORE", "S_ACTIVE",
+    "SQ_ISOFF", "ERR_FLT", "ERROR", "FAULT", "AUTO_ON", "TAP_ON", "TOP_ON", "MAN_ON",
 ];
 
 /// Steps before and behind a transition. Several transitions behind a step are
@@ -128,6 +155,11 @@ impl Low<'_, '_> {
         let before = around(self, &sequence.before, "before");
         let after = around(self, &sequence.after, "after");
         let mut steps = Vec::new();
+        let names: Vec<(u32, String)> = sequence
+            .steps
+            .iter()
+            .map(|s| (s.number, s.name.clone()))
+            .collect();
         for step in &sequence.steps {
             let Some(bits) = self.step_bits(&step.name) else {
                 self.note("structure", &step.name);
@@ -155,7 +187,7 @@ impl Low<'_, '_> {
                 }
             }
             for (head, text) in step.actions.iter().filter(|(_, text)| !text.is_empty()) {
-                match self.action(head, text) {
+                match self.action(head, text, &names) {
                     Ok(action) => out.actions.push(action),
                     Err(e) => self.note("instruction", format!("{}: {e}", step.name)),
                 }
@@ -199,6 +231,7 @@ impl Low<'_, '_> {
         let pins = PINS
             .iter()
             .filter_map(|n| Some((*n, s?.field(n)?.off)))
+            .chain(self.settings())
             .collect();
         self.out.push(S::Sequence(Box::new(Sequencer {
             before,
@@ -209,8 +242,22 @@ impl Low<'_, '_> {
         })));
     }
 
+    /// `RT_DATA.MOP.ACKREQ`: a supervision that came has to be acknowledged.
+    fn settings(&self) -> Option<(&'static str, u32)> {
+        let types = &self.b.program.types;
+        let data = types.structure(self.code.inst)?.field("RT_DATA")?;
+        let mop = types.structure(data.ty)?.field("MOP")?;
+        let ack = types.structure(mop.ty)?.field("ACKREQ")?;
+        Some(("ACKREQ", data.off + mop.off + ack.off))
+    }
+
     /// `N "Lamp"`, `S1 S "Bit"`, `D "Motor", T#5s`, `N "a" := "b" + 1;`, `N "Block"(...)`.
-    fn action(&mut self, head: &str, text: &str) -> Result<Action, String> {
+    fn action(
+        &mut self,
+        head: &str,
+        text: &str,
+        names: &[(u32, String)],
+    ) -> Result<Action, String> {
         let interlock = head.contains("(C)");
         let words: Vec<&str> = head
             .split_whitespace()
@@ -222,20 +269,92 @@ impl Low<'_, '_> {
         } else {
             ""
         };
-        let letter = kind.chars().next().unwrap_or('N');
+        let does = match kind.to_ascii_uppercase().as_str() {
+            "N" | "NC" => Does::Hold,
+            "S" | "SC" => Does::Set,
+            "R" | "RC" => Does::Reset,
+            "D" | "DC" => Does::Late,
+            "L" | "LC" => Does::Limited,
+            "ON" => Does::On,
+            "OFF" => Does::Off,
+            "TL" => Does::Timer(Some(System::Tp)),
+            "TD" => Does::Timer(Some(System::Ton)),
+            "TF" => Does::Timer(Some(System::Tof)),
+            "TR" => Does::Timer(None),
+            "CS" => Does::Count(Count::Set),
+            "CU" => Does::Count(Count::Up),
+            "CD" => Does::Count(Count::Down),
+            "CR" => Does::Count(Count::Reset),
+            // Only an event stands there: `S1` with a statement.
+            event if event.len() == 2 && event.ends_with(['0', '1']) => {
+                return self.action(&format!("{head} N"), text, names);
+            }
+            other => return Err(other.to_string()),
+        };
         let mut out = Action {
-            kind: letter,
+            does,
             event: event.to_string(),
             interlock,
             on: vec![],
             off: vec![],
             time: None,
+            target: None,
+            steps: vec![],
         };
-        // A delay or a limit stands behind the operand.
-        let (operand, time) = match (letter, text.rsplit_once(',')) {
-            ('D' | 'L', Some((operand, time))) => (operand.trim(), Some(time.trim())),
-            _ => (text.trim().trim_end_matches(';'), None),
+        // A time or a start value stands behind the operand.
+        let two = matches!(
+            does,
+            Does::Late | Does::Limited | Does::Timer(_) | Does::Count(_)
+        );
+        let (operand, time) = match text.rsplit_once(',').filter(|_| two) {
+            Some((operand, time)) => (operand.trim(), Some(time.trim())),
+            None => (text.trim().trim_end_matches(';').trim(), None),
         };
+        if let Some(time) = time {
+            let x = self.ex(&Parser::operand(time)?)?;
+            let elem = if matches!(does, Does::Count(_)) {
+                Elem::Int
+            } else {
+                Elem::Time
+            };
+            out.time = Some(self.conv(x, elem)?);
+        }
+        match does {
+            Does::On | Does::Off => {
+                let name = operand.trim_matches(['"', '#']);
+                if !name.eq_ignore_ascii_case("S_ALL") {
+                    let found = names.iter().position(|(n, step)| {
+                        step.eq_ignore_ascii_case(name) || name == format!("S{n}")
+                    });
+                    out.steps.push(found.ok_or_else(|| name.to_string())?);
+                }
+                return Ok(out);
+            }
+            Does::Timer(_) => {
+                let Ex::Var(path) = Parser::operand(operand)? else {
+                    return Err(operand.into());
+                };
+                let Target::At(place, ty) = self.path(&path)? else {
+                    return Err(operand.into());
+                };
+                out.target = Some(E::Addr(Box::new(place), ty));
+                return Ok(out);
+            }
+            Does::Count(_) => {
+                let Ex::Var(path) = Parser::operand(operand)? else {
+                    return Err(operand.into());
+                };
+                let Target::Value(X {
+                    t: T::Counter(n), ..
+                }) = self.path(&path)?
+                else {
+                    return Err(operand.into());
+                };
+                out.target = Some(E::Const(V::I(i64::from(n))));
+                return Ok(out);
+            }
+            _ => {}
+        }
         let bit = match Parser::operand(operand) {
             Ok(Ex::Var(path)) => match self.path(&path)? {
                 Target::At(_, ty) if matches!(self.ty(ty), Ty::El(Elem::Bool)) => Some(path),
@@ -244,23 +363,20 @@ impl Low<'_, '_> {
             _ => None,
         };
         let Some(mut path) = bit else {
-            let program: Vec<St> = Parser::program(text)?;
+            let text = if text.trim_end().ends_with(';') {
+                text.to_string()
+            } else {
+                format!("{text};")
+            };
+            let program: Vec<St> = Parser::program(&text)?;
             let mut sees = false;
             std::mem::swap(&mut self.watched, &mut sees);
             out.on = self.inside(|s| program.iter().for_each(|st| s.statement(st)));
             std::mem::swap(&mut self.watched, &mut sees);
-            out.kind = if letter == 'N' || letter == 'S' {
-                'C'
-            } else {
-                letter
-            };
+            out.does = Does::Text;
             return Ok(out);
         };
         path.at = (0, 0);
-        if let Some(time) = time {
-            let x = self.ex(&Parser::operand(time)?)?;
-            out.time = Some(self.conv(x, Elem::Time)?);
-        }
         let mut worked = Ok(());
         let on = E::Const(V::B(true));
         out.on = self.inside(|s| worked = s.assign(&path, X::bool(on)));

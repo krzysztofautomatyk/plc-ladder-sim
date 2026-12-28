@@ -24,6 +24,14 @@ const GRAPH: MirrorGraph = {
   wires: [[1, "out", 2, "in1"], [5, "out", 2, "in2"], [2, "out", 3, "in"], [2, "out", 4, "On"]],
 };
 
+it("draws the open outputs of a timer and of a call on the right", () => {
+  const { boxes } = layoutGraph({ parts: [
+    { id: 21, name: "TON", open: ["IN", "PT", "Q", "ET"] },
+    { id: 22, name: "F", call: "FC", pins: [["done", "Output", "Bool"], ["go", "Input", "Bool"]], open: ["done", "go"] },
+  ], wires: [] }, false);
+  expect(boxes.map((b) => b.right.map((p) => p.name))).toEqual([["Q", "ET"], ["eno", "done"]]);
+});
+
 describe("a network of FBD", () => {
   const plan = layoutGraph(GRAPH);
 

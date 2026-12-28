@@ -110,6 +110,8 @@ export interface MirrorItem {
   number: number;
   language?: string;
   protected?: boolean;
+  /** Changed or made in the application. */
+  edited?: boolean;
   error?: string;
   body?: MirrorBody;
 }

@@ -688,6 +688,160 @@ fn a_saved_state_and_a_restart() {
     assert_eq!(all(&cpu), ["0", "5"]);
 }
 
+/// After the help of STEP 7: requests count when they come, events last one scan.
+#[test]
+fn a_sequence_knows_its_modes_and_events() {
+    let coil = |kind: &str, bit: &str| json!([kind, {"parts": [part(9, if kind == "Supervision" { "SvCoil" } else { "IlCoil" }, json!({"in": bit}), json!({}))], "wires": []}]);
+    let way = |n: u32| {
+        json!({"number": n, "name": format!("T_{n}"), "language": "FBD", "graph": {
+            "parts": [part(9, "TrCoil", json!({"in": format!("\"D\".go{n}")}), json!({}))], "wires": []}})
+    };
+    let face = json!([section("Input", "INIT_SQ Bool; OFF_SQ Bool; ACK_EF Bool; SW_AUTO Bool; SW_TAP Bool; SW_MAN Bool; S_SEL Int; S_ON Bool; S_OFF Bool; T_PUSH Bool"),
+        section("Output", "S_NO Int; ERR_FLT Bool; MAN_ON Bool"),
+        section("Static", "T_1 G7_TransitionPlus; T_2 G7_TransitionPlus; S_1 G7_StepPlus; S_2 G7_StepPlus; S_3 G7_StepPlus")]);
+    let mut cpu = Made::new()
+        .db("D", "go1 Bool; go2 Bool; bad Bool; lock Bool := TRUE; v Int; gone Int; left Int; n Bool; late Bool; other Int; no Int")
+        .instance("T", "TON_TIME")
+        .item(json!({"kind": "block", "class": "FB", "name": "Seq", "language": "GRAPH", "body": {"sections": face, "networks": [{"language": "GRAPH"}],
+            "sequence": {
+                "steps": [{"number": 1, "name": "S_1", "init": true, "conditions": [coil("Supervision", "\"D\".bad"), coil("Interlock", "\"D\".lock")],
+                        "actions": [["V1 N", "\"D\".v := \"D\".v + 1;"], ["V0 N", "\"D\".gone := \"D\".gone + 1;"],
+                            ["S0", "\"D\".left := \"D\".left + 1"], ["-(C)- N", "\"D\".n"], ["S0 TD", "\"T\", T#30ms"], ["S0 ON", "S_3"]]},
+                    {"number": 2, "name": "S_2", "init": false, "conditions": [], "actions": [["S1 OFF", "S3"]]},
+                    {"number": 3, "name": "S_3", "init": false, "conditions": [], "actions": [["N", "\"D\".other := \"D\".other + 1;"]]}],
+                "transitions": [way(1), way(2)],
+                "links": [["S1", "T1"], ["T1", "S2"], ["S2", "T2"], ["T2", "S1"]]}}}))
+        .instance("I", "Seq")
+        .main("\"I\"(S_NO => \"D\".no); \"D\".late := \"T\".Q;")
+        .cpu();
+    let all = |cpu: &Cpu, names: &[&str]| -> Vec<String> {
+        names
+            .iter()
+            .map(|n| get(cpu, &format!("\"D\".{n}")))
+            .collect()
+    };
+    let state = ["no", "v", "gone", "left", "n"];
+    scans(&mut cpu, 2);
+    assert_eq!(all(&cpu, &state), ["1", "0", "0", "0", "TRUE"]);
+    // A supervision that came holds the step until it is acknowledged.
+    set(&mut cpu, "\"D\".bad", "1");
+    set(&mut cpu, "\"D\".go1", "1");
+    scans(&mut cpu, 3);
+    assert_eq!(
+        all(&cpu, &state),
+        ["1", "1", "0", "0", "TRUE"],
+        "V1 comes once"
+    );
+    set(&mut cpu, "\"D\".bad", "0");
+    scans(&mut cpu, 3);
+    assert_eq!(
+        all(&cpu, &state),
+        ["1", "1", "1", "0", "TRUE"],
+        "V0 once, and it still waits"
+    );
+    assert_eq!(get(&cpu, "\"I\".ERR_FLT"), "TRUE");
+    set(&mut cpu, "\"I\".ACK_EF", "1");
+    scans(&mut cpu, 1);
+    assert_eq!(all(&cpu, &state), ["2", "1", "1", "1", "FALSE"]);
+    // `ON` and `OFF` came together: the other step stays off. The timer goes on alone.
+    scans(&mut cpu, 2);
+    assert_eq!(
+        all(&cpu, &["other", "late", "left"]),
+        ["0", "FALSE", "1"],
+        "S0 lasts one scan"
+    );
+    scans(&mut cpu, 3);
+    assert_eq!(all(&cpu, &["late"]), ["TRUE"]);
+    // The manual mode goes where one says, and nowhere else.
+    set(&mut cpu, "\"I\".SW_MAN", "1");
+    set(&mut cpu, "\"D\".go2", "1");
+    scans(&mut cpu, 2);
+    assert_eq!(
+        [get(&cpu, "\"I\".S_2.X"), get(&cpu, "\"I\".MAN_ON")],
+        ["TRUE", "TRUE"]
+    );
+    set(&mut cpu, "\"I\".S_SEL", "3");
+    set(&mut cpu, "\"I\".S_ON", "1");
+    scans(&mut cpu, 2);
+    assert_eq!(
+        [get(&cpu, "\"I\".S_3.X"), get(&cpu, "\"D\".other")],
+        ["TRUE", "2"]
+    );
+    // A request that stays is not made again.
+    set(&mut cpu, "\"I\".INIT_SQ", "1");
+    set(&mut cpu, "\"I\".SW_AUTO", "1");
+    scans(&mut cpu, 1);
+    assert_eq!(get(&cpu, "\"D\".no"), "1");
+    scans(&mut cpu, 1);
+    assert_eq!(
+        get(&cpu, "\"D\".no"),
+        "2",
+        "INIT_SQ is still there, and the sequence went on"
+    );
+}
+
+#[test]
+fn what_the_help_of_step_7_says_about_smaller_things() {
+    let mut cpu = Made::new()
+        .db("D", "in Bool := TRUE; pt Time := T#50ms; q Bool; et Time; a String := '12abc'; n Int; b Bool; s String := 'abc'; c Bool; cv Word; done Bool; r Int; x Array[0..3] of Int; y Array[0..3] of Int")
+        .instance("T", "TON_TIME")
+        .item(json!({"kind": "tags", "name": "Tags", "body": {"tags": [{"name": "Z1", "type": "Counter", "address": "%C1"}]}}))
+        .main(
+            r#""T".TON(IN := "D".in, PT := "D".pt, Q => "D".q, ET => "D".et); "D".pt := T#1s;
+               "D".n := STRING_TO_INT("D".a); "D".b := INT_TO_BOOL(2); "D".s := DELETE(IN := "D".s, L := 1, P := 0);
+               "D".c := S_CU(C_NO := "Z1", CU := %M0.0, S := FALSE, PV := 16#0, R := FALSE, CV => "D".cv);
+               "D".r := MOVE_BLK_VARIANT(SRC := "D".x, COUNT := 3, SRC_INDEX := 2, DEST_INDEX := 0, DEST => "D".y);
+               IF "D".done THEN RESET_TIMER("T"); END_IF;"#,
+        )
+        .cpu();
+    scans(&mut cpu, 6);
+    let all = |cpu: &Cpu, n: &[&str]| -> Vec<String> {
+        n.iter().map(|n| get(cpu, &format!("\"D\".{n}"))).collect()
+    };
+    assert_eq!(
+        all(&cpu, &["q", "et", "n", "b", "s", "c", "r"]),
+        ["TRUE", "T#50ms", "12", "FALSE", "''", "FALSE", "-31869"],
+        "the time that was there when it began"
+    );
+    for on in ["1", "0", "1"] {
+        set(&mut cpu, "%M0.0", on);
+        scans(&mut cpu, 1);
+    }
+    assert_eq!(all(&cpu, &["c", "cv"]), ["TRUE", "16#0002"]);
+    set(&mut cpu, "\"D\".done", "1");
+    scans(&mut cpu, 1);
+    assert_eq!(get(&cpu, "\"T\".ET"), "T#0ms");
+}
+
+#[test]
+fn an_error_runs_its_organization_block_and_interrupts_keep_their_time() {
+    let ob = |name: &str, number: u32, kind: &str, text: &str| {
+        json!({"kind": "block", "class": "OB", "name": name, "number": number, "body": {"facts": {"SecondaryType": kind},
+            "networks": [{"language": "SCL", "text": text}]}})
+    };
+    let mut cpu = Made::new()
+        .db(
+            "D",
+            "a Array[1..3] of Int; i Int := 4; errors Int; fast Int; seen Bool := TRUE; after Int",
+        )
+        .main("\"D\".a[\"D\".i] := 1; \"D\".after += 1;")
+        .item(ob("Err", 121, "ProgrammingError", "\"D\".errors += 1;"))
+        .item(ob("Fast", 35, "CyclicInterrupt", "\"D\".fast += 1;"))
+        .item(ob("Begin", 100, "Startup", "\"D\".seen := %I0.0;"))
+        .cpu();
+    set(&mut cpu, "%I0.0", "1");
+    cpu.cycle = 250;
+    scans(&mut cpu, 3);
+    let all = ["errors", "after", "seen", "fast"].map(|n| get(&cpu, &format!("\"D\".{n}")));
+    // At 0, 250 and 500 ms: one, two and three starts of 100 ms each.
+    assert_eq!(all, ["3", "3", "FALSE", "6"]);
+    assert_eq!(
+        get(&cpu, "%I0.0"),
+        "TRUE",
+        "the inputs are back after the start"
+    );
+}
+
 /// What the short way has to do like the long one; `scan` compares the two.
 #[test]
 fn calls_with_unusual_operands() {
@@ -757,6 +911,160 @@ fn a_missing_operand_is_reported_the_same_way() {
         seen.contains(&("pointer", 1)) && seen.contains(&("index", 2)),
         "{seen:?}"
     );
+}
+
+#[test]
+fn a_drive_goes_through_its_states() {
+    use super::plant::{Plan, Plant};
+    let mut cpu = Made::new().db("D", "sto Bool := TRUE").main("").cpu();
+    let plan: Plan = serde_json::from_value(json!({"drives": [{"name": "M1", "input": 100, "output": 100, "reference": 1500.0,
+        "highest": 1500.0, "up": 1.0, "down": 1.0, "quick": 0.2, "metresPerTurn": 0.04, "released": "\"D\".sto",
+        "actuals": ["status", "speed", "", "fault"]}],
+        "pulses": [{"to": "%I0.0", "drive": "M1", "every": 0.2}]}))
+    .unwrap();
+    let mut plant = Plant::new(plan, &cpu.program);
+    assert_eq!(plant.problems, vec![]);
+    let mut go = |cpu: &mut Cpu, word: &str, scans: usize| {
+        set(cpu, "%QW100", word);
+        for _ in 0..scans {
+            plant.step(cpu);
+            cpu.now += cpu.cycle;
+        }
+        let m = plant.picture(cpu).drives.remove(0);
+        (
+            format!("{:?}", m.state),
+            m.speed.round() as i64,
+            m.status & 0b100_1111,
+        )
+    };
+    set(&mut cpu, "%QW102", "16#2000");
+    // ON at once after power up does nothing: it has to go away first.
+    assert_eq!(
+        go(&mut cpu, "16#047F", 3),
+        ("Inhibited".into(), 0, 0b100_0000)
+    );
+    assert_eq!(
+        go(&mut cpu, "16#047E", 1),
+        ("ReadyToSwitchOn".into(), 0, 0b000_0001)
+    );
+    assert_eq!(
+        go(&mut cpu, "16#047F", 2),
+        ("Running".into(), 15, 0b000_0111)
+    );
+    assert_eq!(
+        go(&mut cpu, "16#047F", 49).1,
+        750,
+        "half a second to half the speed"
+    );
+    assert_eq!(get(&cpu, "%IW102"), "16#2000");
+    // OFF1 brakes along the ramp, and ON is taken again at standstill.
+    assert_eq!(
+        go(&mut cpu, "16#047E", 25),
+        ("Stopping".into(), 375, 0b000_0011)
+    );
+    assert_eq!(go(&mut cpu, "16#047E", 30).0, "ReadyToSwitchOn");
+    go(&mut cpu, "16#047F", 60);
+    // OFF3 brakes quickly and inhibits a new start.
+    assert_eq!(go(&mut cpu, "16#047B", 12).0, "Inhibited");
+    go(&mut cpu, "16#047E", 1);
+    assert_eq!(go(&mut cpu, "16#047F", 60).0, "Running");
+    // Safe torque off: at once, and it does not start again by itself.
+    set(&mut cpu, "\"D\".sto", "0");
+    assert_eq!(go(&mut cpu, "16#047F", 1).0, "Inhibited");
+    set(&mut cpu, "\"D\".sto", "1");
+    assert_eq!(go(&mut cpu, "16#047F", 5).0, "Inhibited");
+}
+
+#[test]
+fn carriers_queue_at_a_stop_and_move_on() {
+    use super::plant::{Plan, Plant};
+    let mut cpu = Made::new()
+        .db("D", "open Bool; at Bool; valve Bool; left Bool")
+        .main("")
+        .cpu();
+    let plan: Plan = serde_json::from_value(json!({"spacing": 1.0,
+        "links": [{"to": "\"D\".valve", "when": "\"D\".open", "onMs": 30, "offMs": 0}],
+        "drives": [{"name": "Chain", "input": 0, "output": 0, "metresPerTurn": 0.6, "up": 0.0, "actuals": ["status"]}],
+        "tracks": [{"name": "A", "length": 5.0, "drive": "Chain", "stops": [{"at": 4.0, "open": "\"D\".valve"}],
+            "sensors": [{"to": "\"D\".at", "from": 3.9, "until": 4.1}], "exits": [{"to": "B", "when": "\"D\".left"}, {"to": "C"}]},
+            {"name": "B", "length": 2.0, "drive": "Chain"}, {"name": "C", "length": 2.0, "drive": "Chain"},
+            {"name": "Bad", "length": 1.0, "drive": "Nobody"}],
+        "carriers": [{"name": "1", "track": "A", "at": 2.0}, {"name": "2", "track": "A", "at": 0.5}]}))
+    .unwrap();
+    let mut plant = Plant::new(plan, &cpu.program);
+    assert_eq!(plant.problems.len(), 1, "a track without its drive is told");
+    let mut go = |cpu: &mut Cpu, scans: usize| {
+        for _ in 0..scans {
+            plant.step(cpu);
+            cpu.now += cpu.cycle;
+        }
+        plant.picture(cpu).carriers
+    };
+    set(&mut cpu, "%QW2", "16#4000");
+    set(&mut cpu, "%QW0", "16#047E");
+    go(&mut cpu, 2);
+    set(&mut cpu, "%QW0", "16#047F");
+    // 15 m/s: both reach the stop, one behind the other.
+    assert_eq!(go(&mut cpu, 60), [(0, 4.0), (0, 3.0)]);
+    assert_eq!(get(&cpu, "\"D\".at"), "TRUE");
+    set(&mut cpu, "\"D\".open", "1");
+    let after = go(&mut cpu, 60);
+    assert_eq!(
+        after,
+        [(2, 2.0), (2, 1.0)],
+        "through the second way, to the end"
+    );
+    assert_eq!(get(&cpu, "\"D\".at"), "FALSE");
+}
+
+/// The file is written by the editors of the window (`src/features/mirror/edited.test.ts`).
+#[test]
+fn what_the_editors_make_is_built_and_runs() {
+    let blocks: serde_json::Map<String, Value> = serde_json::from_str(include_str!(
+        "../../../src/features/mirror/edited.blocks.json"
+    ))
+    .unwrap();
+    let mut made = Made::new().db("D", "back Bool");
+    let mut main = String::new();
+    for (name, body) in blocks {
+        let language = if name == "Seq" { "GRAPH" } else { "SCL" };
+        made = made
+            .item(json!({"kind": "block", "class": "FB", "name": name, "language": language, "body": body}))
+            .instance(&format!("i{name}"), &name);
+        main += &format!("\"i{name}\"();\n");
+    }
+    let mut cpu = made.main(&main).cpu();
+    let all =
+        |cpu: &Cpu, names: &[&str]| -> Vec<String> { names.iter().map(|n| get(cpu, n)).collect() };
+    for name in ["Boxes", "Drawn", "Scl", "Stl"] {
+        set(&mut cpu, &format!("\"i{name}\".a"), "1");
+        set(&mut cpu, &format!("\"i{name}\".i"), "7");
+    }
+    scans(&mut cpu, 2);
+    let wanted = [
+        "\"iDrawn\".q",
+        "\"iDrawn\".j",
+        "\"iScl\".j",
+        "\"iStl\".j",
+        "\"iStl\".q",
+    ];
+    assert_eq!(all(&cpu, &wanted), ["FALSE", "12", "14", "10", "TRUE"]);
+    scans(&mut cpu, 12);
+    assert_eq!(get(&cpu, "\"iDrawn\".q"), "TRUE", "the timer has run out");
+    set(&mut cpu, "\"iDrawn\".b", "1");
+    scans(&mut cpu, 1);
+    assert_eq!(get(&cpu, "\"iDrawn\".q"), "FALSE", "a negated input");
+
+    let seq = ["\"iSeq\".a", "\"iSeq\".b", "\"iSeq\".i", "\"iSeq\".S_NO"];
+    assert_eq!(all(&cpu, &seq), ["TRUE", "FALSE", "0", "1"]);
+    set(&mut cpu, "\"iSeq\".q", "1");
+    scans(&mut cpu, 1);
+    set(&mut cpu, "\"iSeq\".q", "0");
+    scans(&mut cpu, 3);
+    assert_eq!(all(&cpu, &seq), ["FALSE", "TRUE", "1", "2"]);
+    set(&mut cpu, "\"D\".back", "1");
+    scans(&mut cpu, 1);
+    assert_eq!(all(&cpu, &seq), ["TRUE", "FALSE", "1", "1"]);
 }
 
 #[test]
@@ -926,4 +1234,79 @@ fn s7_lab() {
             cpu.watch.ways.len()
         );
     }
+}
+
+/// The plant of the same project: `S7_PLANT=<plan.json>`, `S7_WATCH=<names, one in a line>`
+/// and `S7_SECONDS` of simulated time.
+#[test]
+#[ignore = "needs a project of one's own"]
+fn s7_lab_plant() {
+    use super::plant::{Plan, Plant};
+    let (Ok(path), Ok(plan)) = (std::env::var("S7_PROJECT"), std::env::var("S7_PLANT")) else {
+        return;
+    };
+    let mirror: Mirror = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let plan: Plan = serde_json::from_str(&std::fs::read_to_string(plan).unwrap()).unwrap();
+    let program = build(&mirror, &mirror.cpus[0]);
+    for m in &program.modules {
+        println!("MODULE {m:?}");
+    }
+    let mut cpu = Cpu::new(Arc::new(program), 1_700_000_000_000_000_000, 0);
+    cpu.twice = false;
+    cpu.cycle = 20;
+    let mut plant = Plant::new(plan, &cpu.program);
+    for p in &plant.problems {
+        println!("PROBLEM {p:?}");
+    }
+    plant.begin(&mut cpu);
+    plant.launch(&cpu);
+    let names = std::env::var("S7_WATCH")
+        .map(|p| std::fs::read_to_string(p).unwrap_or_default())
+        .unwrap_or_default();
+    let names: Vec<&str> = names.lines().filter(|l| !l.trim().is_empty()).collect();
+    let seconds: i64 = std::env::var("S7_SECONDS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(60);
+    let mut before: Vec<Option<String>> = vec![None; names.len()];
+    let begin = Instant::now();
+    while cpu.now < seconds * 1000 && cpu.scan() {
+        plant.step(&mut cpu);
+        for (name, old) in names.iter().zip(&mut before) {
+            let now = find::locate(&cpu.program, name).and_then(|at| find::read(&cpu, at));
+            if now != *old {
+                println!(
+                    "{:9.2} {name} = {}",
+                    cpu.now as f64 / 1000.0,
+                    now.clone().unwrap_or("?".into())
+                );
+                *old = now;
+            }
+        }
+        if cpu.now % 10_000 < 20 {
+            let p = plant.picture(&cpu);
+            let drives: Vec<String> = p
+                .drives
+                .iter()
+                .map(|d| format!("{:?}:{:.0}", d.state, d.speed))
+                .collect();
+            println!(
+                "{:9.2} DRIVES {}",
+                cpu.now as f64 / 1000.0,
+                drives.join(" ")
+            );
+            let at: Vec<String> = p
+                .carriers
+                .iter()
+                .map(|(t, at)| format!("{}@{at:.1}", plant.plan.tracks[*t].name))
+                .collect();
+            println!("{:9.2} CARRIERS {}", cpu.now as f64 / 1000.0, at.join(" "));
+        }
+    }
+    println!(
+        "{} scans in {:?}; {:?}",
+        cpu.scans,
+        begin.elapsed(),
+        cpu.events
+    );
 }
