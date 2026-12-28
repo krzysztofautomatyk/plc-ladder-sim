@@ -366,12 +366,10 @@ fn workbook(path: &Path, key: &str, now: &str) -> Result<Table, String> {
     };
     let columns: Vec<usize> = (0..table.head.len()).filter(used).collect();
     if !table.rows.is_empty() {
-        let only = |row: &Vec<String>| -> Vec<String> {
+        for row in std::iter::once(&mut table.head).chain(&mut table.rows) {
             let cell = |c: &usize| row.get(*c).cloned().unwrap_or_default();
-            columns.iter().map(cell).collect()
-        };
-        table.head = only(&table.head);
-        table.rows = table.rows.iter().map(only).collect();
+            *row = columns.iter().map(cell).collect();
+        }
     }
     Ok(table)
 }
