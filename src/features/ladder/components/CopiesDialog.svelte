@@ -115,6 +115,9 @@
     border-collapse: collapse;
   }
   th {
+    position: sticky;
+    top: 0;
+    background: var(--bg-card);
     padding: 4px 10px 4px 0;
     text-align: left;
     font-size: 11.5px;

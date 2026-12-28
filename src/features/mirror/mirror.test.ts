@@ -71,7 +71,9 @@ describe("devices", () => {
     expect(facts[0]).toMatchObject({ kind: "plc", model: "CPU 1517F", order: "6ES7 517/V2.9" });
     expect(facts[1]).toMatchObject({ kind: "io", model: "IM 155-6 PN ST", belongsTo: ["PN IO"] });
     expect(facts[1]!.nodes[0]!.address).toBe("10.0.0.2");
-    expect(addressText({ io: "Input", start: 4, bits: 16 })).toBe("I 4…5");
+    expect(addressText({ io: "Input", start: 4, bits: 16 })).toBe("I4.0 – I5.7");
+    expect(addressText({ io: "Output", start: 1, bits: 4 })).toBe("Q1.0 – Q1.3");
+    expect(addressText({ io: "Input", start: 20, bits: 64 }, true)).toBe("IW20 – IW26");
     expect(addressText({ io: "Diagnosis", start: -1, bits: 0 })).toBe("");
   });
 

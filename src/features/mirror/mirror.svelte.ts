@@ -92,6 +92,8 @@ class MirrorStore {
   changes = $state.raw<MirrorChanges | null>(null);
   /** The module that was chosen in a station. */
   module = $state.raw<MirrorHardware | null>(null);
+  /** The input or output of it that one came for, for example `%I1.5`. */
+  channel = $state("");
   private tables = $state.raw<MirrorItem[]>([]);
   /** The calls above the open block, from the top. */
   way = $state.raw<Step[]>([]);
@@ -191,6 +193,7 @@ class MirrorStore {
     if (!found) return;
     this.openDevice(found.device);
     this.module = found.item;
+    this.channel = address;
   }
 
   openTag(name: string, table: number) {
@@ -387,6 +390,7 @@ class MirrorStore {
 
   openDevice(name: string) {
     this.module = null;
+    this.channel = "";
     const facts = this.devices.find((d) => d.name === name);
     this.open({ key: `dev:${name}`, label: facts ? titleOf(facts) : name });
   }

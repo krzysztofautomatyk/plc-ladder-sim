@@ -4,6 +4,7 @@
   import Icon from "../shared/components/Icon.svelte";
   import MirrorTree from "../features/mirror/MirrorTree.svelte";
   import { mirror } from "../features/mirror/mirror.svelte";
+  import { navLayout } from "./navLayout.svelte";
   import ProjectTree from "../features/siemens/ProjectTree.svelte";
   import { tia } from "../shared/stores/tia.svelte";
   import { dialogs } from "../shared/stores/dialogs.svelte";
@@ -135,6 +136,24 @@
     plc.setTheme(mode);
   }
 
+
+  // ── Size ────────────────────────────────────────────────────────────────────
+  /** With an imported project the tree needs the room more than the list of projects. */
+  const listsOpen = $derived(filtering || (navLayout.lists ?? !mirror.id));
+  let resizing = $state(false);
+  function startResize(e: PointerEvent) {
+    e.preventDefault();
+    const left = rootEl?.getBoundingClientRect().left ?? 0;
+    resizing = true;
+    const move = (ev: PointerEvent) => navLayout.resize(ev.clientX - left, window.innerWidth);
+    const up = () => {
+      resizing = false;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
 </script>
 
 <svelte:window onpointerdown={onWindowPointer} onkeydown={(e) => { if (e.key === "Escape") { ctx = null; settingsOpen = false; } }} />
@@ -166,7 +185,25 @@
     </button>
   </aside>
 {:else}
-  <aside class="nav-panel" bind:this={rootEl}>
+  <aside class="nav-panel" class:resizing style:width={navLayout.width ? `${navLayout.width}px` : undefined} bind:this={rootEl}>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+      class="nav-resizer"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Szerokość nawigatora"
+      aria-valuenow={navLayout.width || 252}
+      tabindex="0"
+      title="Przeciągnij, aby zmienić szerokość; dwa razy, aby rozszerzyć albo przywrócić"
+      onpointerdown={startResize}
+      ondblclick={() => navLayout.toggleWide(window.innerWidth)}
+      onkeydown={(e) => {
+        const step = e.key === "ArrowRight" ? 20 : e.key === "ArrowLeft" ? -20 : 0;
+        if (!step) return;
+        e.preventDefault();
+        navLayout.resize((rootEl?.offsetWidth ?? 252) + step, window.innerWidth);
+      }}
+    ></div>
     <div class="nav-header">
       <span class="nav-title">Project Navigator</span>
       <div class="nav-header-actions">
@@ -214,10 +251,13 @@
     </div>
 
     <div class="nav-scroll">
-      <div class="nav-section-title">
-        <Icon name="star-filled" size={11} /> Favorite Projects
-        {#if favoriteProjects.length}<span class="count">({favoriteProjects.length})</span>{/if}
-      </div>
+      <button type="button" class="nav-section-title fold" aria-expanded={listsOpen} title={listsOpen ? "Zwiń listę projektów" : "Pokaż listę projektów"} onclick={() => navLayout.set({ lists: !listsOpen })}>
+        <span class="chev" class:shut={!listsOpen}><Icon name="chevron-down" size={11} /></span>
+        <Icon name="star-filled" size={11} />
+        {#if listsOpen}Favorite Projects{#if favoriteProjects.length}<span class="count">({favoriteProjects.length})</span>{/if}
+        {:else}All projects <span class="count">({favoriteProjects.length + otherProjects.length})</span>{/if}
+      </button>
+      {#if listsOpen}
       {#if favoriteProjects.length === 0 && !filtering}
         <p class="nav-empty">No favorites yet — right-click a project to pin it.</p>
       {/if}
@@ -281,6 +321,7 @@
             </li>
           {/each}
         </ul>
+      {/if}
       {/if}
 
       <div class="nav-divider"></div>

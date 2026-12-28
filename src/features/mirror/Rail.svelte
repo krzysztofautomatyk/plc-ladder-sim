@@ -2,7 +2,7 @@
   /** A station as it hangs on its rail: one module beside the other, with slot and addresses. */
   import DevicePicture from "./DevicePicture.svelte";
   import { addressText, orderOf } from "./hardware";
-  import { moduleName } from "./io";
+  import { isAnalog, moduleName } from "./io";
   import { pictures } from "./pictures.svelte";
   import type { MirrorHardware } from "./types";
 
@@ -19,7 +19,7 @@
     if (/server|BA 2x|PS |PM /i.test(type)) return "none";
     return m.class === "CPU" || m.class === "HM" ? "head" : "other";
   }
-  const addresses = (m: MirrorHardware) => [m, ...(m.items ?? [])].flatMap((i) => i.addresses ?? []).map(addressText).filter(Boolean);
+  const addresses = (m: MirrorHardware) => [m, ...(m.items ?? [])].flatMap((i) => i.addresses ?? []).map((a) => addressText(a, isAnalog(m))).filter(Boolean);
 </script>
 
 <div class="rail" role="listbox" aria-label="Moduły w stacji">
@@ -35,7 +35,7 @@
         </span>
       {/if}
       <strong>{m.name}</strong>
-      <small>{addresses(m).join(", ") || "—"}</small>
+      <small>{#each addresses(m) as a (a)}<span>{a}</span>{:else}—{/each}</small>
     </button>
   {/each}
 </div>
@@ -64,7 +64,7 @@
     grid-template-rows: auto 1fr auto auto;
     gap: 3px;
     justify-items: center;
-    width: 86px;
+    width: 104px;
     flex-shrink: 0;
     padding: 4px;
     border: 1px solid var(--border-strong);
@@ -137,6 +137,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  small span {
+    display: block;
   }
   small {
     font-family: var(--font-mono);

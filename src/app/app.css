@@ -672,6 +672,42 @@ a:focus-visible {
   border-right: 1px solid var(--border);
 }
 
+.nav-panel:not(.collapsed) {
+  position: relative;
+}
+.nav-panel.resizing {
+  user-select: none;
+}
+.nav-resizer {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  z-index: 6;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.nav-resizer:hover,
+.nav-resizer:focus-visible,
+.resizing .nav-resizer {
+  background: var(--accent);
+  opacity: 0.5;
+}
+button.nav-section-title {
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.nav-section-title .chev {
+  display: inline-flex;
+}
+.nav-section-title .shut {
+  transform: rotate(-90deg);
+}
+
 .nav-panel.collapsed {
   width: 34px;
   align-items: center;
@@ -1551,9 +1587,9 @@ a:focus-visible {
 .s7-udt {
   color: var(--s7-udt);
 }
+/* No scroll box of its own: the headings stick to the view that is scrolled. */
 .tia-table-wrap {
   padding: 12px 16px 20px;
-  overflow: auto;
 }
 .tia-table {
   width: 100%;
@@ -1563,12 +1599,13 @@ a:focus-visible {
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 8px;
-  overflow: hidden;
+  overflow: clip;
 }
 .tia-table th {
   position: sticky;
-  top: 0;
-  z-index: 1;
+  /* A view with a bar that sticks above the table tells its height. */
+  top: var(--head-top, 0px);
+  z-index: 2;
   padding: 7px 10px;
   text-align: left;
   font-size: 10.5px;

@@ -3,10 +3,11 @@
   import Icon from "../../shared/components/Icon.svelte";
   import { api } from "../../shared/lib/api";
   import { plc } from "../../shared/stores/plc.svelte";
-  import { moduleName } from "./io";
+  import { moduleName, rangeOf } from "./io";
   import { mirror } from "./mirror.svelte";
 
   let search = $state("");
+  let bar = $state(0);
   let missing = $state(false);
   const rows = $derived(mirror.io);
   const words = $derived(search.toLowerCase().split(/\s+/).filter(Boolean));
@@ -21,7 +22,7 @@
   const MOST = 1500;
 
   async function save() {
-    const head = ["Tag", "Typ", "Adres", "Urządzenie", "Slot", "Moduł", "Numer katalogowy", "Kanał", "Komentarz"];
+    const head = ["Tag", "Typ", "Adres", "Urządzenie", "Slot", "Moduł", "Numer katalogowy", "Zakres modułu", "Kanał", "Komentarz"];
     const table = shown.map((r) => [
       r.tag,
       r.type,
@@ -30,6 +31,7 @@
       r.module ? String(r.module.slot) : "",
       r.module ? moduleName(r.module) : "brak modułu",
       r.module?.item.type.replace("OrderNumber:", "") ?? "",
+      r.module ? rangeOf(r.module) : "",
       r.channel === null ? "" : String(r.channel),
       mirror.tr(r.comment),
     ]);
@@ -39,10 +41,11 @@
   }
 </script>
 
+<div class="stay" bind:clientHeight={bar}>
 <div class="tia-page-header">
   <div>
     <h1>Lista I/O</h1>
-    <p>{rows.length} tagów wejść i wyjść{lost ? `, z czego ${lost} bez modułu` : ""}. Kliknij adres, aby zobaczyć moduł.</p>
+    <p>{rows.length} tagów wejść i wyjść{lost ? `, z czego ${lost} bez modułu` : ""}. Kliknij adres albo moduł, aby zobaczyć to wejście w stacji.</p>
   </div>
   <div class="tia-actions">
     <label><input type="checkbox" bind:checked={missing} /> tylko bez modułu</label>
@@ -50,19 +53,21 @@
     <button type="button" class="tia-btn tia-btn-primary" disabled={!shown.length} onclick={save}><Icon name="download" size={13} /> Zapisz do Excela…</button>
   </div>
 </div>
-<div class="tia-table-wrap">
+</div>
+<div class="tia-table-wrap" style:--head-top="{bar}px">
   <table class="tia-table">
-    <thead><tr><th>Tag</th><th>Typ</th><th>Adres</th><th>Urządzenie</th><th>Slot</th><th>Moduł</th><th>Kanał</th><th>Komentarz</th></tr></thead>
+    <thead><tr><th>Tag</th><th>Typ</th><th>Adres</th><th>Urządzenie</th><th>Slot</th><th>Moduł</th><th>Zakres modułu</th><th>Kanał</th><th>Komentarz</th></tr></thead>
     <tbody>
       {#each shown.slice(0, MOST) as r, i (i)}
-        <tr class:lost={!r.module}>
+        <tr class:lost={!r.module} class:next={i > 0 && r.module?.item !== shown[i - 1]?.module?.item}>
           <td><button type="button" onclick={() => mirror.openTag(r.tag, r.item)}>{r.tag}</button></td>
           <td>{r.type}</td>
           <td><button type="button" class="address" disabled={!r.module} onclick={() => mirror.openModule(r.address)}>{r.address}</button></td>
-          <td>{r.module?.device ?? ""}</td>
+          <td>{#if r.module}{@const name = r.module.device}<button type="button" class="link" title="Otwórz urządzenie" onclick={() => mirror.openDevice(name)}>{name}</button>{/if}</td>
           <td>{r.module?.slot ?? ""}</td>
-          <td>{r.module ? moduleName(r.module) : "brak modułu"}</td>
-          <td>{r.channel ?? ""}</td>
+          <td>{#if r.module}<button type="button" class="link" title="Pokaż to wejście w module" onclick={() => mirror.openModule(r.address)}>{moduleName(r.module)}</button>{:else}brak modułu{/if}</td>
+          <td class="range">{r.module ? rangeOf(r.module) : ""}</td>
+          <td><b>{r.channel ?? ""}</b></td>
           <td>{mirror.tr(r.comment)}</td>
         </tr>
       {/each}
@@ -91,6 +96,23 @@
   }
   td button:hover:not(:disabled) {
     text-decoration: underline;
+  }
+  .stay {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+  .link {
+    color: var(--accent-text);
+  }
+  .range {
+    font-family: var(--font-mono);
+    white-space: nowrap;
+    color: var(--text-muted);
+  }
+  /* Another module begins here. */
+  .next td {
+    border-top: 2px solid var(--border-strong);
   }
   .address {
     font-family: var(--font-mono);

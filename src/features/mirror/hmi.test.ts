@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { alarmBit, operandOf } from "./hmi";
-import { channelOf, ioList, moduleOf, ioModules, parseAddress, withAddress } from "./io";
+import { channelOf, channelRows, ioList, moduleOf, ioModules, parseAddress, withAddress } from "./io";
 import { deviceFacts } from "./hardware";
 import { inLanguage } from "./texts";
 import { readable } from "./parameters";
@@ -59,6 +59,15 @@ describe("inputs and outputs", () => {
       ["b", null, null],
       ["c", "DQ", 0],
     ]);
+  });
+  it("stand in their module, also the free ones", () => {
+    const tag = { name: "a", address: "%Q10.1", type: "Bool", comment: "" };
+    const io = ioList([{ id: 7, body: { tags: [tag] } } as unknown as MirrorItem], [station]);
+    const rows = channelRows(io[0]!.module!.item, io);
+    expect(rows.map((r) => r.address)).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((n) => `%Q10.${n}`));
+    expect(rows[1]!.tags.map((t) => t.tag)).toEqual(["a"]);
+    const analog = channelRows({ ...station.device.items[1]!, typeName: "AI 4xU/I ST" }, []);
+    expect(analog.map((r) => r.address)).toEqual(["%IW20", "%IW22", "%IW24", "%IW26"]);
   });
   it("show their address beside a tag, and only there", () => {
     const address = (name: string) => (name === "Start" ? "%I1.0" : undefined);

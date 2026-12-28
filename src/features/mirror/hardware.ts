@@ -185,10 +185,12 @@ export function topology(devices: DeviceFacts[]): { nodes: TopologyNode[]; edges
   };
 }
 
-/** `%IB0…3` for a range of inputs or outputs. */
-export function addressText(a: { io: string; start: number; bits: number }): string {
+/** `I1.0 – I1.7` for the inputs of a module, and `IW20 – IW26` for analog ones. */
+export function addressText(a: { io: string; start: number; bits: number }, analog = false): string {
   if (a.start < 0 || !a.bits) return "";
   const letter = a.io === "Input" ? "I" : a.io === "Output" ? "Q" : a.io;
   const last = a.start + Math.ceil(a.bits / 8) - 1;
-  return last > a.start ? `${letter} ${a.start}…${last}` : `${letter} ${a.start}`;
+  if (analog) return last > a.start + 1 ? `${letter}W${a.start} – ${letter}W${last - 1}` : `${letter}W${a.start}`;
+  const bit = (a.bits - 1) % 8;
+  return a.bits > 1 ? `${letter}${a.start}.0 – ${letter}${last}.${bit}` : `${letter}${a.start}.0`;
 }

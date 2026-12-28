@@ -1,5 +1,5 @@
 /** Inputs and outputs: which module an address belongs to, and the list of all of them. */
-import { orderOf, type DeviceFacts } from "./hardware";
+import { addressText, orderOf, type DeviceFacts } from "./hardware";
 import type { MirrorHardware, MirrorItem } from "./types";
 
 export interface IoModule {
@@ -107,3 +107,45 @@ export function ioList(tables: MirrorItem[], devices: DeviceFacts[]): IoRow[] {
     .sort((a, b) => a.at.area.localeCompare(b.at.area) || a.at.byte - b.at.byte || (a.at.bit ?? 0) - (b.at.bit ?? 0))
     .map(({ at: _, ...row }) => row);
 }
+
+/** Modules whose channels are words. */
+export const isAnalog = (item: MirrorHardware) => /\b(AI|AQ|AO|AE|AA)\b/.test(item.typeName ?? "") || /^OrderNumber:6ES7 (13[45]|53[12]-7[KPLQNH])/.test(item.type);
+
+export interface ChannelRow {
+  /** `%I1.5` or `%IW20`. */
+  address: string;
+  channel: number;
+  tags: IoRow[];
+}
+
+const MOST_BITS = 64;
+
+/** Every input and output of a module, also those without a tag. */
+export function channelRows(item: MirrorHardware, io: IoRow[]): ChannelRow[] {
+  const all = new Map<string, ChannelRow & { at: PlcAddress }>();
+  const put = (address: string, channel: number) => {
+    const at = parseAddress(address)!;
+    const key = `${at.area}${at.byte}.${at.bit ?? ""}.${at.bits}`;
+    if (!all.has(key)) all.set(key, { address, channel, tags: [], at });
+    return all.get(key)!;
+  };
+  const analog = isAnalog(item);
+  const look = (part: MirrorHardware) => {
+    for (const a of part.addresses ?? []) {
+      const area = a.io === "Input" ? "I" : a.io === "Output" ? "Q" : "";
+      if (!area || a.start < 0) continue;
+      if (analog) for (let i = 0; i * 16 < a.bits; i++) put(`%${area}W${a.start + i * 2}`, i);
+      // A telegram or a safety module has far more bits than anyone wires.
+      else if (a.bits <= MOST_BITS) for (let i = 0; i < a.bits; i++) put(`%${area}${a.start + (i >> 3)}.${i % 8}`, i);
+    }
+    for (const inner of part.items ?? []) if (inner.builtIn) look(inner);
+  };
+  look(item);
+  for (const row of io) if (row.module?.item === item) put(row.address, row.channel ?? 0).tags.push(row);
+  return [...all.values()]
+    .sort((a, b) => a.at.area.localeCompare(b.at.area) || a.at.byte - b.at.byte || (a.at.bit ?? -1) - (b.at.bit ?? -1))
+    .map(({ at: _, ...row }) => row);
+}
+
+/** `I1.0 – I1.7` of the module that a row belongs to. */
+export const rangeOf = (m: IoModule) => addressText({ io: m.area === "I" ? "Input" : "Output", start: m.start, bits: m.bits }, isAnalog(m.item));

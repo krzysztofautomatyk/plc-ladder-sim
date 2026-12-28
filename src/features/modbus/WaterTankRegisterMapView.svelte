@@ -449,7 +449,7 @@
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: 4px;
-    overflow: auto;
+    overflow: clip;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   }
   table {

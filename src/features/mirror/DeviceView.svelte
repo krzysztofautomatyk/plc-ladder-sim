@@ -3,6 +3,8 @@
   import Icon from "../../shared/components/Icon.svelte";
   import DevicePicture from "./DevicePicture.svelte";
   import { addressText, KINDS, orderOf, parts } from "./hardware";
+  import { tick } from "svelte";
+  import { channelRows, isAnalog, moduleName } from "./io";
   import { mirror } from "./mirror.svelte";
   import { readable } from "./parameters";
   import Rail from "./Rail.svelte";
@@ -17,6 +19,12 @@
       : [],
   );
   const chosen = $derived(mirror.module && rows.some((r) => r.item === mirror.module) ? mirror.module : null);
+  const channels = $derived(chosen ? channelRows(chosen, mirror.io) : []);
+  // The input that one came for is brought into sight.
+  $effect(() => {
+    if (!mirror.channel || !channels.length) return;
+    void tick().then(() => document.querySelector(".aim")?.scrollIntoView({ block: "center" }));
+  });
   /** The chosen module with what is built into it, else the parts of the device that have something to tell. */
   const told = $derived((chosen ? [...parts([chosen])].map((p) => p.item) : rail.length > 1 ? [] : rows.map((r) => r.item)).map((item) => ({
     item,
@@ -35,9 +43,31 @@
       <p>{KINDS[facts.kind].name}{facts.order && facts.order !== facts.model ? ` · ${facts.order}` : ""}{facts.device.comment ? ` · ${facts.device.comment}` : ""}</p>
     </div>
   </div>
-  {#if rail.length > 1}<Rail modules={rail} {chosen} choose={(m) => (mirror.module = mirror.module === m ? null : m)} />
+  {#if rail.length > 1}<Rail modules={rail} {chosen} choose={(m) => {
+      mirror.channel = "";
+      mirror.module = mirror.module === m ? null : m;
+    }} />
   {:else}<div class="front"><DevicePicture model={facts.picture} size={220} /></div>{/if}
-  {#if chosen && !told.length}<p class="none pad">Moduł {chosen.name} nie ma parametrów w tym imporcie.</p>{/if}
+  {#if chosen && channels.length}
+    <section class="told">
+      <h2>Slot {chosen.position}: {chosen.name} [{moduleName({ device: "", item: chosen, slot: 0, area: "I", start: 0, bits: 0 })}]</h2>
+      <table class="tia-table">
+        <thead><tr><th>Kanał</th><th>Adres</th><th>Tag</th><th>Typ</th><th>Komentarz</th></tr></thead>
+        <tbody>
+          {#each channels as c (c.address)}
+            <tr class:aim={c.address === mirror.channel} class:free={!c.tags.length}>
+              <td>{c.channel}</td>
+              <td><code>{c.address.replace("%", "")}</code></td>
+              <td>{#each c.tags as t (t.tag)}<button type="button" class="link block" title="Pokaż w tabeli tagów" onclick={() => mirror.openTag(t.tag, t.item)}>{t.tag}</button>{:else}wolny{/each}</td>
+              <td>{c.tags[0]?.type ?? ""}</td>
+              <td>{c.tags.map((t) => mirror.tr(t.comment)).filter(Boolean).join("; ")}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </section>
+  {/if}
+  {#if chosen && !told.length && !channels.length}<p class="none pad">Moduł {chosen.name} nie ma parametrów w tym imporcie.</p>{/if}
   {#each told as t, i (i)}
     <section class="told">
       <h2>{t.item.name}{t.item.position < 1000 && rail.length > 1 ? `, slot ${t.item.position}` : ""}</h2>
@@ -98,8 +128,8 @@
           <tr class:inner={item.builtIn} class:picked={chosen === item} onclick={() => (mirror.module = item)}>
             <td style:padding-left="{10 + depth * 16}px">{#if item.software}<Icon name="cpu" size={12} />{/if} {item.name.trim() || "—"}</td>
             <td>{item.position < 1000 ? item.position : ""}</td>
-            <td><code>{(item.addresses ?? []).filter((a) => a.io === "Input").map(addressText).filter(Boolean).join(", ")}</code></td>
-            <td><code>{(item.addresses ?? []).filter((a) => a.io === "Output").map(addressText).filter(Boolean).join(", ")}</code></td>
+            <td><code>{(item.addresses ?? []).filter((a) => a.io === "Input").map((a) => addressText(a, isAnalog(item))).filter(Boolean).join(", ")}</code></td>
+            <td><code>{(item.addresses ?? []).filter((a) => a.io === "Output").map((a) => addressText(a, isAnalog(item))).filter(Boolean).join(", ")}</code></td>
             <td>{label(item.typeName)}</td>
             <td><code>{orderOf(item.type)}</code></td>
           </tr>
@@ -126,6 +156,20 @@
   }
   .inner td {
     color: var(--text-muted);
+  }
+  .aim td {
+    background: var(--s7-mark) !important;
+    color: var(--s7-mark-text);
+    font-weight: 700;
+  }
+  .aim .link {
+    color: inherit;
+  }
+  .free td {
+    color: var(--text-faint);
+  }
+  .block {
+    display: block;
   }
   .picked td {
     background: var(--accent-soft);

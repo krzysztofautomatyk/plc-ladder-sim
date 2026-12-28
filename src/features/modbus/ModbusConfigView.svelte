@@ -326,7 +326,7 @@
         </p>
       {/if}
 
-      <div class="tia-table-wrap" style="padding-top:0;overflow-x:auto">
+      <div class="tia-table-wrap" style="padding-top:0">
         <table class="tia-table">
           <thead>
             <tr>

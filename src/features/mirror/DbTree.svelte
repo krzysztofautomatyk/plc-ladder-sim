@@ -23,6 +23,7 @@
 
   const open = new SvelteSet<string>();
   let current = $state("");
+  let bar = $state(0);
   let search = $state("");
   let table = $state<HTMLElement>();
 
@@ -95,7 +96,7 @@
   }
 </script>
 
-<div class="bar">
+<div class="bar" bind:clientHeight={bar}>
   <nav aria-label="Położenie w strukturze">
     <button type="button" class="tia-btn" disabled={way.length < 2} title="Do rodzica (strzałka w lewo)" onclick={() => void show(way.at(-2)!.key)}>
       <Icon name="arrow-up" size={13} /> Rodzic
@@ -110,7 +111,7 @@
   <button type="button" class="tia-btn" disabled={!open.size} onclick={() => open.clear()}>Zwiń wszystko</button>
 </div>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div class="tia-table-wrap" bind:this={table} tabindex="0" role="region" aria-label="Zmienne" onkeydown={key}>
+<div class="tia-table-wrap" style:--head-top="{38 + bar}px" bind:this={table} tabindex="0" role="region" aria-label="Zmienne" onkeydown={key}>
   <table class="tia-table">
     <thead>
       <tr><th>Name</th><th>Data type</th><th>{startLabel}</th><th>Retain</th><th>Accessible</th><th>Writable</th><th>Visible</th><th>Setpoint</th><th>Comment</th></tr>
