@@ -14,6 +14,8 @@ export interface Pin {
   y: number;
   /** Operand beside the pin. */
   text: string;
+  /** The operand as it is drawn, for example with its address. */
+  shown: string;
   negated: boolean;
   open: boolean;
 }
@@ -28,7 +30,7 @@ export interface Placed {
   /** In the middle of the box, for example `&` or `MOVE`. */
   title: string;
   /** Above the box: instance or the operand of a coil. */
-  above: string[];
+  above: { text: string; shown: string }[];
   /** Below the title: data types. */
   note: string;
   left: Pin[];
@@ -125,7 +127,9 @@ export interface Ends {
   outs: Set<string>;
 }
 
-function pinsOf(part: MirrorPart, ends: Ends, ladder: boolean): Pick<Placed, "left" | "right" | "above"> {
+type Show = (text: string) => string;
+
+function pinsOf(part: MirrorPart, ends: Ends, ladder: boolean, show: Show): Pick<Placed, "left" | "right" | "above"> {
   const reads = part.reads ?? {};
   const writes = part.writes ?? {};
   const gate = part.name in GATES;
@@ -161,20 +165,21 @@ function pinsOf(part: MirrorPart, ends: Ends, ladder: boolean): Pick<Placed, "le
     label: label(name),
     y: 0,
     text: texts.join(", "),
+    shown: show(texts.join(", ")),
     negated: part.negated?.includes(name) ?? false,
     open: false,
   });
   const left = sortPins([...ins], part).map((n) => pin(n, reads[n] === undefined ? [] : [reads[n]!]));
   const right = sortPins([...outs], part).map((n) => pin(n, writes[n] ?? []));
-  return { left, right, above };
+  return { left, right, above: above.map((text) => ({ text, shown: show(text) })) };
 }
 
 const isContact = (part: MirrorPart, ladder: boolean) => ladder && ["Contact", "PContact", "NContact", "Not"].includes(part.name);
 const isCoil = (part: MirrorPart, ladder: boolean) =>
   ladder && ["Coil", "SCoil", "RCoil", "NegCoil", "PCoil", "NCoil", "Jump", "JumpNot", "Return", "TrCoil", "SvCoil", "IlCoil"].includes(part.name);
 
-function measure(part: MirrorPart, ends: Ends, ladder: boolean): Placed {
-  const { left, right, above } = pinsOf(part, ends, ladder);
+function measure(part: MirrorPart, ends: Ends, ladder: boolean, show: Show): Placed {
+  const { left, right, above } = pinsOf(part, ends, ladder, show);
   const base = { id: part.id, x: 0, y: 0, above, left, right, part, note: "" };
   if (isContact(part, ladder) || isCoil(part, ladder)) {
     for (const p of [...left, ...right]) {
@@ -201,9 +206,9 @@ function measure(part: MirrorPart, ends: Ends, ladder: boolean): Placed {
 }
 
 /** Texts beside a box need room in its column. */
-const beside = (pins: Pin[]) => Math.max(0, ...pins.map((p) => (p.text ? textWidth(p.text) + STUB + 6 : 0)));
+const beside = (pins: Pin[]) => Math.max(0, ...pins.map((p) => (p.shown ? textWidth(p.shown) + STUB + 6 : 0)));
 
-export function layoutGraph(graph: MirrorGraph, ladder = false): Layout {
+export function layoutGraph(graph: MirrorGraph, ladder = false, show: Show = (text) => text): Layout {
   const ends = new Map<number, Ends>();
   const of = (id: number) => {
     if (!ends.has(id)) ends.set(id, { ins: new Set(), outs: new Set() });
@@ -214,7 +219,7 @@ export function layoutGraph(graph: MirrorGraph, ladder = false): Layout {
     of(to).ins.add(into);
   }
   const boxes = new Map<number, Placed>();
-  for (const part of graph.parts) boxes.set(part.id, measure(part, of(part.id), ladder));
+  for (const part of graph.parts) boxes.set(part.id, measure(part, of(part.id), ladder, show));
   const wires = graph.wires.filter(([from, , to]) => (from === 0 || boxes.has(from)) && boxes.has(to));
 
   // Column: one more than the longest way from the left. A loop ends the search.
@@ -282,7 +287,7 @@ export function layoutGraph(graph: MirrorGraph, ladder = false): Layout {
   for (let i = 0; i < count; i++) {
     const own = all.filter((b) => column.get(b.id) === i);
     const room = Math.max(0, ...own.map((b) => beside(b.left)));
-    const over = Math.max(0, ...own.flatMap((b) => b.above.map((t) => (textWidth(t) - b.width) / 2)));
+    const over = Math.max(0, ...own.flatMap((b) => b.above.map((t) => (textWidth(t.shown) - b.width) / 2)));
     if (i) x += GAP;
     lane0[i] = x - 6;
     x += Math.max(room, over);

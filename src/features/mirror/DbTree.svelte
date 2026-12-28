@@ -146,7 +146,7 @@
             <td class="tick">{no.includes("w") ? "" : "✓"}</td>
             <td class="tick">{no.includes("v") ? "" : "✓"}</td>
             <td class="tick">{n.member.setpoint ? "✓" : ""}</td>
-            <td>{n.member.comment ?? ""}</td>
+            <td>{mirror.tr(n.member.comment)}</td>
           </tr>
         {/each}
       {/each}

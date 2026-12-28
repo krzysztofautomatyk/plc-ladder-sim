@@ -5,6 +5,8 @@
 //! - `bridge`: the worker in C# that talks to TIA Portal.
 //! - `mirror`: a whole project to look at: devices, networks, blocks of every language.
 //! - `pictures`: how the devices look, from the TIA Portal of the user and from GSD files.
+//! - `find`: searching an import, and the report about it.
+//! - `panel`: screens, tags and alarms of a panel.
 //! - `refs`: calls and uses in an imported project.
 //! - `sync`: what is different on the two sides, and one program out of both.
 //! - `access`: the group of Windows that TIA Portal asks for.
@@ -19,14 +21,16 @@ pub mod access;
 pub mod bridge;
 pub mod commands;
 pub mod export;
+pub mod find;
 pub mod import;
 pub mod mirror;
 pub mod model;
+pub mod panel;
 pub mod pictures;
 pub mod refs;
 pub mod service;
 pub mod sync;
-mod xml;
+pub(crate) mod xml;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]

@@ -28,6 +28,13 @@
     setTimeout(() => (lit = 0), 1800);
   });
 
+  // A tag that was looked for is brought into sight.
+  $effect(() => {
+    const name = head?.kind === "tags" && mirror.selected.match(/^"(.+)"$/)?.[1];
+    if (!name || !body) return;
+    void tick().then(() => document.querySelector(`[data-tag="${CSS.escape(name)}"]`)?.scrollIntoView({ block: "center" }));
+  });
+
   let search = $state("");
   let closed = $state<Record<number, boolean>>({});
   let zoom = $state(1);
@@ -74,11 +81,11 @@
         {#if head.language && head.language !== "DB"}<span class="chip">{head.language}</span>{/if}
       </h1>
       <p>
-        {body?.title || ""}
+        {mirror.tr(body?.title)}
         {#each facts as [key, value], i (key)}{i || body?.title ? " · " : ""}{FACTS[key]}:
           {#if key === "InstanceOfName" && mirror.byName.has(value.toLowerCase())}<button type="button" class="link" onclick={() => mirror.goTo(value)}>{value}</button>{:else}{LAYOUT[value] ?? value}{/if}{/each}
       </p>
-      {#if body?.comment}<p class="comment">{body.comment}</p>{/if}
+      {#if body?.comment}<p class="comment">{mirror.tr(body.comment)}</p>{/if}
     </div>
     {#if code}
       <div class="tia-actions">
@@ -111,8 +118,8 @@
           <thead><tr><th>Name</th><th>{head.kind === "watch" ? "Display format" : "Data type"}</th><th>Address</th><th>Comment</th></tr></thead>
           <tbody>
             {#each body.tags ?? [] as t, i (i)}
-              <tr>
-                <td>{t.name}{#if t.constant}<span class="chip">stała</span>{/if}</td><td>{t.type}</td><td><code>{t.address}</code></td><td>{t.comment}</td>
+              <tr class:chosen={mirror.selected === `"${t.name}"`} data-tag={t.name}>
+                <td>{#if head.kind === "tags" && !t.constant}<button type="button" class="tag" title="Zaznacz wszędzie" onclick={() => mirror.select(`"${t.name}"`)}>{t.name}</button>{:else}{t.name}{/if}{#if t.constant}<span class="chip">stała</span>{/if}</td><td>{t.type}</td><td>{#if mirror.moduleAt(t.address)}<button type="button" class="link" title="Pokaż moduł" onclick={() => mirror.openModule(t.address)}><code>{t.address}</code></button>{:else}<code>{t.address}</code>{/if}</td><td>{mirror.tr(t.comment)}</td>
               </tr>
             {/each}
           </tbody>
@@ -143,11 +150,11 @@
         <button type="button" class="net-head" aria-expanded={!closed[number]} onclick={() => (closed = { ...closed, [number]: !closed[number] })}>
           <span class:shut={closed[number]}><Icon name="chevron-down" size={12} /></span>
           <strong>Network {number}:</strong>
-          <span class="net-title">{net.title}</span>
+          <span class="net-title">{mirror.tr(net.title)}</span>
           <span class="chip">{net.language}</span>
         </button>
         {#if !closed[number]}
-          {#if net.comment}<p class="net-comment">{net.comment}</p>{/if}
+          {#if net.comment}<p class="net-comment">{mirror.tr(net.comment)}</p>{/if}
           <div class="canvas" style:zoom>
             {#if net.graph}
               {#each net.graph.labels ?? [] as label (label)}<p class="label">{label}:</p>{/each}
@@ -176,6 +183,21 @@
   }
   .lit {
     outline: 3px solid var(--s7-mark);
+  }
+  .chosen td {
+    background: var(--s7-mark);
+    color: var(--s7-mark-text);
+  }
+  .tag {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .tag:hover {
+    text-decoration: underline;
   }
   .number {
     font-family: var(--font-mono);

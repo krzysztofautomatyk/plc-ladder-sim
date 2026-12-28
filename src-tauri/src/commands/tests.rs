@@ -58,7 +58,14 @@ const STATE_CHANGING: [&str; 39] = [
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 59] = [
+const OTHER: [&str; 66] = [
+    "tia_mirror_cancel",
+    "tia_mirror_search",
+    "tia_mirror_problems",
+    "tia_mirror_tags",
+    "tia_mirror_panels",
+    "tia_mirror_alarms",
+    "save_workbook",
     "tia_mirror_calls",
     "tia_mirror_uses",
     "tia_pictures",

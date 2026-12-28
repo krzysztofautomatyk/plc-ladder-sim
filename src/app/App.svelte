@@ -56,6 +56,8 @@
   import UnsavedChangesDialog from "./UnsavedChangesDialog.svelte";
   import QuitDialog from "./QuitDialog.svelte";
   import ProjectNavigator from "./ProjectNavigator.svelte";
+  import { tabOrder } from "./tabOrder.svelte";
+  import ContextMenu, { type MenuRequest } from "../shared/components/ContextMenu.svelte";
   import { projectFiles } from "./projectFiles.svelte";
   import Icon, { type IconName } from "../shared/components/Icon.svelte";
   import {
@@ -332,8 +334,66 @@
         closable: true,
       });
     }
-    return list;
+    return tabOrder.sort(list);
   });
+  $effect.pre(() => tabOrder.open(plc.activeProjectId ?? ""));
+
+  // ── Order, pins and the menu of the tabs ──────────────────────────────────
+  let tabMenu = $state.raw<MenuRequest | null>(null);
+  let draggedTab = $state("");
+  let dropAt = $state<{ key: string; behind: boolean } | null>(null);
+  let lastClosed: TabItem[] = [];
+
+  function shut(list: TabItem[]) {
+    // The open one last, so that its neighbour is not shown for a moment.
+    for (const tab of [...list].sort((a, b) => Number(tabActive(a)) - Number(tabActive(b)))) closeTab(null, tab);
+  }
+
+  function reopenLast() {
+    const tab = lastClosed.pop();
+    if (tab) activateTab(tab);
+  }
+
+  function showTabMenu(e: MouseEvent, tab: TabItem) {
+    e.preventDefault();
+    e.stopPropagation();
+    const at = tabs.findIndex((t) => t.key === tab.key);
+    const free = (list: TabItem[]) => list.filter((t) => t.closable && !tabOrder.isPinned(t.key));
+    const others = free(tabs.filter((t) => t.key !== tab.key));
+    const right = free(tabs.slice(at + 1));
+    const pinned = tabOrder.isPinned(tab.key);
+    tabMenu = {
+      x: e.clientX,
+      y: e.clientY,
+      label: tab.label,
+      sections: [
+        { items: [{ label: pinned ? "Odepnij" : "Przypnij", run: () => tabOrder.pin(tab.key, !pinned) }] },
+        {
+          items: [
+            { label: "Zamknij", keys: "środkowy przycisk", disabled: !tab.closable, run: () => closeTab(null, tab) },
+            { label: "Zamknij pozostałe", disabled: !others.length, run: () => shut(others) },
+            { label: "Zamknij po prawej", disabled: !right.length, run: () => shut(right) },
+            { label: "Zamknij wszystkie", disabled: !free(tabs).length, run: () => shut(free(tabs)) },
+          ],
+        },
+        { items: [{ label: "Otwórz ostatnio zamkniętą", keys: withModShift("T"), disabled: !lastClosed.length, run: reopenLast }] },
+      ],
+    };
+  }
+
+  function overTab(e: DragEvent, tab: TabItem) {
+    if (!draggedTab) return;
+    e.preventDefault();
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    dropAt = { key: tab.key, behind: e.clientX > box.left + box.width / 2 };
+  }
+
+  function dropTab(e: DragEvent) {
+    e.preventDefault();
+    if (draggedTab && dropAt) tabOrder.move(tabs.map((t) => t.key), draggedTab, dropAt.key, dropAt.behind);
+    draggedTab = "";
+    dropAt = null;
+  }
 
   function tabActive(tab: TabItem): boolean {
     if (tab.kind === "program") return plc.view === "ladder" && plc.activeProgramId === tab.id;
@@ -364,9 +424,10 @@
     }
   }
 
-  function closeTab(e: MouseEvent, tab: TabItem) {
-    e.stopPropagation();
+  function closeTab(e: MouseEvent | null, tab: TabItem) {
+    e?.stopPropagation();
     if (!tab.closable) return;
+    lastClosed = [...lastClosed.filter((t) => t.key !== tab.key).slice(-19), tab];
     if (tab.kind === "mirror") return mirror.close(tab.id);
     closedTabs = [...closedTabs, tab.key];
     if (tabActive(tab)) {
@@ -480,6 +541,11 @@
       quitOpen = true;
       return;
     }
+    if (mod && e.shiftKey && e.key.toLowerCase() === "t") {
+      e.preventDefault();
+      reopenLast();
+      return;
+    }
     if (mod && e.key.toLowerCase() === "s") {
       e.preventDefault();
       openMenu = null;
@@ -491,7 +557,8 @@
       if (plc.activeProjectId !== null) {
         e.preventDefault();
         openMenu = null;
-        usageSearchOpen = true;
+        if (plc.view === "mirror" && mirror.index) mirror.searching = true;
+        else usageSearchOpen = true;
       }
       return;
     }
@@ -1308,12 +1375,36 @@
       }} />
 
       {#if hasActiveProject}
-        <div class="editor-tabs" role="tablist" aria-label="Open editors">
+        <div
+          class="editor-tabs"
+          role="tablist"
+          tabindex="-1"
+          aria-label="Open editors"
+          onwheel={(e) => {
+            if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY;
+          }}
+        >
           {#each tabs as tab (tab.key)}
             <div
               role="tab"
               class="editor-tab"
               class:active={tabActive(tab)}
+              class:pinned={tabOrder.isPinned(tab.key)}
+              class:dragged={draggedTab === tab.key}
+              class:drop-before={dropAt?.key === tab.key && !dropAt.behind && draggedTab !== tab.key}
+              class:drop-behind={dropAt?.key === tab.key && dropAt.behind && draggedTab !== tab.key}
+              draggable="true"
+              ondragstart={(e) => {
+                draggedTab = tab.key;
+                e.dataTransfer?.setData("text/plain", tab.label);
+              }}
+              ondragover={(e) => overTab(e, tab)}
+              ondrop={dropTab}
+              ondragend={() => ((draggedTab = ""), (dropAt = null))}
+              oncontextmenu={(e) => showTabMenu(e, tab)}
+              onauxclick={(e) => {
+                if (e.button === 1) closeTab(e, tab);
+              }}
               aria-selected={tabActive(tab)}
               tabindex="0"
               title={tab.label}
@@ -1329,7 +1420,20 @@
               <span class="tab-ico"><Icon name={tab.icon} size={13} /></span>
               <span class="tab-label">{tab.label}</span>
               {#if tab.dirty}<span class="tab-dot" title="Unsaved edits"></span>{/if}
-              {#if tab.closable}
+              {#if tabOrder.isPinned(tab.key)}
+                <button
+                  type="button"
+                  class="tab-close"
+                  aria-label={`Odepnij ${tab.label}`}
+                  title="Przypięta. Kliknij, aby odpiąć"
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    tabOrder.pin(tab.key, false);
+                  }}
+                >
+                  <Icon name="pin" size={11} />
+                </button>
+              {:else if tab.closable}
                 <button
                   type="button"
                   class="tab-close"
@@ -1518,6 +1622,8 @@
     <span class="status-item clock">{clockText(clockNow)}</span>
   </footer>
 </div>
+
+{#if tabMenu}<ContextMenu {...tabMenu} onClose={() => (tabMenu = null)} />{/if}
 
 {#if plc.message && toastVisible}
   <div class="toast-message" role="status" title={plc.message}>

@@ -1,7 +1,17 @@
 /**
  * Tauri IPC helpers + browser mock fallback.
  */
-import type { DevicePicture, GsdFacts, MirrorCall, MirrorIndex, MirrorItem, MirrorUse } from "../../features/mirror/types";
+import type {
+  DevicePicture,
+  GsdFacts,
+  MirrorCall,
+  MirrorChanges,
+  MirrorHit,
+  MirrorIndex,
+  MirrorItem,
+  MirrorProblem,
+  MirrorUse,
+} from "../../features/mirror/types";
 import type {
   AppInfo,
   AuditEntry,
@@ -217,6 +227,22 @@ function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): CommandRes
   return { ok: true, data: null as T };
 }
 
+/** What to read of a whole project of TIA Portal. */
+export interface TiaScope {
+  compile: boolean;
+  hardware: boolean;
+  drives: boolean;
+  panels: boolean;
+  /** An import from before: only what has changed since then is read. */
+  before: string;
+}
+
+export interface ReadProject {
+  id: string;
+  mirror: MirrorIndex;
+  changes: MirrorChanges | null;
+}
+
 export const api = {
   updateProgram: (program: LadderProgram) =>
     invoke<ProgramInfo>("update_program", { program }),
@@ -323,8 +349,19 @@ export const api = {
   tiaImport: (target: TiaTarget, compile: boolean) =>
     invoke<TiaImport>("tia_import", { target, compile }),
   /** Devices, networks and all blocks: of a running TIA Portal, or of a project file. */
-  tiaMirror: (origin: { processId: number; version: number; path: string }, compile: boolean) =>
-    invoke<{ id: string; mirror: MirrorIndex }>("tia_mirror", { origin, compile }),
+  tiaMirror: (origin: { processId: number; version: number; path: string }, scope: TiaScope) =>
+    invoke<ReadProject>("tia_mirror", { origin, scope }),
+  tiaMirrorCancel: () => invoke<boolean>("tia_mirror_cancel"),
+  tiaMirrorSearch: (id: string, wanted: string, language: string) =>
+    invoke<MirrorHit[]>("tia_mirror_search", { id, wanted, language }),
+  tiaMirrorProblems: (id: string) => invoke<MirrorProblem[]>("tia_mirror_problems", { id }),
+  /** The PLC tag tables with their content. */
+  tiaMirrorTags: (id: string) => invoke<MirrorItem[]>("tia_mirror_tags", { id }),
+  tiaMirrorPanels: (id: string, operand: string) => invoke<MirrorHit[]>("tia_mirror_panels", { id, operand }),
+  /** Asks for the workbook with the alarms of a panel; `null` when the user gives up. */
+  tiaMirrorAlarms: (id: string, panel: string) => invoke<ReadProject | null>("tia_mirror_alarms", { id, panel }),
+  saveWorkbook: (name: string, sheets: { name: string; rows: string[][] }[]) =>
+    invoke<string | null>("save_workbook", { name, sheets }),
   tiaMirrorIndex: (id: string) => invoke<MirrorIndex>("tia_mirror_index", { id }),
   tiaMirrorCalls: (id: string) => invoke<MirrorCall[]>("tia_mirror_calls", { id }),
   tiaMirrorUses: (id: string, operand: string, inside: number | null) =>

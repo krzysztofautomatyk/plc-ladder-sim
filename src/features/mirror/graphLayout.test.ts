@@ -50,9 +50,9 @@ describe("a network of FBD", () => {
   it("has the signs and names of TIA Portal", () => {
     expect(plan.boxes.map((b) => b.title)).toEqual(["&", ">=1", "=", "Silnik", "=="]);
     expect(box(plan.boxes, 5).note).toBe("Int");
-    expect(box(plan.boxes, 3).above).toEqual(["#q"]);
+    expect(box(plan.boxes, 3).above.map((a) => a.text)).toEqual(["#q"]);
     const call = box(plan.boxes, 4);
-    expect(call.above).toEqual(['"Silnik_DB"']);
+    expect(call.above.map((a) => a.text)).toEqual(['"Silnik_DB"']);
     // A pin that nothing is connected to is still a part of the call.
     expect(call.left.map((p) => p.label)).toEqual(["EN", "On", "Czas"]);
     expect(call.right.map((p) => [p.label, p.text])).toEqual([["ENO", ""], ["Run", '"Q1"']]);

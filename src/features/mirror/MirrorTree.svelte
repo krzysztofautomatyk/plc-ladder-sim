@@ -59,6 +59,20 @@
       parts: PARTS.map((p) => ({ ...p, tree: tree(cpu.items.filter((i) => i.kind === p.kind)) })).filter((p) => p.tree.count),
     })),
   );
+  const PANEL_PARTS: { kinds: MirrorItem["kind"][]; label: string; icon: IconName }[] = [
+    { kinds: ["screen", "popup", "template"], label: "Screens", icon: "monitor" },
+    { kinds: ["hmitags"], label: "HMI tags", icon: "tag" },
+    { kinds: ["alarms"], label: "HMI alarms", icon: "warning" },
+    { kinds: ["textlist"], label: "Text lists", icon: "file" },
+    { kinds: ["connection"], label: "Connections", icon: "swap" },
+  ];
+  const panels = $derived(
+    (mirror.index?.panels ?? []).map((panel, i) => ({
+      key: `hmi${i}`,
+      label: panel.device && panel.device !== panel.name ? `${panel.device} – ${panel.name}` : panel.name,
+      parts: PANEL_PARTS.map((p) => ({ ...p, tree: tree(panel.items.filter((item) => p.kinds.includes(item.kind))) })).filter((p) => p.tree.count),
+    })),
+  );
   const UNGROUPED = "Ungrouped devices";
   const groups = $derived.by(() => {
     const all = new Map<string, typeof mirror.devices>();
@@ -72,7 +86,7 @@
   });
   const ICONS: Record<string, IconName> = { OB: "file", FB: "layers", FC: "layers", DB: "table", UDT: "grid" };
   const icon = (item: MirrorItem): IconName =>
-    item.error || item.protected ? "lock" : (ICONS[kindOf(item)] ?? (item.kind === "watch" ? "eye" : "table"));
+    item.error || item.protected ? "lock" : (ICONS[kindOf(item)] ?? (item.kind === "watch" ? "eye" : (PANEL_PARTS.find((p) => p.kinds.includes(item.kind))?.icon ?? "table")));
   const active = (key: string) => plc.view === "mirror" && mirror.active === key;
 </script>
 
@@ -124,6 +138,8 @@
       {@render leaf("net", "Devices & networks", 1, "wifi", String(mirror.devices.length), "", "Podsieci i urządzenia", () => mirror.open({ key: "net", label: "Devices & networks" }))}
       {@render leaf("topology", "Topology", 1, "swap", "", "", "Kable między portami", () => mirror.open({ key: "topology", label: "Topology" }))}
       {@render leaf("gsd", "GSD files", 1, "file", "", "", "Opisy urządzeń innych producentów", () => mirror.open({ key: "gsd", label: "GSD files" }))}
+      {@render leaf("io", "Lista I/O", 1, "table", String(mirror.io.length || ""), "", "Wejścia i wyjścia z modułami, także do Excela", () => mirror.open({ key: "io", label: "Lista I/O" }))}
+      {@render leaf("report", "Raport problemów", 1, "warning", "", "", "Podwójne zapisy, nieużywane bloki i tagi", () => mirror.open({ key: "report", label: "Raport problemów" }))}
       {#each cpus as { cpu, parts }, i (cpu.name)}
         {@const key = i ? `plc${i}` : "plc"}
         {@render row(key, `${cpu.name} [${cpu.type}]`, 1, "cpu", "")}
@@ -133,6 +149,17 @@
             {@render row(`${key}/${p.key}`, p.label, 2, p.icon, String(p.tree.count))}
             {#if isOpen(`${key}/${p.key}`)}{@render inside(p.tree, `${key}/${p.key}`, 3)}{/if}
           {/each}
+        {/if}
+      {/each}
+      {#each panels as p (p.key)}
+        {#if !wanted || p.parts.length}
+          {@render row(p.key, p.label, 1, "monitor", "HMI")}
+          {#if isOpen(p.key)}
+            {#each p.parts as part (part.label)}
+              {@render row(`${p.key}/${part.label}`, part.label, 2, part.icon, String(part.tree.count))}
+              {#if isOpen(`${p.key}/${part.label}`)}{@render inside(part.tree, `${p.key}/${part.label}`, 3)}{/if}
+            {/each}
+          {/if}
         {/if}
       {/each}
       {#each groups as [group, list] (group)}

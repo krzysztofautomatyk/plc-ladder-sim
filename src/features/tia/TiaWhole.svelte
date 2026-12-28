@@ -6,11 +6,16 @@
   import { projectFiles } from "../../app/projectFiles.svelte";
   import { api } from "../../shared/lib/api";
   import { mirror } from "../mirror/mirror.svelte";
+  import { refreshImport } from "./refresh";
 
   const sessions = $derived((tia.status?.sessions ?? []).filter((s) => s.project));
   let chosen = $state<number | "file" | null>(null);
   let file = $state("");
   let compile = $state(true);
+  let panels = $state(true);
+  let drives = $state(false);
+  let hardware = $state(false);
+  let panelsAgain = $state(false);
   const source = $derived(chosen ?? sessions[0]?.processId ?? "file");
   const busy = $derived(!!tia.busy);
   const siemens = $derived(plc.controller === "siemens");
@@ -33,13 +38,26 @@
     const session = sessions.find((s) => s.processId === source);
     const origin = session ? { processId: session.processId, version: session.version, path: "" } : { processId: 0, version: 0, path: file };
     // A project that is open in TIA Portal belongs to the user; compiling would change it.
-    const found = await tia.readWhole(origin, compile);
+    const found = await tia.readWhole(origin, { compile, hardware: true, drives, panels, before: "" });
     if (!found) return;
     if (fresh || !siemens) await plc.newProject(found.mirror.name, "siemens");
     mirror.take(found.id, found.mirror);
   }
 </script>
 
+{#if mirror.index?.path}
+  <section class="card">
+    <h2><Icon name="refresh" size={15} /> Odśwież „{mirror.index.name}”</h2>
+    <p>Pobiorę tylko bloki zmienione od ostatniego importu ({new Date(mirror.index.readAt).toLocaleString()}). Reszta zostaje.</p>
+    <label class="check"><input type="checkbox" bind:checked={hardware} disabled={busy} /> <span>Odczytaj też urządzenia i sieci</span></label>
+    <label class="check"><input type="checkbox" bind:checked={panelsAgain} disabled={busy} /> <span>Odczytaj też panele HMI, około 3 minuty na panel</span></label>
+    <div class="row">
+      <button type="button" class="tia-btn tia-btn-primary" disabled={busy} onclick={() => void refreshImport(hardware, panelsAgain)}>
+        <Icon name="refresh" size={14} /> Odśwież zmienione
+      </button>
+    </div>
+  </section>
+{/if}
 <section class="card">
   <h2><span class="number">1</span> Skąd importować</h2>
   {#each sessions as s (s.processId)}
@@ -86,6 +104,11 @@
       Skompiluj bloki, których TIA Portal bez tego nie wyda.
       {source === "file" ? "Plik na dysku się nie zmieni." : "Otwarty projekt może być potem niezapisany; o zapisie decydujesz w TIA Portal."}
     </span>
+  </label>
+  <label class="check"><input type="checkbox" bind:checked={panels} disabled={busy} /> <span>Ekrany, zmienne i listy tekstów paneli HMI, około 3 minuty na panel</span></label>
+  <label class="check">
+    <input type="checkbox" bind:checked={drives} disabled={busy} />
+    <span>Dane napędów (silnik, rampy, limity). TIA Portal otwiera każdy napęd osobno, więc trwa to kilkanaście sekund na sztukę.</span>
   </label>
   <div class="row">
     {#if siemens}

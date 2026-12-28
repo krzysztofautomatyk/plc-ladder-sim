@@ -3,9 +3,11 @@
 
 use super::bridge::{self, Installation, TiaError};
 use super::export::{export, Block, BlockKind, Package, TagOut, Target};
+use super::find::{self, Hit, Problem};
 use super::import::{import, Imported, Tree};
-use super::mirror::{self, Item, Mirror};
+use super::mirror::{self, Changes, Item, Mirror};
 use super::model::{keys, Finding, Findings, Level, Project, Unit, UnitKind};
+use super::panel;
 use super::pictures::{self, Catalogue, Gsd, GsdFacts, Picture};
 use super::refs;
 use super::sync::{self, Row, Side};
@@ -148,11 +150,27 @@ pub struct Origin {
     pub path: String,
 }
 
+/// What to read of a whole project.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Scope {
+    /// Compile the blocks that TIA Portal does not hand out otherwise.
+    pub compile: bool,
+    pub hardware: bool,
+    /// Motor data and limits of the drives; slow, because each drive is opened for it.
+    pub drives: bool,
+    pub panels: bool,
+    /// An import from before: only what has changed since then is read.
+    pub before: String,
+}
+
 /// A mirror that was read, and the name of its file.
 #[derive(Debug, Clone, Serialize)]
 pub struct Archived {
     pub id: String,
     pub mirror: Mirror,
+    /// What is different from the import before.
+    pub changes: Option<Changes>,
 }
 
 /// Limit of an archive that is unpacked: a file must not fill the memory.
@@ -168,6 +186,8 @@ pub struct TiaService {
     busy: Mutex<()>,
     /// File of the project that was made last.
     created: Mutex<Option<PathBuf>>,
+    /// The folder of a reading that is under way.
+    reading: Mutex<Option<PathBuf>>,
     /// The mirror that was opened last.
     mirror: Mutex<Option<(String, Arc<Mirror>)>>,
     /// Where the drawings of the devices are; read once, because it takes seconds.
@@ -261,6 +281,24 @@ fn tree_of(answer: Option<&Value>) -> Tree {
         }
     }
     tree
+}
+
+/// Alarms came from a file of the user and not from TIA Portal, so a new reading keeps them.
+fn keep_alarms(before: &Mirror, found: &mut Mirror) {
+    let mut next = found.items().map(|i| i.id).max().unwrap_or_default() + 1;
+    for panel in &mut found.panels {
+        let old = before.panels.iter().find(|p| p.name == panel.name);
+        let alarms = old.into_iter().flat_map(|p| &p.items);
+        for item in alarms.filter(|i| i.kind == "alarms") {
+            if !panel.items.iter().any(|i| i.kind == "alarms") {
+                panel.items.push(Item {
+                    id: next,
+                    ..item.clone()
+                });
+                next += 1;
+            }
+        }
+    }
 }
 
 /// The GSD files that the devices need, from the project or from the installed ones.
@@ -704,12 +742,12 @@ impl TiaService {
 
     // -- a whole project -----------------------------------------------------------
 
-    /// Reads devices, networks and all blocks, and keeps them in a file of their own.
-    /// `compile` lets TIA Portal compile first; a file is never saved.
+    /// Reads devices, networks and all blocks, and keeps them in a file of their own. A
+    /// project file is never saved.
     pub fn mirror(
         &self,
         origin: &Origin,
-        compile: bool,
+        scope: &Scope,
         stage: &dyn Fn(&str),
     ) -> Outcome<Archived> {
         let _turn = self.turn()?;
@@ -717,12 +755,29 @@ impl TiaService {
             "" => origin.version,
             path => version_of(Path::new(path))?,
         };
+        let before = match scope.before.as_str() {
+            "" => None,
+            id => Some(self.mirrored(id)?),
+        };
+        let mut known = Vec::new();
+        for cpu in before.iter().flat_map(|m| &m.cpus) {
+            for item in cpu.items.iter().filter(|i| !i.stamp.is_empty()) {
+                // One that was refused deserves another try.
+                if item.body.is_some() {
+                    let key = mirror::stamp_key(&cpu.name, item);
+                    known.push(json!({"key": key, "stamp": item.stamp}));
+                }
+            }
+        }
         let folder = work_folder()?;
+        *self.reading.lock() = Some(folder.clone());
         let request = json!({
             "command": "everything", "processId": origin.process_id, "path": origin.path.trim(),
-            "folder": folder, "compile": compile,
+            "folder": folder, "compile": scope.compile, "hardware": scope.hardware,
+            "drives": scope.drives, "hmi": scope.panels, "known": known,
         });
         let answer = self.call(version, request, stage);
+        *self.reading.lock() = None;
         let read = |file: &str| {
             // Only names that the worker makes: digits and `.xml`.
             let digits = file.trim_end_matches(".xml");
@@ -731,14 +786,25 @@ impl TiaService {
             }
             std::fs::read_to_string(folder.join(file)).map_err(|e| e.to_string())
         };
-        let found = answer.map(|answer| mirror::build(&answer, &read, stage));
+        let found = answer.map(|answer| mirror::build(&answer, before.as_deref(), &read, stage));
         let _ = std::fs::remove_dir_all(&folder);
         let mut found = found?;
         found.read_at = Utc::now().to_rfc3339();
         stage("gsd");
         found.gsd = gsd_files(&found);
+        if let Some(before) = &before {
+            keep_alarms(before, &mut found);
+        }
         stage("keep");
-        self.keep(found)
+        let changes = before.map(|b| mirror::changes(&b, &found));
+        let kept = self.keep(found)?;
+        Ok(Archived { changes, ..kept })
+    }
+
+    /// Asks a reading to stop. TIA Portal ends the step that it is at, and nothing is kept.
+    pub fn cancel(&self) -> bool {
+        let folder = self.reading.lock().clone();
+        folder.is_some_and(|f| std::fs::write(f.join("cancel"), b"").is_ok())
     }
 
     pub(crate) fn keep(&self, mirror: Mirror) -> Outcome<Archived> {
@@ -757,34 +823,59 @@ impl TiaService {
         write().map_err(on_disk)?;
         let index = mirror.index();
         *self.mirror.lock() = Some((id.clone(), Arc::new(mirror)));
-        Ok(Archived { id, mirror: index })
+        Ok(Archived {
+            id,
+            mirror: index,
+            changes: None,
+        })
     }
 
-    fn mirrored(&self, id: &str) -> Outcome<Arc<Mirror>> {
-        let mut open = self.mirror.lock();
-        if let Some((known, mirror)) = open.as_ref() {
-            if known == id {
-                return Ok(Arc::clone(mirror));
-            }
+    /// Adds the alarms of a workbook to a panel, or to the first one when none is named.
+    pub fn add_alarms(&self, id: &str, panel: &str, data: &[u8]) -> Outcome<Archived> {
+        let bad = |e: String| TiaError::new("BAD_FILE", e);
+        let sheets = crate::xlsx::read(data).map_err(bad)?;
+        let mut mirror = Mirror::clone(self.mirrored(id)?.as_ref());
+        let culture = mirror.languages.first().cloned().unwrap_or_default();
+        let tags = panel::alarms(&sheets, &culture);
+        if tags.is_empty() {
+            return Err(bad("there are no alarms with a trigger tag in it".into()));
         }
-        let gone = |e: String| TiaError::new("NO_MIRROR", e);
-        if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(gone("this is no name of an imported project".into()));
-        }
-        let path = self.folder("tia-mirror")?.join(format!("{id}.json.gz"));
-        let file = std::fs::File::open(path).map_err(|e| gone(e.to_string()))?;
-        let mut text = Vec::new();
-        flate2::read::GzDecoder::new(file)
-            .take(MAX_ARCHIVE)
-            .read_to_end(&mut text)
-            .map_err(|e| gone(e.to_string()))?;
-        let mirror: Mirror = serde_json::from_slice(&text).map_err(|e| gone(e.to_string()))?;
-        if mirror.format != mirror::FORMAT {
-            return Err(gone("it was made by another version".into()));
-        }
-        let mirror = Arc::new(mirror);
-        *open = Some((id.to_string(), Arc::clone(&mirror)));
-        Ok(mirror)
+        let next = mirror.items().map(|i| i.id).max().unwrap_or_default() + 1;
+        let place = mirror.panels.iter().position(|p| p.name == panel);
+        let Some(target) = mirror.panels.get_mut(place.unwrap_or_default()) else {
+            return Err(bad("the import has no panel".into()));
+        };
+        target.items.retain(|i| i.kind != "alarms");
+        target.items.push(Item {
+            id: next,
+            kind: "alarms".into(),
+            name: "HMI alarms".into(),
+            body: Some(mirror::Body {
+                tags,
+                ..mirror::Body::default()
+            }),
+            ..Item::default()
+        });
+        self.keep(mirror)
+    }
+
+    pub fn search(&self, id: &str, wanted: &str, language: &str) -> Outcome<Vec<Hit>> {
+        Ok(find::search(self.mirrored(id)?.as_ref(), wanted, language))
+    }
+
+    pub fn problems(&self, id: &str) -> Outcome<Vec<Problem>> {
+        Ok(find::problems(self.mirrored(id)?.as_ref()))
+    }
+
+    pub fn on_panels(&self, id: &str, operand: &str) -> Outcome<Vec<Hit>> {
+        Ok(find::on_panels(self.mirrored(id)?.as_ref(), operand))
+    }
+
+    /// The tables of tags of all CPUs, for the addresses beside the operands.
+    pub fn plc_tags(&self, id: &str) -> Outcome<Vec<Item>> {
+        let mirror = self.mirrored(id)?;
+        let all = mirror.cpus.iter().flat_map(|c| &c.items);
+        Ok(all.filter(|i| i.kind == "tags").cloned().collect())
     }
 
     /// The file of an import as it is on the disk, for a project file.
@@ -857,6 +948,33 @@ impl TiaService {
     }
 
     /// The list of everything that was read, without the contents of the blocks.
+    fn mirrored(&self, id: &str) -> Outcome<Arc<Mirror>> {
+        let mut open = self.mirror.lock();
+        if let Some((known, mirror)) = open.as_ref() {
+            if known == id {
+                return Ok(Arc::clone(mirror));
+            }
+        }
+        let gone = |e: String| TiaError::new("NO_MIRROR", e);
+        if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(gone("this is no name of an imported project".into()));
+        }
+        let path = self.folder("tia-mirror")?.join(format!("{id}.json.gz"));
+        let file = std::fs::File::open(path).map_err(|e| gone(e.to_string()))?;
+        let mut text = Vec::new();
+        flate2::read::GzDecoder::new(file)
+            .take(MAX_ARCHIVE)
+            .read_to_end(&mut text)
+            .map_err(|e| gone(e.to_string()))?;
+        let mirror: Mirror = serde_json::from_slice(&text).map_err(|e| gone(e.to_string()))?;
+        if mirror.format != mirror::FORMAT {
+            return Err(gone("it was made by another version".into()));
+        }
+        let mirror = Arc::new(mirror);
+        *open = Some((id.to_string(), Arc::clone(&mirror)));
+        Ok(mirror)
+    }
+
     pub fn mirror_index(&self, id: &str) -> Outcome<Mirror> {
         Ok(self.mirrored(id)?.index())
     }
@@ -1188,7 +1306,7 @@ pub fn compare(sent: &Project, back: &Project) -> Value {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod mirror_tests {
     use super::*;
 
@@ -1211,6 +1329,56 @@ mod mirror_tests {
             assert_eq!(again.mirror_index(bad).unwrap_err().code, "NO_MIRROR");
         }
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn alarms_of_a_workbook_stay_after_a_new_reading() {
+        let folder = std::env::temp_dir().join(format!("plc-alarms-{}", uuid::Uuid::new_v4()));
+        let service = TiaService::default();
+        service.open(folder.clone());
+        let panel = mirror::Panel {
+            name: "HMI_1".into(),
+            ..mirror::Panel::default()
+        };
+        let mirror = Mirror {
+            format: mirror::FORMAT,
+            panels: vec![panel],
+            ..Mirror::default()
+        };
+        let id = service.keep(mirror.clone()).unwrap().id;
+        let book = |heads: [&str; 4]| {
+            let row = |cells: [&str; 4]| cells.map(String::from).to_vec();
+            crate::xlsx::write(&[crate::xlsx::Sheet {
+                name: "DiscreteAlarms".into(),
+                rows: vec![row(heads), row(["1", "Brak oleju", "Alarmy", "3"])],
+            }])
+            .unwrap()
+        };
+        let good = book([
+            "ID",
+            "Alarm text [pl-PL], Alarm text",
+            "Trigger tag",
+            "Trigger bit",
+        ]);
+        let kept = service.add_alarms(&id, "HMI_1", &good).unwrap();
+        let with = service.mirrored(&kept.id).unwrap();
+        assert_eq!(with.panels[0].items[0].kind, "alarms");
+        let mut fresh = mirror;
+        keep_alarms(&with, &mut fresh);
+        let body = fresh.panels[0].items[0].body.as_ref().unwrap();
+        assert_eq!(body.tags[0].comment, "Brak oleju");
+        // Another workbook is refused and changes nothing.
+        let other = book(["A", "B", "C", "D"]);
+        for bad in [other.as_slice(), b"text"] {
+            let refused = service.add_alarms(&id, "HMI_1", bad).unwrap_err();
+            assert_eq!(refused.code, "BAD_FILE");
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn nothing_is_stopped_when_nothing_is_read() {
+        assert!(!TiaService::default().cancel());
     }
 
     #[test]

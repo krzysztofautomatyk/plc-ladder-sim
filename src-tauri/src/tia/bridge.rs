@@ -133,10 +133,19 @@ mod windows {
             text.push(path);
             text
         };
+        // The panels have a library of their own, which is not there without WinCC.
+        let panels = tia.library.with_file_name("Siemens.Engineering.Hmi.dll");
+        let panels = panels.is_file().then(|| {
+            [
+                std::ffi::OsString::from("/define:HMI"),
+                option("/reference:", &panels),
+            ]
+        });
         let output = Command::new(system(r"Microsoft.NET\Framework64\v4.0.30319\csc.exe"))
             .args(["/nologo", "/platform:x64", "/target:exe", "/optimize+"])
             .arg(option("/out:", &fresh))
             .arg(option("/reference:", &tia.library))
+            .args(panels.into_iter().flatten())
             .arg("/reference:System.Web.Extensions.dll")
             .arg(&source)
             .creation_flags(CREATE_NO_WINDOW)

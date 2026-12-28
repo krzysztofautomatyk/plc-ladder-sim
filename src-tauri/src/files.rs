@@ -8,6 +8,7 @@
 
 use crate::desktop::{self, safe_name};
 use crate::tia::service::TiaService;
+use crate::xlsx::Sheet;
 use base64::prelude::{Engine as _, BASE64_STANDARD};
 use chrono::Utc;
 use parking_lot::Mutex;
@@ -333,6 +334,43 @@ pub async fn save<R: Runtime>(
     write(&path, &content)?;
     let files = app.state::<Files>();
     files.remember(&folder, &path, Kind::Project, name, id);
+    Ok(Some(path))
+}
+
+/// The content of an Excel workbook that the user chooses.
+pub async fn pick_workbook<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Vec<u8>>, String> {
+    let dialog = dialog(app, "Wybierz plik z alarmami HMI").add_filter("Excel", &["xlsx"]);
+    let start = app.path().document_dir().ok();
+    let Some(file) = begin_in(dialog, start).pick_file().await else {
+        return Ok(None);
+    };
+    let size = std::fs::metadata(file.path()).map_err(text)?.len();
+    if size > MAX_FILE {
+        return Err("the file is too large".into());
+    }
+    std::fs::read(file.path()).map(Some).map_err(text)
+}
+
+/// Writes tables into an Excel workbook that the user names.
+pub async fn save_workbook<R: Runtime>(
+    app: &AppHandle<R>,
+    name: &str,
+    sheets: &[Sheet],
+) -> Result<Option<PathBuf>, String> {
+    let data = crate::xlsx::write(sheets)?;
+    let (stem, _) = safe_name(&format!("{name}.json"))?;
+    let dialog = dialog(app, "Zapisz arkusz Excela")
+        .add_filter("Excel", &["xlsx"])
+        .set_file_name(format!("{stem}.xlsx"));
+    let start = app.path().document_dir().ok();
+    let Some(file) = begin_in(dialog, start).save_file().await else {
+        return Ok(None);
+    };
+    let path = match file.path().extension() {
+        Some(e) if e.eq_ignore_ascii_case("xlsx") => file.path().to_path_buf(),
+        _ => PathBuf::from(format!("{}.xlsx", file.path().display())),
+    };
+    std::fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(Some(path))
 }
 

@@ -1,6 +1,7 @@
 /** The transfer to TIA Portal and back, as the window knows it. */
 import { reasonOf } from "../../features/mirror/mirror.svelte";
-import { api, listenTiaStage } from "../lib/api";
+import { api, listenTiaStage, type TiaScope } from "../lib/api";
+import { progressOf, type TiaProgress } from "./tiaProgress";
 import type {
   CommandResult,
   TiaAccess,
@@ -36,7 +37,7 @@ const REASONS: Record<string, string> = {
   SDK_IMPORT_FAILED: "TIA Portal nie przyjęło obiektu. Nic nie zostało zmienione.",
   BACKUP_FAILED:
     "Nie udało się zapisać kopii starego bloku, więc nic nie zostało zmienione. Stary blok ma błędy i TIA Portal go nie wydaje: popraw go tam albo wyślij program bez kopii.",
-  CANCELLED: "Przerwano w TIA Portal. Nic nie zostało zmienione.",
+  CANCELLED: "Przerwano. Nic nie zostało zmienione.",
   RESULT_UNKNOWN: "TIA Portal nie odpowiedziało. Sprawdź w nim, co zostało zmienione.",
   BUSY: "Trwa już inny transfer.",
   NO_WINDOW: "Nie udało się ustawić okna TIA Portal obok aplikacji.",
@@ -47,9 +48,13 @@ const REASONS: Record<string, string> = {
 };
 
 /** These say it all; the words of TIA Portal would only confuse. */
-const COMPLETE = ["AUTH_DENIED", "STALE_PLAN", "BUSY", "NO_GROUP", "ACCESS_REFUSED", "ACCESS_FAILED", "UNSAVED"];
+const COMPLETE = ["AUTH_DENIED", "STALE_PLAN", "BUSY", "NO_GROUP", "ACCESS_REFUSED", "ACCESS_FAILED", "UNSAVED", "CANCELLED"];
 
 const STAGES: [RegExp, string][] = [
+  [/^progress (\d+)\/(\d+) device (.*)/, "Urządzenie $1 z $2: $3"],
+  [/^progress (\d+)\/(\d+) export (.*)/, "Obiekt $1 z $2: $3"],
+  [/^progress (\d+)\/(\d+) panel (.*)/, "Panel HMI, obiekt $1 z $2: $3"],
+  [/^list/, "Spisywanie bloków, które się zmieniły"],
   [/^consent/, "TIA Portal czeka na Twoją zgodę: w oknie „Openness access”, które jest teraz na wierzchu, kliknij „Yes to all”"],
   [/^attach/, "Łączenie z TIA Portal"],
   [/^inspect/, "Czytanie projektu TIA Portal"],
@@ -117,6 +122,10 @@ class TiaStore {
   /** Show TIA Portal next to the application when a transfer is done. */
   beside = $state(true);
   busy = $state("");
+  progress = $state.raw<TiaProgress | null>(null);
+  /** A whole project is being read, and that can be stopped. */
+  reading = $state(false);
+  stopping = $state(false);
   error = $state("");
   /** TIA Portal does not hand out the old block, so there can be no copy of it. */
   noCopy = $state(false);
@@ -147,7 +156,12 @@ class TiaStore {
     void load();
     const timer = setInterval(() => void load(), REFRESH_MS);
     const stage = listenTiaStage((text) => {
-      if (this.busy) this.step(stageText(text));
+      if (!this.busy) return;
+      const progress = progressOf(this.progress, text, Date.now());
+      this.progress = progress;
+      // Thousands of blocks would hide what matters in the log.
+      if (progress && progress.at > 1 && progress.at < progress.of && progress.kind !== "device") this.busy = stageText(text);
+      else this.step(stageText(text));
     });
     return () => {
       clearInterval(timer);
@@ -213,6 +227,7 @@ class TiaStore {
       return null;
     } finally {
       this.busy = "";
+      this.progress = null;
     }
   }
 
@@ -352,12 +367,23 @@ class TiaStore {
   }
 
   /** Everything that a project of TIA Portal has. Gives its file here and the list of it. */
-  async readWhole(origin: { processId: number; version: number; path: string }, compile: boolean) {
+  async readWhole(origin: { processId: number; version: number; path: string }, scope: TiaScope) {
     this.forget();
-    this.note("title", "Import całego projektu z TIA Portal");
-    const found = await this.run("Łączenie z TIA Portal", () => api.tiaMirror(origin, compile));
+    this.note("title", scope.before ? "Odświeżanie importu z TIA Portal" : "Import całego projektu z TIA Portal");
+    this.reading = true;
+    this.stopping = false;
+    const found = await this.run("Łączenie z TIA Portal", () => api.tiaMirror(origin, scope));
+    this.reading = false;
     if (!found) return null;
-    const { mirror } = found;
+    const { mirror, changes } = found;
+    if (changes) {
+      const tell = (what: string, list: string[]) => {
+        if (list.length) this.note("info", `${what} (${list.length}): ${list.slice(0, 200).join(", ")}`);
+      };
+      tell("Nowe", changes.added);
+      tell("Zmienione", changes.changed);
+      tell("Usunięte", changes.removed);
+    }
     for (const cpu of mirror.cpus) {
       for (const m of cpu.messages ?? []) this.note(m.level === "error" ? "error" : "warning", `${m.path}: ${m.text}`);
       const refused = cpu.items.filter((i) => i.error);
@@ -366,6 +392,12 @@ class TiaStore {
     }
     this.note("ok", `Urządzenia: ${mirror.devices?.length ?? 0}, podsieci: ${mirror.subnets?.length ?? 0}`);
     return found;
+  }
+
+  /** The worker stops after the block that it is at. */
+  async stopReading() {
+    this.stopping = true;
+    await api.tiaMirrorCancel();
   }
 
   // -- both ways -----------------------------------------------------------------------

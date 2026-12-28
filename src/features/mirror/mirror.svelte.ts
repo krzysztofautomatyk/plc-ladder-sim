@@ -3,9 +3,25 @@ import { SvelteMap } from "svelte/reactivity";
 import { api } from "../../shared/lib/api";
 import { plc } from "../../shared/stores/plc.svelte";
 import { deviceFacts, titleOf, type DeviceFacts } from "./hardware";
+import { ioList, ioModules, moduleOf, parseAddress, withAddress } from "./io";
 import { pictures } from "./pictures.svelte";
 import { intoCall, outOfCall } from "./operands";
-import type { MirrorCall, MirrorIndex, MirrorItem, MirrorPart, MirrorUse } from "./types";
+import { inLanguage } from "./texts";
+import type {
+  MirrorCall,
+  MirrorChanges,
+  MirrorHardware,
+  MirrorHit,
+  MirrorIndex,
+  MirrorItem,
+  MirrorPart,
+  MirrorPlace,
+  MirrorTag,
+  MirrorUse,
+} from "./types";
+
+const LANGUAGE = "plc-sim-import-language";
+const remembered = () => (typeof localStorage === "undefined" ? "" : (localStorage.getItem(LANGUAGE) ?? ""));
 
 /** Metadata of the main program: the name of the file with the imported project. */
 export const MIRROR = "tia:mirror";
@@ -65,6 +81,18 @@ class MirrorStore {
   /** The variable that was clicked, as it is called in the open block. */
   selected = $state("");
   uses = $state.raw<MirrorUse[] | null>(null);
+  /** Tags and screens of the panels that show the marked variable. */
+  onPanels = $state.raw<MirrorHit[]>([]);
+  private wantedLanguage = $state(remembered());
+  /** Addresses beside the tags in the networks. */
+  addresses = $state(true);
+  /** The search in the whole project is open. */
+  searching = $state(false);
+  /** What the last refresh has brought. */
+  changes = $state.raw<MirrorChanges | null>(null);
+  /** The module that was chosen in a station. */
+  module = $state.raw<MirrorHardware | null>(null);
+  private tables = $state.raw<MirrorItem[]>([]);
   /** The calls above the open block, from the top. */
   way = $state.raw<Step[]>([]);
   /** A network to bring into sight. */
@@ -85,9 +113,16 @@ class MirrorStore {
   readonly devices = $derived.by<DeviceFacts[]>(() => (this.index?.devices ?? []).map(deviceFacts));
   readonly items = $derived.by(() => {
     const all = new Map<number, MirrorItem>();
-    for (const cpu of this.index?.cpus ?? []) for (const item of cpu.items) all.set(item.id, item);
+    for (const part of [...(this.index?.cpus ?? []), ...(this.index?.panels ?? [])]) for (const item of part.items) all.set(item.id, item);
     return all;
   });
+  readonly languages = $derived(this.index?.languages ?? []);
+  readonly language = $derived(this.languages.includes(this.wantedLanguage) ? this.wantedLanguage : (this.languages[0] ?? ""));
+  readonly io = $derived.by(() => ioList(this.tables, this.devices));
+  private readonly ioModules = $derived.by(() => ioModules(this.devices));
+  private readonly tags = $derived(
+    new Map(this.tables.flatMap((t) => (t.body?.tags ?? []).map((tag): [string, MirrorTag] => [tag.name.toLowerCase(), tag]))),
+  );
   /** Blocks by name, for the jump from a call. */
   readonly byName = $derived.by(() => {
     const all = new Map<string, MirrorItem>();
@@ -101,6 +136,7 @@ class MirrorStore {
   async follow(id: string) {
     if (id === this.loaded) return;
     this.loaded = id;
+    this.loading = false;
     this.fresh = false;
     this.index = null;
     this.error = "";
@@ -119,9 +155,65 @@ class MirrorStore {
     } else this.error = "Na tym komputerze nie ma danych importu z TIA Portal. Zaimportuj projekt jeszcze raz.";
   }
 
-  /** Puts a fresh import into the open project. */
-  take(id: string, index: MirrorIndex) {
+  // -- texts and addresses --------------------------------------------------------
+
+  /** A text of the project in the chosen language. */
+  tr(text: string | undefined): string {
+    return inLanguage(text, this.language);
+  }
+
+  speak(language: string) {
+    this.wantedLanguage = language;
+    try {
+      localStorage.setItem(LANGUAGE, language);
+    } catch {
+      // It is asked for again next time.
+    }
+  }
+
+  /** The PLC tag that an operand is, or null for a member of a DB and a local one. */
+  tagOf(operand: string): MirrorTag | null {
+    const name = operand.match(/^"([^"]+)"(?::P)?$/)?.[1];
+    return (name && this.tags.get(name.toLowerCase())) || null;
+  }
+
+  /** An operand as it is drawn: with its address in front, when that is wanted. */
+  shown(text: string): string {
+    return this.addresses && this.tags.size ? withAddress(text, (name) => this.tags.get(name.toLowerCase())?.address) : text;
+  }
+
+  moduleAt(address: string) {
+    return moduleOf(parseAddress(address), this.ioModules);
+  }
+
+  openModule(address: string) {
+    const found = this.moduleAt(address);
+    if (!found) return;
+    this.openDevice(found.device);
+    this.module = found.item;
+  }
+
+  openTag(name: string, table: number) {
+    const item = this.items.get(table);
+    if (!item) return;
+    this.openItem(item);
+    this.select(`"${name}"`, true);
+  }
+
+  openPlace(place: MirrorPlace, operand = "") {
+    const item = this.items.get(place.item);
+    if (!item) return;
+    this.openItem(item);
+    if (operand) this.select(operand, true);
+    if (place.network) this.goal = { item: place.item, network: place.network };
+  }
+
+  /** Puts a fresh import into the open project; a refreshed one keeps what is open. */
+  take(id: string, index: MirrorIndex, changes: MirrorChanges | null = null) {
+    const keep = changes ? { tabs: this.tabs, items: this.items, active: this.active } : null;
+    this.changes = changes;
     this.loaded = id;
+    this.loading = false;
     this.index = index;
     this.fresh = true;
     this.draw(id);
@@ -136,6 +228,18 @@ class MirrorStore {
     // Undo would take the import away again.
     plc.historyEpoch += 1;
     void plc.persistWorkspace();
+    if (keep) {
+      // Numbers of the items are new, their names are not.
+      const byLabel = new Map([...this.items.values()].map((i) => [`${i.kind}|${i.name}`, i]));
+      const place = (key: string) => {
+        const old = key.startsWith("item:") ? keep.items.get(Number(key.slice(5))) : undefined;
+        const now = old && byLabel.get(`${old.kind}|${old.name}`);
+        return !key.startsWith("item:") ? key : now ? `item:${now.id}` : "";
+      };
+      this.tabs = keep.tabs.map((t) => ({ ...t, key: place(t.key) })).filter((t) => t.key);
+      this.active = place(keep.active) || this.tabs[0]?.key || "";
+      if (this.active) return plc.setView("mirror");
+    }
     const start = [...this.items.values()].find((i) => i.class === "OB" && i.number === 1);
     if (start) this.openItem(start);
     else this.open({ key: "net", label: "Devices & networks" });
@@ -144,6 +248,11 @@ class MirrorStore {
   private draw(id: string) {
     void pictures.load(id, this.devices.map((d) => d.picture));
     this.calls = [];
+    this.tables = [];
+    this.module = null;
+    void api.tiaMirrorTags(id).then((res) => {
+      if (this.loaded === id && res.ok) this.tables = res.data ?? [];
+    });
     this.past = [];
     this.future = [];
     this.way = [];
@@ -196,8 +305,14 @@ class MirrorStore {
   select(operand: string, again = false, jump = false) {
     this.selected = !again && operand === this.selected ? "" : operand;
     this.uses = null;
+    this.onPanels = [];
     const asked = ++this.asking;
     if (!this.selected) return;
+    if (this.index?.panels?.length && !this.selected.startsWith("#")) {
+      void api.tiaMirrorPanels(this.loaded, this.selected).then((res) => {
+        if (asked === this.asking && res.ok) this.onPanels = res.data ?? [];
+      });
+    }
     void api.tiaMirrorUses(this.loaded, this.selected, this.current).then((res) => {
       if (asked !== this.asking) return;
       this.uses = res.ok ? (res.data ?? []) : [];
@@ -271,6 +386,7 @@ class MirrorStore {
   }
 
   openDevice(name: string) {
+    this.module = null;
     const facts = this.devices.find((d) => d.name === name);
     this.open({ key: `dev:${name}`, label: facts ? titleOf(facts) : name });
   }

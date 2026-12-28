@@ -1094,6 +1094,19 @@ a:focus-visible {
   background: var(--accent);
 }
 
+.editor-tab.dragged {
+  opacity: 0.45;
+}
+.editor-tab.drop-before {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.editor-tab.drop-behind {
+  box-shadow: inset -3px 0 var(--accent);
+}
+.editor-tab.pinned .tab-close {
+  color: var(--accent-text);
+}
+
 .editor-tab .tab-ico {
   color: var(--text-muted);
 }

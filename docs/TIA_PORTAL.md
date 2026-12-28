@@ -86,6 +86,24 @@ Portal otwiera go w tle i zamyka bez zapisu.
   podłączona. Na górze jest ścieżka od OB, **W górę**, **Wywoływany przez** i **Wywołuje**; całość pokazuje **Call structure**.
 - **Obrazki urządzeń** są czytane z TIA Portal na tym komputerze i z plików GSD projektu. Program ich nie rozprowadza.
 - **GSD files:** pliki GSD używanych urządzeń, zapisane razem z importem. Można je wyeksportować.
+- **Szukaj w całym projekcie** (`Ctrl+F`): zmienne, bloki, komentarze we wszystkich językach, adresy, urządzenia, IP i
+  elementy ekranów. Kilka słów zawęża wynik.
+- **Adresy:** `%I12.3` stoi przed nazwą tagu w sieci. Po kliknięciu zmiennej widać na dole urządzenie, slot, moduł i
+  kanał, a **Pokaż moduł** otwiera stację.
+- **Komentarze:** język wybiera się nad blokiem, gdy projekt ma ich kilka.
+- **Lista I/O** i **Raport problemów** zapisują się do Excela. Raport pokazuje: bit przypisywany (`=`) w kilku sieciach,
+  bloki, DB i tagi bez użycia oraz wejścia i wyjścia bez modułu. To podpowiedzi: adresowania pośredniego raport nie widzi.
+- **Stacja** jest pokazana jak na szynie, ze slotami i adresami. Kliknięty moduł pokazuje parametry i ustawienia kanałów,
+  a napęd swoje dane, jeśli zostały odczytane.
+- **Panele HMI** (WinCC Comfort i Advanced): układ ekranów, zmienne z przejściem do DB, listy tekstów i połączenia.
+  Ekran pokazuje położenie, kolory i teksty; grafik i wnętrza faceplate'ów nie ma.
+- **Alarmy HMI:** Openness ich nie udostępnia. W TIA Portal wyeksportuj *HMI alarms* do Excela, a tutaj na dowolnym obiekcie panelu
+  kliknij **Wczytaj alarmy z Excela…**. Każdy alarm dostaje bit w sterowniku.
+- **Drukuj / PDF…** drukuje blok, folder albo cały program z sieciami. Duży program dzieli się na części po 120 bloków.
+
+Podczas importu widać postęp, przybliżony czas do końca etapu i **Przerwij**. **Odśwież zmienione** pobiera tylko bloki o
+nowej dacie zmiany i wypisuje, co jest nowe, zmienione i usunięte. Panele nie mają takiej daty, więc odświeża się je w całości,
+na życzenie.
 
 - To podgląd: symulator tych bloków nie wykonuje i nie odsyła ich do TIA Portal. Program do symulacji stoi w
   drzewie osobno.
@@ -93,7 +111,7 @@ Portal otwiera go w tle i zamyka bez zapisu.
   hasłem kompiluje się tylko w TIA Portal.
 - Schemat jest rozmieszczany na nowo, bo TIA Portal nie zapisuje położenia elementów. Połączenia, operandy i
   kolejność są te same.
-- Ekrany HMI, parametry modułów i napędów nie są importowane; urządzenia HMI są na liście.
+- Panele WinCC Unified i ekrany Runtime Professional nie są importowane; urządzenia są na liście.
 - Import jest częścią pliku projektu `.plcproj`, więc działa też na innym komputerze.
 
 ## Bloki, grupy i atrybuty

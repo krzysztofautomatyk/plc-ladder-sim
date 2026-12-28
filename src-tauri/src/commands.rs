@@ -23,6 +23,7 @@ use crate::plc::symbols::{
 };
 use crate::plc::trace::{TracePoint, TraceRead};
 use crate::updates::{UpdateInfo, Updates};
+use crate::xlsx::Sheet;
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -863,6 +864,20 @@ pub async fn pick_tia_project<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> CommandResult<Option<PathBuf>> {
     answer(files::pick_tia(&app).await)
+}
+
+/// Writes tables into an Excel workbook; a window of the system asks where.
+#[tauri::command]
+pub async fn save_workbook<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    name: String,
+    sheets: Vec<Sheet>,
+) -> CommandResult<Option<PathBuf>> {
+    let saved = files::save_workbook(&app, &name, &sheets).await;
+    if let Ok(Some(path)) = &saved {
+        app.state::<LastSaved>().set(path);
+    }
+    answer(saved)
 }
 
 /// Opens a project file that the user chooses, or one of the recent ones.

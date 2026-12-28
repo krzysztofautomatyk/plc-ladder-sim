@@ -25,6 +25,11 @@ using Siemens.Engineering.SW.Blocks;
 using Siemens.Engineering.SW.Tags;
 using Siemens.Engineering.SW.Types;
 using Siemens.Engineering.SW.WatchAndForceTables;
+#if HMI
+using Siemens.Engineering.Hmi;
+using Siemens.Engineering.Hmi.Screen;
+using Siemens.Engineering.Hmi.Tag;
+#endif
 
 /// <summary>A refusal with a code that the application explains.</summary>
 public class Refusal : Exception
@@ -465,31 +470,186 @@ public class Worker
         }
     }
 
+    /// One file to hand out. They are listed first, so that the user sees how many there are.
+    class Task
+    {
+        public string Name;
+        public IEngineeringServiceProvider Item;
+        public Dictionary<string, object> Entry;
+        public Action<FileInfo> Export;
+        public bool OfPanel;
+    }
+
+    readonly List<Task> tasks = new List<Task>();
+    /// Stamps of the last import: what still has the same one is not read again.
+    readonly Dictionary<string, string> known = new Dictionary<string, string>();
+    int files;
+
+    /// The application asks to stop with a file, because its own process cannot reach in.
+    void Check()
+    {
+        if (File.Exists(Path.Combine(Text("folder"), "cancel"))) throw new Refusal("CANCELLED", "stopped by the user");
+    }
+
     /// Devices, networks and the program of every CPU. Nothing in the project is changed,
-    /// apart from being compiled when that was asked for.
+    /// apart from blocks that are compiled when that was asked for.
     object Everything(ProjectBase project)
     {
+        foreach (var entry in Entries("known")) known[(string)entry["key"]] = (string)entry["stamp"];
         Stage("subnets");
         var subnets = project.Subnets.Select(s => (object)Map("name", s.Name, "type", s.NetType.ToString(),
             "ioSystems", s.IoSystems.Select(i => (object)Map("name", i.Name, "number", i.Number)).ToList())).ToList();
         var devices = new List<object>();
-        Action<Device, string> add = (device, group) =>
+        var all = Devices(project).ToList();
+        if (Flag("hardware"))
         {
-            Stage("device " + device.Name);
-            devices.Add(Map("name", device.Name, "type", device.TypeIdentifier ?? "", "group", group,
-                "comment", Attribute(device, "Comment"),
-                "items", device.DeviceItems.Select(i => Hardware(i)).ToList()));
-        };
-        foreach (var d in project.Devices) add(d, "");
-        foreach (var g in project.DeviceGroups) DeviceFolder(g, "", add);
-        foreach (var d in project.UngroupedDevicesGroup.Devices) add(d, "\u0001");
+            var seen = 0;
+            Action<Device, string> add = (device, group) =>
+            {
+                Check();
+                Stage("progress " + (++seen) + "/" + all.Count + " device " + device.Name);
+                devices.Add(Map("name", device.Name, "type", device.TypeIdentifier ?? "", "group", group,
+                    "comment", Attribute(device, "Comment"),
+                    "items", device.DeviceItems.Select(i => Hardware(i)).ToList()));
+            };
+            foreach (var d in project.Devices) add(d, "");
+            foreach (var g in project.DeviceGroups) DeviceFolder(g, "", add);
+            foreach (var d in project.UngroupedDevicesGroup.Devices) add(d, "\u0001");
+        }
+        Stage("list");
+        var cpus = Cpus(project).Select(c => Program(c)).ToList();
+        var panels = Flag("hmi") ? Panels(all) : new List<object>();
+        var messages = Run(tasks);
+        foreach (var cpu in cpus) ((Dictionary<string, object>)cpu)["messages"] = messages;
         return Map("project", project.Name,
             "path", project.Path == null ? "" : project.Path.FullName,
             "culture", project.LanguageSettings.EditingLanguage.Culture.Name,
+            "languages", project.LanguageSettings.ActiveLanguages.Select(l => l.Culture.Name).ToList(),
             "author", project.Author ?? "", "comment", Attribute(project, "Comment"),
-            "subnets", subnets, "devices", devices,
-            "cpus", Cpus(project).Select(c => Program(c)).ToList());
+            "hardware", Flag("hardware"), "subnets", subnets, "devices", devices, "cpus", cpus, "panels", panels);
     }
+
+    /// Writes the files, and tries what was refused again once it is compiled.
+    List<object> Run(List<Task> list)
+    {
+        var messages = new List<object>();
+        var refused = new List<Task>();
+        var done = 0;
+        foreach (var task in list)
+        {
+            Check();
+            // Panels are slower than blocks, and the time that is left is told for each.
+            Stage("progress " + (++done) + "/" + list.Count + (task.OfPanel ? " panel " : " export ") + task.Name);
+            if (!Hand(task)) refused.Add(task);
+        }
+        // One after the other and handed out at once: a compiled block makes those that use
+        // it inconsistent. A second round helps the ones whose data types came later.
+        for (var round = 0; round < 2 && Flag("compile"); round++)
+            foreach (var task in refused.Where(x => x.Item != null).ToList())
+            {
+                Check();
+                CompileOne(task.Item, task.Name, messages);
+                if (Hand(task)) refused.Remove(task);
+            }
+        return messages;
+    }
+
+    bool Hand(Task task)
+    {
+        var file = (++files).ToString("D5") + ".xml";
+        try
+        {
+            task.Export(new FileInfo(Path.Combine(Text("folder"), file)));
+            task.Entry["file"] = file;
+            task.Entry.Remove("error");
+            return true;
+        }
+        catch (EngineeringException e)
+        {
+            task.Entry["error"] = e.Message.Trim();
+            return false;
+        }
+    }
+
+    void Add(List<object> entries, string owner, string kind, string name, string group, string stamp,
+        IEngineeringServiceProvider item, Dictionary<string, object> more, Action<FileInfo> export)
+    {
+        more["kind"] = kind;
+        more["name"] = name;
+        more["group"] = group;
+        more["stamp"] = stamp;
+        entries.Add(more);
+        if (export == null) return;
+        string old;
+        if (stamp != "" && known.TryGetValue(owner + "|" + kind + "|" + name, out old) && old == stamp)
+        {
+            more["same"] = true;
+            return;
+        }
+        tasks.Add(new Task { Name = name, Item = item, Entry = more, Export = export,
+            OfPanel = kind != "block" && kind != "type" && kind != "tags" && kind != "watch" });
+    }
+
+    static string Stamp(params DateTime[] dates)
+    {
+        return string.Join("-", dates.Select(d => d.Ticks.ToString("x")).ToArray());
+    }
+
+#if HMI
+    /// Screens, tags, connections and text lists of the panels.
+    List<object> Panels(List<Device> devices)
+    {
+        var found = new List<object>();
+        foreach (var device in devices)
+        {
+            var items = new Stack<DeviceItem>(device.DeviceItems);
+            while (items.Count > 0)
+            {
+                var item = items.Pop();
+                foreach (var child in item.DeviceItems) items.Push(child);
+                var container = item.GetService<SoftwareContainer>();
+                var panel = container == null ? null : container.Software as HmiTarget;
+                if (panel == null) continue;
+                var entries = new List<object>();
+                var owner = panel.Name;
+                Screens(entries, owner, panel.ScreenFolder.Screens, panel.ScreenFolder.Folders, "");
+                Templates(entries, owner, panel.ScreenTemplateFolder.ScreenTemplates, panel.ScreenTemplateFolder.Folders, "");
+                foreach (var p in panel.ScreenPopupFolder.ScreenPopups)
+                    Add(entries, owner, "popup", p.Name, "", "", null, Map(), f => p.Export(f, ExportOptions.None));
+                Tables(entries, owner, panel.TagFolder.TagTables, panel.TagFolder.Folders, "");
+                foreach (var c in panel.Connections)
+                    Add(entries, owner, "connection", c.Name, "", "", null, Map(), f => c.Export(f, ExportOptions.None));
+                foreach (var t in panel.TextLists)
+                    Add(entries, owner, "textlist", t.Name, "", "", null, Map(), f => t.Export(f, ExportOptions.None));
+                found.Add(Map("name", panel.Name, "device", device.Name, "entries", entries));
+            }
+        }
+        return found;
+    }
+
+    void Screens(List<object> entries, string owner, ScreenComposition list, ScreenUserFolderComposition folders, string path)
+    {
+        foreach (var s in list)
+            Add(entries, owner, "screen", s.Name, path, "", null, Map(), f => s.Export(f, ExportOptions.None));
+        foreach (var g in folders) Screens(entries, owner, g.Screens, g.Folders, Below(path, g.Name));
+    }
+
+    void Templates(List<object> entries, string owner, ScreenTemplateComposition list, ScreenTemplateUserFolderComposition folders, string path)
+    {
+        foreach (var s in list)
+            Add(entries, owner, "template", s.Name, path, "", null, Map(), f => s.Export(f, ExportOptions.None));
+        foreach (var g in folders) Templates(entries, owner, g.ScreenTemplates, g.Folders, Below(path, g.Name));
+    }
+
+    void Tables(List<object> entries, string owner, TagTableComposition list, TagUserFolderComposition folders, string path)
+    {
+        foreach (var t in list)
+            Add(entries, owner, "hmitags", t.Name, path, "", null, Map(), f => t.Export(f, ExportOptions.None));
+        foreach (var g in folders) Tables(entries, owner, g.TagTables, g.Folders, Below(path, g.Name));
+    }
+#else
+    List<object> Panels(List<Device> devices) { return new List<object>(); }
+#endif
 
     static void DeviceFolder(DeviceUserGroup group, string path, Action<Device, string> add)
     {
@@ -507,7 +667,7 @@ public class Worker
         return new[] { item == null ? "" : ((Device)item).Name, name };
     }
 
-    static object Hardware(DeviceItem item)
+    object Hardware(DeviceItem item)
     {
         var map = Map("name", item.Name, "type", item.TypeIdentifier ?? "", "position", item.PositionNumber,
             "class", item.Classification.ToString(), "builtIn", item.IsBuiltIn);
@@ -515,6 +675,8 @@ public class Worker
         if (more != "") map["typeName"] = more;
         var addresses = item.Addresses.Select(a => (object)Map("io", a.IoType.ToString(),
             "start", a.StartAddress, "bits", a.Length)).ToList();
+        var telegrams = new Dictionary<string, object>();
+        Telegrams(item, addresses, telegrams);
         if (addresses.Count > 0) map["addresses"] = addresses;
         var container = item.GetService<SoftwareContainer>();
         if (container != null && container.Software != null) map["software"] = container.Software.GetType().Name;
@@ -531,52 +693,105 @@ public class Worker
                     .Select(c => c.ConnectedToIoSystem.Name).ToList());
         var port = item.GetService<NetworkPort>();
         if (port != null) map["cables"] = port.ConnectedPorts.Select(p => PortName(p)).ToList();
+        var parameters = Parameters(item);
+        foreach (var telegram in telegrams) parameters[telegram.Key] = telegram.Value;
+        if (parameters.Count > 0) map["params"] = parameters;
+        var channels = item.Channels.Select(c => (object)Map("io", c.IoType.ToString(), "number", c.Number,
+            "type", c.Type.ToString(), "params", Parameters(c))).ToList();
+        if (channels.Count > 0) map["channels"] = channels;
+        var drive = Flag("drives") ? Drive(item) : new List<object>();
+        if (drive.Count > 0) map["drive"] = drive;
         var items = item.DeviceItems.Select(i => Hardware(i)).ToList();
         if (items.Count > 0) map["items"] = items;
         return map;
     }
 
+    /// Told elsewhere, or of no use to a reader.
+    static readonly HashSet<string> Told = new HashSet<string> {
+        "Name", "TypeName", "TypeIdentifier", "PositionNumber", "Classification", "IsBuiltIn", "IsPlugged",
+        "OrderNumber", "Container", "Address", "Parent" };
+
+    static Dictionary<string, object> Parameters(IEngineeringObject item)
+    {
+        var map = new Dictionary<string, object>();
+        IList<string> names;
+        try { names = item.GetAttributeInfos().Select(i => i.Name).Where(n => !Told.Contains(n)).ToList(); }
+        catch (EngineeringException) { return map; }
+        if (names.Count == 0) return map;
+        IList<object> values = null;
+        // All at once is much faster, but one that cannot be read spoils it.
+        try { values = item.GetAttributes(names); }
+        catch (EngineeringException) { }
+        for (var i = 0; i < names.Count; i++)
+        {
+            object value = null;
+            try { value = values != null ? values[i] : item.GetAttribute(names[i]); }
+            catch (EngineeringException) { }
+            var text = Plain(value);
+            if (text != "") map[names[i]] = text;
+        }
+        return map;
+    }
+
+    static string Plain(object value)
+    {
+        if (value == null) return "";
+        var type = value.GetType();
+        if (!(type.IsPrimitive || type.IsEnum || value is string || value is DateTime)) return "";
+        var text = Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture).Trim();
+        return text.Length > 200 ? text.Substring(0, 200) : text;
+    }
+
+    /// Motor, limits, ramps and telegram of a SINAMICS drive.
+    static readonly int[] Wanted = {
+        15, 100, 205, 304, 305, 307, 308, 310, 311, 335, 640, 922, 1000, 1080, 1082, 1120, 1121, 1300, 1520, 1521, 2000 };
+
+    /// The inputs and outputs of a drive belong to its telegrams, and not to its modules.
+    static void Telegrams(DeviceItem item, List<object> addresses, Dictionary<string, object> facts)
+    {
+        try
+        {
+            var container = item.GetService<Siemens.Engineering.MC.Drives.DriveObjectContainer>();
+            if (container == null) return;
+            foreach (var drive in container.DriveObjects)
+                foreach (var telegram in drive.Telegrams)
+                {
+                    facts["Telegram " + telegram.Type] = telegram.TelegramNumber.ToString();
+                    addresses.AddRange(telegram.Addresses.Select(a => (object)Map("io", a.IoType.ToString(),
+                        "start", a.StartAddress, "bits", a.Length)));
+                }
+        }
+        catch (EngineeringException) { }
+    }
+
+    static List<object> Drive(DeviceItem item)
+    {
+        var found = new List<object>();
+        try
+        {
+            var container = item.GetService<Siemens.Engineering.MC.Drives.DriveObjectContainer>();
+            if (container == null) return found;
+            foreach (var drive in container.DriveObjects)
+                foreach (var number in Wanted)
+                {
+                    var p = drive.Parameters.Find(number, 0) ?? drive.Parameters.Find(number, -1);
+                    if (p != null) found.Add(Map("name", p.Name, "text", p.ParameterText ?? "", "value", Plain(p.Value), "unit", p.Unit ?? ""));
+                }
+        }
+        catch (EngineeringException) { }
+        return found;
+    }
+
     object Program(Cpu cpu)
     {
-        var folder = Text("folder");
         var plc = cpu.Software;
-        var messages = new List<object>();
         var entries = new List<object>();
-        // What TIA Portal refuses is tried again once it is compiled.
-        var refused = new List<Refused>();
-        Func<Refused, bool> hand = one =>
-        {
-            Stage("export " + one.Name);
-            var file = (++files).ToString("D5") + ".xml";
-            try
-            {
-                one.Export(new FileInfo(Path.Combine(folder, file)));
-                one.Entry["file"] = file;
-                one.Entry.Remove("error");
-                return true;
-            }
-            catch (EngineeringException e)
-            {
-                one.Entry["error"] = e.Message.Trim();
-                return false;
-            }
-        };
-        Action<string, string, string, IEngineeringServiceProvider, Dictionary<string, object>, Action<FileInfo>> save =
-            (kind, name, group, item, more, export) =>
-        {
-            more["kind"] = kind;
-            more["name"] = name;
-            more["group"] = group;
-            entries.Add(more);
-            if (export == null) return;
-            var one = new Refused { Name = name, Item = item, Entry = more, Export = export };
-            if (!hand(one)) refused.Add(one);
-        };
         Action<PlcTagTableGroup, string> tables = null;
         tables = (group, path) =>
         {
             foreach (var t in group.TagTables)
-                save("tags", t.Name, path, null, Map("default", t.IsDefault), f => t.Export(f, ExportOptions.None));
+                Add(entries, cpu.Name, "tags", t.Name, path, Stamp(t.ModifiedTimeStamp), null,
+                    Map("default", t.IsDefault), f => t.Export(f, ExportOptions.None));
             foreach (var g in group.Groups) tables(g, Below(path, g.Name));
         };
         tables(plc.TagTableGroup, "");
@@ -584,7 +799,8 @@ public class Worker
         types = (group, path) =>
         {
             foreach (var t in group.Types)
-                save("type", t.Name, path, t, Map(), f => t.Export(f, ExportOptions.None));
+                Add(entries, cpu.Name, "type", t.Name, path, Stamp(t.ModifiedDate, t.InterfaceModifiedDate), t,
+                    Map(), f => t.Export(f, ExportOptions.None));
             foreach (var g in group.Groups) types(g, Below(path, g.Name));
         };
         types(plc.TypeGroup, "");
@@ -594,7 +810,9 @@ public class Worker
         blocks = (group, path) =>
         {
             foreach (var b in group.Blocks)
-                save("block", b.Name, path, b, about(b), f => b.Export(f, ExportOptions.None));
+                Add(entries, cpu.Name, "block", b.Name, path,
+                    Stamp(b.ModifiedDate, b.CodeModifiedDate, b.InterfaceModifiedDate, b.ParameterModified, b.StructureModified),
+                    b, about(b), f => b.Export(f, ExportOptions.None));
             foreach (var g in group.Groups) blocks(g, Below(path, g.Name));
         };
         blocks(plc.BlockGroup, "");
@@ -602,7 +820,7 @@ public class Worker
         Action<PlcSystemBlockGroup, string> system = null;
         system = (group, path) =>
         {
-            foreach (var b in group.Blocks) save("system", b.Name, path, null, about(b), null);
+            foreach (var b in group.Blocks) Add(entries, cpu.Name, "system", b.Name, path, "", null, about(b), null);
             foreach (var g in group.Groups) system(g, Below(path, g.Name));
         };
         foreach (var g in plc.BlockGroup.SystemBlockGroups) system(g, g.Name);
@@ -610,28 +828,11 @@ public class Worker
         watch = (group, path) =>
         {
             foreach (var t in group.WatchTables)
-                save("watch", t.Name, path, null, Map(), f => t.Export(f, ExportOptions.None));
+                Add(entries, cpu.Name, "watch", t.Name, path, "", null, Map(), f => t.Export(f, ExportOptions.None));
             foreach (var g in group.Groups) watch(g, Below(path, g.Name));
         };
         watch(plc.WatchAndForceTableGroup, "");
-        // One after the other and handed out at once: a compiled block makes those that use
-        // it inconsistent. A second round helps the ones whose data types came later.
-        for (var round = 0; round < 2 && Flag("compile"); round++)
-            foreach (var one in refused.Where(x => x.Item != null).ToList())
-            {
-                CompileOne(one.Item, one.Name, messages);
-                if (hand(one)) refused.Remove(one);
-            }
-        return Map("name", cpu.Name, "type", cpu.TypeName, "order", cpu.OrderNumber.Trim(),
-            "entries", entries, "messages", messages);
-    }
-
-    class Refused
-    {
-        public string Name;
-        public IEngineeringServiceProvider Item;
-        public Dictionary<string, object> Entry;
-        public Action<FileInfo> Export;
+        return Map("name", cpu.Name, "type", cpu.TypeName, "order", cpu.OrderNumber.Trim(), "entries", entries);
     }
 
     static void CompileOne(IEngineeringServiceProvider item, string name, List<object> messages)
@@ -647,8 +848,6 @@ public class Worker
                 messages.Add(Map("level", "warning", "path", name, "text", text));
         }
     }
-
-    int files;
 
     static string Below(string path, string name)
     {

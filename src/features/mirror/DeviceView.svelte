@@ -4,10 +4,25 @@
   import DevicePicture from "./DevicePicture.svelte";
   import { addressText, KINDS, orderOf, parts } from "./hardware";
   import { mirror } from "./mirror.svelte";
+  import { readable } from "./parameters";
+  import Rail from "./Rail.svelte";
 
   let { name }: { name: string } = $props();
   const facts = $derived(mirror.devices.find((d) => d.name === name));
   const rows = $derived(facts ? [...parts(facts.device.items)] : []);
+  /** What hangs on the rail; a panel or a drive has nothing to show there. */
+  const rail = $derived(
+    facts && (facts.kind === "io" || facts.kind === "plc")
+      ? facts.device.items.filter((i) => !/Rack|590-1/i.test(`${i.type} ${i.name}`) && i.position < 1000).sort((a, b) => a.position - b.position)
+      : [],
+  );
+  const chosen = $derived(mirror.module && rows.some((r) => r.item === mirror.module) ? mirror.module : null);
+  /** The chosen module with what is built into it, else the parts of the device that have something to tell. */
+  const told = $derived((chosen ? [...parts([chosen])].map((p) => p.item) : rail.length > 1 ? [] : rows.map((r) => r.item)).map((item) => ({
+    item,
+    params: readable(item.params),
+    channels: (item.channels ?? []).map((c) => ({ ...c, params: readable(c.params) })),
+  })).filter((t) => t.params.length || t.channels.length || t.item.drive?.length));
   const label = (type: string | undefined) => (type && !/^\[.*\]$/.test(type) ? type.trim() : "");
 </script>
 
@@ -20,7 +35,32 @@
       <p>{KINDS[facts.kind].name}{facts.order && facts.order !== facts.model ? ` · ${facts.order}` : ""}{facts.device.comment ? ` · ${facts.device.comment}` : ""}</p>
     </div>
   </div>
-  <div class="front"><DevicePicture model={facts.picture} size={220} /></div>
+  {#if rail.length > 1}<Rail modules={rail} {chosen} choose={(m) => (mirror.module = mirror.module === m ? null : m)} />
+  {:else}<div class="front"><DevicePicture model={facts.picture} size={220} /></div>{/if}
+  {#if chosen && !told.length}<p class="none pad">Moduł {chosen.name} nie ma parametrów w tym imporcie.</p>{/if}
+  {#each told as t, i (i)}
+    <section class="told">
+      <h2>{t.item.name}{t.item.position < 1000 && rail.length > 1 ? `, slot ${t.item.position}` : ""}</h2>
+      {#if t.item.drive?.length}
+        <table class="tia-table">
+          <thead><tr><th>Parametr</th><th>Opis</th><th>Wartość</th><th>Jednostka</th></tr></thead>
+          <tbody>{#each t.item.drive as p, n (n)}<tr><td><code>{p.name}</code></td><td>{p.text}</td><td>{p.value}</td><td>{p.unit}</td></tr>{/each}</tbody>
+        </table>
+      {/if}
+      {#if t.params.length}
+        <dl>{#each t.params as p (p.key)}<div title={p.key}><dt>{p.name}</dt><dd>{p.value}</dd></div>{/each}</dl>
+      {/if}
+      {#if t.channels.some((c) => c.params.length)}
+        <details open={t.channels.length <= 16}>
+          <summary>Kanały ({t.channels.length})</summary>
+          <table class="tia-table">
+            <thead><tr><th>Kanał</th><th>Rodzaj</th><th>Ustawienia</th></tr></thead>
+            <tbody>{#each t.channels as c, n (n)}<tr><td>{c.number}</td><td>{c.io} {c.type}</td><td>{c.params.map((p) => `${p.name}: ${p.value}`).join("; ")}</td></tr>{/each}</tbody>
+          </table>
+        </details>
+      {/if}
+    </section>
+  {/each}
   <div class="tia-table-wrap">
     {#if facts.nodes.length}
       <h2>Interfejsy</h2>
@@ -55,7 +95,7 @@
       <thead><tr><th>Moduł</th><th>Slot</th><th>Adres I</th><th>Adres Q</th><th>Typ</th><th>Numer katalogowy</th></tr></thead>
       <tbody>
         {#each rows as { item, depth }, i (i)}
-          <tr class:inner={item.builtIn}>
+          <tr class:inner={item.builtIn} class:picked={chosen === item} onclick={() => (mirror.module = item)}>
             <td style:padding-left="{10 + depth * 16}px">{#if item.software}<Icon name="cpu" size={12} />{/if} {item.name.trim() || "—"}</td>
             <td>{item.position < 1000 ? item.position : ""}</td>
             <td><code>{(item.addresses ?? []).filter((a) => a.io === "Input").map(addressText).filter(Boolean).join(", ")}</code></td>
@@ -86,6 +126,44 @@
   }
   .inner td {
     color: var(--text-muted);
+  }
+  .picked td {
+    background: var(--accent-soft);
+  }
+  .told {
+    margin: 12px 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-card);
+    font-size: 12px;
+  }
+  .pad {
+    padding: 0 16px;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 2px 18px;
+    margin: 0 0 8px;
+  }
+  dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 2px 0;
+  }
+  dt {
+    color: var(--text-muted);
+  }
+  dd {
+    margin: 0;
+    text-align: right;
+  }
+  summary {
+    cursor: pointer;
+    margin-bottom: 6px;
   }
   .note,
   .none {

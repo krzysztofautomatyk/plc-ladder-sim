@@ -2,12 +2,13 @@
 
 use super::access::{self, Access, Leave};
 use super::bridge::TiaError;
+use super::find::{Hit, Problem};
 use super::mirror::{Item, Mirror};
 use super::model::{Finding, Project};
 use super::pictures::{GsdFacts, Picture};
 use super::refs::{Call, Use};
 use super::service::{
-    Archived, CpuRef, Differences, NewTiaProject, Origin, Preview, Request, TiaService,
+    Archived, CpuRef, Differences, NewTiaProject, Origin, Preview, Request, Scope, TiaService,
 };
 use super::sync::Side;
 use crate::close_guard::CloseGuard;
@@ -179,10 +180,10 @@ pub async fn tia_import<R: Runtime>(
 pub async fn tia_mirror<R: Runtime>(
     app: AppHandle<R>,
     origin: Origin,
-    compile: bool,
+    scope: Scope,
 ) -> CommandResult<Archived> {
     let handle = app.clone();
-    let result = run(app, move |tia, stage| tia.mirror(&origin, compile, stage)).await;
+    let result = run(app, move |tia, stage| tia.mirror(&origin, &scope, stage)).await;
     let state = handle.state::<AppState>();
     match (&result.data, &result.error) {
         (Some(found), _) => {
@@ -214,6 +215,67 @@ pub async fn tia_mirror_item<R: Runtime>(
     item: usize,
 ) -> CommandResult<Item> {
     run(app, move |tia, _| tia.mirror_item(&id, item)).await
+}
+
+/// Asks a reading of a whole project to stop.
+#[tauri::command]
+pub fn tia_mirror_cancel(state: State<'_, AppState>) -> CommandResult<bool> {
+    CommandResult::ok(state.tia.cancel())
+}
+
+#[tauri::command]
+pub async fn tia_mirror_search<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    wanted: String,
+    language: String,
+) -> CommandResult<Vec<Hit>> {
+    run(app, move |tia, _| tia.search(&id, &wanted, &language)).await
+}
+
+/// What looks wrong in the program of an import.
+#[tauri::command]
+pub async fn tia_mirror_problems<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> CommandResult<Vec<Problem>> {
+    run(app, move |tia, _| tia.problems(&id)).await
+}
+
+#[tauri::command]
+pub async fn tia_mirror_tags<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> CommandResult<Vec<Item>> {
+    run(app, move |tia, _| tia.plc_tags(&id)).await
+}
+
+/// Tags and screens of the panels that show an operand of the program.
+#[tauri::command]
+pub async fn tia_mirror_panels<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    operand: String,
+) -> CommandResult<Vec<Hit>> {
+    run(app, move |tia, _| tia.on_panels(&id, &operand)).await
+}
+
+/// Adds the alarms of a panel from a workbook that the user chooses.
+#[tauri::command]
+pub async fn tia_mirror_alarms<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    panel: String,
+) -> CommandResult<Option<Archived>> {
+    let data = match crate::files::pick_workbook(&app).await {
+        Ok(Some(data)) => data,
+        Ok(None) => return CommandResult::ok(None),
+        Err(e) => return CommandResult::err(e),
+    };
+    run(app, move |tia, _| {
+        tia.add_alarms(&id, &panel, &data).map(Some)
+    })
+    .await
 }
 
 /// Which block calls which, for the way through the hierarchy.

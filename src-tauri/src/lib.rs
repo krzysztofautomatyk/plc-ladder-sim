@@ -15,6 +15,7 @@ mod logbuf;
 mod plc;
 mod tia;
 mod updates;
+mod xlsx;
 
 use audit::AuditTrail;
 use close_guard::{CloseDecision, CloseGuard, CLOSE_REQUESTED_EVENT};
@@ -244,6 +245,13 @@ pub fn run() {
             tia::commands::tia_mirror,
             tia::commands::tia_mirror_index,
             tia::commands::tia_mirror_item,
+            tia::commands::tia_mirror_cancel,
+            tia::commands::tia_mirror_search,
+            tia::commands::tia_mirror_problems,
+            tia::commands::tia_mirror_tags,
+            tia::commands::tia_mirror_panels,
+            tia::commands::tia_mirror_alarms,
+            commands::save_workbook,
             tia::commands::tia_mirror_calls,
             tia::commands::tia_mirror_uses,
             tia::commands::tia_pictures,

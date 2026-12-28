@@ -1136,7 +1136,7 @@ fn tia_lab_mirror() {
     let answer: serde_json::Value = serde_json::from_str(&answer).unwrap();
     let read =
         |f: &str| std::fs::read_to_string(folder.join("xml").join(f)).map_err(|e| e.to_string());
-    let mirror = super::mirror::build(&answer, &read, &|_| {});
+    let mirror = super::mirror::build(&answer, None, &read, &|_| {});
     let text = serde_json::to_string(&mirror).unwrap();
     std::fs::write(folder.join("mirror.json"), &text).unwrap();
     let (mut nets, mut empty) = (0, 0);
@@ -1156,7 +1156,7 @@ fn tia_lab_mirror() {
 #[test]
 #[ignore = "opens the project of TIA_FILE in TIA Portal; takes many minutes"]
 fn tia_lab_whole_project() {
-    use super::service::{Origin, TiaService};
+    use super::service::{Origin, Scope, TiaService};
     let folder = std::path::PathBuf::from(std::env::var("TIA_MIRROR").expect("TIA_MIRROR"));
     let service = TiaService::new();
     service.open(folder.join("app"));
@@ -1165,8 +1165,16 @@ fn tia_lab_whole_project() {
         version: 0,
         path: std::env::var("TIA_FILE").expect("TIA_FILE"),
     };
+    let has = |key: &str| std::env::var("TIA_SCOPE").is_ok_and(|s| s.contains(key));
+    let scope = Scope {
+        compile: true,
+        hardware: has("hardware"),
+        drives: has("drives"),
+        panels: has("panels"),
+        before: std::env::var("TIA_BEFORE").unwrap_or_default(),
+    };
     let found = service
-        .mirror(&origin, true, &|s| println!("  {s}"))
+        .mirror(&origin, &scope, &|s| println!("  {s}"))
         .unwrap();
     let mut kinds = std::collections::BTreeMap::new();
     for item in found.mirror.cpus.iter().flat_map(|c| &c.items) {
@@ -1222,4 +1230,56 @@ fn tia_lab_pictures() {
         let out = serde_json::json!({"calls": calls, "pictures": found, "index": service.mirror_index(id).unwrap(), "gsd": service.gsd_facts(id).unwrap()});
         std::fs::write(std::env::var("TIA_OUT").unwrap(), out.to_string()).unwrap();
     }
+}
+
+// TEMP-DUMP
+#[test]
+#[ignore = "temp"]
+fn tia_lab_dump() {
+    let v = |k: &str| std::env::var(k).unwrap();
+    let service = super::service::TiaService::new();
+    service.open(v("TIA_DATA").into());
+    let out = std::path::PathBuf::from(v("TIA_OUT"));
+    let id = v("TIA_ID");
+    let put = |name: &str, value: serde_json::Value| {
+        std::fs::write(out.join(name), serde_json::to_vec(&value).unwrap()).unwrap();
+    };
+    let t = std::time::Instant::now();
+    let index = service.mirror_index(&id).unwrap();
+    println!("load {:?}", t.elapsed());
+    for item in index.items() {
+        put(
+            &format!("item{}.json", item.id),
+            serde_json::json!(service.mirror_item(&id, item.id).unwrap()),
+        );
+    }
+    put("index.json", serde_json::json!(index));
+    put(
+        "tags.json",
+        serde_json::json!(service.plc_tags(&id).unwrap()),
+    );
+    put(
+        "calls.json",
+        serde_json::json!(service.mirror_calls(&id).unwrap()),
+    );
+    let t = std::time::Instant::now();
+    let problems = service.problems(&id).unwrap();
+    println!("problems {:?}", t.elapsed());
+    let mut kinds = std::collections::BTreeMap::new();
+    for p in &problems {
+        *kinds.entry(p.kind).or_insert(0) += 1;
+    }
+    println!("{kinds:?}");
+    put("problems.json", serde_json::json!(problems));
+    for (n, w) in ["pump", "I12.3", "safety door", "motor"].iter().enumerate() {
+        let t = std::time::Instant::now();
+        let hits = service.search(&id, w, "en-GB").unwrap();
+        println!("search {w} {} {:?}", hits.len(), t.elapsed());
+        put(&format!("search{n}.json"), serde_json::json!(hits));
+    }
+    let operand = v("TIA_OPERAND");
+    let t = std::time::Instant::now();
+    let hits = service.on_panels(&id, &operand).unwrap();
+    println!("panels {} {:?}", hits.len(), t.elapsed());
+    put("panels.json", serde_json::json!(hits));
 }

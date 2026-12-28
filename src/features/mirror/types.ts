@@ -48,6 +48,36 @@ export interface MirrorTag {
   address: string;
   comment: string;
   constant?: boolean;
+  /** What a tag of a panel is connected to in the PLC, or the tag of an alarm. */
+  link?: string;
+  /** The connection of a panel, or the kind of an alarm. */
+  more?: string;
+}
+
+export interface MirrorThing {
+  kind: string;
+  name: string;
+  text?: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  back?: string;
+  fore?: string;
+  size: number;
+  /** Corners of a line or polygon. */
+  points?: string;
+  tags?: string[];
+  /** Screens that it opens. */
+  opens?: string[];
+}
+
+export interface MirrorScreen {
+  width: number;
+  height: number;
+  back: string;
+  template: string;
+  things: MirrorThing[];
 }
 
 export interface MirrorSequence {
@@ -66,11 +96,14 @@ export interface MirrorBody {
   networks: MirrorNet[];
   tags?: MirrorTag[];
   sequence?: MirrorSequence;
+  screen?: MirrorScreen;
 }
+
+export type PanelKind = "screen" | "template" | "popup" | "hmitags" | "connection" | "textlist" | "alarms";
 
 export interface MirrorItem {
   id: number;
-  kind: "block" | "system" | "type" | "tags" | "watch";
+  kind: "block" | "system" | "type" | "tags" | "watch" | PanelKind;
   name: string;
   group: string;
   class?: string;
@@ -102,6 +135,10 @@ export interface MirrorHardware {
   net?: { type: string; mode: string; nodes: MirrorNode[]; controls: string[]; belongsTo: string[] };
   /** Device and port at the other end of each cable. */
   cables?: [device: string, port: string][];
+  /** Parameters by their names in TIA Portal. */
+  params?: Record<string, string>;
+  channels?: { io: string; number: number; type: string; params: Record<string, string> }[];
+  drive?: { name: string; text: string; value: string; unit: string }[];
   items?: MirrorHardware[];
 }
 
@@ -150,6 +187,34 @@ export interface MirrorUse {
   at: string;
 }
 
+export interface MirrorHit {
+  kind: string;
+  item: number;
+  /** Counted from 1; 0 without one. */
+  network: number;
+  text: string;
+  more: string;
+}
+
+export interface MirrorPlace {
+  item: number;
+  network: number;
+}
+
+export interface MirrorProblem {
+  kind: string;
+  text: string;
+  more: string;
+  places: MirrorPlace[];
+}
+
+/** What is different from the import before. */
+export interface MirrorChanges {
+  added: string[];
+  changed: string[];
+  removed: string[];
+}
+
 export interface GsdFacts {
   name: string;
   vendor: string;
@@ -172,4 +237,7 @@ export interface MirrorIndex {
     items: MirrorItem[];
     messages: { level: string; path: string; text: string }[] | null;
   }[];
+  panels?: { name: string; device: string; items: MirrorItem[] }[];
+  /** That of the project first; imports from before have none. */
+  languages?: string[];
 }

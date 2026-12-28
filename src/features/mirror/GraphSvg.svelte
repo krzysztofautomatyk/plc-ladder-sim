@@ -6,7 +6,7 @@
   import type { MirrorGraph } from "./types";
 
   let { graph, ladder = false, marked = "", network = 0 }: { graph: MirrorGraph; ladder?: boolean; marked?: string; network?: number } = $props();
-  const plan = $derived(layoutGraph(graph, ladder));
+  const plan = $derived(layoutGraph(graph, ladder, (text) => mirror.shown(text)));
   const path = (points: [number, number][]) => points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join("");
   const hit = (text: string) => !!marked && text.toLowerCase().includes(marked);
   const chosen = (text: string) => !!mirror.selected && touches(text, mirror.selected);
@@ -16,9 +16,10 @@
   const blockOf = (text: string) => text.match(/^"([^"]+)"/)?.[1] ?? "";
 </script>
 
-{#snippet operand(text: string, x: number, y: number, anchor: "start" | "middle" | "end")}
+{#snippet operand(text: string, shown: string, x: number, y: number, anchor: "start" | "middle" | "end")}
   {@const block = blockOf(text)}
-  {@const width = textWidth(text)}
+  {@const width = textWidth(shown)}
+  {@const tag = mirror.tagOf(text)}
   {#if chosen(text)}
     <rect class="chosen" x={anchor === "end" ? x - width - 3 : anchor === "middle" ? x - width / 2 - 3 : x - 3} y={y - 11} width={width + 6} height="15" rx="3" />
   {/if}
@@ -37,7 +38,7 @@
     ondblclick={() => {
       mirror.select(text, true);
       if (block) mirror.goTo(block);
-    }}>{text}<title>{text} — kliknij, aby zaznaczyć wszędzie{block ? `; dwa razy, aby otworzyć ${block}` : ""}</title></text
+    }}>{shown}<title>{text}{tag ? ` ${tag.address} ${mirror.tr(tag.comment)}` : ""} — kliknij, aby zaznaczyć wszędzie{block ? `; dwa razy, aby otworzyć ${block}` : ""}</title></text
   >
 {/snippet}
 
@@ -45,8 +46,8 @@
   {#each plan.wires as wire, i (i)}<path class="wire" d={path(wire.points)} />{/each}
   {#each plan.boxes as box (box.id)}
     <g transform="translate({box.x} {box.y})">
-      {#each box.above as text, i (i)}
-        {@render operand(text, box.width / 2, -6 - (box.above.length - 1 - i) * 15, "middle")}
+      {#each box.above as { text, shown }, i (i)}
+        {@render operand(text, shown, box.width / 2, -6 - (box.above.length - 1 - i) * 15, "middle")}
       {/each}
       {#if box.shape === "contact"}
         <path class="glyph" d="M0 12H10M20 12H30M10 3V21M20 3V21" />
@@ -70,7 +71,7 @@
       {#each box.left as pin (pin.name)}
         {#if pin.text}
           <path class="wire" d="M{-14} {pin.y}H0" />
-          {@render operand(pin.text, -18, pin.y + 4, "end")}
+          {@render operand(pin.text, pin.shown, -18, pin.y + 4, "end")}
         {:else if box.shape === "box" && !graph.wires.some((w) => w[2] === box.id && w[3] === pin.name)}
           <path class="wire open" d="M-10 {pin.y}H0" />
         {/if}
@@ -80,7 +81,7 @@
       {#each box.right as pin (pin.name)}
         {#if pin.text}
           <path class="wire" d="M{box.width} {pin.y}h14" />
-          {@render operand(pin.text, box.width + 18, pin.y + 4, "start")}
+          {@render operand(pin.text, pin.shown, box.width + 18, pin.y + 4, "start")}
         {/if}
         {#if pin.negated}<circle class="not" cx={box.width + 4} cy={pin.y} r="3.6" />{/if}
         {#if pin.label}<text class="pin" x={box.width - 6 - textWidth(pin.label) * 0} y={pin.y + 4} text-anchor="end">{pin.label}</text>{/if}

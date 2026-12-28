@@ -48,6 +48,8 @@
     | "clock"
     | "terminal"
     | "zap"
+    | "pin"
+    | "printer"
     | "lock"
     | "maximize"
     | "wifi"
@@ -122,6 +124,8 @@
     refresh: ["M20 12a8 8 0 1 1-2.3-5.7", "M20 4v4h-4"],
     clock: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7v5l3 2"],
     terminal: ["M4 5h16v14H4z", "M8 9l3 3-3 3", "M13 15h3"],
+    pin: ["M12 17v5", "M9 3h6l-1 7 4 4H6l4-4z"],
+    printer: ["M6 9V3h12v6", "M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2", "M6 14h12v7H6z"],
     zap: ["M13 2L4 14h6l-1 8 9-12h-6z"],
     lock: ["M6 11h12v9H6z", "M8 11V8a4 4 0 0 1 8 0v3"],
     maximize: ["M4 9V4h5", "M20 9V4h-5", "M4 15v5h5", "M20 15v5h-5"],

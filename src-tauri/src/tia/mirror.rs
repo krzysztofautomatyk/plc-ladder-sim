@@ -28,6 +28,11 @@ pub struct Mirror {
     pub subnets: Value,
     pub devices: Value,
     pub cpus: Vec<MirrorCpu>,
+    /// Panels with their screens and tags.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub panels: Vec<Panel>,
+    /// The languages of the texts, that of the project first.
+    pub languages: Vec<String>,
     /// The GSD files that the devices use, with their bitmaps.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gsd: Vec<Gsd>,
@@ -42,6 +47,15 @@ pub struct MirrorCpu {
     pub items: Vec<Item>,
     /// What the compiler of TIA Portal said.
     pub messages: Value,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Panel {
+    pub name: String,
+    pub device: String,
+    /// `screen`, `template`, `popup`, `hmitags`, `connection`, `textlist` or `alarms`.
+    pub items: Vec<Item>,
 }
 
 /// A block, data type, tag table or watch table.
@@ -64,6 +78,9 @@ pub struct Item {
     /// Why TIA Portal does not hand it out.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
+    /// When it was changed last, as TIA Portal tells it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub stamp: String,
     /// Left out in the list; asked for one by one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<Body>,
@@ -82,6 +99,8 @@ pub struct Body {
     pub tags: Vec<Tag>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sequence: Option<Sequence>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screen: Option<Screen>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -124,6 +143,51 @@ pub struct Tag {
     pub comment: String,
     #[serde(skip_serializing_if = "is_false")]
     pub constant: bool,
+    /// What a tag of a panel is connected to in the PLC, or the tag of an alarm.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub link: String,
+    /// The connection of a panel, or the kind of an alarm.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub more: String,
+}
+
+/// A screen of a panel.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Screen {
+    pub width: f64,
+    pub height: f64,
+    pub back: String,
+    pub template: String,
+    pub things: Vec<Thing>,
+}
+
+/// A button, field, lamp or drawing on a screen.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Thing {
+    /// The type of WinCC, for example `Button` or `IOField`.
+    pub kind: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub back: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub fore: String,
+    pub size: f64,
+    /// Corners of a line or polygon: `x,y x,y`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub points: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    /// Screens that it opens.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub opens: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -220,44 +284,68 @@ pub struct Transition {
 // The answer of the worker
 // ---------------------------------------------------------------------------
 
-/// Builds the mirror from the answer of the worker. `read` gives the text of a file.
+fn text_at(v: &Value, key: &str) -> String {
+    v.get(key).and_then(Value::as_str).unwrap_or("").to_string()
+}
+
+fn list_at(v: &Value, key: &str) -> Vec<Value> {
+    let list = v.get(key).and_then(Value::as_array);
+    list.cloned().unwrap_or_default()
+}
+
+/// The name under which the stamp of an object is told to the worker.
+pub fn stamp_key(owner: &str, item: &Item) -> String {
+    format!("{owner}|{}|{}", item.kind, item.name)
+}
+
+/// Builds the mirror from the answer of the worker. `read` gives the text of a file, and
+/// what the worker has found unchanged comes from the import `before`.
 pub fn build(
     answer: &Value,
+    before: Option<&Mirror>,
     read: &dyn Fn(&str) -> Result<String, String>,
     stage: &dyn Fn(&str),
 ) -> Mirror {
-    let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_string();
-    let culture = text(answer, "culture");
-    let list = |v: &Value, key: &str| {
-        let list = v.get(key).and_then(Value::as_array);
-        list.cloned().unwrap_or_default()
-    };
+    let culture = text_at(answer, "culture");
+    let mut old: HashMap<String, &Item> = HashMap::new();
+    for cpu in before.iter().flat_map(|m| &m.cpus) {
+        old.extend(cpu.items.iter().map(|i| (stamp_key(&cpu.name, i), i)));
+    }
     let mut id = 0;
-    let mut cpus = Vec::new();
-    for cpu in list(answer, "cpus") {
+    let mut items_of = |owner: &str, entries: Vec<Value>| -> Vec<Item> {
         let mut items = Vec::new();
-        for entry in list(&cpu, "entries") {
+        for entry in entries {
             id += 1;
             let mut item = Item {
                 id,
-                kind: text(&entry, "kind"),
-                name: text(&entry, "name"),
-                group: text(&entry, "group"),
-                class: text(&entry, "class"),
+                kind: text_at(&entry, "kind"),
+                name: text_at(&entry, "name"),
+                group: text_at(&entry, "group"),
+                class: text_at(&entry, "class"),
                 number: entry
                     .get("number")
                     .and_then(Value::as_u64)
                     .and_then(|n| u32::try_from(n).ok())
                     .unwrap_or_default(),
-                language: text(&entry, "language"),
+                language: text_at(&entry, "language"),
                 protected: entry.get("protected") == Some(&Value::Bool(true)),
-                error: text(&entry, "error"),
+                error: text_at(&entry, "error"),
+                stamp: text_at(&entry, "stamp"),
                 body: None,
             };
-            let file = text(&entry, "file");
-            if !file.is_empty() {
-                stage(&format!("read {}", item.name));
-                let found = read(&file).and_then(|xml| body(&xml, &culture));
+            let file = text_at(&entry, "file");
+            if entry.get("same") == Some(&Value::Bool(true)) {
+                if let Some(known) = old.get(&stamp_key(owner, &item)) {
+                    item.body = known.body.clone();
+                    item.error = known.error.clone();
+                }
+            } else if !file.is_empty() {
+                let found = read(&file).and_then(|xml| match item.kind.as_str() {
+                    "screen" | "template" | "popup" | "hmitags" | "connection" | "textlist" => {
+                        super::panel::body(&xml, &culture)
+                    }
+                    _ => body(&xml, &culture),
+                });
                 match found {
                     Ok(body) => item.body = Some(body),
                     Err(e) => item.error = e,
@@ -265,50 +353,138 @@ pub fn build(
             }
             items.push(item);
         }
+        items
+    };
+    stage("read");
+    let mut cpus = Vec::new();
+    for cpu in list_at(answer, "cpus") {
+        let name = text_at(&cpu, "name");
         cpus.push(MirrorCpu {
-            name: text(&cpu, "name"),
-            r#type: text(&cpu, "type"),
-            order: text(&cpu, "order"),
-            items,
+            items: items_of(&name, list_at(&cpu, "entries")),
+            name,
+            r#type: text_at(&cpu, "type"),
+            order: text_at(&cpu, "order"),
             messages: cpu.get("messages").cloned().unwrap_or_default(),
         });
     }
+    let mut panels = Vec::new();
+    for panel in list_at(answer, "panels") {
+        let name = text_at(&panel, "name");
+        panels.push(Panel {
+            items: items_of(&name, list_at(&panel, "entries")),
+            name,
+            device: text_at(&panel, "device"),
+        });
+    }
+    let mut languages = vec![culture];
+    for language in list_at(answer, "languages") {
+        let language = language.as_str().unwrap_or_default().to_string();
+        if !language.is_empty() && !languages.contains(&language) {
+            languages.push(language);
+        }
+    }
+    // Without a new reading of the devices those from before stay.
+    let hardware = answer.get("hardware") != Some(&Value::Bool(false));
+    let devices = match before {
+        Some(old) if !hardware => old.devices.clone(),
+        _ => answer.get("devices").cloned().unwrap_or_default(),
+    };
+    if let Some(old) = before.filter(|_| panels.is_empty()) {
+        panels = old.panels.clone();
+        for item in panels.iter_mut().flat_map(|p| &mut p.items) {
+            id += 1;
+            item.id = id;
+        }
+    }
     Mirror {
         format: FORMAT,
-        name: text(answer, "project"),
-        path: text(answer, "path"),
+        name: text_at(answer, "project"),
+        path: text_at(answer, "path"),
         read_at: String::new(),
         subnets: answer.get("subnets").cloned().unwrap_or_default(),
-        devices: answer.get("devices").cloned().unwrap_or_default(),
+        devices,
         cpus,
+        panels,
+        languages,
         gsd: Vec::new(),
+    }
+}
+
+/// What a new import has changed, by the names of the objects.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Changes {
+    pub added: Vec<String>,
+    pub changed: Vec<String>,
+    pub removed: Vec<String>,
+}
+
+pub fn changes(before: &Mirror, after: &Mirror) -> Changes {
+    let all = |m: &Mirror| -> BTreeMap<String, (String, Option<Body>)> {
+        let mut out = BTreeMap::new();
+        for cpu in &m.cpus {
+            for item in cpu.items.iter().filter(|i| i.kind != "system") {
+                let label = match item.number {
+                    0 => item.name.clone(),
+                    n => format!("{} [{}{n}]", item.name, short(&item.class)),
+                };
+                out.insert(stamp_key(&cpu.name, item), (label, item.body.clone()));
+            }
+        }
+        out
+    };
+    let (old, new) = (all(before), all(after));
+    let mut out = Changes::default();
+    for (key, (label, body)) in &new {
+        match old.get(key) {
+            None => out.added.push(label.clone()),
+            Some((_, was)) if was != body => out.changed.push(label.clone()),
+            Some(_) => {}
+        }
+    }
+    let gone = old.iter().filter(|(key, _)| !new.contains_key(*key));
+    out.removed = gone.map(|(_, (label, _))| label.clone()).collect();
+    out
+}
+
+/// `DB` for every kind of data block.
+pub fn short(class: &str) -> &str {
+    if class.ends_with("DB") {
+        "DB"
+    } else {
+        class
     }
 }
 
 impl Mirror {
     /// Everything but the bodies.
     pub fn index(&self) -> Mirror {
-        let light = |cpu: &MirrorCpu| MirrorCpu {
-            items: cpu
-                .items
-                .iter()
-                .map(|i| Item {
-                    id: i.id,
-                    kind: i.kind.clone(),
-                    name: i.name.clone(),
-                    group: i.group.clone(),
-                    class: i.class.clone(),
-                    number: i.number,
-                    language: i.language.clone(),
-                    protected: i.protected,
-                    error: i.error.clone(),
-                    body: None,
-                })
-                .collect(),
+        let light = |items: &[Item]| -> Vec<Item> {
+            let all = items.iter().map(|i| Item {
+                id: i.id,
+                kind: i.kind.clone(),
+                name: i.name.clone(),
+                group: i.group.clone(),
+                class: i.class.clone(),
+                number: i.number,
+                language: i.language.clone(),
+                protected: i.protected,
+                error: i.error.clone(),
+                stamp: String::new(),
+                body: None,
+            });
+            all.collect()
+        };
+        let cpu = |cpu: &MirrorCpu| MirrorCpu {
+            items: light(&cpu.items),
             name: cpu.name.clone(),
             r#type: cpu.r#type.clone(),
             order: cpu.order.clone(),
             messages: cpu.messages.clone(),
+        };
+        let panel = |panel: &Panel| Panel {
+            items: light(&panel.items),
+            name: panel.name.clone(),
+            device: panel.device.clone(),
         };
         Mirror {
             format: self.format,
@@ -317,14 +493,20 @@ impl Mirror {
             read_at: self.read_at.clone(),
             subnets: self.subnets.clone(),
             devices: self.devices.clone(),
-            cpus: self.cpus.iter().map(light).collect(),
+            cpus: self.cpus.iter().map(cpu).collect(),
+            panels: self.panels.iter().map(panel).collect(),
+            languages: self.languages.clone(),
             gsd: Vec::new(),
         }
     }
 
+    pub fn items(&self) -> impl Iterator<Item = &Item> {
+        let panels = self.panels.iter().flat_map(|p| &p.items);
+        self.cpus.iter().flat_map(|c| &c.items).chain(panels)
+    }
+
     pub fn item(&self, id: usize) -> Option<&Item> {
-        let mut all = self.cpus.iter().flat_map(|c| &c.items);
-        all.find(|i| i.id == id)
+        self.items().find(|i| i.id == id)
     }
 }
 
@@ -383,6 +565,7 @@ pub fn body(text: &str, culture: &str) -> Result<Body, String> {
                         .into(),
                     comment: comment_in(node, "Comment", culture),
                     constant,
+                    ..Tag::default()
                 });
             }
             name if name.ends_with("TableEntry") => out.tags.push(Tag {
@@ -390,7 +573,7 @@ pub fn body(text: &str, culture: &str) -> Result<Body, String> {
                 r#type: node.property("DisplayFormat").into(),
                 address: node.property("Address").into(),
                 comment: comment_in(node, "Comment", culture),
-                constant: false,
+                ..Tag::default()
             }),
             _ => {}
         }
@@ -398,15 +581,42 @@ pub fn body(text: &str, culture: &str) -> Result<Body, String> {
     Ok(out)
 }
 
-/// The text in the language of the project, else in any other.
-fn chosen<'a>(texts: impl Iterator<Item = (&'a str, &'a str)>, culture: &str) -> String {
-    let texts: Vec<(&str, &str)> = texts.filter(|(_, t)| !t.trim().is_empty()).collect();
-    let own = texts.iter().find(|(c, _)| *c == culture);
-    own.or(texts.first())
-        .map_or(String::new(), |(_, t)| t.trim().to_string())
+/// Between the texts of several languages: `\u{1}en-GB\u{2}text\u{1}sv-SE\u{2}text`.
+const LANGUAGE: char = '\u{1}';
+const TEXT: char = '\u{2}';
+
+/// One text when all languages say the same, else all of them, that of the project first.
+pub fn chosen<'a>(texts: impl Iterator<Item = (&'a str, &'a str)>, culture: &str) -> String {
+    let mut texts: Vec<(&str, &str)> = texts
+        .map(|(c, t)| (c, t.trim()))
+        .filter(|(_, t)| !t.is_empty())
+        .collect();
+    texts.sort_by_key(|(c, _)| *c != culture);
+    let Some((_, first)) = texts.first() else {
+        return String::new();
+    };
+    if texts.iter().all(|(_, t)| t == first) {
+        return first.to_string();
+    }
+    let all = texts.iter();
+    all.map(|(c, t)| format!("{LANGUAGE}{c}{TEXT}{t}"))
+        .collect()
 }
 
-fn comment_in(object: &Node, composition: &str, culture: &str) -> String {
+/// One of the languages of a text, the first one when it has not the wanted one.
+pub fn in_language<'a>(text: &'a str, language: &str) -> &'a str {
+    if !text.starts_with(LANGUAGE) {
+        return text;
+    }
+    let mut all = text
+        .split(LANGUAGE)
+        .filter_map(|part| part.split_once(TEXT));
+    let first = all.clone().next();
+    let own = all.find(|(c, _)| *c == language);
+    own.or(first).map_or("", |(_, t)| t)
+}
+
+pub fn comment_in(object: &Node, composition: &str, culture: &str) -> String {
     let lists = object.all("ObjectList").flat_map(|l| &l.children);
     let texts = lists.filter(|n| n.attr("CompositionName") == Some(composition));
     let items = texts
@@ -1077,13 +1287,16 @@ mod tests {
         let body = body(&block("FBD", ""), "en-GB").unwrap();
         assert_eq!(body.facts["HeaderAuthor"], "AB");
         let members = &body.sections[0].members;
-        assert_eq!(members[0].comment, "Start it");
+        let comment = &members[0].comment;
+        assert_eq!(in_language(comment, "en-GB"), "Start it");
+        assert_eq!(in_language(comment, "sv-SE"), "Starta");
+        let same = [("a", "x"), ("b", "x "), ("c", "")].into_iter();
+        assert_eq!(chosen(same, "b"), "x");
         assert!(members[0].retain);
         assert_eq!(members[1].members[0].elements[0], ("1".into(), "7".into()));
         assert_eq!(body.networks[0].title, "Drive");
-        // Another language of the project takes what is there.
-        let other = super::body(&block("FBD", ""), "pl-PL").unwrap();
-        assert_eq!(other.sections[0].members[0].comment, "Starta");
+        // One that the text does not have takes the first.
+        assert_eq!(in_language(&members[0].comment, "pl-PL"), "Start it");
     }
 
     #[test]
@@ -1176,7 +1389,7 @@ mod tests {
             "00001.xml" => Ok(block("FBD", "")),
             _ => Ok("<broken".to_string()),
         };
-        let mirror = build(&answer, &read, &|_| {});
+        let mirror = build(&answer, None, &read, &|_| {});
         let items = &mirror.cpus[0].items;
         assert!(items[0].body.is_some() && items[0].error.is_empty());
         assert_eq!(items[1].error, "not permitted");
@@ -1188,5 +1401,57 @@ mod tests {
         assert_eq!(mirror.item(3).unwrap().name, "B");
         let text = serde_json::to_string(&mirror).unwrap();
         assert_eq!(serde_json::from_str::<Mirror>(&text).unwrap(), mirror);
+    }
+
+    #[test]
+    fn what_is_unchanged_comes_from_the_import_before() {
+        let entry = |name: &str, more: serde_json::Value| {
+            let mut entry =
+                json!({"kind": "block", "name": name, "class": "FB", "number": 1, "stamp": "1"});
+            entry
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            entry
+        };
+        let answer = |entries: Vec<serde_json::Value>, hardware: bool| {
+            json!({"project": "P", "culture": "en-GB", "hardware": hardware, "devices": [hardware],
+                "cpus": [{"name": "PLC", "entries": entries}]})
+        };
+        let read = |file: &str| Ok(block(file.trim_end_matches(".xml"), ""));
+        let file = |language: &str| json!({ "file": format!("{language}.xml") });
+        let first = build(
+            &answer(
+                vec![
+                    entry("A", file("FBD")),
+                    entry("B", file("FBD")),
+                    entry("C", file("FBD")),
+                ],
+                true,
+            ),
+            None,
+            &read,
+            &|_| {},
+        );
+        let second = build(
+            &answer(
+                vec![
+                    entry("A", json!({"same": true})),
+                    entry("B", file("LAD")),
+                    entry("D", file("FBD")),
+                ],
+                false,
+            ),
+            Some(&first),
+            &read,
+            &|_| {},
+        );
+        let items = &second.cpus[0].items;
+        assert_eq!(items[0].body, first.cpus[0].items[0].body);
+        assert_eq!(second.devices, json!([true]));
+        let found = changes(&first, &second);
+        assert_eq!(found.added, ["D [FB1]"]);
+        assert_eq!(found.changed, ["B [FB1]"]);
+        assert_eq!(found.removed, ["C [FB1]"]);
     }
 }

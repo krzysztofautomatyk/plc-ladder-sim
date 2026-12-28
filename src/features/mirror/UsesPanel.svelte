@@ -1,10 +1,13 @@
 <script lang="ts">
   /** All places of the marked variable, in the whole program. */
+  import { channelOf, moduleName, parseAddress } from "./io";
   import { kindOf, labelOf, mirror } from "./mirror.svelte";
 
   const ACCESS = { R: "odczyt", W: "zapis", RW: "odczyt i zapis", "": "w tekście" };
   const local = $derived(mirror.selected.startsWith("#"));
   const block = $derived(mirror.selected.match(/^"([^"]+)"/)?.[1] ?? "");
+  const tag = $derived(mirror.tagOf(mirror.selected));
+  const module = $derived(tag ? mirror.moduleAt(tag.address) : null);
   const groups = $derived.by(() => {
     const all = new Map<number, NonNullable<typeof mirror.uses>>();
     for (const u of mirror.uses ?? []) all.set(u.item, [...(all.get(u.item) ?? []), u]);
@@ -29,6 +32,16 @@
       {/if}
       <button type="button" class="tia-btn" aria-label="Odznacz" title="Odznacz (Esc)" onclick={() => mirror.select("")}>×</button>
     </header>
+    {#if tag}
+      <p class="place">
+        <b>{tag.address}</b> {tag.type}
+        {#if module}
+          → {module.device}, slot {module.slot}, {moduleName(module)}, kanał {channelOf(parseAddress(tag.address)!, module)}
+          <button type="button" class="tia-btn" onclick={() => mirror.openModule(tag.address)}>Pokaż moduł</button>
+        {/if}
+        <span>{mirror.tr(tag.comment)}</span>
+      </p>
+    {/if}
     <div class="scroll">
       {#each groups as [id, uses] (id)}
         {@const item = mirror.items.get(id)}
@@ -41,6 +54,15 @@
           </section>
         {/if}
       {/each}
+      {#if mirror.onPanels.length}
+        <section>
+          <strong>Na panelach HMI</strong>
+          {#each mirror.onPanels.slice(0, 200) as h, i (i)}
+            {@const item = mirror.items.get(h.item)}
+            {#if item}<button type="button" onclick={() => mirror.openItem(item)}>{h.more ? `${h.more}: ` : ""}{h.kind === "tag" ? "zmienna" : `ekran ${item.name},`} <b>{h.text}</b></button>{/if}
+          {/each}
+        </section>
+      {/if}
     </div>
   </aside>
 {/if}
@@ -71,6 +93,17 @@
   }
   header span {
     flex: 1;
+    color: var(--text-muted);
+  }
+  .place {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin: 0;
+    padding: 0 16px 6px;
+  }
+  .place span {
     color: var(--text-muted);
   }
   .scroll {
