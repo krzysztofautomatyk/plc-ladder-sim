@@ -171,6 +171,10 @@
   p {
     color: var(--text-muted);
   }
+  label input {
+    min-height: 0;
+    margin: 2px 0 0;
+  }
   .line {
     align-items: center;
   }
