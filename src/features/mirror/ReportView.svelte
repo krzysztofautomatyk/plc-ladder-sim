@@ -8,6 +8,15 @@
 
   let found = $state.raw<MirrorProblem[] | null>(null);
   let error = $state("");
+  let tia = $state.raw<string[][]>([]);
+  const placeOf = (name: string) => {
+    const item = mirror.byName.get(name.toLowerCase());
+    return item ? [{ item: item.id, network: 0 }] : [];
+  };
+  $effect(() => {
+    if (!mirror.index?.tables?.some((t) => t.key === "unused")) return;
+    void api.tiaMirrorTable(mirror.id, "unused").then((res) => (tia = res.data?.rows ?? []));
+  });
   let open = $state<Record<string, boolean>>({ written_twice: true });
   $effect(() => {
     void api.tiaMirrorProblems(mirror.id).then((res) => {
@@ -21,13 +30,15 @@
     { key: "no_module", title: "Wejścia i wyjścia bez modułu", about: "Adres tagu nie należy do żadnego modułu w konfiguracji." },
     { key: "unused_block", title: "Bloki, których nic nie wywołuje", about: "FB i FC bez wywołania w programie." },
     { key: "unused_db", title: "Bloki danych, których nic nie używa", about: "Mogą być używane przez panel, OPC UA albo inny sterownik." },
+    { key: "unused_tia", title: "Nieużywane według TIA Portal", about: "Z odsyłaczy, które TIA Portal zna sam. Odczytujesz je w „Narzędzia TIA”." },
     { key: "unused_tag", title: "Tagi, których nic nie używa", about: "Nie występują w programie ani na zaimportowanych panelach." },
   ];
   const all = $derived<MirrorProblem[]>([
     ...(found ?? []),
+    ...tia.map((row) => ({ kind: "unused_tia", text: row[0] ?? "", more: `${row[1] ?? ""} ${row[2] ?? ""}`, places: placeOf(row[0] ?? "") })),
     ...mirror.io.filter((r) => !r.module).map((r) => ({ kind: "no_module", text: r.tag, more: r.address, places: [{ item: r.item, network: 0 }] })),
   ]);
-  const groups = $derived(KINDS.map((k) => ({ ...k, list: all.filter((p) => p.kind === k.key) })));
+  const groups = $derived(KINDS.filter((k) => k.key !== "unused_tia" || tia.length).map((k) => ({ ...k, list: all.filter((p) => p.kind === k.key) })));
   const where = (p: { item: number; network: number }) => {
     const item = mirror.items.get(p.item);
     return item ? `${labelOf(item)}${p.network ? `, sieć ${p.network}` : ""}` : "";

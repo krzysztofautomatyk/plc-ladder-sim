@@ -319,6 +319,55 @@ pub fn on_panels(mirror: &Mirror, wanted: &str) -> Vec<Hit> {
     out
 }
 
+/// The network in a place such as `@Main ▶ NW3 (Title)`.
+fn network_of(place: &str) -> usize {
+    let after = place.split("NW").nth(1).unwrap_or_default();
+    let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().unwrap_or_default()
+}
+
+/// Places that only TIA Portal knows, from its cross-references. What was found here
+/// anyway is left out.
+pub fn references(mirror: &Mirror, wanted: &str) -> Vec<Hit> {
+    let plain = |t: &str| t.replace('"', "");
+    let Some(table) = mirror.tables.iter().find(|t| t.key == "references") else {
+        return Vec::new();
+    };
+    let own: HashSet<(usize, usize)> = super::refs::uses(mirror, wanted, None)
+        .iter()
+        .map(|u| (u.item, u.network))
+        .collect();
+    let wanted = plain(wanted);
+    let blocks: HashMap<String, usize> = mirror
+        .items()
+        .filter(|i| i.kind == "block")
+        .map(|i| (i.name.to_lowercase(), i.id))
+        .collect();
+    let mut out: Vec<Hit> = Vec::new();
+    for row in &table.rows {
+        let [name, _, inside, place, access, ..] = row.as_slice() else {
+            continue;
+        };
+        if !touches(&plain(name), &wanted) {
+            continue;
+        }
+        let item = blocks.get(&inside.to_lowercase()).copied();
+        let item = item.unwrap_or_default();
+        let hit = Hit {
+            kind: "reference",
+            item,
+            network: network_of(place),
+            text: inside.clone(),
+            more: format!("{access} {place}"),
+        };
+        if !own.contains(&(item, hit.network)) && !out.contains(&hit) {
+            out.push(hit);
+        }
+    }
+    out.truncate(1000);
+    out
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
@@ -472,6 +521,29 @@ mod tests {
                 ("unused_db", "Puste [DB5]".into(), 1),
             ]
         );
+    }
+
+    #[test]
+    fn tia_portal_knows_more_places() {
+        let mut mirror = mirror();
+        let row = |cells: [&str; 6]| cells.map(String::from).to_vec();
+        mirror.tables.push(super::super::mirror::Table {
+            key: "references".into(),
+            rows: vec![
+                row(["M1", "%M0.1", "Main", "@Main ▶ NW1 (Pump)", "Write", ""]),
+                row(["M1", "%M0.1", "Main", "@Main ▶ NW7", "Read", ""]),
+                row(["M1", "%M0.1", "HMI_1", "Screen", "Read", ""]),
+                row(["M10", "%M1.0", "Main", "@Main ▶ NW8", "Read", ""]),
+            ],
+            ..Default::default()
+        });
+        let found = references(&mirror, "\"M1\"");
+        let short: Vec<_> = found
+            .iter()
+            .map(|h| (h.item, h.network, h.text.as_str()))
+            .collect();
+        // The first one is told already, and `M10` is another tag.
+        assert_eq!(short, [(1, 7, "Main"), (0, 0, "HMI_1")]);
     }
 
     #[test]

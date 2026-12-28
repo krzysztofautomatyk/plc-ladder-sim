@@ -423,8 +423,14 @@ class TiaStore {
 
   private tell(notes: { what: string; text: string }[], files: string[]) {
     const names: Record<string, string> = { references: "Odsyłacze", sums: "Sumy", safety: "Safety", technology: "Obiekty technologiczne", alarms: "Alarmy", textlists: "Listy tekstów", aml: "AML", texts: "Teksty", archive: "Archiwum" };
+    // The first lines only name the method that was called.
+    notes = notes.map((n) => ({ ...n, text: n.text.trim().split(/\r?\n/).at(-1)! }));
+    if (notes.some((n) => /no exportable alarm/i.test(n.text))) this.note("info", "Program nie ma alarmów do odczytania");
+    notes = notes.filter((n) => !/no exportable alarm/i.test(n.text));
     for (const n of notes) this.note("warning", `${names[n.what] ?? n.what}: ${n.text}`);
     for (const f of files) this.note("ok", `Zapisano: ${f}`);
+    // Objects without cross-references are nothing that one can do something about.
+    notes = notes.filter((n) => !n.text.includes("have no cross-references"));
     if (notes.length) this.error = `Nie wszystko się udało: ${notes.slice(0, 3).map((n) => `${names[n.what] ?? n.what} – ${n.text}`).join("; ")}${notes.length > 3 ? `, i ${notes.length - 3} innych w dzienniku` : ""}`;
   }
 

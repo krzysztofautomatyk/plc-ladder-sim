@@ -323,7 +323,7 @@ class MirrorStore {
     this.onPanels = [];
     const asked = ++this.asking;
     if (!this.selected) return;
-    if (this.index?.panels?.length && !this.selected.startsWith("#")) {
+    if ((this.index?.panels?.length || this.index?.tables?.some((t) => t.key === "references")) && !this.selected.startsWith("#")) {
       void api.tiaMirrorPanels(this.loaded, this.selected).then((res) => {
         if (asked === this.asking && res.ok) this.onPanels = res.data ?? [];
       });

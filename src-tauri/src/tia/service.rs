@@ -14,7 +14,7 @@ use super::sync::{self, Row, Side};
 use crate::plc::compiler::{Address, LadderElement, Rung};
 use crate::plc::notation::format_rung;
 use crate::plc::siemens::format_siemens;
-use chrono::Utc;
+use chrono::{Local, Utc};
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -1028,7 +1028,7 @@ impl TiaService {
                 }
             }
             if let Some(out) = out {
-                let to = out.join(file.name(&mirror.name, &Utc::now().format("%Y%m%d-%H%M%S")));
+                let to = out.join(file.name(&mirror.name, &Local::now().format("%Y%m%d-%H%M%S")));
                 std::fs::copy(&from, &to).map_err(on_disk)?;
                 files.push(to);
             }
@@ -1122,7 +1122,10 @@ impl TiaService {
     }
 
     pub fn on_panels(&self, id: &str, operand: &str) -> Outcome<Vec<Hit>> {
-        Ok(find::on_panels(self.mirrored(id)?.as_ref(), operand))
+        let mirror = self.mirrored(id)?;
+        let mut hits = find::on_panels(&mirror, operand);
+        hits.extend(find::references(&mirror, operand));
+        Ok(hits)
     }
 
     /// The tables of tags of all CPUs, for the addresses beside the operands.

@@ -933,8 +933,13 @@ public class Worker
                 if (texts != null)
                 {
                     var f = file("alarms-" + files.Count + ".xlsx");
-                    texts.ExportInstanceTextsToXlsx(f, languages, Siemens.Engineering.SW.Alarm.PlcAlarmTextXlsxExportOption.All);
-                    done("alarms", cpu.Name, f);
+                    // A program without alarms is refused, but it can still have text lists.
+                    try
+                    {
+                        texts.ExportInstanceTextsToXlsx(f, languages, Siemens.Engineering.SW.Alarm.PlcAlarmTextXlsxExportOption.All);
+                        done("alarms", cpu.Name, f);
+                    }
+                    catch (EngineeringException e) { notes.Add(Map("what", "alarms", "text", e.Message.Trim())); }
                 }
                 var lists = cpu.Software.GetService<Siemens.Engineering.SW.Alarm.PlcAlarmTextListProvider>();
                 if (lists != null)
@@ -991,17 +996,27 @@ public class Worker
     {
         foreach (var source in sources)
         {
-            var name = above == "" ? source.Name : above + "." + source.Name;
+            // A member is mostly told with its block already: "DB".Member.
+            var name = above == "" || source.Name.StartsWith("\"", StringComparison.Ordinal) ? source.Name : above + "." + source.Name;
             work(source, name);
             EachSource(source.Children, name, work);
         }
+    }
+
+    /// The block of a member, or the name itself.
+    static string Root(string name)
+    {
+        if (!name.StartsWith("\"", StringComparison.Ordinal)) return name;
+        var end = name.IndexOf('"', 1);
+        return end < 0 ? name : name.Substring(1, end - 1);
     }
 
     /// Where TIA Portal itself says that something is used, and what is used nowhere.
     void References(List<Cpu> cpus, List<object> tables, List<object> notes)
     {
         var used = new List<object>();
-        var unused = new List<object>();
+        var unused = new List<string[]>();
+        var roots = new HashSet<string>();
         foreach (var cpu in cpus)
         {
             var asked = new List<KeyValuePair<string, IEngineeringServiceProvider>>();
@@ -1025,7 +1040,7 @@ public class Worker
                     var none = service.GetCrossReferences(Siemens.Engineering.CrossReference.CrossReferenceFilter.UnusedObjects);
                     if (none != null)
                         foreach (var source in none.Sources)
-                            unused.Add(Row(source.Name, source.TypeName, source.Address, source.Path));
+                            unused.Add(new[] { source.Name, source.TypeName, source.Address, source.Path });
                     var all = service.GetCrossReferences(Siemens.Engineering.CrossReference.CrossReferenceFilter.ObjectsWithReferences);
                     if (all == null) continue;
                     EachSource(all.Sources, "", (source, name) =>
@@ -1033,7 +1048,10 @@ public class Worker
                         foreach (var other in source.References)
                             foreach (var at in other.Locations)
                                 if (at.ReferenceType == Siemens.Engineering.CrossReference.ReferenceType.UsedBy)
+                                {
                                     used.Add(Row(name, source.Address, other.Name, at.ReferenceLocation, at.Access.ToString(), other.TypeName));
+                                    roots.Add(Root(name));
+                                }
                     });
                 }
                 catch (EngineeringException e) { notes.Add(Map("what", "references", "text", one.Key + ": " + e.Message.Trim())); }
@@ -1041,7 +1059,10 @@ public class Worker
             if (without > 0) notes.Add(Map("what", "references", "text", cpu.Name + ": " + without + " objects have no cross-references"));
         }
         tables.Add(Table("references", new[] { "Object", "Address", "Used in", "Place", "Access", "Type" }, used));
-        tables.Add(Table("unused", new[] { "Object", "Type", "Address", "Path" }, unused));
+        // TIA Portal also names blocks of which only a member or an instance is used, and
+        // organization blocks, which nobody calls.
+        var nowhere = unused.Where(r => !roots.Contains(Root(r[0])) && !r[2].StartsWith("%OB", StringComparison.Ordinal));
+        tables.Add(Table("unused", new[] { "Object", "Type", "Address", "Path" }, nowhere.Cast<object>().ToList()));
     }
 
 #endif
@@ -1053,7 +1074,8 @@ public class Worker
         foreach (var cpu in cpus)
         {
             var whole = cpu.Software.GetService<PlcChecksumProvider>();
-            if (whole != null) rows.Add(Row(cpu.Name, "PLC", "Software", whole.Software ?? ""));
+            // It is empty as long as the program is not compiled as a whole.
+            if (whole != null && !string.IsNullOrEmpty(whole.Software)) rows.Add(Row(cpu.Name, "PLC", "Software", whole.Software ?? ""));
             var all = Blocks(cpu.Software.BlockGroup).Select(b => new { b.Name, Kind = KindOf(b), Item = (IEngineeringServiceProvider)b })
                 .Concat(Types(cpu.Software.TypeGroup).Select(t => new { t.Name, Kind = "UDT", Item = (IEngineeringServiceProvider)t })).ToList();
             var seen = 0;
