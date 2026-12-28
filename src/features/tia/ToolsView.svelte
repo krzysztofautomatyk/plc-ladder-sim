@@ -4,27 +4,29 @@
   import { tia } from "../../shared/stores/tia.svelte";
   import { mirror } from "../mirror/mirror.svelte";
   import { TABLES } from "../mirror/tables";
+  import { languageName } from "../mirror/texts";
   import type { PlcInterface } from "../mirror/types";
   import { originOf } from "./refresh";
   import TiaBusy from "./TiaBusy.svelte";
   import TiaLog from "./TiaLog.svelte";
 
   const READ: { key: string; title: string; about: string }[] = [
-    { key: "references", title: "Odsyłacze", about: "Gdzie co jest używane i co jest nieużywane, według TIA. Duży projekt: kilkanaście minut." },
+    { key: "references", title: "Odsyłacze", about: "Gdzie co jest używane i co jest nieużywane, według TIA. Duży projekt: około pół godziny." },
     { key: "sums", title: "Sumy kontrolne bloków", about: "Dowód, że od odbioru nic się nie zmieniło." },
     { key: "safety", title: "Safety", about: "Ustawienia, grupy czasowe i sygnatury bloków F." },
     { key: "technology", title: "Obiekty technologiczne", about: "Osie i regulatory z parametrami." },
     { key: "alarms", title: "Alarmy sterownika", about: "Teksty alarmów i listy tekstów." },
   ];
   const WRITE: { key: string; title: string; about: string }[] = [
-    { key: "aml", title: "EPLAN i inne CAD (AML)", about: "Urządzenia, moduły i adresy." },
-    { key: "texts", title: "Teksty do tłumaczenia (Excel)", about: "Po jednym pliku na język." },
+    { key: "aml", title: "EPLAN i inne CAD (AML)", about: "Urządzenia, moduły i adresy; duży projekt kilka minut." },
+    { key: "texts", title: "Teksty do tłumaczenia (Excel)", about: "Po jednym pliku na język; duży projekt kilkanaście minut na każdy." },
     { key: "archive", title: "Archiwum projektu (.zapNN)", about: "Cały projekt w jednym pliku, z datą w nazwie." },
   ];
   let read = $state<Record<string, boolean>>({ sums: true, safety: true, technology: true, alarms: true });
   let write = $state<Record<string, boolean>>({ archive: true });
   let ways = $state.raw<PlcInterface[] | null>(null);
   let way = $state(0);
+  let language = $state("");
   const chosen = (of: Record<string, boolean>) => Object.keys(of).filter((k) => of[k]);
   const busy = $derived(!!tia.busy);
   const path = $derived(mirror.index?.path ?? "");
@@ -38,7 +40,7 @@
 
   async function run(what: string[]) {
     const id = mirror.id;
-    const done = await tia.tools(id, origin, what);
+    const done = await tia.tools(id, origin, what, language);
     if (done && mirror.id === id) mirror.replace(done.kept.id, done.kept.mirror);
   }
   async function find() {
@@ -94,6 +96,15 @@
   <section>
     <h2>Zapisz do plików</h2>
     {@render choices(WRITE, write)}
+    {#if write.texts && mirror.languages.length > 1}
+      <label class="line">
+        Język tłumaczenia
+        <select bind:value={language} disabled={busy}>
+          <option value="">wszystkie</option>
+          {#each mirror.languages as l (l)}<option value={l}>{languageName(l)}</option>{/each}
+        </select>
+      </label>
+    {/if}
     <button type="button" class="tia-btn tia-btn-primary" disabled={busy || !chosen(write).length} onclick={() => run(chosen(write))}><Icon name="save" size={13} /> Wybierz folder i zapisz…</button>
   </section>
   <section>

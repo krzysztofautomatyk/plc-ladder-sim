@@ -43,8 +43,8 @@
   /** The block that a cell names, if it is one of the import. */
   function blockOf(row: string[], column: number) {
     if (column > (name === "references" ? 2 : 0)) return undefined;
-    const name = (row[column] ?? "").replace(/ \[[A-Z]+\d+\]$/, "").replaceAll('"', "").toLowerCase();
-    return mirror.byName.get(name) ?? mirror.byName.get(name.split(".")[0]!);
+    const plain = (row[column] ?? "").replace(/ \[[A-Z]+\d+\]$/, "").replaceAll('"', "").toLowerCase();
+    return mirror.byName.get(plain) ?? mirror.byName.get(plain.split(".")[0]!);
   }
   function go(row: string[], column: number) {
     const item = blockOf(row, column);

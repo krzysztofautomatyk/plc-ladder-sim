@@ -66,6 +66,7 @@ const STAGES: [RegExp, string][] = [
   [/^tool alarms/, "Eksport alarmów sterownika"],
   [/^tool aml/, "Eksport urządzeń do pliku AML"],
   [/^tool texts/, "Eksport tekstów projektu"],
+  [/^texts (.*)/, "Eksport tekstów: $1, duży projekt trwa kilka minut na język"],
   [/^tool archive/, "Archiwizacja projektu"],
   [/^take/, "Wczytywanie pliku do projektu w TIA Portal"],
   [/^online/, "Łączenie ze sterownikiem"],
@@ -427,11 +428,11 @@ class TiaStore {
     if (notes.length) this.error = `Nie wszystko się udało: ${notes.slice(0, 3).map((n) => `${names[n.what] ?? n.what} – ${n.text}`).join("; ")}${notes.length > 3 ? `, i ${notes.length - 3} innych w dzienniku` : ""}`;
   }
 
-  async tools(id: string, origin: TiaOrigin, what: string[]) {
+  async tools(id: string, origin: TiaOrigin, what: string[], language = "") {
     this.note("title", "Narzędzia TIA Portal");
     this.reading = true;
     this.stopping = false;
-    const done = await this.run("Łączenie z TIA Portal", () => api.tiaTools(id, origin, what));
+    const done = await this.run("Łączenie z TIA Portal", () => api.tiaTools(id, origin, what, language));
     this.reading = false;
     if (done) {
       this.tell(done.notes, done.files);

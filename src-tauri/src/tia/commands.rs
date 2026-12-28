@@ -286,6 +286,7 @@ pub async fn tia_tools<R: Runtime>(
     id: String,
     origin: Origin,
     what: Vec<String>,
+    language: String,
 ) -> CommandResult<Option<ToolsDone>> {
     const FILES: [&str; 3] = ["aml", "texts", "archive"];
     let out = if what.iter().any(|w| FILES.contains(&w.as_str())) {
@@ -298,7 +299,7 @@ pub async fn tia_tools<R: Runtime>(
         None
     };
     run(app, move |tia, stage| {
-        tia.tools(&origin, &id, &what, out.as_deref(), stage)
+        tia.tools(&origin, &id, &what, &language, out.as_deref(), stage)
             .map(Some)
     })
     .await

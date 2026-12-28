@@ -930,11 +930,12 @@ impl TiaService {
         origin: &Origin,
         id: &str,
         what: &[String],
+        language: &str,
         out: Option<&Path>,
         stage: &dyn Fn(&str),
     ) -> Outcome<ToolsDone> {
         let mirror = self.mirrored(id)?;
-        let request = json!({"command": "tools", "what": what});
+        let request = json!({"command": "tools", "what": what, "language": language});
         self.work(origin, request, stage, |answer, folder| {
             stage("keep");
             self.done(Mirror::clone(&mirror), &answer, folder, out)

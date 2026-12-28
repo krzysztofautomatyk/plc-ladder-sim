@@ -125,6 +125,7 @@ public class Worker
 
     static void Stage(string text)
     {
+        last = text;
         Console.WriteLine("#" + text.Replace('\r', ' ').Replace('\n', ' '));
         Console.Out.Flush();
     }
@@ -870,6 +871,16 @@ public class Worker
 
     static object Row(params string[] cells) { return cells; }
 
+    static string last = "";
+
+    /// One export of a large project is silent for many minutes. A sign of life every
+    /// minute keeps the application waiting, but not for ever.
+    static IDisposable Alive()
+    {
+        var left = 90;
+        return new System.Threading.Timer(_ => { if (left-- > 0) Stage(last); }, null, 60000, 60000);
+    }
+
     /// Several things at once, because opening a project takes the longest. One that
     /// fails does not stop the others.
     object Tools(ProjectBase project)
@@ -884,7 +895,7 @@ public class Worker
             if (!wanted.Any(w => (string)w == what)) return;
             Check();
             Stage("tool " + what);
-            try { work(); }
+            try { using (Alive()) work(); }
             catch (Refusal) { throw; }
             catch (Exception e)
             {
@@ -953,7 +964,10 @@ public class Worker
             foreach (var to in project.LanguageSettings.ActiveLanguages)
             {
                 if (to.Culture.Name == from.Culture.Name) continue;
+                // Each language of a large project takes many minutes.
+                if (Text("language") != "" && to.Culture.Name != Text("language")) continue;
                 Check();
+                Stage("texts " + to.Culture.Name);
                 var f = file("texts-" + to.Culture.Name + ".xlsx");
                 project.ExportProjectTexts(f, from.Culture, to.Culture);
                 done("texts", from.Culture.Name + " - " + to.Culture.Name, f);
@@ -1203,28 +1217,33 @@ public class Worker
         try
         {
             Stage("compare");
-            var rows = new List<object>();
-            var equal = 0;
-            Action<Siemens.Engineering.Compare.CompareResultElement, string> look = null;
-            look = (element, path) =>
-            {
-                // The side without it is named "Does not exist".
-                var name = element.ComparisonResult.ToString() == "LeftMissing" ? element.RightName : element.LeftName;
-                var parts = element.Elements.ToList();
-                var state = element.ComparisonResult.ToString();
-                if (parts.Count == 0)
-                {
-                    if (state == "ObjectsIdentical") equal++;
-                    else if (!state.StartsWith("Folder", StringComparison.Ordinal))
-                        rows.Add(Row(name, state, path, element.DetailedInformation ?? ""));
-                }
-                foreach (var inner in parts) look(inner, path == "" ? name : path + "/" + name);
-            };
-            look(cpu.Software.CompareToOnline().RootElement, "");
-            return Map("tables", new List<object> { Table("online", new[] { "Object", "State", "Path", "Details" }, rows) },
-                "files", new List<object>(), "notes", new List<object>(), "equal", equal);
+            using (Alive()) return Differences(cpu);
         }
         finally { if (ours) online.GoOffline(); }
+    }
+
+    static object Differences(Cpu cpu)
+    {
+        var rows = new List<object>();
+        var equal = 0;
+        Action<Siemens.Engineering.Compare.CompareResultElement, string> look = null;
+        look = (element, path) =>
+        {
+            // The side without it is named "Does not exist".
+            var name = element.ComparisonResult.ToString() == "LeftMissing" ? element.RightName : element.LeftName;
+            var parts = element.Elements.ToList();
+            var state = element.ComparisonResult.ToString();
+            if (parts.Count == 0)
+            {
+                if (state == "ObjectsIdentical") equal++;
+                else if (!state.StartsWith("Folder", StringComparison.Ordinal))
+                    rows.Add(Row(name, state, path, element.DetailedInformation ?? ""));
+            }
+            foreach (var inner in parts) look(inner, path == "" ? name : path + "/" + name);
+        };
+        look(cpu.Software.CompareToOnline().RootElement, "");
+        return Map("tables", new List<object> { Table("online", new[] { "Object", "State", "Path", "Details" }, rows) },
+            "files", new List<object>(), "notes", new List<object>(), "equal", equal);
     }
 
     // -- files to TIA -------------------------------------------------------

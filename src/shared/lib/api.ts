@@ -366,7 +366,8 @@ export const api = {
   tiaMirror: (origin: { processId: number; version: number; path: string }, scope: TiaScope) =>
     invoke<ReadProject>("tia_mirror", { origin, scope }),
   /** Several things of TIA Portal at once; `null` when no folder was chosen for the files. */
-  tiaTools: (id: string, origin: TiaOrigin, what: string[]) => invoke<ToolsDone | null>("tia_tools", { id, origin, what }),
+  tiaTools: (id: string, origin: TiaOrigin, what: string[], language: string) =>
+    invoke<ToolsDone | null>("tia_tools", { id, origin, what, language }),
   tiaMirrorTable: (id: string, key: string) => invoke<MirrorTable>("tia_mirror_table", { id, key }),
   tiaMirrorBase: (id: string, key: string) => invoke<ReadProject>("tia_mirror_base", { id, key }),
   tiaTake: (origin: TiaOrigin, what: "aml" | "texts") =>

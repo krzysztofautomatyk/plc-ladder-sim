@@ -1231,3 +1231,38 @@ fn tia_lab_pictures() {
         std::fs::write(std::env::var("TIA_OUT").unwrap(), out.to_string()).unwrap();
     }
 }
+
+/// The tools on a project file in `TIA_FILE`, whose results come to `TIA_OUT`:
+/// `TIA_WHAT=sums,safety,archive`.
+#[test]
+#[ignore = "opens the project of TIA_FILE in TIA Portal; takes minutes"]
+fn tia_lab_tools() {
+    use super::service::{Origin, TiaService};
+    let out = std::path::PathBuf::from(std::env::var("TIA_OUT").expect("TIA_OUT"));
+    let service = TiaService::new();
+    service.open(out.join("app"));
+    let id = service.keep(super::mirror::Mirror {
+        format: super::mirror::FORMAT,
+        name: "Lab".into(),
+        ..Default::default()
+    });
+    let id = id.unwrap().id;
+    let origin = Origin {
+        process_id: 0,
+        version: 0,
+        path: std::env::var("TIA_FILE").expect("TIA_FILE"),
+    };
+    let what = std::env::var("TIA_WHAT").expect("TIA_WHAT");
+    let what: Vec<String> = what.split(',').map(String::from).collect();
+    let done = service
+        .tools(&origin, &id, &what, "", Some(&out), &|s| println!("  {s}"))
+        .unwrap();
+    println!("FILES {:?}\nNOTES {:?}", done.files, done.notes);
+    for table in &done.kept.mirror.tables {
+        let full = service.table(&done.kept.id, &table.key).unwrap();
+        println!("TABLE {} {} {:?}", full.key, full.rows.len(), full.head);
+        for row in full.rows.iter().take(12) {
+            println!("    {row:?}");
+        }
+    }
+}
