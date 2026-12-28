@@ -279,6 +279,18 @@ export interface AuditStatus {
   outage: number;
 }
 
+/** What a project for Siemens says of a tag besides its type. Left out: all as usual. */
+export interface SiemensTag {
+  retain: boolean;
+  /** For HMI, OPC UA and the web API. */
+  accessible: boolean;
+  writable: boolean;
+  visible: boolean;
+  setpoint: boolean;
+  /** Tag table; empty for the default one. */
+  table: string;
+}
+
 export interface PlcSymbol {
   id: string;
   name: string;
@@ -287,6 +299,7 @@ export interface PlcSymbol {
   data_type: DataType;
   comment: string;
   address_display: string;
+  siemens?: SiemensTag | null;
 }
 
 export interface SymbolTableSnapshot {
@@ -452,6 +465,7 @@ export type AppView =
   | "regmap"
   | "mcp"
   | "tia"
+  | "db"
   | "math"
   | "audit"
   | "watch"

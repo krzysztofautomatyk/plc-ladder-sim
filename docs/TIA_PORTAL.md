@@ -65,6 +65,26 @@ Zbiornik liczy sam program, więc działa od razu po **Start PLC**, także w PLC
 | TON, TOF, RTO, CTU, CTD | TON, TOF, TONR, CTU, CTD z DB instancji `IEC_Timer_0_DB` itd. |
 | styk zbocza | P/N z pamięcią w `PLC_Sim_Edges` |
 
+## Bloki, grupy i atrybuty
+
+Drzewo projektu Siemens jest ułożone jak w TIA Portal:
+
+- **Program blocks:** OB1, FC i DB z numerami, w grupach. Grupę lub blok dodaje **+** albo menu pod prawym
+  przyciskiem; blok przenosi się do grupy myszą. Numer jest automatyczny albo ręczny.
+- **System blocks:** DB instancji timerów i liczników z wartościami na żywo. Powstają razem z blokiem w
+  programie.
+- **PLC tags:** wszystkie tagi albo tabela tagów. Nowe tabele dodaje **+**.
+
+Blok danych ma kolumny z TIA Portal: typ, wartość początkową, wartość bieżącą, Retain, dostęp, zapis i
+widoczność dla HMI/OPC UA/Web API, Setpoint i komentarz. Tagi PLC mają te same kolumny dostępu.
+
+- W programie zmienną z DB wpisuje się nazwą, np. `Receptura.Czas`. Bloki mają dostęp zoptymalizowany,
+  tylko `Data_block_1` ma stałe adresy `%DB1.DBW`, a w nim Retain obejmuje cały blok.
+- **Wpisz wartości początkowe** przepisuje je do pamięci symulatora, jak wgranie bloku do sterownika.
+- Retain, dostęp i Setpoint są przenoszone, ale symulator ich nie odtwarza.
+- Retain markerów (`%M`) ustawia się w TIA Portal jako zakres pamięci, nie przy tagu.
+- Blok, który już jest w TIA Portal, zostaje w swojej grupie. Grupa z aplikacji dotyczy nowych bloków.
+
 ## Czego edytor nie zna
 
 Nic nie znika po cichu; każdy taki element jest na liście po pobraniu.
@@ -73,7 +93,8 @@ Nic nie znika po cichu; każdy taki element jest na liście po pobraniu.
   zachowane jako XML: nie działają w symulacji, a do TIA Portal wracają bez zmian.
 - **FB, bloki SCL/STL/FBD/GRAPH, inne OB, bloki chronione, UDT** zostają w TIA Portal nietknięte.
   Przy transferze do *innego* projektu trzeba je skopiować w TIA Portal.
-- **DB ze zmiennymi nieznanych typów** wraca w całości bez zmian; nowe zmienne dodaje się w TIA Portal.
+- **Zmienne DB nieznanych typów** (Real, tablice) widać na szaro i wracają bez zmian. Pozostałe zmienne tego
+  bloku można normalnie edytować, dodawać i usuwać.
 
 ## Różnice między symulatorem a S7
 

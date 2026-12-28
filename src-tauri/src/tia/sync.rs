@@ -48,6 +48,16 @@ pub enum Side {
     Tia,
 }
 
+/// Metadata that belongs to the whole project and not to one block.
+const SHARED: [&str; 6] = [
+    keys::TIMER,
+    keys::COUNTER,
+    keys::DATA_BLOCK,
+    keys::DB_NUMBER,
+    keys::DB_GROUP,
+    keys::GROUPS,
+];
+
 fn unit_key(unit: &Unit) -> String {
     match unit.kind {
         UnitKind::Main => "unit:".into(),
@@ -389,9 +399,24 @@ fn tag_text(project: &Project, tag: &PlcSymbol) -> String {
         true => kind,
         false => format!("{} {kind}", format_siemens(&a)),
     };
+    let more = tag.siemens.clone().unwrap_or_default();
     // Only data blocks have start values.
     if is_member(tag) || tag.area == MemArea::Holding {
         text.push_str(&format!(" = {}", start_of(project, tag)));
+        if more.retain {
+            text.push_str(" · Retain");
+        }
+        if more.setpoint {
+            text.push_str(" · Setpoint");
+        }
+    }
+    let access = [
+        (more.accessible, "accessible"),
+        (more.writable, "writable"),
+        (more.visible, "visible"),
+    ];
+    for (_, name) in access.iter().filter(|(yes, _)| !yes) {
+        text.push_str(&format!(" · not {name}"));
     }
     text
 }
@@ -568,6 +593,10 @@ pub fn merge(
         });
     }
     for tag in &mut tags {
+        if is_member(tag) {
+            tag.address_display = tag.name.clone();
+            continue;
+        }
         tag.address_display = format_siemens(&Address {
             area: tag.area,
             index: tag.index,
@@ -608,7 +637,7 @@ pub fn merge(
 
     // What belongs to the whole project stands in the main program.
     let shared = |project: &Project| -> BTreeMap<String, String> {
-        [keys::TIMER, keys::COUNTER, keys::DATA_BLOCK]
+        SHARED
             .into_iter()
             .flat_map(|prefix| {
                 let all = metadata_of(project, prefix).into_iter();
@@ -617,14 +646,20 @@ pub fn merge(
             .collect()
     };
     let mut common = shared(here);
+    let folders = [common.get(keys::GROUPS), shared(&tia).get(keys::GROUPS)]
+        .into_iter()
+        .flatten()
+        .flat_map(|g| g.lines().map(String::from))
+        .collect::<BTreeSet<String>>();
     common.extend(shared(&tia));
+    if !folders.is_empty() {
+        let folders: Vec<String> = folders.into_iter().collect();
+        common.insert(keys::GROUPS.into(), folders.join("\n"));
+    }
     for unit in &mut programs {
         moves.unit(unit);
         let metadata = &mut unit.program.metadata;
-        metadata.retain(|key, _| {
-            let all = [keys::TIMER, keys::COUNTER, keys::DATA_BLOCK];
-            !all.iter().any(|prefix| key.starts_with(prefix))
-        });
+        metadata.retain(|key, _| !SHARED.iter().any(|prefix| key.starts_with(prefix)));
         if unit.kind == UnitKind::Main {
             metadata.append(&mut common);
         }
@@ -748,16 +783,16 @@ pub fn already_there(project: &Project, package: &Package, tia: &Imported) -> Ha
         };
         let (new, old) = (members(&block.xml), members(there));
         // More members at the end harm nothing: TIA Portal has them from before.
-        if !new.is_empty() && old.starts_with(&new) {
+        if old.starts_with(&new) && (!new.is_empty() || old.is_empty()) {
             same.insert(name);
         }
     }
     same
 }
 
-/// Path, type and start value of the members of a data block.
-fn members(block: &str) -> Vec<(String, String, String)> {
-    fn add(node: &Node, path: &str, out: &mut Vec<(String, String, String)>) {
+/// Path, type, start value and what else is unusual of the members of a data block.
+fn members(block: &str) -> Vec<[String; 4]> {
+    fn add(node: &Node, path: &str, out: &mut Vec<[String; 4]>) {
         for child in &node.children {
             if child.name != "Member" {
                 add(child, path, out);
@@ -771,7 +806,12 @@ fn members(block: &str) -> Vec<(String, String, String)> {
                 "0" | "false" | "16#0" => String::new(),
                 other => other.to_string(),
             };
-            out.push((path.to_lowercase(), kind, start));
+            out.push([
+                path.to_lowercase(),
+                kind,
+                start,
+                format!("{:?}", super::import::access_of(child)),
+            ]);
             add(child, &path, out);
         }
     }

@@ -196,7 +196,8 @@
     <span class="issue" role="img" title={issues.join("\n")} aria-label={issues.join(" ")}>!</span>
   {/if}
 
-  {#if label && (field === null || isFb)}
+  <!-- A member of a data block has only its name, which stands where the address does. -->
+  {#if label && label !== topLabel && !topLabel.startsWith(`${label}.`) && (field === null || isFb)}
     <div class="label sym" title={label}>{label}</div>
   {/if}
 
@@ -209,7 +210,7 @@
         class="label top"
         class:hot={lit}
         tabindex="-1"
-        title="Kliknij, aby zmienić adres"
+        title={`${topLabel} — kliknij, aby zmienić`}
         onclick={editAddress}>{topLabel}</button
       >
     {:else}

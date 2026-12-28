@@ -16,8 +16,9 @@ import {
 } from "../lib/waterTankProgram";
 import { downloadText } from "../lib/downloadText";
 import { mergeTags } from "../lib/mergeTags";
-import { formatAddress, parseVarString, setNotation } from "../../features/ladder/lib/addressFormat";
+import { formatAddress, parseVarString, setMembers, setNotation } from "../../features/ladder/lib/addressFormat";
 import { tagNameLength } from "../../features/ladder/lib/elementFields";
+import { withNumbers } from "../../features/siemens/blocks";
 import { createWaterTankModbusMap } from "../lib/waterTankModbusMap";
 import {
   createMainProgram,
@@ -988,15 +989,20 @@ class PlcStore {
     if (patch.version != null && patch.version.trim()) unit.program.version = patch.version.trim();
   }
 
+  private takeSymbols(symbols: PlcSymbol[]) {
+    setMembers(symbols);
+    this.symbols = symbols;
+  }
+
   async refreshSymbols() {
     const res = await api.getSymbols();
-    if (res.ok && res.data) this.symbols = res.data.symbols;
+    if (res.ok && res.data) this.takeSymbols(res.data.symbols);
   }
 
   async saveSymbols(symbols: PlcSymbol[]): Promise<string | null> {
     const res = await api.setSymbols(symbols);
     if (res.ok && res.data) {
-      this.symbols = res.data.symbols;
+      this.takeSymbols(res.data.symbols);
       this.message = `PLC tags saved (${this.symbols.length})`;
       return null;
     }
@@ -1197,7 +1203,7 @@ class PlcStore {
       let tagError: string | null = null;
       if (symRes.ok) {
         // No data in browser mock mode.
-        this.symbols = symRes.data?.symbols ?? tags;
+        this.takeSymbols(symRes.data?.symbols ?? tags);
         unsaved.reload("tags");
       } else {
         tagError = `PLC tags not replaced: ${symRes.error ?? "set_symbols failed"}`;
@@ -1285,7 +1291,13 @@ class PlcStore {
         if (error) errors.push(`${formatAddress(seed)}: ${error}`);
       }
       if (parts.tags) {
-        const tags = parts.program ? parts.tags : mergeTags(this.symbols, parts.tags);
+        // A client does not know the attributes for HMI, so those of the same tag stay.
+        const more = new Map(this.symbols.map((s) => [s.name.toLowerCase(), s.siemens]));
+        const sent = parts.tags.map((t) => {
+          const siemens = t.siemens ?? more.get(t.name.toLowerCase());
+          return siemens ? { ...t, siemens } : t;
+        });
+        const tags = parts.program ? sent : mergeTags(this.symbols, sent);
         const error = await this.saveSymbols($state.snapshot(tags) as PlcSymbol[]);
         if (error) errors.push(`Tagi: ${error}`);
         else unsaved.reload("tags");
@@ -1319,6 +1331,16 @@ class PlcStore {
     if (errors === null) return;
     if (errors.length === 0) this.projectBefore = null;
     this.message = errors.length === 0 ? "Przywrócono poprzedni projekt" : errors.join(" · ");
+  }
+
+  /** Writes values into the memory; gives what went wrong. */
+  async putValues(values: Seed[]): Promise<string[]> {
+    const errors: string[] = [];
+    for (const value of values) {
+      const error = await this.setSeed(value);
+      if (error) errors.push(`${formatAddress(value)}: ${error}`);
+    }
+    return errors;
   }
 
   private async setSeed({ area, index, value }: Seed): Promise<string | null> {
@@ -2662,7 +2684,7 @@ class PlcStore {
     const tags = (doc.tags ?? []).map((t) => ({ ...t }));
     const symRes = await api.setSymbols(tags);
     if (symRes.ok) {
-      this.symbols = symRes.data?.symbols ?? tags;
+      this.takeSymbols(symRes.data?.symbols ?? tags);
       unsaved.reload("tags");
     } else {
       this.restoreWarnings.push(`Tagi: ${symRes.error ?? "set_symbols failed"}`);
@@ -2979,7 +3001,7 @@ class PlcStore {
   tiaProject(): TiaProject {
     return {
       name: this.projectName,
-      programs: $state.snapshot(this.programs) as PlcProgramUnit[],
+      programs: withNumbers($state.snapshot(this.programs) as PlcProgramUnit[], this.symbols),
       tags: $state.snapshot(this.symbols) as PlcSymbol[],
       seeds: $state.snapshot(this.seeds) as Seed[],
     };

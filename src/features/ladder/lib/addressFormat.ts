@@ -7,7 +7,8 @@
  * TV/CV compile as holding addresses so MOVE/math can copy T/C → R.
  * Pure bit areas (I/Q/M) reject .bit syntax.
  */
-import type { Address, Controller, MemArea } from "../../../shared/lib/types";
+import type { Address, Controller, MemArea, PlcSymbol } from "../../../shared/lib/types";
+import { SvelteMap } from "svelte/reactivity";
 import { formatSiemens, parseSiemens } from "./siemensAddress";
 
 /**
@@ -21,6 +22,35 @@ export function setNotation(controller: Controller) {
 }
 
 export const isSiemens = () => notation === "siemens";
+
+/**
+ * Names of the members of data blocks, such as `Motor.Speed`, by their place in the
+ * memory. A block with optimized access gives them no address to show.
+ */
+const members = new SvelteMap<string, string>();
+
+export function setMembers(symbols: PlcSymbol[]) {
+  const now = new Map(symbols.filter((s) => s.name.includes(".")).map((s) => [`${s.area}:${s.index}`, s.name]));
+  for (const key of [...members.keys()]) if (!now.has(key)) members.delete(key);
+  for (const [key, name] of now) if (members.get(key) !== name) members.set(key, name);
+}
+
+function siemensText(a: Address): string {
+  const member = members.size ? members.get(`${a.area}:${a.index}`) : undefined;
+  return member ? member + (a.bit != null ? `.X${a.bit}` : "") : formatSiemens(a);
+}
+
+function siemensAddress(text: string): Address | null {
+  const plain = parseSiemens(text);
+  if (plain || !members.size) return plain;
+  const m = text.trim().replace(/"/g, "").match(/^(.*?)(?:\.%?X(\d|1[0-5]))?$/i);
+  for (const [key, name] of members) {
+    if (name.toLowerCase() !== m?.[1]?.toLowerCase()) continue;
+    const [area, index] = key.split(":");
+    return { area: area as MemArea, index: Number(index), ...(m[2] ? { bit: Number(m[2]) } : {}) };
+  }
+  return null;
+}
 
 /** Must match backend `TIMER_HR_BASE` / `COUNTER_HR_BASE`. */
 export const TIMER_HR_BASE = 2048;
@@ -122,7 +152,7 @@ function formatHolding(index: number, bit: number | null | undefined): string {
 
 export function formatAddress(addr: Address | null | undefined): string {
   if (!addr) return "—";
-  if (notation === "siemens") return formatSiemens(addr);
+  if (notation === "siemens") return siemensText(addr);
   const bit = addr.bit;
   switch (addr.area) {
     case "discrete":
@@ -166,10 +196,10 @@ export function parseConstant(raw: string): Address | null {
  */
 export function parseVarString(raw: string, controller: Controller = notation): ParsedVar | null {
   if (controller === "siemens") {
-    const address = parseSiemens(raw);
+    const address = siemensAddress(raw);
     if (!address) return null;
     const { index, bit = null } = address;
-    return { prefix: prefixOf(address), index, bit: bit ?? null, address, display: formatSiemens(address) };
+    return { prefix: prefixOf(address), index, bit: bit ?? null, address, display: siemensText(address) };
   }
   const s = raw.trim().toUpperCase().replace(/^%/, "");
   // Longest tokens first: TV/CV/MR/IW/MW before T/C/M/I/R.

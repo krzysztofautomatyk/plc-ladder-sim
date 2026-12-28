@@ -26,6 +26,35 @@ pub enum DataType {
     UInt,
 }
 
+/// What a project for Siemens says of a tag or a member of a data block besides its
+/// type. The simulator keeps it for TIA Portal and does not act on it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SiemensTag {
+    /// Keeps its value over a loss of power.
+    pub retain: bool,
+    /// Accessible, writable and visible for HMI, OPC UA and the web API.
+    pub accessible: bool,
+    pub writable: bool,
+    pub visible: bool,
+    pub setpoint: bool,
+    /// Tag table; empty for the default one.
+    pub table: String,
+}
+
+impl Default for SiemensTag {
+    fn default() -> Self {
+        Self {
+            retain: false,
+            accessible: true,
+            writable: true,
+            visible: true,
+            setpoint: false,
+            table: String::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlcSymbol {
     pub id: String,
@@ -39,6 +68,9 @@ pub struct PlcSymbol {
     /// Absolute address display e.g. I0 / Q0 / R10 / M5 (UI helper)
     #[serde(default)]
     pub address_display: String,
+    /// Left out in a project for the PLC Sim, and where all is as usual.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub siemens: Option<SiemensTag>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -330,6 +362,7 @@ fn sym(
         data_type,
         comment: comment.into(),
         address_display: address_text(area, index),
+        siemens: None,
     }
 }
 

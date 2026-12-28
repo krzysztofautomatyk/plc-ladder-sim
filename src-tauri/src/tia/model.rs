@@ -92,14 +92,22 @@ pub mod keys {
     pub const COUNTER: &str = "tia:counter:";
     /// The parameters of a block.
     pub const INTERFACE: &str = "tia:interface";
-    /// The number of a block.
+    /// The number and the folder of a block, for example `Pompy/Alarmy`.
     pub const NUMBER: &str = "tia:number";
+    pub const GROUP: &str = "tia:group";
+    /// The same of a data block, by its name, in the main program.
+    pub const DB_NUMBER: &str = "tia:dbnumber:";
+    pub const DB_GROUP: &str = "tia:dbgroup:";
+    /// All folders of the program blocks, one in a line, also the empty ones.
+    pub const GROUPS: &str = "tia:groups";
     /// `callat:<program id>`: the call stands before this network and not at the end.
     pub const CALL_AT: &str = "callat:";
 }
 
 /// The data block of the registers `%DB1.DBW` that have no block of their own.
 pub const DATA_BLOCK: &str = "Data_block_1";
+/// Marks a member of a kept data block that has no address here.
+pub const SKIPPED: &str = "plc-sim-skipped";
 /// The data block with the memory of the edge contacts.
 pub const EDGE_BLOCK: &str = "PLC_Sim_Edges";
 

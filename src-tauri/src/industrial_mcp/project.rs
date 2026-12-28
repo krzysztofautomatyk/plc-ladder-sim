@@ -449,6 +449,7 @@ fn check_tags(tags: &[TagSpec], config: &MemoryConfig, out: &mut Checked) {
             data_type,
             comment: clean_text(&tag.comment, MAX_TEXT),
             address_display: text,
+            siemens: None,
         });
         out.names.insert(tag.name.clone(), address);
     }

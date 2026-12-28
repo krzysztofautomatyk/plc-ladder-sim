@@ -2,6 +2,7 @@
   /** Project-centric navigator: favorites above the active project tree. */
   import { plc } from "../shared/stores/plc.svelte";
   import Icon from "../shared/components/Icon.svelte";
+  import ProjectTree from "../features/siemens/ProjectTree.svelte";
   import { tia } from "../shared/stores/tia.svelte";
   import { dialogs } from "../shared/stores/dialogs.svelte";
   import { askDeleteProject } from "./projectActions";
@@ -288,6 +289,9 @@
           <strong title={plc.projectName}>{plc.projectName}</strong>
         </div>
 
+        {#if siemens}
+          <ProjectTree {search} {onOpenProgramCalls} />
+        {:else}
         <div class="nav-group">
           <button
             type="button"
@@ -335,9 +339,7 @@
                   </span>
                   <span class="nav-label">{unit.name}</span>
                   {#if unit.kind === "main"}
-                    <span class="nav-meta">{siemens ? "OB1" : "ENTRY"}</span>
-                  {:else if siemens && !(active && plc.programDirty)}
-                    <span class="nav-meta">FC</span>
+                    <span class="nav-meta">ENTRY</span>
                   {:else if active && plc.programDirty}
                     <span class="dirty-dot" title="Unsaved edits"></span>
                   {/if}
@@ -352,6 +354,7 @@
             </div>
           {/if}
         </div>
+        {/if}
 
         <div class="nav-group">
           <button
@@ -416,6 +419,7 @@
           </button>
         </div>
 
+        {#if !siemens}
         <div class="nav-group">
           <button
             type="button"
@@ -454,6 +458,7 @@
             </div>
           {/if}
         </div>
+        {/if}
 
         <div class="nav-items nav-bottom-items">
           {#if siemens}

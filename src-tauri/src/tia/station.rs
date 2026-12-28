@@ -271,6 +271,7 @@ fn build() -> Project {
             },
             comment: comment.to_string(),
             address_display: address.to_string(),
+            siemens: None,
         }
     });
     let seeds = TAGS

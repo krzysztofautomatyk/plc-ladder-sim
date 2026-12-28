@@ -1,0 +1,142 @@
+<script lang="ts">
+  /** PLC tags with the columns of TIA Portal. Every change counts at once. */
+  import Icon from "../../shared/components/Icon.svelte";
+  import { uid } from "../../shared/lib/demoProgram";
+  import type { DataType, PlcSymbol } from "../../shared/lib/types";
+  import { plc } from "../../shared/stores/plc.svelte";
+  import { addressError } from "../ladder/lib/elementFields";
+  import { freeIndex, takenIndexes } from "../ladder/lib/freeAddress";
+  import { readMemoryValue } from "../ladder/lib/memoryRead";
+  import { parseSiemens } from "../ladder/lib/siemensAddress";
+  import AccessCells from "./AccessCells.svelte";
+  import { DEFAULT_TABLE, freeName, isPlcTag, nameError, placeText, TYPES, valueText, withAccess } from "./blocks";
+  import { siemens } from "./siemens.svelte";
+  import ValueCell from "./ValueCell.svelte";
+
+  const table = $derived(siemens.openTable);
+  const tags = $derived(plc.symbols.filter((t) => isPlcTag(t) && (table === null || (t.siemens?.table ?? "") === table)));
+  const running = $derived(plc.status?.run_state === "run");
+  const isBit = (tag: PlcSymbol) => ["discrete", "coil", "memory_bit"].includes(tag.area);
+
+  async function tell(result: Promise<string>) {
+    const error = await result;
+    if (error) plc.message = error;
+  }
+
+  function add() {
+    const index = freeIndex("discrete", takenIndexes(plc.programs, plc.symbols), plc.memoryConfig) ?? 0;
+    const tag: PlcSymbol = {
+      id: uid("tag"),
+      name: freeName("Tag", siemens.otherNames()),
+      area: "discrete",
+      index,
+      data_type: "bool",
+      comment: "",
+      address_display: "",
+    };
+    void tell(siemens.addTag(table ? withAccess(tag, { table }) : tag));
+  }
+
+  function rename(tag: PlcSymbol, text: string) {
+    const others = siemens.otherNames().filter((n) => n !== tag.name);
+    return nameError(text, others) || siemens.change(tag, { name: text.trim() });
+  }
+
+  function move(tag: PlcSymbol, text: string) {
+    const a = parseSiemens(text);
+    if (!a || a.area === "holding") return "Przykłady: %I0.0, %Q0.1, %M10.2, %MW20, %IW64, %QW64";
+    if (a.bit != null) return "Tag dostaje całe słowo, nie jego bit.";
+    const bit = ["discrete", "coil", "memory_bit"].includes(a.area);
+    const error = addressError(a, bit ? "bit" : "word", plc.memoryConfig);
+    if (error) return error;
+    const other = plc.symbols.find((t) => t.id !== tag.id && isPlcTag(t) && t.area === a.area && t.index === a.index);
+    if (other) return `Ten adres ma już tag ${other.name}.`;
+    const data_type: DataType = bit ? "bool" : tag.data_type === "bool" ? "int" : tag.data_type;
+    return siemens.change(tag, { area: a.area, index: a.index, data_type });
+  }
+</script>
+
+<div class="lad-paper">
+  <div class="tia-page-header">
+    <div>
+      <h1>{table === null ? "PLC tags" : table || DEFAULT_TABLE} <span class="count">[{tags.length}]</span></h1>
+      <p>Wejścia, wyjścia i markery. Zmienne z wartością początkową dodaj w bloku danych (DB).</p>
+    </div>
+    <div class="tia-actions">
+      <button type="button" class="tia-btn tia-btn-primary" onclick={add}><Icon name="plus" size={13} /> Dodaj tag</button>
+    </div>
+  </div>
+  <div class="tia-table-wrap">
+    <table class="tia-table wide">
+      <thead>
+        <tr>
+          <th style="min-width:150px">Name</th>
+          {#if table === null}<th>Tag table</th>{/if}
+          <th style="min-width:80px">Data type</th>
+          <th style="min-width:100px">Address</th>
+          <th>Monitor value</th>
+          <th class="tick">Accessible from HMI/OPC UA/Web API</th>
+          <th class="tick">Writable from HMI/OPC UA/Web API</th>
+          <th class="tick">Visible in HMI engineering</th>
+          <th style="min-width:200px">Comment</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {#each tags as tag (tag.id)}
+          <tr>
+            <td><ValueCell value={tag.name} label="Nazwa tagu" accept={(t) => rename(tag, t)} /></td>
+            {#if table === null}
+              <td>
+                <select value={tag.siemens?.table ?? ""} aria-label={`${tag.name}: tabela`} onchange={(e) => tell(siemens.setAccess(tag, { table: e.currentTarget.value }))}>
+                  <option value="">{DEFAULT_TABLE}</option>
+                  {#each siemens.tables as t (t)}<option value={t}>{t}</option>{/each}
+                </select>
+              </td>
+            {/if}
+            <td>
+              {#if isBit(tag)}
+                Bool
+              {:else}
+                <select value={tag.data_type} aria-label={`${tag.name}: typ`} onchange={(e) => tell(siemens.change(tag, { data_type: e.currentTarget.value as DataType }))}>
+                  {#each TYPES.filter((t) => t.id !== "bool") as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+                </select>
+              {/if}
+            </td>
+            <td><ValueCell mono value={placeText(tag)} label={`${tag.name}: adres`} accept={(t) => move(tag, t)} /></td>
+            <td><code class:live={running}>{valueText(readMemoryValue(plc.memory, { area: tag.area, index: tag.index }), tag.data_type)}</code></td>
+            <AccessCells {tag} />
+            <td><ValueCell value={tag.comment} label={`${tag.name}: komentarz`} accept={(t) => siemens.change(tag, { comment: t })} /></td>
+            <td><button type="button" class="tia-btn" aria-label={`Usuń ${tag.name}`} title="Usuń tag" onclick={() => tell(siemens.removeTags([tag]))}>×</button></td>
+          </tr>
+        {:else}
+          <tr><td colspan="10" class="empty">Ta tabela nie ma jeszcze tagów. Kliknij „Dodaj tag”.</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<style>
+  .count {
+    font-family: var(--font-mono);
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+  .wide th {
+    white-space: normal;
+    vertical-align: bottom;
+  }
+  .tia-table :global(.tick) {
+    text-align: center;
+    width: 90px;
+  }
+  .live {
+    color: var(--green-text);
+    font-weight: 700;
+  }
+  .empty {
+    padding: 12px;
+    color: var(--text-muted);
+  }
+</style>

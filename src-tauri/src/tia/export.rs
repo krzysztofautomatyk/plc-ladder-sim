@@ -4,11 +4,11 @@
 //! silence. The files are the same for the same project.
 
 use super::model::{keys, metadata_of, Findings, Level, Project, Unit, UnitKind};
-use super::model::{DATA_BLOCK, EDGE_BLOCK};
+use super::model::{DATA_BLOCK, EDGE_BLOCK, SKIPPED};
 use super::xml::{self, escape, Node};
 use crate::plc::compiler::{Address, CmpOp, LadderElement, MathOp, MemArea, Rung};
 use crate::plc::siemens::{format_siemens, instance_of};
-use crate::plc::symbols::{DataType, PlcSymbol};
+use crate::plc::symbols::{DataType, PlcSymbol, SiemensTag};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -59,6 +59,8 @@ pub enum BlockKind {
 pub struct Block {
     pub name: String,
     pub kind: BlockKind,
+    /// Folder of the program blocks, empty for the first level.
+    pub group: String,
     pub xml: String,
 }
 
@@ -68,6 +70,10 @@ pub struct TagOut {
     pub r#type: &'static str,
     pub address: String,
     pub comment: String,
+    pub accessible: bool,
+    pub writable: bool,
+    pub visible: bool,
+    pub table: String,
 }
 
 /// Everything for TIA Portal, in the order in which it can be imported.
@@ -120,6 +126,8 @@ struct Exporter<'a> {
     used: BTreeMap<Key, ()>,
     instances: BTreeMap<(bool, u16), &'static str>,
     names: BTreeMap<(bool, u16), String>,
+    db_numbers: BTreeMap<String, String>,
+    db_groups: BTreeMap<String, String>,
     edges: usize,
     /// Where the element is that is being written.
     at: String,
@@ -146,6 +154,8 @@ pub fn export(project: &Project, target: &Target) -> Package {
         used: BTreeMap::new(),
         instances: BTreeMap::new(),
         names,
+        db_numbers: metadata_of(project, keys::DB_NUMBER),
+        db_groups: metadata_of(project, keys::DB_GROUP),
         edges: 0,
         at: String::new(),
     };
@@ -967,6 +977,7 @@ impl Exporter<'_> {
         Block {
             name: unit.name.clone(),
             kind,
+            group: metadata.get(keys::GROUP).cloned().unwrap_or_default(),
             xml,
         }
     }
@@ -1002,7 +1013,8 @@ impl Exporter<'_> {
         })
     }
 
-    fn member(&self, name: &str, key: Key, data_type: DataType, comment: &str) -> Node {
+    fn member(&self, name: &str, key: Key, data_type: DataType, tag: Option<&PlcSymbol>) -> Node {
+        let more = tag.and_then(|t| t.siemens.clone()).unwrap_or_default();
         let mut member = Node {
             name: "Member".into(),
             attrs: vec![
@@ -1011,40 +1023,88 @@ impl Exporter<'_> {
             ],
             ..Node::default()
         };
-        if !comment.is_empty() {
+        if more.retain {
+            member.attrs.push(("Remanence".into(), "Retain".into()));
+        }
+        let access = access_attributes(&more);
+        if !access.is_empty() {
             member.children.push(Node {
-                name: "Comment".into(),
-                children: vec![Node {
-                    name: "MultiLanguageText".into(),
-                    attrs: vec![("Lang".into(), self.target.culture.clone())],
-                    text: comment.into(),
-                    ..Node::default()
-                }],
+                name: "AttributeList".into(),
+                children: access,
                 ..Node::default()
             });
+        }
+        let comment = tag.map_or("", |t| t.comment.as_str());
+        if !comment.is_empty() {
+            member.children.push(self.comment(comment));
         }
         if let Some(value) = self.start_value(key, data_type) {
-            member.children.push(Node {
-                name: "StartValue".into(),
-                text: value,
-                ..Node::default()
-            });
+            member.children.push(leaf("StartValue", &value));
         }
         member
+    }
+
+    fn comment(&self, text: &str) -> Node {
+        let mut text = leaf("MultiLanguageText", text);
+        text.attrs
+            .push(("Lang".into(), self.target.culture.clone()));
+        Node {
+            name: "Comment".into(),
+            children: vec![text],
+            ..Node::default()
+        }
+    }
+
+    /// The data block of TIA Portal with what has changed here. What the editor does not
+    /// know stays as it came.
+    fn patched(&self, old: &str, tags: &[&PlcSymbol]) -> Result<String, String> {
+        let mut block = xml::parse(old)?;
+        let missing = || "the data block from TIA Portal has no members".to_string();
+        let mut section = &mut block;
+        for name in ["AttributeList", "Interface", "Sections", "Section"] {
+            let mut children = section.children.iter_mut();
+            section = children.find(|n| n.name == name).ok_or_else(missing)?;
+        }
+        let mut known = BTreeSet::new();
+        for tag in tags {
+            let path: Vec<&str> = tag.name.split('.').skip(1).collect();
+            known.insert(path.join(".").to_lowercase());
+            let name = path.last().copied().unwrap_or_default();
+            let new = self.member(name, (tag.area, tag.index), tag.data_type, Some(tag));
+            match find_member(&mut section.children, &path) {
+                Some(there) => update_member(there, new, &tag.comment),
+                None => insert(&mut section.children, &path, new),
+            }
+        }
+        drop_members(&mut section.children, "", &known);
+        Ok(block.write())
+    }
+
+    fn db_group(&self, name: &str) -> String {
+        self.db_groups.get(name).cloned().unwrap_or_default()
+    }
+
+    /// The two elements about the number of a data block, before and after its name.
+    fn db_number(&self, name: &str) -> (&'static str, String) {
+        let known = self.db_numbers.get(name).and_then(|n| n.parse().ok());
+        let number = known.or((name == DATA_BLOCK).then_some(1));
+        match number.filter(|n| self.target.is_free("DB", *n, name)) {
+            Some(n) => (
+                "<AutoNumber>false</AutoNumber>",
+                format!("<Number>{n}</Number>"),
+            ),
+            None => ("<AutoNumber>true</AutoNumber>", String::new()),
+        }
     }
 
     fn data_block(&self, name: &str, members: &[Node], optimized: bool) -> Block {
         let members: String = members.iter().map(Node::write).collect();
         let layout = if optimized { "Optimized" } else { "Standard" };
-        let number = match name {
-            DATA_BLOCK if self.target.is_free("DB", 1, name) => {
-                ("<AutoNumber>false</AutoNumber>", "<Number>1</Number>")
-            }
-            _ => ("<AutoNumber>true</AutoNumber>", ""),
-        };
+        let number = self.db_number(name);
         Block {
             name: name.to_string(),
             kind: BlockKind::Db,
+            group: self.db_group(name),
             xml: self.document(&format!(
                 "<SW.Blocks.GlobalDB ID=\"0\"><AttributeList>{}<Interface>{SECTIONS}\
                  <Section Name=\"Static\">{members}</Section></Sections></Interface>\
@@ -1068,29 +1128,27 @@ impl Exporter<'_> {
                 named.entry(block).or_default().push(tag);
             }
         }
-        for name in kept.keys() {
+        let numbered = self.db_numbers.clone();
+        let own_block = |name: &&String| {
+            let instance = self.instances.keys().any(|k| self.instance(*k) == **name);
+            !instance && *name != DATA_BLOCK && *name != EDGE_BLOCK
+        };
+        // Also blocks without any member yet.
+        for name in kept.keys().chain(numbered.keys().filter(own_block)) {
             named.entry(name).or_default();
         }
         for (name, tags) in named {
             self.at = name.to_string();
             if let Some(old) = kept.get(name) {
-                let known = known_members(old);
-                let new: Vec<&&PlcSymbol> = tags
-                    .iter()
-                    .filter(|t| !known.contains(&t.name.to_lowercase()))
-                    .collect();
-                if let Some(tag) = new.first() {
-                    self.error(format!(
-                        "{} is not in the data block that came from TIA Portal; add it there and \
-                         transfer from TIA Portal again",
-                        tag.name
-                    ));
+                match self.patched(old, &tags) {
+                    Ok(xml) => blocks.push(Block {
+                        name: name.to_string(),
+                        kind: BlockKind::Db,
+                        group: self.db_group(name),
+                        xml: self.document(&xml),
+                    }),
+                    Err(e) => self.error(e),
                 }
-                blocks.push(Block {
-                    name: name.to_string(),
-                    kind: BlockKind::Db,
-                    xml: self.document(old),
-                });
                 continue;
             }
             let mut members = Vec::new();
@@ -1107,7 +1165,7 @@ impl Exporter<'_> {
                     ));
                 }
                 let leaf = path.last().copied().unwrap_or_default();
-                let member = self.member(leaf, key, tag.data_type, &tag.comment);
+                let member = self.member(leaf, key, tag.data_type, Some(tag));
                 insert(&mut members, &path, member);
             }
             blocks.push(self.data_block(name, &members, true));
@@ -1130,13 +1188,25 @@ impl Exporter<'_> {
             )
             .filter(|i| instance_of(&Address::holding(*i)).is_none());
         if let Some(last) = registers.max() {
+            // Without optimized access the whole block is retentive or none of it.
+            let retain = project
+                .tags
+                .iter()
+                .any(|t| own(t) && t.siemens.as_ref().is_some_and(|s| s.retain));
             let members: Vec<Node> = (0..=last)
                 .map(|i| {
                     let key = (MemArea::Holding, i);
-                    match self.tags.get(&key).filter(|t| own(t)) {
-                        Some(tag) => self.member(&tag.name, key, tag.data_type, &tag.comment),
-                        None => self.member(&register_name(i), key, DataType::Int, ""),
+                    let tag = self.tags.get(&key).copied().filter(|t| own(t));
+                    let mut member = match tag {
+                        Some(tag) => self.member(&tag.name, key, tag.data_type, Some(tag)),
+                        None => self.member(&register_name(i), key, DataType::Int, None),
+                    };
+                    member.attrs.retain(|(name, _)| name != "Remanence");
+                    if retain {
+                        let all = ("Remanence".to_string(), "Retain".to_string());
+                        member.attrs.push(all);
                     }
+                    member
                 })
                 .collect();
             blocks.push(self.data_block(DATA_BLOCK, &members, false));
@@ -1151,7 +1221,7 @@ impl Exporter<'_> {
             let members: Vec<Node> = (1..=self.edges)
                 .map(|i| {
                     let nowhere = (MemArea::Constant, 0);
-                    self.member(&format!("E{i}"), nowhere, DataType::Bool, "")
+                    self.member(&format!("E{i}"), nowhere, DataType::Bool, None)
                 })
                 .collect();
             blocks.push(self.data_block(EDGE_BLOCK, &members, true));
@@ -1159,15 +1229,19 @@ impl Exporter<'_> {
         for key in self.instances.keys() {
             let name = self.instance(*key);
             let library = if key.0 { "IEC_TIMER" } else { "IEC_COUNTER" };
+            let number = self.db_number(&name);
             blocks.push(Block {
+                group: self.db_group(&name),
                 xml: self.document(&format!(
-                    "<SW.Blocks.InstanceDB ID=\"0\"><AttributeList><AutoNumber>true</AutoNumber>\
+                    "<SW.Blocks.InstanceDB ID=\"0\"><AttributeList>{}\
                      <InstanceOfName>{library}</InstanceOfName><MemoryLayout>Optimized</MemoryLayout>\
-                     {}<OfSystemLibElement>{library}</OfSystemLibElement>\
+                     {}{}<OfSystemLibElement>{library}</OfSystemLibElement>\
                      <OfSystemLibVersion>1.0</OfSystemLibVersion>\
                      <ProgrammingLanguage>DB</ProgrammingLanguage></AttributeList>\
                      </SW.Blocks.InstanceDB>",
-                    self.name(&name)
+                    number.0,
+                    self.name(&name),
+                    number.1
                 )),
                 name,
                 kind: BlockKind::Instance,
@@ -1209,6 +1283,7 @@ impl Exporter<'_> {
             {
                 continue;
             }
+            let more = tag.siemens.clone().unwrap_or_default();
             list.push(TagOut {
                 name: tag.name.clone(),
                 r#type: type_name(tag.data_type),
@@ -1218,6 +1293,10 @@ impl Exporter<'_> {
                     bit: None,
                 }),
                 comment: tag.comment.clone(),
+                accessible: more.accessible,
+                writable: more.writable,
+                visible: more.visible,
+                table: more.table,
             });
         }
         for &(area, index) in self.used.keys() {
@@ -1234,6 +1313,10 @@ impl Exporter<'_> {
                 r#type: if is_bit(area) { "Bool" } else { "Int" },
                 address: format_siemens(&a),
                 comment: String::new(),
+                accessible: true,
+                writable: true,
+                visible: true,
+                table: String::new(),
             });
         }
         list
@@ -1353,27 +1436,115 @@ fn insert(members: &mut Vec<Node>, path: &[&str], member: Node) {
     }
 }
 
-/// `block.member` of all members in the XML of a data block, in small letters.
-fn known_members(block: &str) -> BTreeSet<String> {
-    fn add(node: &Node, path: &str, out: &mut BTreeSet<String>) {
-        for child in &node.children {
-            let name = child.attr("Name").filter(|_| child.name == "Member");
-            let path = name.map_or(path.to_string(), |n| format!("{path}.{}", n.to_lowercase()));
-            if name.is_some() {
-                out.insert(path.clone());
-            }
-            add(child, &path, out);
+fn leaf(name: &str, text: &str) -> Node {
+    Node {
+        name: name.into(),
+        text: text.into(),
+        ..Node::default()
+    }
+}
+
+/// What differs from the usual: accessible, writable and visible, but no setpoint.
+fn access_attributes(tag: &SiemensTag) -> Vec<Node> {
+    let usual = SiemensTag::default();
+    [
+        ("ExternalAccessible", tag.accessible, usual.accessible),
+        ("ExternalVisible", tag.visible, usual.visible),
+        ("ExternalWritable", tag.writable, usual.writable),
+        ("SetPoint", tag.setpoint, usual.setpoint),
+    ]
+    .into_iter()
+    .filter(|(_, value, usual)| value != usual)
+    .map(|(name, value, _)| {
+        let mut node = leaf("BooleanAttribute", if value { "true" } else { "false" });
+        node.attrs = vec![
+            ("Name".into(), name.into()),
+            ("SystemDefined".into(), "true".into()),
+        ];
+        node
+    })
+    .collect()
+}
+
+fn is_member(node: &Node, name: &str) -> bool {
+    let own = node.attr("Name").unwrap_or_default();
+    node.name == "Member" && own.eq_ignore_ascii_case(name)
+}
+
+fn find_member<'a>(members: &'a mut [Node], path: &[&str]) -> Option<&'a mut Node> {
+    let (first, rest) = path.split_first()?;
+    let found = members.iter_mut().find(|m| is_member(m, first))?;
+    match rest {
+        [] => Some(found),
+        rest => find_member(&mut found.children, rest),
+    }
+}
+
+/// Takes type, retain, access, comment and start value of `new` over.
+fn update_member(there: &mut Node, new: Node, comment: &str) {
+    const ACCESS: [&str; 4] = [
+        "ExternalAccessible",
+        "ExternalVisible",
+        "ExternalWritable",
+        "SetPoint",
+    ];
+    there
+        .attrs
+        .retain(|(k, _)| k != "Datatype" && k != "Remanence");
+    there
+        .attrs
+        .extend(new.attrs.into_iter().filter(|(k, _)| k != "Name"));
+    let mut attributes = Vec::new();
+    for child in &mut there.children {
+        if child.name == "AttributeList" {
+            child
+                .children
+                .retain(|a| !a.attr("Name").is_some_and(|n| ACCESS.contains(&n)));
+            attributes.append(&mut child.children);
         }
     }
-    let mut out = BTreeSet::new();
-    if let Ok(node) = xml::parse(block) {
-        let name = node.property("Name").to_lowercase();
-        if let Some(interface) = node
-            .child("AttributeList")
-            .and_then(|a| a.child("Interface"))
-        {
-            add(interface, &name, &mut out);
+    there.children.retain(|c| {
+        c.name != "AttributeList"
+            && c.name != "StartValue"
+            && (c.name != "Comment" || comment.trim().is_empty())
+    });
+    let mut rest = Vec::new();
+    for child in new.children {
+        match child.name.as_str() {
+            "AttributeList" => attributes.extend(child.children),
+            _ => rest.push(child),
         }
     }
-    out
+    if !attributes.is_empty() {
+        let list = Node {
+            name: "AttributeList".into(),
+            children: attributes,
+            ..Node::default()
+        };
+        there.children.insert(0, list);
+    }
+    there.children.extend(rest);
+}
+
+/// Removes the members that the user has deleted here. One that the editor never had, as
+/// `SKIPPED` tells, or of a type that it does not know, stays.
+fn drop_members(members: &mut Vec<Node>, path: &str, known: &BTreeSet<String>) {
+    members.retain_mut(|m| {
+        if m.name != "Member" {
+            return true;
+        }
+        let name = m.attr("Name").unwrap_or_default().to_lowercase();
+        let path = match path {
+            "" => name,
+            path => format!("{path}.{name}"),
+        };
+        let skipped = m.attr(SKIPPED).is_some();
+        m.attrs.retain(|(k, _)| k != SKIPPED);
+        if m.attr("Datatype") == Some("Struct") {
+            drop_members(&mut m.children, &path, known);
+            return true;
+        }
+        let kind = m.attr("Datatype").unwrap_or_default();
+        skipped || known.contains(&path) || super::import::data_type(kind).is_none()
+    });
 }

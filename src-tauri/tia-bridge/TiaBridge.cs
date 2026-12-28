@@ -329,6 +329,26 @@ public class Worker
         foreach (var g in group.Groups) foreach (var b in Blocks(g)) yield return b;
     }
 
+    /// The folders that the user has made, with their paths.
+    static IEnumerable<KeyValuePair<string, PlcBlockGroup>> Groups(PlcBlockGroup group, string path)
+    {
+        foreach (var g in group.Groups)
+        {
+            var own = path == "" ? g.Name : path + "/" + g.Name;
+            yield return new KeyValuePair<string, PlcBlockGroup>(own, g);
+            foreach (var inner in Groups(g, own)) yield return inner;
+        }
+    }
+
+    /// The folder with this path; what is missing of it is made.
+    static PlcBlockGroup Folder(PlcBlockGroup root, string path)
+    {
+        var at = root;
+        foreach (var name in path.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries))
+            at = at.Groups.FirstOrDefault(g => Same(g.Name, name)) ?? at.Groups.Create(name);
+        return at;
+    }
+
     static IEnumerable<PlcTagTable> Tables(PlcTagTableGroup group)
     {
         foreach (var t in group.TagTables) yield return t;
@@ -349,7 +369,9 @@ public class Worker
                 "language", b.ProgrammingLanguage.ToString(), "protected", b.IsKnowHowProtected)).ToList(),
             "tables", Tables(plc.TagTableGroup).Select(t => (object)Map(
                 "name", t.Name, "tags", t.Tags.Select(x => (object)Map(
-                    "name", x.Name, "address", x.LogicalAddress, "type", x.DataTypeName)).ToList())).ToList(),
+                    "name", x.Name, "address", x.LogicalAddress, "type", x.DataTypeName,
+                    "accessible", x.ExternalAccessible, "writable", x.ExternalWritable,
+                    "visible", x.ExternalVisible)).ToList())).ToList(),
             "types", Types(plc.TypeGroup).Select(t => t.Name).ToList());
     }
 
@@ -406,12 +428,20 @@ public class Worker
             }
         };
         foreach (var t in Tables(plc.TagTableGroup).ToList())
+        {
             save("tags", t.Name, f => t.Export(f, ExportOptions.WithDefaults));
+            ((Dictionary<string, object>)files.Last())["default"] = t.IsDefault;
+        }
         foreach (var t in Types(plc.TypeGroup).ToList())
             save("type", t.Name, f => t.Export(f, ExportOptions.WithDefaults));
+        var groups = Groups(plc.BlockGroup, "").ToList();
         foreach (var b in Blocks(plc.BlockGroup).ToList())
+        {
             save("block", b.Name, f => b.Export(f, ExportOptions.WithDefaults));
-        return Map("files", files,
+            var place = groups.FirstOrDefault(g => g.Value.Equals(b.Parent));
+            ((Dictionary<string, object>)files.Last())["group"] = place.Key ?? "";
+        }
+        return Map("files", files, "groups", groups.Select(g => g.Key).ToList(),
             "uncompiled", Blocks(plc.BlockGroup).Any(b => !b.IsConsistent) || Types(plc.TypeGroup).Any(t => !t.IsConsistent));
     }
 
@@ -454,6 +484,9 @@ public class Worker
                         var old = Blocks(plc.BlockGroup).FirstOrDefault(b => Same(b.Name, (string)entry["name"]));
                         if (old != null) Backup(old, Path.Combine(backup, (string)entry["file"]));
                     }
+                object groups;
+                if (request.TryGetValue("groups", out groups) && groups != null)
+                    foreach (string path in (System.Collections.IEnumerable)groups) Folder(plc.BlockGroup, path);
                 Stage("tags");
                 foreach (var entry in Entries("tags")) done.Add(PutTag(plc, entry));
                 foreach (var entry in files)
@@ -468,7 +501,9 @@ public class Worker
                     if (old != null && !(bool)entry["replace"])
                         throw new Refusal("CONFLICT", name + " is already in the project");
                     // A block stays in the folder in which the user has put it.
-                    var into = old == null ? plc.BlockGroup : (old.Parent as PlcBlockGroup ?? plc.BlockGroup);
+                    var into = old == null
+                        ? Folder(plc.BlockGroup, (string)entry["group"])
+                        : (old.Parent as PlcBlockGroup ?? plc.BlockGroup);
                     try
                     {
                         into.Blocks.Import(file, old != null ? ImportOptions.Override : ImportOptions.None);
@@ -518,8 +553,11 @@ public class Worker
         {
             if (tag == null)
             {
-                var table = Tables(plc.TagTableGroup).FirstOrDefault(t => Same(t.Name, Text("table")))
-                    ?? plc.TagTableGroup.TagTables.Create(Text("table"));
+                var wanted = (string)entry["table"];
+                var tables = Tables(plc.TagTableGroup).ToList();
+                var table = wanted == "" ? tables.FirstOrDefault(t => t.IsDefault)
+                    : tables.FirstOrDefault(t => Same(t.Name, wanted));
+                table = table ?? plc.TagTableGroup.TagTables.Create(wanted == "" ? "PLC Sim" : wanted);
                 tag = table.Tags.Create(name, type, address);
             }
             else if (!Same(tag.LogicalAddress, address) || !Same(tag.DataTypeName, type))
@@ -529,6 +567,20 @@ public class Worker
                 tag.LogicalAddress = address;
             }
             else action = "unchanged";
+            bool accessible = (bool)entry["accessible"], writable = (bool)entry["writable"],
+                visible = (bool)entry["visible"];
+            if (tag.ExternalAccessible != accessible || tag.ExternalWritable != writable
+                || tag.ExternalVisible != visible)
+            {
+                if (action == "unchanged" && !(bool)entry["replace"])
+                    throw new Refusal("CONFLICT", "the tag " + name + " is different");
+                // The other two only hold for an accessible tag.
+                if (accessible) tag.ExternalAccessible = true;
+                if (tag.ExternalWritable != writable) tag.ExternalWritable = writable;
+                if (tag.ExternalVisible != visible) tag.ExternalVisible = visible;
+                if (!accessible) tag.ExternalAccessible = false;
+                if (action == "unchanged") action = "replaced";
+            }
             var comment = (string)entry["comment"];
             var item = comment == "" ? null
                 : tag.Comment.Items.FirstOrDefault(i => i.Language.Culture.Name == Text("culture"));

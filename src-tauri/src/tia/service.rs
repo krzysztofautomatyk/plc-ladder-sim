@@ -3,7 +3,7 @@
 
 use super::bridge::{self, Installation, TiaError};
 use super::export::{export, Block, BlockKind, Package, TagOut, Target};
-use super::import::{import, Imported};
+use super::import::{import, Imported, Tree};
 use super::model::{keys, Finding, Findings, Level, Project, Unit, UnitKind};
 use super::sync::{self, Row, Side};
 use crate::plc::compiler::{Address, LadderElement, Rung};
@@ -18,8 +18,6 @@ use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// Table of the tags that a transfer adds.
-const TABLE: &str = "PLC Sim";
 const KEPT_REQUESTS: usize = 20;
 
 pub type Outcome<T> = Result<T, TiaError>;
@@ -179,6 +177,9 @@ struct OldTag {
     name: String,
     address: String,
     r#type: String,
+    accessible: bool,
+    writable: bool,
+    visible: bool,
 }
 
 struct Prepared {
@@ -193,6 +194,42 @@ fn strange(e: serde_json::Error) -> TiaError {
 
 fn on_disk(e: std::io::Error) -> TiaError {
     TiaError::new("DISK", e.to_string())
+}
+
+fn groups_of(project: &Project) -> Vec<String> {
+    let mut groups: Vec<String> = Vec::new();
+    for unit in &project.programs {
+        let all = unit.program.metadata.get(keys::GROUPS);
+        groups.extend(all.into_iter().flat_map(|g| g.lines()).map(String::from));
+    }
+    groups
+}
+
+/// Folders and the default tag table, as the worker found them.
+fn tree_of(answer: Option<&Value>) -> Tree {
+    let mut tree = Tree::default();
+    let Some(answer) = answer else {
+        return tree;
+    };
+    let list = |key: &str| answer.get(key).and_then(Value::as_array);
+    let groups = list("groups").into_iter().flatten();
+    tree.groups = groups
+        .filter_map(|g| Some(g.as_str()?.to_string()))
+        .collect();
+    for file in list("files").into_iter().flatten() {
+        let text = |key: &str| file.get(key).and_then(Value::as_str).unwrap_or_default();
+        match text("kind") {
+            "tags" if file.get("default") == Some(&Value::Bool(true)) => {
+                tree.default_table = text("name").to_string();
+            }
+            "block" => {
+                let place = (text("name").to_string(), text("group").to_string());
+                tree.blocks.extend([place]);
+            }
+            _ => {}
+        }
+    }
+    tree
 }
 
 /// A new folder for the files of one transfer. In the temporary files of the user and
@@ -353,12 +390,14 @@ impl TiaService {
             std::fs::write(folder.join(&file), &block.xml).map_err(on_disk)?;
             files.push(json!({
                 "name": block.name, "file": file, "replace": action == Action::Replace,
+                "group": block.group,
             }));
         }
         let tags = package.tags.iter().map(|t| {
             json!({
                 "name": t.name, "type": t.r#type, "address": t.address, "comment": t.comment,
-                "replace": step(&t.name, true) == Action::Replace,
+                "accessible": t.accessible, "writable": t.writable, "visible": t.visible,
+                "table": t.table, "replace": step(&t.name, true) == Action::Replace,
             })
         });
         Ok((folder, files, tags.collect()))
@@ -389,7 +428,7 @@ impl TiaService {
         let backup = self.folder(&backup)?;
         let request = json!({
             "command": "import", "processId": target.process_id, "cpu": target.cpu,
-            "folder": folder, "backup": keep_old.then_some(&backup), "files": files, "tags": tags, "table": TABLE,
+            "folder": folder, "backup": keep_old.then_some(&backup), "files": files, "tags": tags, "groups": groups_of(project),
             "culture": prepared.culture, "save": save,
         });
         let result = self.call(target.version, request, stage);
@@ -445,7 +484,7 @@ impl TiaService {
         let (folder, files, tags) = self.write_files(&package, &steps)?;
         let request = json!({
             "command": "create", "parent": new.folder.trim(), "name": name, "cpu": new.cpu,
-            "order": new.order, "folder": folder, "files": files, "tags": tags, "table": TABLE,
+            "order": new.order, "folder": folder, "files": files, "tags": tags, "groups": groups_of(project),
             "culture": target.culture,
         });
         let result = self.call(new.version, request, stage);
@@ -581,8 +620,9 @@ impl TiaService {
             }
         }
         let _ = std::fs::remove_dir_all(&folder);
+        let tree = tree_of(answer.as_ref().ok());
         let uncompiled = answer?.get("uncompiled") == Some(&Value::Bool(true));
-        let mut imported = import(&target.cpu, &files);
+        let mut imported = import(&target.cpu, &files, &tree);
         findings.0.append(&mut imported.findings.0);
         imported.findings = findings;
         imported.uncompiled = uncompiled;
@@ -767,7 +807,12 @@ fn tag_step(tag: &TagOut, old: &Inventory) -> Step {
     let there = there.into_iter().find(|t| same(&t.name, &tag.name));
     let (action, detail) = match there {
         None => (Action::Create, tag.address.clone()),
-        Some(t) if same(&t.address, &tag.address) && same(&t.r#type, tag.r#type) => {
+        Some(t)
+            if same(&t.address, &tag.address)
+                && same(&t.r#type, tag.r#type)
+                && (t.accessible, t.writable, t.visible)
+                    == (tag.accessible, tag.writable, tag.visible) =>
+        {
             (Action::Keep, tag.address.clone())
         }
         Some(t) => (

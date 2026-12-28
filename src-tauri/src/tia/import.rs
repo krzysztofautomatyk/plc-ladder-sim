@@ -5,12 +5,12 @@
 
 use super::export::{automatic_name, instance_name, register_name};
 use super::model::{keys, Findings, Level, Project, StartValue, Unit, UnitKind};
-use super::model::{DATA_BLOCK, EDGE_BLOCK};
+use super::model::{DATA_BLOCK, EDGE_BLOCK, SKIPPED};
 use super::xml::{self, Node};
 use crate::plc::compiler::{Address, CmpOp, LadderElement, LadderProgram, MathOp, MemArea, Rung};
 use crate::plc::memory::{COUNTER_HR_BASE, TIMER_HR_BASE};
 use crate::plc::siemens::{format_siemens, parse_siemens};
-use crate::plc::symbols::{DataType, PlcSymbol};
+use crate::plc::symbols::{DataType, PlcSymbol, SiemensTag};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Members of data blocks get addresses from here on: bits in M, words in the
@@ -45,8 +45,19 @@ struct Importer {
     main: BTreeMap<String, String>,
 }
 
+/// What the documents do not tell: where things are in the project tree.
+#[derive(Debug, Default)]
+pub struct Tree {
+    /// All folders of the program blocks.
+    pub groups: Vec<String>,
+    /// Folder of each block, by its name.
+    pub blocks: BTreeMap<String, String>,
+    /// Name of the default tag table, which depends on the language.
+    pub default_table: String,
+}
+
 /// `name` is the CPU; `files` are the documents that TIA Portal has exported.
-pub fn import(name: &str, files: &[(String, String)]) -> Imported {
+pub fn import(name: &str, files: &[(String, String)], tree: &Tree) -> Imported {
     let mut importer = Importer {
         out: Imported::default(),
         names: HashMap::new(),
@@ -69,7 +80,7 @@ pub fn import(name: &str, files: &[(String, String)]) -> Imported {
         }
     }
     for table in objects.iter().filter(|o| o.name == "SW.Tags.PlcTagTable") {
-        importer.tag_table(table);
+        importer.tag_table(table, tree);
     }
     // The standard names first, so that they keep their numbers.
     let mut instances: Vec<&Node> = objects
@@ -83,7 +94,19 @@ pub fn import(name: &str, files: &[(String, String)]) -> Imported {
     for block in objects.iter().filter(|o| o.name == "SW.Blocks.GlobalDB") {
         importer.data_block(block);
     }
-    importer.code(&objects);
+    for (name, group) in &tree.blocks {
+        let is_db =
+            |o: &&Node| o.property("Name") == name && o.name.ends_with("DB") && !group.is_empty();
+        if objects.iter().any(|o| is_db(&o)) {
+            let key = format!("{}{name}", keys::DB_GROUP);
+            importer.main.insert(key, group.clone());
+        }
+    }
+    if !tree.groups.is_empty() {
+        let groups = tree.groups.join("\n");
+        importer.main.insert(keys::GROUPS.into(), groups);
+    }
+    importer.code(&objects, tree);
     for object in &objects {
         let known = [
             "SW.Tags.PlcTagTable",
@@ -133,7 +156,7 @@ fn comment_of(object: &Node, composition: &str) -> String {
         .to_string()
 }
 
-fn data_type(name: &str) -> Option<DataType> {
+pub fn data_type(name: &str) -> Option<DataType> {
     Some(match name.trim_matches('"').to_lowercase().as_str() {
         "bool" => DataType::Bool,
         "word" => DataType::Word,
@@ -211,7 +234,15 @@ impl Importer {
         );
     }
 
-    fn symbol(&mut self, name: &str, a: Address, data_type: DataType, comment: String) {
+    fn symbol(
+        &mut self,
+        name: &str,
+        a: Address,
+        data_type: DataType,
+        comment: String,
+        more: SiemensTag,
+    ) {
+        let member = name.contains('.');
         let tags = &mut self.out.project.tags;
         tags.push(PlcSymbol {
             id: format!("tia_{}", tags.len() + 1),
@@ -220,13 +251,20 @@ impl Importer {
             index: a.index,
             data_type,
             comment,
-            address_display: format_siemens(&a),
+            // A member has no address of its own in a PLC of Siemens.
+            address_display: match member {
+                true => name.to_string(),
+                false => format_siemens(&a),
+            },
+            siemens: (more != SiemensTag::default()).then_some(more),
         });
     }
 
     // -- tags and data -------------------------------------------------------
 
-    fn tag_table(&mut self, table: &Node) {
+    fn tag_table(&mut self, table: &Node, tree: &Tree) {
+        let own = table.property("Name");
+        let own = if own == tree.default_table { "" } else { own };
         let objects = table.all("ObjectList").flat_map(|l| &l.children);
         for tag in objects.filter(|o| o.name == "SW.Tags.PlcTag") {
             let name = tag.property("Name").to_string();
@@ -239,7 +277,16 @@ impl Importer {
             };
             self.names.insert(name.to_lowercase(), address.clone());
             if name != automatic_name(&address) {
-                self.symbol(&name, address, data_type, comment_of(tag, "Comment"));
+                // Left out means yes.
+                let is = |key: &str| tag.property(key) != "false";
+                let more = SiemensTag {
+                    accessible: is("ExternalAccessible"),
+                    writable: is("ExternalWritable"),
+                    visible: is("ExternalVisible"),
+                    table: own.to_string(),
+                    ..SiemensTag::default()
+                };
+                self.symbol(&name, address, data_type, comment_of(tag, "Comment"), more);
             }
         }
     }
@@ -269,11 +316,13 @@ impl Importer {
             let prefix = if timer { keys::TIMER } else { keys::COUNTER };
             self.main.insert(format!("{prefix}{number}"), name.clone());
         }
+        self.db_number(block);
         self.instances.insert(name.to_lowercase(), (timer, number));
     }
 
     fn data_block(&mut self, block: &Node) {
         let name = block.property("Name").to_string();
+        self.db_number(block);
         let blocks = &mut self.out.data_blocks;
         blocks.insert(name.to_lowercase(), block.write());
         if name == EDGE_BLOCK {
@@ -305,7 +354,13 @@ impl Importer {
                 let kind = kind.unwrap_or(DataType::Int);
                 self.seed(member, &a, kind);
                 if member_name != register_name(index) {
-                    self.symbol(&member_name, a, kind, member_comment(member));
+                    self.symbol(
+                        &member_name,
+                        a,
+                        kind,
+                        member_comment(member),
+                        access_of(member),
+                    );
                 }
             }
             return;
@@ -314,9 +369,18 @@ impl Importer {
             // `block.member` could not be told from a member of a structure.
             return self.stays(&name, "A DB with a dot in its name");
         }
+        let mut kept = block.clone();
+        let mut section = &mut kept;
+        for part in ["AttributeList", "Interface", "Sections", "Section"] {
+            let mut children = section.children.iter_mut();
+            match children.find(|n| n.name == part) {
+                Some(next) => section = next,
+                None => return self.stays(&name, "DB"),
+            }
+        }
+        let left_out = self.members(section, &name);
         self.main
-            .insert(format!("{}{name}", keys::DATA_BLOCK), block.write());
-        let left_out = self.members(members, &name);
+            .insert(format!("{}{name}", keys::DATA_BLOCK), kept.write());
         if left_out > 0 {
             let message = format!(
                 "{left_out} members have a type that the editor does not know; the block goes back \
@@ -326,17 +390,26 @@ impl Importer {
         }
     }
 
-    fn members(&mut self, parent: &Node, path: &str) -> usize {
+    fn db_number(&mut self, block: &Node) {
+        let number = block.property("Number");
+        if !number.is_empty() {
+            let key = format!("{}{}", keys::DB_NUMBER, block.property("Name"));
+            self.main.insert(key, number.to_string());
+        }
+    }
+
+    /// Gives every member it can an address and marks the others.
+    fn members(&mut self, parent: &mut Node, path: &str) -> usize {
         let mut left_out = 0;
-        for member in parent.all("Member") {
-            let own = member.attr("Name").unwrap_or_default();
+        for member in parent.children.iter_mut().filter(|n| n.name == "Member") {
+            let own = member.attr("Name").unwrap_or_default().to_string();
             let name = format!("{path}.{own}");
-            let kind = member.attr("Datatype").unwrap_or_default();
+            let kind = member.attr("Datatype").unwrap_or_default().to_string();
             if kind == "Struct" {
                 left_out += self.members(member, &name);
                 continue;
             }
-            let known = data_type(kind).filter(|_| !own.contains('.'));
+            let known = data_type(&kind).filter(|_| !own.contains('.'));
             let address = match known {
                 Some(DataType::Bool) if self.next_bit <= LAST_BIT => {
                     self.next_bit += 1;
@@ -351,6 +424,7 @@ impl Importer {
             };
             let (Some(kind), Some((area, index))) = (known, address) else {
                 left_out += 1;
+                member.attrs.push((SKIPPED.into(), "1".into()));
                 continue;
             };
             let a = Address {
@@ -360,7 +434,7 @@ impl Importer {
             };
             self.names.insert(name.to_lowercase(), a.clone());
             self.seed(member, &a, kind);
-            self.symbol(&name, a, kind, member_comment(member));
+            self.symbol(&name, a, kind, member_comment(member), access_of(member));
         }
         left_out
     }
@@ -378,7 +452,7 @@ impl Importer {
 
     // -- code ----------------------------------------------------------------
 
-    fn code(&mut self, objects: &[Node]) {
+    fn code(&mut self, objects: &[Node], tree: &Tree) {
         let mut blocks = Vec::new();
         for block in objects {
             let name = block.property("Name").to_string();
@@ -414,7 +488,11 @@ impl Importer {
         let mut called = HashSet::new();
         let mut units = Vec::new();
         for (name, main, block) in blocks {
-            let unit = self.unit(&name, main, block, &ids, &mut called);
+            let mut unit = self.unit(&name, main, block, &ids, &mut called);
+            if let Some(group) = tree.blocks.get(&name).filter(|g| !g.is_empty()) {
+                let metadata = &mut unit.program.metadata;
+                metadata.insert(keys::GROUP.into(), group.clone());
+            }
             units.push(unit);
         }
         if !units.iter().any(|u| u.kind == UnitKind::Main) {
@@ -555,6 +633,23 @@ fn ladder(
         description: description.to_string(),
         rungs,
         metadata,
+    }
+}
+
+pub fn access_of(member: &Node) -> SiemensTag {
+    let list = member.child("AttributeList");
+    let is = |name: &str| {
+        let mut all = list.into_iter().flat_map(|l| &l.children);
+        let found = all.find(|a| a.attr("Name") == Some(name));
+        found.map(|a| a.text.trim() == "true")
+    };
+    SiemensTag {
+        retain: member.attr("Remanence") == Some("Retain"),
+        accessible: is("ExternalAccessible").unwrap_or(true),
+        writable: is("ExternalWritable").unwrap_or(true),
+        visible: is("ExternalVisible").unwrap_or(true),
+        setpoint: is("SetPoint").unwrap_or(false),
+        table: String::new(),
     }
 }
 

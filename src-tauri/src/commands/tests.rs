@@ -392,6 +392,7 @@ fn tag(id: &str, name: &str, area: MemArea, index: u16) -> PlcSymbol {
         data_type: DataType::Bool,
         comment: String::new(),
         address_display: String::new(),
+        siemens: None,
     }
 }
 

@@ -6,7 +6,7 @@
  */
 import { plc } from "../../shared/stores/plc.svelte";
 import { unsaved } from "../../shared/stores/unsaved.svelte";
-import { formatAddress } from "../ladder/lib/addressFormat";
+import { formatAddress, isSiemens } from "../ladder/lib/addressFormat";
 import { INPUT_REGISTERS } from "../ladder/lib/elementFields";
 import type { MemArea, MemoryConfig, PlcSymbol } from "../../shared/lib/types";
 
@@ -37,7 +37,8 @@ function cleaned(rows: PlcSymbol[]): PlcSymbol[] {
     index: r.index,
     data_type: r.data_type,
     comment: r.comment,
-    address_display: displayFor(r.area, r.index),
+    address_display: r.name.includes(".") && isSiemens() ? r.name.trim() : displayFor(r.area, r.index),
+    ...(r.siemens ? { siemens: r.siemens } : {}),
   }));
 }
 
@@ -93,6 +94,11 @@ export class SymbolDraft {
       this.rows = rows;
     }
     return error;
+  }
+
+  /** For the tables of a project for Siemens, which save every change at once. */
+  edit(change: (rows: PlcSymbol[]) => PlcSymbol[]): Promise<string | null> {
+    return this.change(change);
   }
 
   addTags(tags: PlcSymbol[]): Promise<string | null> {

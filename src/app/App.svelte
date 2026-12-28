@@ -33,6 +33,9 @@
   import ModbusConfigView from "../features/modbus/ModbusConfigView.svelte";
   import WaterTankRegisterMapView from "../features/modbus/WaterTankRegisterMapView.svelte";
   import McpView from "../features/mcp/McpView.svelte";
+  import DbView from "../features/siemens/DbView.svelte";
+  import TagTableView from "../features/siemens/TagTableView.svelte";
+  import { siemens } from "../features/siemens/siemens.svelte";
   import TiaView from "../features/tia/TiaView.svelte";
   import NewProjectDialog from "./NewProjectDialog.svelte";
   import { askNewProject, newProject } from "./newProject.svelte";
@@ -245,11 +248,18 @@
     modbus: { id: "modbus", label: "Modbus TCP", icon: "cpu" },
     mcp: { id: "mcp", label: "MCP AI", icon: "bot" },
     tia: { id: "tia", label: "TIA Portal", icon: "swap" },
+    db: { id: "db", label: "Data block", icon: "table" },
     diagnostics: { id: "diagnostics", label: "Diagnostics", icon: "activity" },
     logs: { id: "logs", label: "Logs", icon: "terminal" },
     audit: { id: "audit", label: "Audit Trail", icon: "activity" },
     math: { id: "math", label: "Math Operations", icon: "sparkles" },
   };
+
+  /** `Motor [FC2]` in a project for Siemens. */
+  function blockLabel(id: string, name: string): string {
+    const block = plc.controller === "siemens" ? siemens.blocks.find((b) => b.key === id) : undefined;
+    return block ? `${name} [${block.kind}${block.number}]` : name;
+  }
 
   const tabs = $derived.by<TabItem[]>(() => {
     const list: TabItem[] = [];
@@ -259,7 +269,7 @@
         key: `prog:${main.id}`,
         kind: "program",
         id: main.id,
-        label: "Main",
+        label: blockLabel(main.id, "Main"),
         icon: "file",
         closable: false,
       });
@@ -272,7 +282,7 @@
         key,
         kind: "program",
         id: unit.id,
-        label: unit.name,
+        label: blockLabel(unit.id, unit.name),
         icon: "layers",
         closable: true,
         dirty: plc.programDirty && plc.activeProgramId === unit.id && plc.view === "ladder",
@@ -306,7 +316,7 @@
         key: extra.id,
         kind: "view",
         id: extra.id,
-        label: extra.label,
+        label: extra.id === "db" ? siemens.openDb : extra.label,
         icon: extra.icon,
         closable: true,
       });
@@ -616,7 +626,9 @@
   {:else if v === "watch"}
     <WatchForceView />
   {:else if v === "tags"}
-    <SymbolTableView />
+    {#if plc.controller === "siemens"}<TagTableView />{:else}<SymbolTableView />{/if}
+  {:else if v === "db"}
+    <DbView />
   {:else if v === "memory"}
     <MemoryView />
   {:else if v === "alloc"}

@@ -1,12 +1,12 @@
 //! The way there and back, without TIA Portal.
 
 use super::export::{export, Target};
-use super::import::import;
+use super::import::{import, Tree};
 use super::model::*;
 use super::service::{compare, networks};
 use crate::plc::compiler::{Address, LadderProgram, MemArea, Rung};
 use crate::plc::notation::{parse, parse_address};
-use crate::plc::symbols::{DataType, PlcSymbol};
+use crate::plc::symbols::{DataType, PlcSymbol, SiemensTag};
 use std::collections::BTreeMap;
 
 fn tag(name: &str, address: &str, data_type: DataType) -> PlcSymbol {
@@ -19,6 +19,7 @@ fn tag(name: &str, address: &str, data_type: DataType) -> PlcSymbol {
         data_type,
         comment: format!("Opis <{name}> & \"więcej\""),
         address_display: address.into(),
+        siemens: None,
     }
 }
 
@@ -115,7 +116,7 @@ fn round_trip(project: &Project) -> super::import::Imported {
         t.r#type, t.address, t.name)).collect();
     files.push(("tags".into(), format!(
         "<Document><SW.Tags.PlcTagTable><AttributeList><Name>T</Name></AttributeList><ObjectList>{tags}</ObjectList></SW.Tags.PlcTagTable></Document>")));
-    import("PLC_1", &files)
+    import("PLC_1", &files, &Tree::default())
 }
 
 #[test]
@@ -149,7 +150,7 @@ fn what_the_editor_does_not_know_goes_back_unchanged() {
     let block = format!(
         r#"<Document><SW.Blocks.FC ID="0"><AttributeList><Interface><Sections xmlns="i"><Section Name="Input"><Member Name="In1" Datatype="Bool" /></Section></Sections></Interface><Name>Obcy</Name><Number>7</Number><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList><SW.Blocks.CompileUnit ID="1" CompositionName="CompileUnits"><AttributeList><NetworkSource>{source}</NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList></SW.Blocks.CompileUnit></ObjectList></SW.Blocks.FC></Document>"#
     );
-    let back = import("PLC_1", &[("Obcy".into(), block)]);
+    let back = import("PLC_1", &[("Obcy".into(), block)], &Tree::default());
     assert_eq!((back.networks, back.kept), (0, 1));
     assert!(back
         .findings
@@ -231,7 +232,11 @@ fn a_bit_inside_a_used_word_is_a_warning() {
 #[test]
 fn members_of_a_data_block_become_tags_with_a_dot() {
     let block = r#"<Document><SW.Blocks.GlobalDB ID="0"><AttributeList><Interface><Sections xmlns="i"><Section Name="Static"><Member Name="Run" Datatype="Bool" /><Member Name="Set" Datatype="Struct"><Member Name="Speed" Datatype="Int"><StartValue>-5</StartValue></Member></Member><Member Name="Temp" Datatype="Real" /></Section></Sections></Interface><MemoryLayout>Optimized</MemoryLayout><Name>Motor1</Name><Number>4</Number></AttributeList></SW.Blocks.GlobalDB></Document>"#;
-    let back = import("PLC_1", &[("Motor1".into(), block.into())]);
+    let back = import(
+        "PLC_1",
+        &[("Motor1".into(), block.into())],
+        &Tree::default(),
+    );
     let names: Vec<&str> = back.project.tags.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(names, ["Motor1.Run", "Motor1.Set.Speed"]);
     assert_eq!(back.project.seeds[0].value, (-5i16) as u16);
@@ -245,24 +250,157 @@ fn members_of_a_data_block_become_tags_with_a_dot() {
         .xml;
     assert!(xml.contains(r#"Name="Temp" Datatype="Real""#), "{xml}");
 
+    // Edited here: one member new, one changed, one deleted. `Temp` still stays.
     let mut project = back.project;
     project
         .tags
         .push(tag("Motor1.New", "%M300.0", DataType::Bool));
-    assert!(export(&project, &Target::default()).findings.failed());
-    project.programs[0].program.metadata.clear();
+    project.tags.retain(|t| t.name != "Motor1.Run");
+    let speed = project.tags.iter_mut().find(|t| t.name.ends_with("Speed"));
+    let speed = speed.unwrap();
+    speed.data_type = DataType::UInt;
+    speed.siemens = Some(SiemensTag {
+        retain: true,
+        writable: false,
+        setpoint: true,
+        ..SiemensTag::default()
+    });
+    project.seeds[0].value = 1500;
     let package = export(&project, &Target::default());
-    assert!(!package.findings.failed());
+    assert!(!package.findings.failed(), "{:?}", package.findings.0);
     let xml = &package
         .blocks
         .iter()
         .find(|b| b.name == "Motor1")
         .unwrap()
         .xml;
+    assert!(xml.contains(r#"Name="Temp" Datatype="Real""#), "{xml}");
     assert!(
-        xml.contains(r#"<Member Name="Set" Datatype="Struct"><Member Name="Speed""#),
+        !xml.contains(r#"Name="Run""#) && xml.contains(r#"Name="New""#),
         "{xml}"
     );
+    let again = import("PLC_1", &[("Motor1".into(), xml.clone())], &Tree::default()).project;
+    let of = |project: &Project| {
+        let tag = project
+            .tags
+            .iter()
+            .find(|t| t.name.ends_with("Speed"))
+            .unwrap();
+        (tag.data_type, tag.siemens.clone())
+    };
+    assert_eq!(of(&again), of(&project));
+    assert!(again.seeds.iter().any(|s| s.value == 1500));
+    // Without the block of TIA Portal it is built from the tags, structures as well.
+    project.programs[0].program.metadata.clear();
+    let package = export(&project, &Target::default());
+    let xml = &package
+        .blocks
+        .iter()
+        .find(|b| b.name == "Motor1")
+        .unwrap()
+        .xml;
+    let nested = r#"<Member Name="Set" Datatype="Struct"><Member Name="Speed""#;
+    assert!(xml.contains(nested), "{xml}");
+}
+
+/// `everything` with folders, numbers and unusual access.
+fn with_tree() -> Project {
+    let mut project = everything();
+    let more = |f: fn(&mut SiemensTag)| {
+        let mut tag = SiemensTag::default();
+        f(&mut tag);
+        Some(tag)
+    };
+    project.tags[0].siemens = more(|t| t.visible = false);
+    project.tags[1].siemens = more(|t| t.table = "Napędy".into());
+    project.tags[3].siemens = more(|t| {
+        t.retain = true;
+        t.writable = false;
+    });
+    project.tags.push(PlcSymbol {
+        siemens: more(|t| t.setpoint = true),
+        ..tag("Receptura.Czas", "%DB1.DBW2048", DataType::Int)
+    });
+    let put = |unit: &mut Unit, key: &str, value: &str| {
+        unit.program.metadata.insert(key.into(), value.into());
+    };
+    put(&mut project.programs[1], "tia:number", "10");
+    put(&mut project.programs[1], "tia:group", "Pompy/Silniki");
+    let main = &mut project.programs[0];
+    put(main, "tia:groups", "Pompy\nPompy/Silniki\nPusta");
+    put(main, "tia:dbnumber:Receptura", "20");
+    put(main, "tia:dbnumber:Pusty_blok", "21");
+    put(main, "tia:dbnumber:IEC_Timer_0_DB", "30");
+    put(main, "tia:dbgroup:Receptura", "Pompy");
+    project
+}
+
+#[test]
+fn numbers_folders_and_access_go_there_and_back() {
+    let project = with_tree();
+    let package = export(&project, &Target::default());
+    assert!(!package.findings.failed(), "{:?}", package.findings.0);
+    let block = |name: &str| package.blocks.iter().find(|b| b.name == name).unwrap();
+    assert_eq!(block("Motor").group, "Pompy/Silniki");
+    assert_eq!(block("Receptura").group, "Pompy");
+    for (name, number) in [
+        ("Motor", 10),
+        ("Receptura", 20),
+        ("Pusty_blok", 21),
+        ("IEC_Timer_0_DB", 30),
+        ("Data_block_1", 1),
+    ] {
+        let number = format!("<Number>{number}</Number>");
+        assert!(block(name).xml.contains(&number), "{name}");
+    }
+    let out = |name: &str| package.tags.iter().find(|t| t.name == name).unwrap();
+    assert!(!out("Start").visible && out("Start").accessible);
+    assert_eq!(out("Silnik").table, "Napędy");
+    // A block without optimized access is retentive as a whole.
+    let words = &block("Data_block_1").xml;
+    assert_eq!(
+        words.matches("Retain").count(),
+        words.matches("<Member ").count()
+    );
+
+    let files: Vec<(String, String)> = package
+        .blocks
+        .iter()
+        .map(|b| (b.name.clone(), b.xml.clone()))
+        .collect();
+    let tree = Tree {
+        groups: vec!["Pompy".into(), "Pompy/Silniki".into(), "Pusta".into()],
+        blocks: package
+            .blocks
+            .iter()
+            .map(|b| (b.name.clone(), b.group.clone()))
+            .collect(),
+        default_table: String::new(),
+    };
+    let back = import("PLC_1", &files, &tree).project;
+    let main = &back.programs[0].program.metadata;
+    for (key, value) in [
+        ("tia:groups", "Pompy\nPompy/Silniki\nPusta"),
+        ("tia:dbnumber:Receptura", "20"),
+        ("tia:dbnumber:Pusty_blok", "21"),
+        ("tia:dbnumber:IEC_Timer_0_DB", "30"),
+        ("tia:dbgroup:Receptura", "Pompy"),
+    ] {
+        assert_eq!(main.get(key).map(String::as_str), Some(value), "{key}");
+    }
+    let motor = back.programs.iter().find(|u| u.name == "Motor").unwrap();
+    assert_eq!(motor.program.metadata["tia:group"], "Pompy/Silniki");
+    assert_eq!(motor.program.metadata["tia:number"], "10");
+    let member = back
+        .tags
+        .iter()
+        .find(|t| t.name == "Receptura.Czas")
+        .unwrap();
+    assert!(member.siemens.as_ref().unwrap().setpoint);
+    assert_eq!(member.address_display, "Receptura.Czas");
+    let limit = back.tags.iter().find(|t| t.name == "Limit").unwrap();
+    let limit = limit.siemens.as_ref().unwrap();
+    assert!(limit.retain && !limit.writable && limit.accessible);
 }
 
 #[test]
@@ -429,13 +567,13 @@ fn members_of_a_data_block_keep_their_place_here() {
     };
     let member = |name: &str, kind: &str| format!(r#"<Member Name="{name}" Datatype="{kind}" />"#);
     let old = block(&(member("Run", "Bool") + &member("Speed", "Int")));
-    let here = import("PLC_1", &[("Motor1".into(), old)]).project;
+    let here = import("PLC_1", &[("Motor1".into(), old)], &Tree::default()).project;
     // In TIA Portal a member came in front, so all the others would move.
     let new = member("Ready", "Bool")
         + &member("Run", "Bool")
         + &member("Nowa", "Int")
         + &member("Speed", "Int");
-    let tia = import("PLC_1", &[("Motor1".into(), block(&new))]).project;
+    let tia = import("PLC_1", &[("Motor1".into(), block(&new))], &Tree::default()).project;
     let rows = differences(&here, &tia);
     assert_eq!(state_of(&rows, "tag:motor1.run"), State::Same);
     assert_eq!(state_of(&rows, "tag:motor1.speed"), State::Same);
@@ -467,6 +605,15 @@ fn blocks_that_are_equal_are_left_alone() {
     {
         assert!(same.contains(&block.name.to_lowercase()), "{}", block.name);
     }
+    // The same with folders, numbers, unusual access and a block without members.
+    let tree = with_tree();
+    let back = round_trip(&tree);
+    let package = export(&tree, &Target::default());
+    let same = super::sync::already_there(&tree, &package, &back);
+    for name in ["receptura", "pusty_blok", "data_block_1", "motor"] {
+        assert!(same.contains(name), "{name}");
+    }
+
     let mut changed = project.clone();
     changed.programs[1].program.rungs.remove(0);
     changed.seeds[0].value = 8;
@@ -494,6 +641,7 @@ fn tia_lab_new_project() {
         order: std::env::var("TIA_ORDER").unwrap_or_else(|_| "6ES7 511-1AK02-0AB0/V2.9".into()),
     };
     let project = match std::env::var("TIA_STATION") {
+        Ok(kind) if kind == "tree" => with_tree(),
         Ok(_) => super::station::station(),
         Err(_) => everything(),
     };
@@ -697,4 +845,69 @@ fn tia_lab_sync() {
         .iter()
         .find(|s| s.index == start.index && s.area == start.area);
     assert_eq!(seed.unwrap().value, 210);
+}
+
+/// What `tia_lab_new_project` has made with `TIA_STATION=tree`, once it is open.
+#[test]
+#[ignore = "needs a running TIA Portal with the project in TIA_LAB"]
+fn tia_lab_tree() {
+    use super::service::{CpuRef, Session, TiaService};
+    use super::sync::State;
+    let folder = std::env::var("TIA_LAB").expect("TIA_LAB");
+    let service = TiaService::new();
+    service.open(std::path::Path::new(&folder).join("app"));
+    let status = service.status().unwrap();
+    let sessions: Vec<Session> = serde_json::from_value(status["sessions"].clone()).unwrap();
+    let ours = |s: &&Session| s.project.replace('\\', "/").starts_with(&folder);
+    let session = sessions.iter().find(ours).expect("no project in TIA_LAB");
+    let target = CpuRef {
+        process_id: session.process_id,
+        version: session.version,
+        cpu: "PLC_1".into(),
+    };
+    let stage = |text: &str| println!("  {text}");
+    let project = with_tree();
+    let mut preview = service.preview(&project, &target, &stage).unwrap();
+    if preview
+        .steps
+        .iter()
+        .any(|s| s.name == "Receptura" && s.action == super::service::Action::Create)
+    {
+        let result = service
+            .apply(&project, &target, &preview.hash, false, true, &stage)
+            .unwrap();
+        println!("{result:#}");
+        assert_eq!(result["errors"], 0);
+        preview = service.preview(&project, &target, &stage).unwrap();
+    }
+    println!(
+        "{:#?}",
+        preview
+            .steps
+            .iter()
+            .filter(|s| s.action != super::service::Action::Keep)
+            .collect::<Vec<_>>()
+    );
+    let found = service
+        .differences(&project, &target, false, &stage)
+        .unwrap();
+    let other: Vec<_> = found
+        .rows
+        .iter()
+        .filter(|r| r.state != State::Same)
+        .collect();
+    assert!(other.is_empty(), "{other:#?}");
+    let back = service.pull(&target, false, &stage).unwrap().project;
+    let main = &back.programs[0].program.metadata;
+    let notes: Vec<_> = main
+        .iter()
+        .filter(|(k, _)| !k.starts_with("tia:db:"))
+        .collect();
+    println!("{notes:#?}");
+    let motor = back.programs.iter().find(|u| u.name == "Motor").unwrap();
+    println!(
+        "{:?} {:?}",
+        motor.program.metadata.get("tia:group"),
+        motor.program.metadata.get("tia:number")
+    );
 }

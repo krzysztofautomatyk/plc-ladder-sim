@@ -23,3 +23,7 @@ przez Openness, to samo w MCP. Gałąź: `feat/siemens-tia`.
 ## Niesprawdzone
 - dodanie do grupy i restart z okna (konto już było w grupie)
 - narzędzia MCP `tia_*` z prawdziwym TIA (tylko testy jednostkowe), V17/V18/V20, PLCSIM, duże projekty
+
+## Drzewo bloków, DB i tabele tagów (2026-12-28)
+Numery, grupy, edytor DB z kolumnami TIA, tabele tagów: `src/features/siemens/`, metadane `tia:*`,
+`PlcSymbol.siemens`. Sprawdzone z TIA V19: `tia_lab_tree`.
