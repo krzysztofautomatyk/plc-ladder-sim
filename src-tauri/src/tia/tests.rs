@@ -1178,3 +1178,48 @@ fn tia_lab_whole_project() {
     }
     println!("RESULT {} {kinds:?}", found.id);
 }
+
+/// Drawings and GSD files for the imports in `TIA_DATA`, a data folder of the application.
+#[test]
+#[ignore = "needs an import in TIA_DATA and an installed TIA Portal"]
+fn tia_lab_pictures() {
+    let folder = std::path::PathBuf::from(std::env::var("TIA_DATA").expect("TIA_DATA"));
+    let service = super::service::TiaService::new();
+    service.open(folder.clone());
+    let models = std::env::var("TIA_MODELS").expect("TIA_MODELS");
+    let models: Vec<String> = models.split(';').map(String::from).collect();
+    for entry in std::fs::read_dir(folder.join("tia-mirror"))
+        .unwrap()
+        .flatten()
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(id) = name.strip_suffix(".json.gz") else {
+            continue;
+        };
+        for gsd in service.gsd_facts(id).unwrap() {
+            println!("GSD {gsd:?}");
+        }
+        let start = std::time::Instant::now();
+        let found = service.pictures(id, &models).unwrap();
+        println!("{} ms", start.elapsed().as_millis());
+        for model in &models {
+            let picture = found.get(model);
+            let size = picture.map(|p| (p.width, p.height, p.shapes.len(), p.pixels.len()));
+            println!("PICTURE {model}: {size:?}");
+        }
+        let start = std::time::Instant::now();
+        let calls = service.mirror_calls(id).unwrap();
+        println!(
+            "CALLS {} in {} ms",
+            calls.len(),
+            start.elapsed().as_millis()
+        );
+        let start = std::time::Instant::now();
+        let uses = service
+            .mirror_uses(id, &std::env::var("TIA_OPERAND").unwrap(), None)
+            .unwrap();
+        println!("USES {} in {} ms", uses.len(), start.elapsed().as_millis());
+        let out = serde_json::json!({"calls": calls, "pictures": found, "index": service.mirror_index(id).unwrap(), "gsd": service.gsd_facts(id).unwrap()});
+        std::fs::write(std::env::var("TIA_OUT").unwrap(), out.to_string()).unwrap();
+    }
+}

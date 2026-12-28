@@ -7,6 +7,8 @@ export interface DeviceFacts {
   name: string;
   /** Type of the head module, for example `CPU 1517F-3 PN/DP`. */
   model: string;
+  /** What its picture is found by. */
+  picture: string;
   order: string;
   kind: "plc" | "hmi" | "drive" | "switch" | "io" | "pc" | "other";
   nodes: MirrorNode[];
@@ -35,8 +37,29 @@ export function* parts(items: MirrorHardware[] | undefined, depth = 0): Generato
 
 /** `6ES7 517-3FP00-0AB0/V2.9` out of `OrderNumber:…`. */
 export const orderOf = (type: string) => (type.startsWith("OrderNumber:") ? type.slice(12) : "");
+/** Panels, whose type TIA Portal does not tell over Openness, by their order numbers. */
+const PANELS: [string, string][] = [
+  ["6AV2 124-0GC", "TP700 Comfort"],
+  ["6AV2 124-0JC", "TP900 Comfort"],
+  ["6AV2 124-0MC", "TP1200 Comfort"],
+  ["6AV2 124-0QC", "TP1500 Comfort"],
+  ["6AV2 124-0UC", "TP1900 Comfort"],
+  ["6AV2 124-0XC", "TP2200 Comfort"],
+  ["6AV2 124-1GC", "KP700 Comfort"],
+  ["6AV2 124-1JC", "KP900 Comfort"],
+  ["6AV2 124-1MC", "KP1200 Comfort"],
+  ["6AV2 124-1QC", "KP1500 Comfort"],
+  ["6AV2 104-0", "WinCC RT Advanced"],
+];
+const panelOf = (order: string) => PANELS.find(([start]) => order.startsWith(start))?.[1] ?? "";
 /** Some names of TIA Portal are keys of texts that it did not find. */
 const clean = (text: string | undefined) => (text && !/^\[.*\]$/.test(text) ? text.trim() : "");
+
+/** The name of the access point in a GSD file, for example `LOCC-Box-Net`. */
+const gsdModel = (all: MirrorHardware[]) => all.find((i) => /^GSD:.*\/DAP\//.test(i.type))?.type.split("/DAP/")[1] ?? "";
+
+/** `AS17 [TP1500 Comfort]` */
+export const titleOf = (d: DeviceFacts) => (d.model ? `${d.name} [${d.model}]` : d.name);
 
 function kindOf(device: MirrorDevice, all: MirrorHardware[], order: string): DeviceFacts["kind"] {
   const software = all.map((i) => i.software ?? "").join(" ");
@@ -54,16 +77,28 @@ export function deviceFacts(device: MirrorDevice): DeviceFacts {
   // The head module: the CPU or the one that has the network, and never the rail.
   const heads = device.items.filter((i) => !/Rack|590-1|_0$/.test(`${i.type} ${i.name}`));
   const inNet = (i: MirrorHardware) => [...parts([i])].some((p) => p.item.net);
-  const head = heads.find((i) => i.class === "CPU") ?? heads.find((i) => i.class === "HM") ?? heads.find(inNet) ?? heads[0] ?? device.items[0];
+  // A panel has its network in a card beside it, which has no order number of its own.
+  const real = (i: MirrorHardware) => !!orderOf(i.type) && !orderOf(i.type).startsWith("IE_CP");
+  const head =
+    heads.find((i) => i.class === "CPU") ??
+    heads.find((i) => i.class === "HM") ??
+    heads.find((i) => real(i) && inNet(i)) ??
+    heads.find(real) ??
+    heads.find(inNet) ??
+    heads[0] ??
+    device.items[0];
   const order = orderOf(head?.type ?? "");
   const nets = all.flatMap((i) => (i.net ? [i.net] : []));
+  const model = clean(head?.typeName) || panelOf(order) || gsdModel(all) || order || device.type;
+  const kind = kindOf(device, all, order);
   return {
     device,
     // The station of a CPU has a name of its own that nobody knows.
     name: device.name,
-    model: clean(head?.typeName) || order || device.type,
+    model,
+    picture: all.find((i) => /^GSD:.*\/DAP\//.test(i.type))?.type ?? (kind === "pc" ? "PC" : model),
     order,
-    kind: kindOf(device, all, order),
+    kind,
     // The one that is connected comes first: its address is what one looks for.
     nodes: nets.flatMap((n) => n.nodes).sort((a, b) => Number(!!b.subnet) - Number(!!a.subnet)),
     controls: [...new Set(nets.flatMap((n) => n.controls))],
@@ -86,7 +121,7 @@ export interface TopologyEdge {
   extra: boolean;
 }
 
-export const BOX = { width: 178, height: 46, dx: 226, dy: 58 };
+export const BOX = { width: 250, height: 60, dx: 300, dy: 74 };
 
 /** The cables as a tree from the controller to the right; what has no cable is left out. */
 export function topology(devices: DeviceFacts[]): { nodes: TopologyNode[]; edges: TopologyEdge[]; alone: DeviceFacts[]; width: number; height: number } {

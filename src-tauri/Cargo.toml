@@ -38,6 +38,11 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
 tracing-appender = "0.2"
 flate2 = "1"
+# Packages of the hardware catalogue of TIA Portal. The updater brings the same version.
+zip = { version = "4", default-features = false, features = ["deflate"] }
+base64 = "0.22"
+# The windows of the system for opening and saving files.
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 sha2 = "0.11"
 hex = "0.4"
 chrono = { version = "0.4", features = ["serde"] }

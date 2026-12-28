@@ -10,6 +10,14 @@
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas,
     monospace;
 
+  /* The kinds of blocks, close to TIA Portal. */
+  --s7-ob: #8a3f9e;
+  --s7-fb: #1f6fb8;
+  --s7-fc: #3f8f2f;
+  --s7-db: #0e8aa0;
+  --s7-udt: #a86a1c;
+  --s7-mark: #ffe680;
+  --s7-mark-text: #3d2f00;
   --bg-app: #e8ecf2;
   --bg-chrome: #f3f5f9;
   --bg-panel: #f7f9fc;
@@ -92,6 +100,13 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --s7-ob: #c88bdc;
+  --s7-fb: #6db2f2;
+  --s7-fc: #85cf72;
+  --s7-db: #4fc6da;
+  --s7-udt: #e0a95c;
+  --s7-mark: #7a6200;
+  --s7-mark-text: #fff3c4;
   --bg-app: #0b1220;
   --bg-chrome: #0d1526;
   --bg-panel: #0f182a;
@@ -149,6 +164,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
+    --s7-ob: #c88bdc;
+    --s7-fb: #6db2f2;
+    --s7-fc: #85cf72;
+    --s7-db: #4fc6da;
+    --s7-udt: #e0a95c;
+    --s7-mark: #7a6200;
+    --s7-mark-text: #fff3c4;
     --bg-app: #0b1220;
     --bg-chrome: #0d1526;
     --bg-panel: #0f182a;
@@ -1501,6 +1523,21 @@ a:focus-visible {
   color: var(--text-muted);
 }
 
+.s7-ob {
+  color: var(--s7-ob);
+}
+.s7-fb {
+  color: var(--s7-fb);
+}
+.s7-fc {
+  color: var(--s7-fc);
+}
+.s7-db {
+  color: var(--s7-db);
+}
+.s7-udt {
+  color: var(--s7-udt);
+}
 .tia-table-wrap {
   padding: 12px 16px 20px;
   overflow: auto;

@@ -6,6 +6,8 @@ use super::export::{export, Block, BlockKind, Package, TagOut, Target};
 use super::import::{import, Imported, Tree};
 use super::mirror::{self, Item, Mirror};
 use super::model::{keys, Finding, Findings, Level, Project, Unit, UnitKind};
+use super::pictures::{self, Catalogue, Gsd, GsdFacts, Picture};
+use super::refs;
 use super::sync::{self, Row, Side};
 use crate::plc::compiler::{Address, LadderElement, Rung};
 use crate::plc::notation::format_rung;
@@ -168,6 +170,8 @@ pub struct TiaService {
     created: Mutex<Option<PathBuf>>,
     /// The mirror that was opened last.
     mirror: Mutex<Option<(String, Arc<Mirror>)>>,
+    /// Where the drawings of the devices are; read once, because it takes seconds.
+    catalogue: Mutex<Option<Arc<Catalogue>>>,
 }
 
 /// What the worker says about a project.
@@ -257,6 +261,25 @@ fn tree_of(answer: Option<&Value>) -> Tree {
         }
     }
     tree
+}
+
+/// The GSD files that the devices need, from the project or from the installed ones.
+fn gsd_files(mirror: &Mirror) -> Vec<Gsd> {
+    let names = pictures::used(&mirror.devices);
+    let project = Path::new(&mirror.path).parent();
+    let mut folders = Vec::new();
+    for tia in bridge::installations() {
+        let data = std::env::var_os("ProgramData").map(PathBuf::from);
+        let own = data.map(|d| {
+            d.join(r"Siemens\Automation")
+                .join(format!("Portal V{}", tia.version))
+                .join("data")
+        });
+        let portal = tia.portal().map(|p| p.join("Data"));
+        let both = own.into_iter().chain(portal);
+        folders.extend(both.map(|d| d.join("XDD").join("GSD")));
+    }
+    pictures::collect(&names, project, &folders)
 }
 
 /// The version of TIA Portal that a project file belongs to: `.ap19` or `.ap15_1`.
@@ -712,11 +735,13 @@ impl TiaService {
         let _ = std::fs::remove_dir_all(&folder);
         let mut found = found?;
         found.read_at = Utc::now().to_rfc3339();
+        stage("gsd");
+        found.gsd = gsd_files(&found);
         stage("keep");
         self.keep(found)
     }
 
-    fn keep(&self, mirror: Mirror) -> Outcome<Archived> {
+    pub(crate) fn keep(&self, mirror: Mirror) -> Outcome<Archived> {
         let text = serde_json::to_vec(&mirror).map_err(strange)?;
         let mut id = hex::encode(Sha256::digest(&text));
         id.truncate(32);
@@ -762,9 +787,91 @@ impl TiaService {
         Ok(mirror)
     }
 
+    /// The file of an import as it is on the disk, for a project file.
+    pub fn packed(&self, id: &str) -> Outcome<Vec<u8>> {
+        self.mirrored(id)?;
+        let path = self.folder("tia-mirror")?.join(format!("{id}.json.gz"));
+        std::fs::read(path).map_err(on_disk)
+    }
+
+    /// Keeps an import that a project file has brought, if it is what its name says.
+    pub fn adopt(&self, id: &str, packed: &[u8]) -> Outcome<()> {
+        if self.mirrored(id).is_ok() {
+            return Ok(());
+        }
+        let bad = |e: String| TiaError::new("NO_MIRROR", e);
+        let mut text = Vec::new();
+        flate2::read::GzDecoder::new(packed)
+            .take(MAX_ARCHIVE)
+            .read_to_end(&mut text)
+            .map_err(|e| bad(e.to_string()))?;
+        let sum = hex::encode(Sha256::digest(&text));
+        if id.len() != 32 || !sum.starts_with(id) {
+            return Err(bad("the import in the file is damaged".into()));
+        }
+        serde_json::from_slice::<Mirror>(&text).map_err(|e| bad(e.to_string()))?;
+        let folder = self.folder("tia-mirror")?;
+        let fresh = folder.join(format!("{id}.part"));
+        std::fs::write(&fresh, packed).map_err(on_disk)?;
+        std::fs::rename(&fresh, folder.join(format!("{id}.json.gz"))).map_err(on_disk)
+    }
+
+    /// The GSD files of an import. One from before they were kept still has its project.
+    fn gsd(&self, id: &str) -> Outcome<Vec<Gsd>> {
+        let mirror = self.mirrored(id)?;
+        Ok(match mirror.gsd.is_empty() {
+            true => gsd_files(&mirror),
+            false => mirror.gsd.clone(),
+        })
+    }
+
+    pub fn gsd_facts(&self, id: &str) -> Outcome<Vec<GsdFacts>> {
+        Ok(self.gsd(id)?.iter().map(pictures::facts).collect())
+    }
+
+    pub fn gsd_contents(&self, id: &str) -> Outcome<Vec<(String, Vec<u8>)>> {
+        Ok(pictures::contents(&self.gsd(id)?))
+    }
+
+    /// Drawings for types of devices, such as `SCALANCE X208 PRO` or `GSD:…/DAP/1`.
+    pub fn pictures(&self, id: &str, models: &[String]) -> Outcome<BTreeMap<String, Picture>> {
+        let gsd = self.gsd(id)?;
+        let mut open = self.catalogue.lock();
+        let catalogue = open.get_or_insert_with(|| {
+            // The newest version that is installed draws best.
+            let mut all = bridge::installations();
+            all.sort_by_key(|i| std::cmp::Reverse(i.version));
+            let portal = all.iter().find_map(|i| i.portal());
+            Arc::new(Catalogue::read(portal.as_deref().unwrap_or(Path::new(""))))
+        });
+        let catalogue = Arc::clone(catalogue);
+        drop(open);
+        let one = |model: &String| {
+            let picture = match pictures::gsd_name(model) {
+                Some(_) => pictures::gsd_picture(&gsd, model),
+                None => catalogue.find(model),
+            };
+            Some((model.clone(), picture?))
+        };
+        Ok(models.iter().filter_map(one).collect())
+    }
+
     /// The list of everything that was read, without the contents of the blocks.
     pub fn mirror_index(&self, id: &str) -> Outcome<Mirror> {
         Ok(self.mirrored(id)?.index())
+    }
+
+    pub fn mirror_calls(&self, id: &str) -> Outcome<Vec<refs::Call>> {
+        Ok(refs::calls(self.mirrored(id)?.as_ref()))
+    }
+
+    pub fn mirror_uses(
+        &self,
+        id: &str,
+        operand: &str,
+        inside: Option<usize>,
+    ) -> Outcome<Vec<refs::Use>> {
+        Ok(refs::uses(self.mirrored(id)?.as_ref(), operand, inside))
     }
 
     pub fn mirror_item(&self, id: &str, item: usize) -> Outcome<Item> {

@@ -1,8 +1,10 @@
 <script lang="ts">
   /** Subnets with everything that is connected to them: the network view of TIA Portal. */
   import Icon from "../../shared/components/Icon.svelte";
-  import { KINDS, type DeviceFacts } from "./hardware";
+  import DevicePicture from "./DevicePicture.svelte";
+  import { KINDS, titleOf, type DeviceFacts } from "./hardware";
   import { mirror } from "./mirror.svelte";
+  import { pictures } from "./pictures.svelte";
 
   let search = $state("");
   const wanted = $derived(search.trim().toLowerCase());
@@ -23,10 +25,12 @@
 
 {#snippet box(d: DeviceFacts, subnet: string)}
   {@const node = d.nodes.find((n) => n.subnet === subnet) ?? d.nodes[0]}
-  <button type="button" class="device kind-{d.kind}" title={KINDS[d.kind].name} onclick={() => mirror.openDevice(d.name)}>
-    <span class="ico"><Icon name={KINDS[d.kind].icon} size={17} /></span>
+  <button type="button" class="device kind-{d.kind}" title="{titleOf(d)} · {KINDS[d.kind].name}" onclick={() => mirror.openDevice(d.name)}>
+    <span class="ico" class:drawn={pictures.of(d.picture)}>
+      {#if pictures.of(d.picture)}<DevicePicture model={d.picture} size={50} />{:else}<Icon name={KINDS[d.kind].icon} size={17} />{/if}
+    </span>
     <strong>{d.name}</strong>
-    <span class="model">{d.model}</span>
+    <span class="model">[{d.model}]</span>
     <code>{node?.address ?? ""}</code>
   </button>
 {/snippet}
@@ -89,7 +93,7 @@
   }
   .devices {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(214px, 1fr));
     column-gap: 12px;
     row-gap: 0;
   }
@@ -142,6 +146,11 @@
     border-radius: 6px;
     background: var(--bg-hover);
     color: var(--text-muted);
+  }
+  .device .ico.drawn {
+    width: 54px;
+    height: 54px;
+    background: none;
   }
   .kind-plc .ico {
     background: var(--accent);

@@ -1,7 +1,7 @@
 /**
  * Tauri IPC helpers + browser mock fallback.
  */
-import type { MirrorIndex, MirrorItem } from "../../features/mirror/types";
+import type { DevicePicture, GsdFacts, MirrorCall, MirrorIndex, MirrorItem, MirrorUse } from "../../features/mirror/types";
 import type {
   AppInfo,
   AuditEntry,
@@ -25,6 +25,7 @@ import type {
   PlcSymbol,
   ProgramInfo,
   ProjectLink,
+  RecentFile,
   SavedFile,
   SimStatus,
   SymbolTableSnapshot,
@@ -292,6 +293,13 @@ export const api = {
   saveTextFile: (name: string, content: string) =>
     invoke<SavedFile>("save_text_file", { name, content }),
   showSavedFile: () => invoke<null>("show_saved_file"),
+  recentFiles: () => invoke<RecentFile[]>("recent_files"),
+  forgetRecentFile: (path: string) => invoke<RecentFile[]>("forget_recent_file", { path }),
+  /** Windows of the system; `null` when the user gives up. */
+  pickTiaProject: () => invoke<string | null>("pick_tia_project"),
+  openProjectFile: (path: string | null) => invoke<{ path: string; json: string } | null>("open_project_file", { path }),
+  writeProjectFile: (json: string, ask: "always" | "if_new" | "never") =>
+    invoke<string | null>("write_project_file", { json, ask }),
   saveProject: (json: string) => invoke<string>("save_project_file", { json }),
   loadSavedProject: () => invoke<string | null>("load_project_file"),
   saveWorkspace: (json: string) => invoke<string>("save_workspace_file", { json }),
@@ -318,6 +326,12 @@ export const api = {
   tiaMirror: (origin: { processId: number; version: number; path: string }, compile: boolean) =>
     invoke<{ id: string; mirror: MirrorIndex }>("tia_mirror", { origin, compile }),
   tiaMirrorIndex: (id: string) => invoke<MirrorIndex>("tia_mirror_index", { id }),
+  tiaMirrorCalls: (id: string) => invoke<MirrorCall[]>("tia_mirror_calls", { id }),
+  tiaMirrorUses: (id: string, operand: string, inside: number | null) =>
+    invoke<MirrorUse[]>("tia_mirror_uses", { id, operand, inside }),
+  tiaPictures: (id: string, models: string[]) => invoke<Record<string, DevicePicture>>("tia_pictures", { id, models }),
+  tiaGsd: (id: string) => invoke<GsdFacts[]>("tia_gsd", { id }),
+  tiaSaveGsd: (id: string) => invoke<string | null>("tia_save_gsd", { id }),
   tiaMirrorItem: (id: string, item: number) => invoke<MirrorItem>("tia_mirror_item", { id, item }),
   tiaCompare: (project: TiaProject, target: TiaTarget, compile: boolean) =>
     invoke<TiaDifferences>("tia_compare", { project, target, compile }),

@@ -1,6 +1,7 @@
 <script lang="ts">
   /** One device: its modules, addresses, interfaces and cables. */
   import Icon from "../../shared/components/Icon.svelte";
+  import DevicePicture from "./DevicePicture.svelte";
   import { addressText, KINDS, orderOf, parts } from "./hardware";
   import { mirror } from "./mirror.svelte";
 
@@ -15,10 +16,11 @@
 {:else}
   <div class="tia-page-header">
     <div>
-      <h1>{facts.name}</h1>
-      <p>{KINDS[facts.kind].name} · {facts.model}{facts.order && facts.order !== facts.model ? ` · ${facts.order}` : ""}{facts.device.comment ? ` · ${facts.device.comment}` : ""}</p>
+      <h1>{facts.name} <span class="model">[{facts.model}]</span></h1>
+      <p>{KINDS[facts.kind].name}{facts.order && facts.order !== facts.model ? ` · ${facts.order}` : ""}{facts.device.comment ? ` · ${facts.device.comment}` : ""}</p>
     </div>
   </div>
+  <div class="front"><DevicePicture model={facts.picture} size={220} /></div>
   <div class="tia-table-wrap">
     {#if facts.nodes.length}
       <h2>Interfejsy</h2>
@@ -74,6 +76,13 @@
   }
   h2:first-child {
     margin-top: 0;
+  }
+  .model {
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+  .front:not(:empty) {
+    padding: 14px 16px 0;
   }
   .inner td {
     color: var(--text-muted);

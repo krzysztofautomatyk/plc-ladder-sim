@@ -333,13 +333,13 @@
     background: var(--accent-soft);
     border-color: var(--accent);
   }
-  .kind-OB {
-    color: var(--violet, var(--accent-text));
+  .leaf:not(.active) .kind-OB {
+    color: var(--s7-ob);
   }
   .leaf:not(.active) .kind-FC {
-    color: var(--green-text);
+    color: var(--s7-fc);
   }
   .leaf:not(.active) .kind-DB {
-    color: var(--accent-text);
+    color: var(--s7-db);
   }
 </style>

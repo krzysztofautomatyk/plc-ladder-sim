@@ -1,7 +1,9 @@
 <script lang="ts">
   /** Which port is connected to which: the topology view of TIA Portal. */
-  import { BOX, KINDS, topology } from "./hardware";
+  import DevicePicture from "./DevicePicture.svelte";
+  import { BOX, KINDS, titleOf, topology } from "./hardware";
   import { mirror } from "./mirror.svelte";
+  import { pictures } from "./pictures.svelte";
 
   const plan = $derived(topology(mirror.devices));
   let zoom = $state(1);
@@ -42,6 +44,7 @@
       </g>
     {/each}
     {#each plan.nodes as n (n.facts.name)}
+      {@const left = pictures.of(n.facts.picture) ? 64 : 12}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <g
         class="node kind-{n.facts.kind}"
@@ -53,10 +56,11 @@
         onpointerleave={() => (picked = "")}
       >
         <rect width={BOX.width} height={BOX.height} rx="6" />
-        <text class="name" x="10" y="18">{short(n.facts.name, 24)}</text>
-        <text class="model" x="10" y="31">{short(n.facts.model, 30)}</text>
-        <text class="model" x="10" y="42">{n.facts.nodes[0]?.address ?? ""}</text>
-        <title>{n.facts.name} · {KINDS[n.facts.kind].name} · {n.facts.model}</title>
+        {#if pictures.of(n.facts.picture)}<DevicePicture model={n.facts.picture} x={6} y={5} size={50} />{/if}
+        <text class="name" x={left} y="21">{short(n.facts.name, 24)}</text>
+        <text class="model" x={left} y="36">[{short(n.facts.model, 28)}]</text>
+        <text class="model" x={left} y="50">{n.facts.nodes[0]?.address ?? ""}</text>
+        <title>{titleOf(n.facts)} · {KINDS[n.facts.kind].name}</title>
       </g>
     {/each}
   </svg>
@@ -111,7 +115,7 @@
   }
   text {
     fill: var(--text);
-    font-size: 9.5px;
+    font-size: 10.5px;
   }
   .name {
     font-size: 12px;

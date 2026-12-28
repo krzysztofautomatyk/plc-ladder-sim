@@ -56,6 +56,7 @@
   import UnsavedChangesDialog from "./UnsavedChangesDialog.svelte";
   import QuitDialog from "./QuitDialog.svelte";
   import ProjectNavigator from "./ProjectNavigator.svelte";
+  import { projectFiles } from "./projectFiles.svelte";
   import Icon, { type IconName } from "../shared/components/Icon.svelte";
   import {
     onBeforeUnload,
@@ -67,7 +68,6 @@
   import {
     askDeleteProject,
     autoSaveNow,
-    exportProjectNow,
     saveProjectAsNow,
     saveProjectNow,
   } from "./projectActions";
@@ -102,6 +102,7 @@
   let floatDrag: { x: number; y: number; ox: number; oy: number } | null = null;
 
   onMount(() => {
+    void projectFiles.load();
     plc.init();
     plc.watchAudit();
     plc.watchModbus();
@@ -443,6 +444,12 @@
     input.value = "";
   }
 
+  /** The window of the system; in the browser its own one. */
+  function openProjectFile() {
+    if (projectFiles.here) void projectFiles.open();
+    else projectFileInput?.click();
+  }
+
   function onProjectFile(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
@@ -503,7 +510,7 @@
     } else if (mod && e.key.toLowerCase() === "o") {
       e.preventDefault();
       openMenu = null;
-      projectFileInput?.click();
+      openProjectFile();
     } else if (mod && e.key.toLowerCase() === "z") {
       e.preventDefault();
       if (e.shiftKey) redo();
@@ -696,10 +703,10 @@
               role="menuitem"
               onclick={() => {
                 closeFileDialogs();
-                projectFileInput?.click();
+                openProjectFile();
               }}
             >
-              <Icon name="folder-open" size={14} /> Open Project…
+              <Icon name="folder-open" size={14} /> Open Project (.plcproj)…
               <span class="shortcut">{withMod("O")}</span>
             </button>
             <button
@@ -708,7 +715,7 @@
               disabled={plc.busy || plc.applying}
               onclick={() => runMenu(saveProjectNow)}
             >
-              <Icon name="save" size={14} /> Save <span class="shortcut">{withMod("S")}</span>
+              <Icon name="save" size={14} /> Save Project <span class="shortcut">{withMod("S")}</span>
             </button>
             <button
               type="button"
@@ -716,56 +723,47 @@
               disabled={plc.busy || plc.applying}
               onclick={() => runMenu(saveProjectAsNow)}
             >
-              <Icon name="download" size={14} /> Save As (.plcproj)…
+              <Icon name="download" size={14} /> Save Project As…
               <span class="shortcut">{withModShift("S")}</span>
             </button>
+            {#if projectFiles.projects.length}
+              <div class="menu-sep"></div>
+              <div class="menu-title">Ostatnie projekty</div>
+              {#each projectFiles.projects.slice(0, 8) as file (file.path)}
+                <button
+                  type="button"
+                  role="menuitem"
+                  title={file.found ? file.path : `Nie ma już pliku ${file.path}`}
+                  disabled={!file.found}
+                  onclick={() => runMenu(() => projectFiles.open(file.path))}
+                >
+                  <Icon name="clock" size={14} /> {file.name}
+                  <span class="shortcut">{file.path.split(/[\\/]/).at(-2) ?? ""}</span>
+                </button>
+              {/each}
+              <div class="menu-sep"></div>
+            {/if}
             <button type="button" role="menuitem" onclick={() => runMenu(() => plc.closeProject())}>
               <Icon name="x" size={14} /> Close Project
             </button>
             <div class="menu-sep"></div>
-            <div class="menu-title">Program</div>
+            <div class="menu-title">Aktywny blok LAD: {plc.program.name}</div>
             <button
               type="button"
               role="menuitem"
+              title="Zastępuje sieci otwartego bloku siecią z pliku JSON"
               onclick={() => {
                 closeFileDialogs();
                 fileInput?.click();
               }}
             >
-              <Icon name="upload" size={14} /> Import Program JSON…
+              <Icon name="upload" size={14} /> Wczytaj blok z pliku JSON…
             </button>
-            <button
-              type="button"
-              role="menuitem"
-              onclick={() => runMenu(() => plc.exportJson())}
-            >
-              <Icon name="download" size={14} /> Export Program JSON…
+            <button type="button" role="menuitem" title="Tylko ten blok, bez reszty projektu" onclick={() => runMenu(() => plc.exportJson())}>
+              <Icon name="download" size={14} /> Zapisz blok do JSON
             </button>
-            <button
-              type="button"
-              role="menuitem"
-              onclick={() => runMenu(() => plc.exportBytecode())}
-            >
-              <Icon name="terminal" size={14} /> Export Bytecode (hex)…
-            </button>
-            <div class="menu-sep"></div>
-            <div class="menu-title">Project</div>
-            <button
-              type="button"
-              role="menuitem"
-              onclick={() => {
-                closeFileDialogs();
-                projectFileInput?.click();
-              }}
-            >
-              <Icon name="upload" size={14} /> Import Project (.plcproj)…
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onclick={() => runMenu(exportProjectNow)}
-            >
-              <Icon name="download" size={14} /> Export Project (.plcproj)…
+            <button type="button" role="menuitem" onclick={() => runMenu(() => plc.exportBytecode())}>
+              <Icon name="terminal" size={14} /> Zapisz bajtkod (hex)
             </button>
             <div class="menu-sep"></div>
             <button
@@ -1133,7 +1131,7 @@
       type="button"
       class="tb-btn"
       title={`Open project (.plcproj) (${withMod("O")})`}
-      onclick={() => projectFileInput?.click()}
+      onclick={() => openProjectFile()}
     >
       <Icon name="folder-open" size={15} /> <span class="tb-label">Open</span>
     </button>
@@ -1459,21 +1457,18 @@
 
     {#if ioPopover}
       <div class="ctx-menu io-popover" role="menu" aria-label="Import / Export" style="left:{ioPopover.left}px; top:{ioPopover.top}px">
-        <button type="button" role="menuitem" onclick={() => ioAction(() => projectFileInput?.click())}>
+        <button type="button" role="menuitem" onclick={() => ioAction(() => openProjectFile())}>
           <Icon name="folder-open" size={14} /> Open project (.plcproj)…
         </button>
         <button type="button" role="menuitem" onclick={() => ioAction(saveProjectAsNow)}>
           <Icon name="download" size={14} /> Save project as (.plcproj)…
         </button>
-        <button type="button" role="menuitem" onclick={() => ioAction(exportProjectNow)}>
-          <Icon name="download" size={14} /> Export project (.plcproj)…
-        </button>
         <div class="menu-sep"></div>
         <button type="button" role="menuitem" onclick={() => ioAction(() => fileInput?.click())}>
-          <Icon name="upload" size={14} /> Import program JSON…
+          <Icon name="upload" size={14} /> Wczytaj blok LAD z JSON…
         </button>
         <button type="button" role="menuitem" onclick={() => ioAction(() => plc.exportJson())}>
-          <Icon name="download" size={14} /> Export program JSON…
+          <Icon name="download" size={14} /> Zapisz blok LAD do JSON
         </button>
         <button type="button" role="menuitem" onclick={() => ioAction(() => plc.exportBytecode())}>
           <Icon name="terminal" size={14} /> Export bytecode (hex)…
@@ -1513,7 +1508,7 @@
       <span class="status-dot" class:green={mcpRunning} class:amber={mcpWaiting}></span>
       MCP AI: {mcpRunning ? "Active" : "Inactive"}
     </span>
-    <span class="status-item" title={plc.savedProjectPath || "Project save state"}>
+    <span class="status-item" title={projectFiles.pathOf(plc.activeProjectId) || plc.savedProjectPath || "Project save state"}>
       {#if dirty}
         <span class="status-dot amber"></span> {savedLabel}
       {:else}

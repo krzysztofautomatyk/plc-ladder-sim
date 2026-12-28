@@ -75,7 +75,17 @@ Zbiornik liczy sam program, więc działa od razu po **Start PLC**, także w PLC
   przejścia. Kliknięcie nazwy bloku albo DB w sieci otwiera go. Szukanie działa w drzewie i w sieciach bloku.
 - **PLC data types, PLC tags, Watch tables** oraz lista bloków systemowych.
 
-Źródłem jest projekt otwarty w TIA Portal albo plik `.apNN`, który TIA Portal otwiera w tle i zamyka bez zapisu.
+Źródłem jest projekt otwarty w TIA Portal albo plik `.apNN`, który wybierasz w oknie systemu lub z listy ostatnich. TIA
+Portal otwiera go w tle i zamyka bez zapisu.
+
+- **Zmienna:** kliknięcie zaznacza ją w całym programie i pokazuje listę miejsc z odczytem i zapisem. Dwuklik otwiera jej
+  DB, `Esc` odznacza.
+- **Bloki danych** rozwijają się do końca, także przez typy PLC, tablice i multiinstancje. Ścieżka nad tabelą i **Rodzic**
+  prowadzą w górę; na klawiaturze służą do tego strzałki. `Alt+←` i `Alt+→` wracają do poprzednich miejsc.
+- **Hierarchia:** kliknięcie nazwy FB lub FC wchodzi do bloku. Zaznaczona zmienna staje się tam parametrem, do którego jest
+  podłączona. Na górze jest ścieżka od OB, **W górę**, **Wywoływany przez** i **Wywołuje**; całość pokazuje **Call structure**.
+- **Obrazki urządzeń** są czytane z TIA Portal na tym komputerze i z plików GSD projektu. Program ich nie rozprowadza.
+- **GSD files:** pliki GSD używanych urządzeń, zapisane razem z importem. Można je wyeksportować.
 
 - To podgląd: symulator tych bloków nie wykonuje i nie odsyła ich do TIA Portal. Program do symulacji stoi w
   drzewie osobno.
@@ -84,8 +94,7 @@ Zbiornik liczy sam program, więc działa od razu po **Start PLC**, także w PLC
 - Schemat jest rozmieszczany na nowo, bo TIA Portal nie zapisuje położenia elementów. Połączenia, operandy i
   kolejność są te same.
 - Ekrany HMI, parametry modułów i napędów nie są importowane; urządzenia HMI są na liście.
-- Dane leżą na tym komputerze, w folderze danych aplikacji (`tia-mirror`), a nie w pliku projektu. Na innym komputerze
-  import trzeba powtórzyć.
+- Import jest częścią pliku projektu `.plcproj`, więc działa też na innym komputerze.
 
 ## Bloki, grupy i atrybuty
 

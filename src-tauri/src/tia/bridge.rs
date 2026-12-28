@@ -40,6 +40,15 @@ pub struct Installation {
     pub library: PathBuf,
 }
 
+impl Installation {
+    /// The folder of TIA Portal, above `PublicAPI`.
+    pub fn portal(&self) -> Option<PathBuf> {
+        let mut above = self.library.ancestors();
+        let api = above.find(|p| p.file_name().is_some_and(|n| n == "PublicAPI"))?;
+        api.parent().map(Path::to_path_buf)
+    }
+}
+
 /// Reads the answer of `reg query /s`: the keys `...\Openness\19.0\PublicAPI\19.0.0.0`
 /// with the path of the library.
 fn read_registry(text: &str) -> Vec<Installation> {

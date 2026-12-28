@@ -9,6 +9,7 @@ mod commands;
 mod desktop;
 #[cfg(all(feature = "dev-mcp", debug_assertions))]
 mod dev_mcp;
+mod files;
 mod industrial_mcp;
 mod logbuf;
 mod plc;
@@ -146,6 +147,7 @@ pub fn run() {
                 Ok(folder) => tia.open(folder),
                 Err(e) => error!(error = %e, "no TIA Portal transfer: no data folder"),
             }
+            app.manage(files::Files::default());
             app.manage(AppState {
                 tia,
                 mcp,
@@ -242,6 +244,16 @@ pub fn run() {
             tia::commands::tia_mirror,
             tia::commands::tia_mirror_index,
             tia::commands::tia_mirror_item,
+            tia::commands::tia_mirror_calls,
+            tia::commands::tia_mirror_uses,
+            tia::commands::tia_pictures,
+            tia::commands::tia_gsd,
+            tia::commands::tia_save_gsd,
+            commands::recent_files,
+            commands::forget_recent_file,
+            commands::pick_tia_project,
+            commands::open_project_file,
+            commands::write_project_file,
             tia::commands::tia_compare,
             tia::commands::tia_merge,
             tia::commands::tia_open_created,

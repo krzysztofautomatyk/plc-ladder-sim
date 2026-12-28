@@ -6,6 +6,7 @@
 use crate::audit::{AuditEntry, AuditReport, AuditStatus, AuditTrail};
 use crate::close_guard::CloseGuard;
 use crate::desktop::{self, AppInfo, LastSaved, ProjectLink, SavedFile};
+use crate::files::{self, Ask, Opened, Recent};
 use crate::industrial_mcp::{
     Decision, McpCheck, McpController, McpNewClient, McpStatus, Proposal, Role,
 };
@@ -23,6 +24,7 @@ use crate::plc::symbols::{
 use crate::plc::trace::{TracePoint, TraceRead};
 use crate::updates::{UpdateInfo, Updates};
 use serde::Serialize;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{Manager, State};
 use tracing::info;
@@ -837,6 +839,70 @@ pub fn save_text_file<R: tauri::Runtime>(
 #[tauri::command]
 pub fn show_saved_file(last: State<'_, LastSaved>) -> CommandResult<()> {
     answer(desktop::show(&last))
+}
+
+// ─── Project files ──────────────────────────────────────────────────────────
+
+/// The project files and TIA Portal projects that were used last.
+#[tauri::command(async)]
+pub fn recent_files<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> CommandResult<Vec<Recent>> {
+    answer(files::recent(&app))
+}
+
+#[tauri::command(async)]
+pub fn forget_recent_file<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    path: PathBuf,
+) -> CommandResult<Vec<Recent>> {
+    answer(files::forget(&app, &path))
+}
+
+/// Shows the window of the system; `null` when the user gives up.
+#[tauri::command]
+pub async fn pick_tia_project<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CommandResult<Option<PathBuf>> {
+    answer(files::pick_tia(&app).await)
+}
+
+/// Opens a project file that the user chooses, or one of the recent ones.
+#[tauri::command]
+pub async fn open_project_file<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    path: Option<PathBuf>,
+) -> CommandResult<Option<Opened>> {
+    let tia = Arc::clone(&app.state::<AppState>().tia);
+    let opened = files::open(&app, &tia, path).await;
+    if let Ok(Some(file)) = &opened {
+        let state = app.state::<AppState>();
+        let detail = format!("path={}", file.path.display());
+        let hash = state.memory.program_hash();
+        state
+            .audit
+            .record("operator", "OPEN_PROJECT_FILE", detail, hash);
+    }
+    answer(opened)
+}
+
+/// Writes the project into its file; a window of the system asks where when there is none.
+#[tauri::command]
+pub async fn write_project_file<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    json: String,
+    ask: Ask,
+) -> CommandResult<Option<PathBuf>> {
+    let tia = Arc::clone(&app.state::<AppState>().tia);
+    let saved = files::save(&app, &tia, &json, ask).await;
+    if let Ok(Some(path)) = &saved {
+        let state = app.state::<AppState>();
+        let detail = format!("path={}", path.display());
+        let hash = state.memory.program_hash();
+        state
+            .audit
+            .record("operator", "SAVE_PROJECT_FILE", detail, hash);
+        app.state::<LastSaved>().set(path);
+    }
+    answer(saved)
 }
 
 /// Saves the whole project (program, tags, map, allocation, seeds, watch tables)

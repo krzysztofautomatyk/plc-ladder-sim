@@ -2529,25 +2529,8 @@ class PlcStore {
     this.message = `Saved project as ${safeName}.plcproj`;
   }
 
-  async exportProjectJson(): Promise<void> {
-    const doc = this.buildProjectFile();
-    const contentAtStart = programsContent(this.programs);
-    const safeName = (this.projectName || "project").replace(/[^\w.-]+/g, "_");
-    const ok = await downloadText(`${safeName}.plcproj`, JSON.stringify(doc, null, 2));
-    if (!ok) {
-      this.message = "Project not exported: the file could not be saved";
-      return;
-    }
-    this.savedContent = contentAtStart;
-    this.markWatchSaved();
-    this.savedProjectAt = doc.savedAt;
-    this.projectNameAtSave = doc.name;
-    this.recordProjectDoc(doc);
-    await this.persistWorkspace(false);
-    this.message = "Exported project JSON";
-  }
-
-  async importProjectJson(text: string): Promise<boolean> {
+  /** With `replace` the file is the project itself and not a copy of it. */
+  async importProjectJson(text: string, replace = false): Promise<boolean> {
     const parsed = parseProjectFile(text);
     if (parsed.error || !parsed.project) {
       this.message = `Project not imported. ${parsed.error ?? "invalid project file"}`;
@@ -2559,7 +2542,7 @@ class PlcStore {
     const doc = parsed.project;
     // Never overwrite an existing project with an imported file that happens to
     // reuse its id: import becomes a separate independent project.
-    if (this.projects.some((p) => p.id === doc.id)) {
+    if (!replace && this.projects.some((p) => p.id === doc.id)) {
       doc.name = this.uniqueProjectName(`${doc.name} (imported)`);
       doc.id = stableProjectId(
         doc.name,

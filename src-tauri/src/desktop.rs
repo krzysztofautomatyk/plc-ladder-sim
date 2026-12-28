@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 /// Endings that an export may have. None of them runs on a double click.
-const ENDINGS: [&str; 5] = ["json", "md", "csv", "hex", "txt"];
+const ENDINGS: [&str; 6] = ["json", "md", "csv", "hex", "txt", "plcproj"];
 const MAX_BYTES: usize = 20 * 1024 * 1024;
 const MAX_NAME: usize = 100;
 /// The user's saved project, restored when the app opens again.
@@ -104,7 +104,7 @@ pub struct SavedFile {
 }
 
 /// A name that every system takes, from one that may hold anything.
-fn safe_name(name: &str) -> Result<(String, String), String> {
+pub(crate) fn safe_name(name: &str) -> Result<(String, String), String> {
     let (stem, ending) = name.rsplit_once('.').ok_or("the name has no ending")?;
     let ending = ending.to_ascii_lowercase();
     if !ENDINGS.contains(&ending.as_str()) {
@@ -187,7 +187,7 @@ pub fn save(folder: &Path, name: &str, content: &str) -> Result<SavedFile, Strin
 
 /// Atomic save with one-generation backup: the previous file becomes `<name>.bak`
 /// before the temporary file replaces it. A crash leaves either old or new data.
-fn save_atomic(folder: &Path, name: &str, content: &str) -> Result<String, String> {
+pub(crate) fn save_atomic(folder: &Path, name: &str, content: &str) -> Result<String, String> {
     if content.len() > MAX_BYTES {
         return Err("the project file is too large".into());
     }
@@ -266,7 +266,7 @@ fn read_valid_json(path: &Path) -> Option<String> {
 
 /// Reads a saved JSON document and falls back to its backup when the main file
 /// is missing or damaged — crash recovery after an interrupted write.
-fn load_with_recovery(folder: &Path, name: &str) -> Result<Option<String>, String> {
+pub(crate) fn load_with_recovery(folder: &Path, name: &str) -> Result<Option<String>, String> {
     let path = folder.join(name);
     let backup = folder.join(format!("{name}.bak"));
     if let Some(text) = read_valid_json(&path) {

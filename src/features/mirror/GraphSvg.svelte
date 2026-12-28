@@ -2,26 +2,43 @@
   /** A LAD or FBD network, drawn as the editor of TIA Portal shows it. */
   import { layoutGraph, textWidth } from "./graphLayout";
   import { mirror } from "./mirror.svelte";
+  import { touches } from "./operands";
   import type { MirrorGraph } from "./types";
 
-  let { graph, ladder = false, marked = "" }: { graph: MirrorGraph; ladder?: boolean; marked?: string } = $props();
+  let { graph, ladder = false, marked = "", network = 0 }: { graph: MirrorGraph; ladder?: boolean; marked?: string; network?: number } = $props();
   const plan = $derived(layoutGraph(graph, ladder));
   const path = (points: [number, number][]) => points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join("");
   const hit = (text: string) => !!marked && text.toLowerCase().includes(marked);
+  const chosen = (text: string) => !!mirror.selected && touches(text, mirror.selected);
+  /** The wires at the pins of the marked variable are marked with it. */
+  const kindOfCall = (call: string | undefined) => (call === "FB" ? "fb" : call === "FC" ? "fc" : "");
   /** Block of an operand such as `"DB".Member`. */
   const blockOf = (text: string) => text.match(/^"([^"]+)"/)?.[1] ?? "";
 </script>
 
 {#snippet operand(text: string, x: number, y: number, anchor: "start" | "middle" | "end")}
   {@const block = blockOf(text)}
-  {#if block && mirror.byName.has(block.toLowerCase())}
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <text class="operand link" class:hit={hit(text)} {x} {y} text-anchor={anchor} role="link" tabindex="-1" onclick={() => mirror.goTo(block)}
-      >{text}<title>Otwórz {block}</title></text
-    >
-  {:else}
-    <text class="operand" class:local={text.startsWith("#")} class:hit={hit(text)} {x} {y} text-anchor={anchor}>{text}</text>
+  {@const width = textWidth(text)}
+  {#if chosen(text)}
+    <rect class="chosen" x={anchor === "end" ? x - width - 3 : anchor === "middle" ? x - width / 2 - 3 : x - 3} y={y - 11} width={width + 6} height="15" rx="3" />
   {/if}
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <text
+    class="operand"
+    class:local={text.startsWith("#")}
+    class:hit={hit(text)}
+    class:strong={chosen(text)}
+    {x}
+    {y}
+    text-anchor={anchor}
+    role="button"
+    tabindex="-1"
+    onclick={() => mirror.select(text)}
+    ondblclick={() => {
+      mirror.select(text, true);
+      if (block) mirror.goTo(block);
+    }}>{text}<title>{text} — kliknij, aby zaznaczyć wszędzie{block ? `; dwa razy, aby otworzyć ${block}` : ""}</title></text
+  >
 {/snippet}
 
 <svg width={plan.width} height={plan.height + 6} viewBox="0 -4 {plan.width} {plan.height + 6}" role="img" aria-label="Sieć {ladder ? 'LAD' : 'FBD'}">
@@ -39,11 +56,11 @@
         <path class="glyph" d="M0 12H6M24 12H30M10 3Q3 12 10 21M20 3Q27 12 20 21" />
         <text class="mark" x="15" y="16" text-anchor="middle">{box.title}</text>
       {:else}
-        <rect class="box" class:call={!!box.part?.call} class:hit={hit(box.title)} width={box.width} height={box.height} rx="2" />
+        <rect class="box {kindOfCall(box.part?.call)}" class:hit={hit(box.title)} width={box.width} height={box.height} rx="2" />
         {#if box.part?.call && mirror.byName.has(box.title.toLowerCase())}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <text class="title link" x={box.width / 2} y="15" text-anchor="middle" role="link" tabindex="-1" onclick={() => mirror.goTo(box.title)}
-            >{box.title}<title>Otwórz {box.title}</title></text
+          <text class="title link" x={box.width / 2} y="15" text-anchor="middle" role="link" tabindex="-1" onclick={() => mirror.goTo(box.title, network, box.id)}
+            >{box.title}<title>Wejdź do {box.title}</title></text
           >
         {:else}
           <text class="title" x={box.width / 2} y="15" text-anchor="middle">{box.title}</text>
@@ -96,9 +113,26 @@
     stroke: var(--border-strong);
     stroke-width: 1.2;
   }
-  .call {
-    fill: var(--accent-soft);
-    stroke: var(--accent);
+  .fb {
+    fill: color-mix(in srgb, var(--s7-fb) 13%, var(--glyph-fill));
+    stroke: var(--s7-fb);
+  }
+  .fc {
+    fill: color-mix(in srgb, var(--s7-fc) 13%, var(--glyph-fill));
+    stroke: var(--s7-fc);
+  }
+  .operand {
+    cursor: pointer;
+  }
+  .operand:hover {
+    text-decoration: underline;
+  }
+  .chosen {
+    fill: var(--s7-mark);
+  }
+  text.strong {
+    fill: var(--s7-mark-text);
+    font-weight: 700;
   }
   .not {
     fill: var(--glyph-fill);

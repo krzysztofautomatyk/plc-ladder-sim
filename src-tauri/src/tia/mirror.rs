@@ -4,6 +4,7 @@
 //! simulated or sent back.
 
 use super::import::access_of;
+use super::pictures::Gsd;
 use super::xml::{self, Node};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -27,6 +28,9 @@ pub struct Mirror {
     pub subnets: Value,
     pub devices: Value,
     pub cpus: Vec<MirrorCpu>,
+    /// The GSD files that the devices use, with their bitmaps.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gsd: Vec<Gsd>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -277,6 +281,7 @@ pub fn build(
         subnets: answer.get("subnets").cloned().unwrap_or_default(),
         devices: answer.get("devices").cloned().unwrap_or_default(),
         cpus,
+        gsd: Vec::new(),
     }
 }
 
@@ -313,6 +318,7 @@ impl Mirror {
             subnets: self.subnets.clone(),
             devices: self.devices.clone(),
             cpus: self.cpus.iter().map(light).collect(),
+            gsd: Vec::new(),
         }
     }
 

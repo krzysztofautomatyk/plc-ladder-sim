@@ -65,6 +65,7 @@ const STAGES: [RegExp, string][] = [
   [/^subnets/, "Czytanie podsieci"],
   [/^device (.*)/, "Urządzenie: $1"],
   [/^read (.*)/, "Przetwarzanie: $1"],
+  [/^gsd/, "Pobieranie plików GSD urządzeń"],
   [/^keep/, "Zapisywanie importu"],
   [/^verify/, "Odczyt kontrolny i porównanie"],
   [/^open/, "Otwieranie projektu w TIA Portal, to może potrwać minutę"],

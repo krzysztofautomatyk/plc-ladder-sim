@@ -2,18 +2,29 @@
   /** A network in SCL or STL with numbers of the lines. */
   import { pieces } from "./codeText";
   import { mirror } from "./mirror.svelte";
+  import { touches } from "./operands";
 
-  let { text }: { text: string } = $props();
+  let { text, network = 0 }: { text: string; network?: number } = $props();
+  const blockOf = (operand: string) => operand.match(/^"([^"]+)"/)?.[1] ?? "";
+  /** Only a block with code is entered; a data block is a variable. */
+  const isCode = (operand: string) => ["FB", "FC"].includes(mirror.byName.get(blockOf(operand).toLowerCase())?.class ?? "");
   const parts = $derived(pieces(text));
   const lines = $derived(text.split("\n").length);
 </script>
 
 <div class="code">
   <pre class="lines" aria-hidden="true">{Array.from({ length: lines }, (_, i) => i + 1).join("\n")}</pre>
-  <pre class="text">{#each parts as p, i (i)}{#if p.kind === "global" && mirror.byName.has(p.text.slice(1, -1).toLowerCase())}<button
+  <pre class="text">{#each parts as p, i (i)}{#if p.kind === "global" || p.kind === "local"}<button
           type="button"
-          class="global link"
-          onclick={() => mirror.goTo(p.text)}>{p.text}</button
+          class="{p.kind} link"
+          class:chosen={!!mirror.selected && touches(p.text, mirror.selected)}
+          title={isCode(p.text) ? `Wejdź do ${blockOf(p.text)}` : "Kliknij, aby zaznaczyć wszędzie; dwa razy, aby otworzyć blok"}
+          onclick={() => (isCode(p.text) ? mirror.goTo(blockOf(p.text), network) : mirror.select(p.text))}
+          ondblclick={() => {
+            if (isCode(p.text)) return;
+            mirror.select(p.text, true);
+            if (blockOf(p.text)) mirror.goTo(blockOf(p.text));
+          }}>{p.text}</button
         >{:else}<span class={p.kind}>{p.text}</span>{/if}{/each}</pre>
 </div>
 
@@ -52,12 +63,21 @@
   .global {
     color: var(--amber-text);
   }
+  .chosen {
+    background: var(--s7-mark);
+    color: var(--s7-mark-text);
+    border-radius: 3px;
+    font-weight: 700;
+  }
   .link {
     padding: 0;
     border: 0;
     background: none;
     font: inherit;
     cursor: pointer;
+  }
+  .link.chosen {
+    background: var(--s7-mark);
   }
   .link:hover {
     text-decoration: underline;

@@ -113,6 +113,52 @@ export interface MirrorDevice {
   items: MirrorHardware[];
 }
 
+export interface DevicePicture {
+  width: number;
+  height: number;
+  shapes?: {
+    k: "rect" | "ellipse" | "line" | "path" | "text";
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    fill?: string;
+    stroke?: string;
+    line?: number;
+    d?: string;
+    size?: number;
+    turn?: number;
+  }[];
+  /** RGBA in Base64. */
+  pixels?: string;
+}
+
+export interface MirrorCall {
+  from: number;
+  /** Counted from 1. */
+  network: number;
+  /** The box of the call; 0 in STL and SCL. */
+  part: number;
+  to: number;
+  instance?: string;
+}
+
+export interface MirrorUse {
+  item: number;
+  network: number;
+  access: "R" | "W" | "RW" | "";
+  at: string;
+}
+
+export interface GsdFacts {
+  name: string;
+  vendor: string;
+  family: string;
+  text: string;
+  files: string[];
+  devices: string[];
+}
+
 export interface MirrorIndex {
   name: string;
   path: string;

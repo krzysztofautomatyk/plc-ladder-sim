@@ -547,6 +547,17 @@ export interface ProjectLayout {
 }
 
 /** Complete saved/exported project (.plcproj / app data). Version 1 is migrated. */
+/** A file that was used before: a project, or one of TIA Portal to import from. */
+export interface RecentFile {
+  path: string;
+  name: string;
+  kind: "project" | "tia";
+  at: string;
+  id: string;
+  /** Whether it is still there. */
+  found: boolean;
+}
+
 export interface ProjectFile {
   schema: "plc-ladder-sim-project";
   version: 1 | 2;

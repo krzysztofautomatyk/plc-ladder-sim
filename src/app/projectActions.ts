@@ -4,6 +4,7 @@
  * that "Save" saves everything visible in the project.
  */
 import { plc } from "../shared/stores/plc.svelte";
+import { projectFiles } from "./projectFiles.svelte";
 import { dialogs } from "../shared/stores/dialogs.svelte";
 import { symbolDraft } from "../features/symbols/symbolDraft.svelte";
 import { modbusDraft, normalizeEntry } from "../features/modbus/modbusDraft.svelte";
@@ -49,7 +50,10 @@ async function commitDrafts(): Promise<boolean> {
 
 export async function saveProjectNow(): Promise<boolean> {
   if (!(await commitDrafts())) return false;
-  return (await plc.saveProject()) === null;
+  // The copy in the application first: it is there whatever happens to the file.
+  if ((await plc.saveProject()) !== null) return false;
+  if (projectFiles.here) await projectFiles.write("if_new");
+  return true;
 }
 
 /** Auto Save: save the project/workspace if needed and persist the catalog. */
@@ -62,19 +66,19 @@ export async function autoSaveNow(): Promise<boolean> {
     if (typeof plc.persistWorkspace === "function") await plc.persistWorkspace();
   }
   const saved = await plc.autoSaveProject();
+  if (saved && projectFiles.here) await projectFiles.write("never");
   if (!saved && draftsDirty) await plc.persistWorkspace();
   return saved || draftsDirty;
 }
 
 export async function saveProjectAsNow(): Promise<boolean> {
   if (!(await commitDrafts())) return false;
+  if (projectFiles.here) {
+    if ((await plc.saveProject()) !== null) return false;
+    return (await projectFiles.write("always")) !== null;
+  }
   await plc.saveProjectAs();
   return true;
-}
-
-export async function exportProjectNow(): Promise<void> {
-  if (!(await commitDrafts())) return;
-  await plc.exportProjectJson();
 }
 
 /** Deleting a project cannot be undone, so it asks first. */

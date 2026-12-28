@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MirrorDevice, MirrorIndex, MirrorItem } from "./types";
+import type { MirrorDevice, MirrorIndex, MirrorItem, MirrorPart } from "./types";
 
 const io = (name: string, address: string, cables: [string, string][]): MirrorDevice => ({
   name,
@@ -51,15 +51,17 @@ const INDEX: MirrorIndex = {
   cpus: [{ name: "PLC", type: "CPU 1517F", order: "", items: ITEMS, messages: null }],
 };
 
-const loads = vi.hoisted(() => ({ index: vi.fn(), item: vi.fn() }));
+const loads = vi.hoisted(() => ({ index: vi.fn(), item: vi.fn(), calls: vi.fn(), uses: vi.fn() }));
 vi.mock("../../shared/lib/api", async (original) => {
   const real = await original<typeof import("../../shared/lib/api")>();
-  return { ...real, api: { ...real.api, tiaMirrorIndex: loads.index, tiaMirrorItem: loads.item, saveWorkspace: vi.fn(async () => ({ ok: true, data: "x" })) } };
+  return { ...real, api: { ...real.api, tiaMirrorIndex: loads.index, tiaMirrorItem: loads.item, tiaMirrorCalls: loads.calls, tiaMirrorUses: loads.uses, saveWorkspace: vi.fn(async () => ({ ok: true, data: "x" })) } };
 });
 
 import { plc } from "../../shared/stores/plc.svelte";
 import { pieces } from "./codeText";
-import { addressText, deviceFacts, topology } from "./hardware";
+import { addressText, deviceFacts, titleOf, topology } from "./hardware";
+import { areasOf } from "./pictures.svelte";
+import { intoCall, outOfCall, touches } from "./operands";
 import { MIRROR, mirror, reasonOf } from "./mirror.svelte";
 
 describe("devices", () => {
@@ -71,6 +73,30 @@ describe("devices", () => {
     expect(facts[1]!.nodes[0]!.address).toBe("10.0.0.2");
     expect(addressText({ io: "Input", start: 4, bits: 16 })).toBe("I 4…5");
     expect(addressText({ io: "Diagnosis", start: -1, bits: 0 })).toBe("");
+  });
+
+  it("are shown with their type, also panels and those of a GSD file", () => {
+    const with_ = (type: string, name = "AS17") =>
+      deviceFacts({ name, type: "", group: "", comment: "", items: [{ name, type, position: 0, class: "None", builtIn: false }] });
+    expect(titleOf(facts[0]!)).toBe("PLC [CPU 1517F]");
+    expect(titleOf(with_("OrderNumber:6AV2 124-0QC02-0AX0/17.0.0.0"))).toBe("AS17 [TP1500 Comfort]");
+    const box = with_("GSD:GSDML-X.XML/DAP/LOCC-Box-Net", "JC1");
+    expect([titleOf(box), box.picture]).toEqual(["JC1 [LOCC-Box-Net]", "GSD:GSDML-X.XML/DAP/LOCC-Box-Net"]);
+    // The network of a panel is in a card beside it, as TIA Portal lists them.
+    const card = { ...INDEX.devices![1]!.items[1]!, name: "AS17.IE_CP_1", type: "", typeName: undefined, class: "None" };
+    const panel = { name: "AS17", type: "OrderNumber:6AV2 124-0QC02-0AX0/17.0.0.0", position: 0, class: "None", builtIn: false };
+    const whole = deviceFacts({ name: "AS17", type: "", group: "", comment: "", items: [panel, card] });
+    expect([titleOf(whole), whole.nodes.length]).toEqual(["AS17 [TP1500 Comfort]", 1]);
+    // An unknown one keeps its order number.
+    expect(titleOf(with_("OrderNumber:6XX1 000/V1"))).toBe("AS17 [6XX1 000/V1]");
+  });
+
+  it("have bitmaps that are drawn in lines of one colour", () => {
+    const pixels = btoa(String.fromCharCode(255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 255, 0, 0, 255));
+    expect(areasOf({ width: 2, height: 2, pixels })).toEqual([
+      { fill: "#ff0000", d: "M0 0h2v1h-2zM1 1h1v1h-1z" },
+      { fill: "#0000ff", d: "M0 1h1v1h-1z" },
+    ]);
   });
 
   it("hang on the controller; a ring is closed by one more cable", () => {
@@ -89,6 +115,8 @@ describe("an imported project", () => {
   beforeEach(async () => {
     loads.index.mockReset().mockResolvedValue({ ok: true, data: INDEX });
     loads.item.mockReset().mockResolvedValue({ ok: true, data: { ...ITEMS[0], body: { title: "T", comment: "", facts: {}, sections: [], networks: [] } } });
+    loads.calls.mockReset().mockResolvedValue({ ok: true, data: [{ from: 1, network: 1, part: 9, to: 2 }] });
+    loads.uses.mockReset().mockResolvedValue({ ok: true, data: [{ item: 1, network: 3, access: "W", at: "Coil" }] });
     await plc.newProject("Moj", "siemens");
     mirror.take("a".repeat(32), INDEX);
   });
@@ -117,6 +145,20 @@ describe("an imported project", () => {
     expect(plc.view).toBe("ladder");
   });
 
+  it("goes back and forward like a browser", () => {
+    mirror.goTo("Silnik");
+    mirror.open({ key: "net", label: "Devices & networks" });
+    mirror.travel(true);
+    expect(mirror.active).toBe("item:2");
+    mirror.travel(true);
+    expect(mirror.active).toBe("item:1");
+    mirror.travel(false);
+    expect([mirror.active, mirror.future.length]).toEqual(["item:2", 1]);
+    // A new way ends the old one.
+    mirror.openDevice("A");
+    expect(mirror.future).toEqual([]);
+  });
+
   it("says when its data are not on this computer", async () => {
     loads.index.mockResolvedValue({ ok: false, error: "NO_MIRROR: gone" });
     await mirror.follow("b".repeat(32));
@@ -129,6 +171,53 @@ describe("an imported project", () => {
     for (const p of program.programs) delete p.program.metadata[MIRROR];
     expect(await plc.replaceFromTia(program)).toBeNull();
     expect(mirror.id).toBe("a".repeat(32));
+  });
+});
+
+describe("a marked variable", () => {
+  const CALL: MirrorPart = { id: 9, name: "Silnik", call: "FB", reads: { Dane: '"DB".Motor' }, writes: { "Praca ok": ["#wynik"] } };
+
+  it("is the same one, a part of it or the whole around it", () => {
+    expect(touches('"DB".A.x', '"DB".A')).toBe(true);
+    expect(touches('"DB".A', '"DB".A[3].x')).toBe(true);
+    expect(touches('"DB".AB', '"DB".A')).toBe(false);
+    expect(touches("", "#a")).toBe(false);
+  });
+
+  it("becomes the parameter in the block that is called, and back", () => {
+    expect(intoCall(CALL, '"DB".Motor.Start')).toBe("#Dane.Start");
+    expect(outOfCall(CALL, "#Dane.Start")).toBe('"DB".Motor.Start');
+    expect(intoCall(CALL, "#wynik")).toBe('#"Praca ok"');
+    expect(outOfCall(CALL, '#"Praca ok"')).toBe("#wynik");
+    // What is not wired: a global one stays, a local one ends here.
+    expect(intoCall(CALL, '"DB2".x')).toBe('"DB2".x');
+    expect(intoCall(CALL, "#inna")).toBe("");
+    expect(outOfCall(CALL, "#wewn")).toBe("");
+  });
+
+  it("goes along down into a block and up again, with the way", async () => {
+    const graph = { parts: [CALL], wires: [] };
+    loads.index.mockResolvedValue({ ok: true, data: INDEX });
+    loads.item.mockReset().mockImplementation(async (_id: string, id: number) => ({
+      ok: true,
+      data: { ...ITEMS[id - 1], body: { title: "", comment: "", facts: {}, sections: [], networks: id === 1 ? [{ title: "", comment: "", language: "FBD", graph }] : [] } },
+    }));
+    loads.calls.mockResolvedValue({ ok: true, data: [{ from: 1, network: 1, part: 9, to: 2 }] });
+    loads.uses.mockResolvedValue({ ok: true, data: [{ item: 1, network: 3, access: "W", at: "Coil" }] });
+    await plc.newProject("Droga", "siemens");
+    mirror.take("d".repeat(32), INDEX);
+    await vi.waitFor(() => expect(mirror.calls).toHaveLength(1));
+    mirror.select('"DB".Motor.Start');
+    await vi.waitFor(() => expect(mirror.uses).toHaveLength(1));
+    await mirror.enter(mirror.calls[0]!);
+    expect([mirror.current, mirror.selected]).toEqual([2, "#Dane.Start"]);
+    expect(mirror.way).toEqual([{ item: 1, network: 1, part: 9 }]);
+    await mirror.leave();
+    expect([mirror.current, mirror.selected, mirror.way.length]).toEqual([1, '"DB".Motor.Start', 0]);
+    expect(mirror.goal).toEqual({ item: 1, network: 1 });
+    // The same variable again: nothing is marked.
+    mirror.select('"DB".Motor.Start');
+    expect([mirror.selected, mirror.uses]).toEqual(["", null]);
   });
 });
 

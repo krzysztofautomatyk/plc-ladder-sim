@@ -14,9 +14,9 @@
     {#if savedFile.file}
       <div>
         <strong>
-          {savedFile.file.unchanged ? "Ten plik jest już w Pobranych" : "Zapisano w Pobranych"}
+          {savedFile.title || (savedFile.file.unchanged ? "Ten plik jest już w Pobranych" : "Zapisano w Pobranych")}
         </strong>
-        <span title={savedFile.file.path}>{savedFile.file.name}</span>
+        <span title={savedFile.file.path}>{savedFile.title ? savedFile.file.path : savedFile.file.name}</span>
       </div>
       <button type="button" class="tia-btn tia-btn-primary" onclick={show}>Pokaż w folderze</button>
     {:else}

@@ -3,17 +3,31 @@
   import Icon from "../../shared/components/Icon.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { tia } from "../../shared/stores/tia.svelte";
+  import { projectFiles } from "../../app/projectFiles.svelte";
+  import { api } from "../../shared/lib/api";
   import { mirror } from "../mirror/mirror.svelte";
 
   const sessions = $derived((tia.status?.sessions ?? []).filter((s) => s.project));
   let chosen = $state<number | "file" | null>(null);
-  let path = $state("");
+  let file = $state("");
   let compile = $state(true);
   const source = $derived(chosen ?? sessions[0]?.processId ?? "file");
-  const file = $derived(path.trim().replace(/^"|"$/g, ""));
   const busy = $derived(!!tia.busy);
   const siemens = $derived(plc.controller === "siemens");
-  const ready = $derived(source !== "file" || /\.ap\d+(_\d+)?$/i.test(file));
+  const ready = $derived(source !== "file" || !!file);
+  const nameOf = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
+
+  function use(path: string) {
+    file = path;
+    chosen = "file";
+  }
+
+  async function pick() {
+    const res = await api.pickTiaProject();
+    if (!res.ok) tia.error = res.error ?? "";
+    else if (res.data) use(res.data);
+    await projectFiles.load();
+  }
 
   async function run(fresh: boolean) {
     const session = sessions.find((s) => s.processId === source);
@@ -34,19 +48,30 @@
       <span>Otwarty w TIA Portal V{s.version}: <strong>{s.project.split(/[\\/]/).at(-1)}</strong></span>
     </label>
   {/each}
-  <label class="check">
-    <input type="radio" name="tia-origin" checked={source === "file"} disabled={busy} onchange={() => (chosen = "file")} />
-    <span>Z pliku projektu. TIA Portal otworzy go w tle, bez okna</span>
-  </label>
-  {#if source === "file"}
-    <input
-      class="path"
-      aria-label="Ścieżka pliku projektu TIA Portal"
-      placeholder="C:\Users\…\Projekt\Projekt.ap19"
-      spellcheck="false"
-      disabled={busy}
-      bind:value={path}
-    />
+  {#if file}
+    <label class="check">
+      <input type="radio" name="tia-origin" checked={source === "file"} disabled={busy} onchange={() => (chosen = "file")} />
+      <span>Z pliku: <strong>{nameOf(file)}</strong> <small title={file}>{file}</small></span>
+    </label>
+  {/if}
+  <div class="row">
+    <button type="button" class="tia-btn" class:tia-btn-primary={!sessions.length && !file} disabled={busy} onclick={pick}>
+      <Icon name="folder-open" size={14} /> Wybierz projekt z dysku…
+    </button>
+    <span class="muted">TIA Portal otworzy go w tle, bez okna.</span>
+  </div>
+  {#if projectFiles.tia.length}
+    <div class="recent">
+      <strong>Ostatnio wybrane</strong>
+      {#each projectFiles.tia.slice(0, 6) as r (r.path)}
+        <span>
+          <button type="button" class="file" disabled={busy || !r.found} title={r.path} onclick={() => use(r.path)}>
+            <Icon name="clock" size={13} /> <b>{r.name}</b> <small>{r.found ? r.path : "nie ma już tego pliku"}</small>
+          </button>
+          <button type="button" class="tia-btn" aria-label={`Usuń ${r.name} z listy`} onclick={() => void projectFiles.forget(r.path)}>×</button>
+        </span>
+      {/each}
+    </div>
   {/if}
 </section>
 <section class="card">
@@ -75,9 +100,37 @@
 </section>
 
 <style>
-  .path {
-    width: 100%;
-    min-height: 32px;
-    font-family: var(--font-mono);
+  small {
+    color: var(--text-muted);
+    margin-left: 6px;
+  }
+  .recent {
+    display: grid;
+    gap: 4px;
+  }
+  .recent span {
+    display: flex;
+    gap: 6px;
+  }
+  .file {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 10px;
+    border: 1px solid var(--tia-border);
+    border-radius: 6px;
+    background: var(--bg-card);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .file:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+  .file:disabled {
+    opacity: 0.5;
   }
 </style>

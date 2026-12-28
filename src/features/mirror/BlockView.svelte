@@ -1,17 +1,32 @@
 <script lang="ts">
+  import { tick } from "svelte";
   /** A block, data type or table of the imported project, in its own language. */
   import Icon from "../../shared/components/Icon.svelte";
+  import BlockWay from "./BlockWay.svelte";
   import CodeText from "./CodeText.svelte";
+  import DbTree from "./DbTree.svelte";
   import GraphSvg from "./GraphSvg.svelte";
-  import MemberRows from "./MemberRows.svelte";
   import { kindOf, mirror, reasonOf } from "./mirror.svelte";
   import SequenceView from "./SequenceView.svelte";
   import type { MirrorNet } from "./types";
+  import UsesPanel from "./UsesPanel.svelte";
 
   let { id }: { id: number } = $props();
   const head = $derived(mirror.items.get(id));
   const body = $derived(mirror.item(id)?.body);
   $effect(() => void mirror.load(id));
+
+  /** Brings a network into sight once the block is there, and lets it light up. */
+  let lit = $state(0);
+  $effect(() => {
+    const goal = mirror.goal;
+    if (!goal || goal.item !== id || !body) return;
+    mirror.goal = null;
+    lit = goal.network;
+    if (closed[goal.network]) closed = { ...closed, [goal.network]: false };
+    void tick().then(() => document.getElementById(`net-${id}-${goal.network}`)?.scrollIntoView({ block: "center" }));
+    setTimeout(() => (lit = 0), 1800);
+  });
 
   let search = $state("");
   let closed = $state<Record<number, boolean>>({});
@@ -50,10 +65,11 @@
 {#if !head}
   <p class="empty">Tego obiektu nie ma w imporcie.</p>
 {:else}
+  {#if head.kind !== "tags" && head.kind !== "watch"}<BlockWay item={head} />{/if}
   <div class="tia-page-header">
     <div>
       <h1>
-        {head.name}
+        <span class="mark s7-{kindOf(head).toLowerCase()}"></span>{head.name}
         {#if head.kind === "block" || head.kind === "system"}<span class="number">[{kindOf(head)}{head.number}]</span>{/if}
         {#if head.language && head.language !== "DB"}<span class="chip">{head.language}</span>{/if}
       </h1>
@@ -112,25 +128,18 @@
           </button>
         {/if}
         {#if showFace}
-          <div class="tia-table-wrap">
-            <table class="tia-table">
-              <thead>
-                <tr><th>Name</th><th>Data type</th><th>{head.class?.endsWith("DB") ? "Start value" : "Default value"}</th><th>Retain</th><th>Accessible</th><th>Writable</th><th>Visible</th><th>Setpoint</th><th>Comment</th></tr>
-              </thead>
-              <tbody>
-                {#each members as s (s.name)}
-                  {#if s.name !== "None"}<tr class="section"><td colspan="9">{s.name}</td></tr>{/if}
-                  <MemberRows members={s.members} />
-                {/each}
-              </tbody>
-            </table>
-          </div>
+          <DbTree
+            sections={members}
+            path={kindOf(head) === "DB" ? `"${head.name}".` : kindOf(head) === "UDT" ? "" : "#"}
+            title={head.name}
+            startLabel={head.class?.endsWith("DB") ? "Start value" : "Default value"}
+          />
         {/if}
       </div>
     {/if}
     {#if body.sequence}<SequenceView sequence={body.sequence} />{/if}
     {#each nets as { net, number } (number)}
-      <section class="net">
+      <section class="net" class:lit={lit === number} id="net-{id}-{number}">
         <button type="button" class="net-head" aria-expanded={!closed[number]} onclick={() => (closed = { ...closed, [number]: !closed[number] })}>
           <span class:shut={closed[number]}><Icon name="chevron-down" size={12} /></span>
           <strong>Network {number}:</strong>
@@ -142,8 +151,8 @@
           <div class="canvas" style:zoom>
             {#if net.graph}
               {#each net.graph.labels ?? [] as label (label)}<p class="label">{label}:</p>{/each}
-              {#if net.graph.parts.length}<GraphSvg graph={net.graph} ladder={net.language.endsWith("LAD")} marked={wanted} />{/if}
-            {:else if net.text !== undefined}<CodeText text={net.text} />
+              {#if net.graph.parts.length}<GraphSvg graph={net.graph} ladder={net.language.endsWith("LAD")} marked={wanted} network={number} />{/if}
+            {:else if net.text !== undefined}<CodeText text={net.text} network={number} />
             {:else if !body.sequence}<p class="blank">Pusta sieć</p>{/if}
           </div>
         {/if}
@@ -154,7 +163,20 @@
   {/if}
 {/if}
 
+<UsesPanel />
+
 <style>
+  .mark {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 6px;
+    border-radius: 3px;
+    background: currentColor;
+  }
+  .lit {
+    outline: 3px solid var(--s7-mark);
+  }
   .number {
     font-family: var(--font-mono);
     font-weight: 400;
@@ -191,6 +213,8 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--bg-card);
+  }
+  .net {
     overflow: hidden;
   }
   /* A block can have a hundred networks: only those in sight are drawn. */
@@ -245,10 +269,6 @@
   .blank {
     margin: 0;
     color: var(--text-faint);
-  }
-  .section td {
-    font-weight: 700;
-    background: var(--bg-card-2);
   }
   .empty {
     padding: 14px 16px;

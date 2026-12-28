@@ -4,6 +4,8 @@ use super::access::{self, Access, Leave};
 use super::bridge::TiaError;
 use super::mirror::{Item, Mirror};
 use super::model::{Finding, Project};
+use super::pictures::{GsdFacts, Picture};
+use super::refs::{Call, Use};
 use super::service::{
     Archived, CpuRef, Differences, NewTiaProject, Origin, Preview, Request, TiaService,
 };
@@ -212,6 +214,54 @@ pub async fn tia_mirror_item<R: Runtime>(
     item: usize,
 ) -> CommandResult<Item> {
     run(app, move |tia, _| tia.mirror_item(&id, item)).await
+}
+
+/// Which block calls which, for the way through the hierarchy.
+#[tauri::command]
+pub async fn tia_mirror_calls<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> CommandResult<Vec<Call>> {
+    run(app, move |tia, _| tia.mirror_calls(&id)).await
+}
+
+/// Every place where an operand of an imported project is used.
+#[tauri::command]
+pub async fn tia_mirror_uses<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    operand: String,
+    inside: Option<usize>,
+) -> CommandResult<Vec<Use>> {
+    run(app, move |tia, _| tia.mirror_uses(&id, &operand, inside)).await
+}
+
+/// Drawings of the devices, from the TIA Portal of the user and from GSD files.
+#[tauri::command]
+pub async fn tia_pictures<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    models: Vec<String>,
+) -> CommandResult<BTreeMap<String, Picture>> {
+    run(app, move |tia, _| tia.pictures(&id, &models)).await
+}
+
+#[tauri::command]
+pub async fn tia_gsd<R: Runtime>(app: AppHandle<R>, id: String) -> CommandResult<Vec<GsdFacts>> {
+    run(app, move |tia, _| tia.gsd_facts(&id)).await
+}
+
+/// Writes the GSD files of an import into a folder that the user chooses.
+#[tauri::command]
+pub async fn tia_save_gsd<R: Runtime>(app: AppHandle<R>, id: String) -> CommandResult<Value> {
+    let found = run(app.clone(), move |tia, _| tia.gsd_contents(&id)).await;
+    let Some(contents) = found.data else {
+        return CommandResult::err(found.error.unwrap_or_default());
+    };
+    match crate::files::save_gsd(&app, contents).await {
+        Ok(folder) => CommandResult::ok(json!(folder)),
+        Err(e) => CommandResult::err(e),
+    }
 }
 
 #[tauri::command]

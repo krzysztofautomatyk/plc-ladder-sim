@@ -6,12 +6,15 @@ export interface Piece {
 
 const SCL =
   "IF|THEN|ELSE|ELSIF|END_IF|CASE|OF|END_CASE|FOR|TO|BY|DO|END_FOR|WHILE|END_WHILE|REPEAT|UNTIL|END_REPEAT|CONTINUE|EXIT|RETURN|GOTO|REGION|END_REGION|AND|OR|XOR|NOT|MOD|DIV|TRUE|FALSE";
+/** A name, and what follows it: members, elements and slices. */
+const NAME = '(?:"[^"\\n]*"|[\\p{L}_][\\p{L}\\d_]*)';
+const REST = `(?:\\.(?:${NAME}|%\\w+)|\\[[^\\]\\n]*\\])*`;
 const RULE = new RegExp(
   [
     "(?<comment>\\/\\/[^\\n]*|\\(\\*[\\s\\S]*?\\*\\))",
     "(?<text>'[^'\\n]*')",
-    '(?<local>#(?:"[^"\\n]*"|[\\p{L}_][\\p{L}\\d_]*))',
-    '(?<global>"[^"\\n]*")',
+    `(?<local>#${NAME}${REST})`,
+    `(?<global>"[^"\\n]*"${REST})`,
     `(?<word>\\b(?:${SCL})\\b)`,
     "(?<number>\\b(?:[A-Z_]+#[\\w.:#-]+|\\d[\\w.#]*))",
   ].join("|"),

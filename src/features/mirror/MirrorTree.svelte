@@ -2,7 +2,7 @@
   /** The imported project of TIA Portal in the project tree: devices, networks and programs. */
   import Icon, { type IconName } from "../../shared/components/Icon.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import { KINDS } from "./hardware";
+  import { KINDS, titleOf } from "./hardware";
   import { kindOf, labelOf, mirror, reasonOf } from "./mirror.svelte";
   import type { MirrorItem } from "./types";
 
@@ -123,10 +123,12 @@
     {#if isOpen("top")}
       {@render leaf("net", "Devices & networks", 1, "wifi", String(mirror.devices.length), "", "Podsieci i urządzenia", () => mirror.open({ key: "net", label: "Devices & networks" }))}
       {@render leaf("topology", "Topology", 1, "swap", "", "", "Kable między portami", () => mirror.open({ key: "topology", label: "Topology" }))}
+      {@render leaf("gsd", "GSD files", 1, "file", "", "", "Opisy urządzeń innych producentów", () => mirror.open({ key: "gsd", label: "GSD files" }))}
       {#each cpus as { cpu, parts }, i (cpu.name)}
         {@const key = i ? `plc${i}` : "plc"}
         {@render row(key, `${cpu.name} [${cpu.type}]`, 1, "cpu", "")}
         {#if isOpen(key)}
+          {#if !i}{@render leaf("calls", "Call structure", 2, "layers", "", "", "Hierarchia wywołań od OB w dół", () => mirror.open({ key: "calls", label: "Call structure" }))}{/if}
           {#each parts as p (p.key)}
             {@render row(`${key}/${p.key}`, p.label, 2, p.icon, String(p.tree.count))}
             {#if isOpen(`${key}/${p.key}`)}{@render inside(p.tree, `${key}/${p.key}`, 3)}{/if}
@@ -137,7 +139,7 @@
         {#if group}{@render row(`dev/${group}`, group, 1, "folder", String(list.length))}{/if}
         {#if !group || isOpen(`dev/${group}`)}
           {#each list as d (d.name)}
-            {@render leaf(`dev:${d.name}`, d.name, group ? 2 : 1, KINDS[d.kind].icon, "", "", `${d.name} · ${d.model}`, () => mirror.openDevice(d.name))}
+            {@render leaf(`dev:${d.name}`, titleOf(d), group ? 2 : 1, KINDS[d.kind].icon, "", "", titleOf(d), () => mirror.openDevice(d.name))}
           {/each}
         {/if}
       {/each}
@@ -170,14 +172,18 @@
     transform: rotate(-90deg);
   }
   .leaf:not(.active) .kind-OB {
-    color: var(--purple);
+    color: var(--s7-ob);
   }
-  .leaf:not(.active) .kind-FC,
   .leaf:not(.active) .kind-FB {
-    color: var(--green-text);
+    color: var(--s7-fb);
   }
-  .leaf:not(.active) .kind-DB,
+  .leaf:not(.active) .kind-FC {
+    color: var(--s7-fc);
+  }
+  .leaf:not(.active) .kind-DB {
+    color: var(--s7-db);
+  }
   .leaf:not(.active) .kind-UDT {
-    color: var(--accent-text);
+    color: var(--s7-udt);
   }
 </style>

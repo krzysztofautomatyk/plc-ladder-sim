@@ -6,10 +6,13 @@ const SHOWN_MS = 15_000;
 class SavedFileNotice {
   file = $state<SavedFile | null>(null);
   error = $state("");
+  /** What was saved, when it is no export to the Downloads folder. */
+  title = $state("");
   private timer: ReturnType<typeof setTimeout> | undefined;
 
-  show(file: SavedFile) {
+  show(file: SavedFile, title = "") {
     this.hide();
+    this.title = title;
     this.file = file;
     this.timer = setTimeout(() => this.hide(), SHOWN_MS);
   }
@@ -23,6 +26,7 @@ class SavedFileNotice {
   hide() {
     clearTimeout(this.timer);
     this.file = null;
+    this.title = "";
     this.error = "";
   }
 }
