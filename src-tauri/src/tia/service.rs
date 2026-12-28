@@ -5,7 +5,7 @@ use super::bridge::{self, Installation, TiaError};
 use super::export::{export, Block, BlockKind, Package, TagOut, Target};
 use super::find::{self, Hit, Problem};
 use super::import::{import, Imported, Tree};
-use super::mirror::{self, Changes, Item, Mirror};
+use super::mirror::{self, Base, Changes, Item, Mirror, Table};
 use super::model::{keys, Finding, Findings, Level, Project, Unit, UnitKind};
 use super::panel;
 use super::pictures::{self, Catalogue, Gsd, GsdFacts, Picture};
@@ -164,6 +164,34 @@ pub struct Scope {
     pub before: String,
 }
 
+/// What the tools have done.
+#[derive(Debug, Clone, Serialize)]
+pub struct ToolsDone {
+    pub kept: Archived,
+    /// Files that were written for the user.
+    pub files: Vec<PathBuf>,
+    /// What went wrong, with the name of the tool.
+    pub notes: Vec<ToolNote>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolNote {
+    pub what: String,
+    pub text: String,
+}
+
+/// One way from this computer to a PLC.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Interface {
+    pub cpu: String,
+    pub mode: String,
+    pub pc: String,
+    pub number: u32,
+    pub target: String,
+    pub addresses: Vec<String>,
+}
+
 /// A mirror that was read, and the name of its file.
 #[derive(Debug, Clone, Serialize)]
 pub struct Archived {
@@ -281,6 +309,57 @@ fn tree_of(answer: Option<&Value>) -> Tree {
         }
     }
     tree
+}
+
+/// A file that the worker has left in its folder.
+#[derive(Debug, Deserialize)]
+struct ToolFile {
+    what: String,
+    #[serde(default)]
+    cpu: String,
+    file: String,
+}
+
+impl ToolFile {
+    /// With the time, so that nothing that is there already is overwritten.
+    fn name(&self, project: &str, time: &impl std::fmt::Display) -> String {
+        let good = |text: &str| -> String {
+            let one = |c: char| match c {
+                c if c.is_alphanumeric() || "-_ .".contains(c) => c,
+                _ => '_',
+            };
+            text.chars().map(one).take(60).collect()
+        };
+        let ending = Path::new(&self.file).extension().unwrap_or_default();
+        let about = match self.cpu.as_str() {
+            "" => self.what.clone(),
+            cpu => format!("{} {}", self.what, good(cpu)),
+        };
+        let ending = ending.to_string_lossy();
+        format!("{} {about} {time}.{ending}", good(project))
+    }
+}
+
+/// The first sheet with content of a workbook that TIA Portal has written.
+fn workbook(path: &Path, key: &str, now: &str) -> Result<Table, String> {
+    let data = std::fs::read(path).map_err(|e| e.to_string())?;
+    let sheets = crate::xlsx::read(&data)?;
+    let mut table = Table {
+        key: key.into(),
+        made_at: now.into(),
+        ..Table::default()
+    };
+    for sheet in sheets {
+        let mut rows = sheet.rows.into_iter().filter(|r| !r.is_empty());
+        let Some(head) = rows.next() else { continue };
+        if table.head.is_empty() {
+            table.head = head;
+        } else if table.head != head {
+            continue;
+        }
+        table.rows.extend(rows);
+    }
+    Ok(table)
 }
 
 /// Alarms came from a file of the user and not from TIA Portal, so a new reading keeps them.
@@ -751,10 +830,7 @@ impl TiaService {
         stage: &dyn Fn(&str),
     ) -> Outcome<Archived> {
         let _turn = self.turn()?;
-        let version = match origin.path.trim() {
-            "" => origin.version,
-            path => version_of(Path::new(path))?,
-        };
+        let version = self.version(origin)?;
         let before = match scope.before.as_str() {
             "" => None,
             id => Some(self.mirrored(id)?),
@@ -799,6 +875,169 @@ impl TiaService {
         let changes = before.map(|b| mirror::changes(&b, &found));
         let kept = self.keep(found)?;
         Ok(Archived { changes, ..kept })
+    }
+
+    /// A request about a project, open or in a file, with a folder for the worker.
+    fn work(
+        &self,
+        origin: &Origin,
+        mut request: Value,
+        stage: &dyn Fn(&str),
+        done: impl FnOnce(Value, &Path) -> Outcome<ToolsDone>,
+    ) -> Outcome<ToolsDone> {
+        let _turn = self.turn()?;
+        let version = self.version(origin)?;
+        let folder = work_folder()?;
+        *self.reading.lock() = Some(folder.clone());
+        if let Some(map) = request.as_object_mut() {
+            map.insert("processId".into(), json!(origin.process_id));
+            map.insert("path".into(), json!(origin.path.trim()));
+            map.insert("folder".into(), json!(folder));
+            map.insert("version".into(), json!(version));
+        }
+        let answer = self.call(version, request, stage);
+        *self.reading.lock() = None;
+        let done = answer.and_then(|answer| done(answer, &folder));
+        let _ = std::fs::remove_dir_all(&folder);
+        done
+    }
+
+    fn version(&self, origin: &Origin) -> Outcome<u32> {
+        match origin.path.trim() {
+            "" => Ok(origin.version),
+            path => version_of(Path::new(path)),
+        }
+    }
+
+    /// Lets TIA Portal read or write several things at once. Tables become a part of the
+    /// import `id`, files go to the folder `out`.
+    pub fn tools(
+        &self,
+        origin: &Origin,
+        id: &str,
+        what: &[String],
+        out: Option<&Path>,
+        stage: &dyn Fn(&str),
+    ) -> Outcome<ToolsDone> {
+        let mirror = self.mirrored(id)?;
+        let request = json!({"command": "tools", "what": what});
+        self.work(origin, request, stage, |answer, folder| {
+            stage("keep");
+            self.done(Mirror::clone(&mirror), &answer, folder, out)
+        })
+    }
+
+    /// Compares the project with the program in the PLC, which is only read.
+    pub fn compare_online(
+        &self,
+        origin: &Origin,
+        id: &str,
+        way: &Interface,
+        stage: &dyn Fn(&str),
+    ) -> Outcome<ToolsDone> {
+        let mirror = self.mirrored(id)?;
+        let request = json!({
+            "command": "compare", "cpu": way.cpu, "mode": way.mode, "pc": way.pc,
+            "number": way.number, "target": way.target,
+        });
+        self.work(origin, request, stage, |answer, folder| {
+            self.done(Mirror::clone(&mirror), &answer, folder, None)
+        })
+    }
+
+    pub fn interfaces(&self, origin: &Origin, stage: &dyn Fn(&str)) -> Outcome<Vec<Interface>> {
+        let _turn = self.turn()?;
+        let request = json!({
+            "command": "interfaces", "processId": origin.process_id, "path": origin.path.trim(),
+        });
+        let answer = self.call(self.version(origin)?, request, stage)?;
+        serde_json::from_value(answer).map_err(strange)
+    }
+
+    /// Takes a file with devices or texts into the project that is open in TIA Portal.
+    /// It is not saved there: the user looks first.
+    pub fn take(
+        &self,
+        origin: &Origin,
+        what: &str,
+        file: &Path,
+        stage: &dyn Fn(&str),
+    ) -> Outcome<Value> {
+        if origin.process_id == 0 {
+            let message = "open the project in TIA Portal first";
+            return Err(TiaError::new("PROJECT_CLOSED", message));
+        }
+        let _turn = self.turn()?;
+        let folder = work_folder()?;
+        let request = json!({
+            "command": "take", "processId": origin.process_id, "folder": folder,
+            "what": what, "file": file,
+        });
+        let answer = self.call(origin.version, request, stage);
+        let _ = std::fs::remove_dir_all(&folder);
+        answer
+    }
+
+    fn done(
+        &self,
+        mut mirror: Mirror,
+        answer: &Value,
+        folder: &Path,
+        out: Option<&Path>,
+    ) -> Outcome<ToolsDone> {
+        let list = |key: &str| answer.get(key).cloned().unwrap_or_else(|| json!([]));
+        let now = Utc::now().to_rfc3339();
+        let mut notes: Vec<ToolNote> = serde_json::from_value(list("notes")).map_err(strange)?;
+        let tables: Vec<Table> = serde_json::from_value(list("tables")).map_err(strange)?;
+        for mut table in tables {
+            table.made_at.clone_from(&now);
+            if let Some(equal) = answer.get("equal").and_then(Value::as_u64) {
+                table.note = equal.to_string();
+            }
+            mirror.put(table);
+        }
+        let written: Vec<ToolFile> = serde_json::from_value(list("files")).map_err(strange)?;
+        let mut files = Vec::new();
+        for file in &written {
+            let Some(name) = Path::new(&file.file).file_name() else {
+                continue;
+            };
+            let from = folder.join(name);
+            if matches!(file.what.as_str(), "alarms" | "textlists") {
+                match workbook(&from, &file.what, &now) {
+                    Ok(table) => mirror.put(table),
+                    Err(text) => notes.push(ToolNote {
+                        what: file.what.clone(),
+                        text,
+                    }),
+                }
+            }
+            if let Some(out) = out {
+                let to = out.join(file.name(&mirror.name, &Utc::now().format("%Y%m%d-%H%M%S")));
+                std::fs::copy(&from, &to).map_err(on_disk)?;
+                files.push(to);
+            }
+        }
+        let kept = self.keep(mirror)?;
+        Ok(ToolsDone { kept, files, notes })
+    }
+
+    pub fn table(&self, id: &str, key: &str) -> Outcome<Table> {
+        let mirror = self.mirrored(id)?;
+        let found = mirror.tables.iter().find(|t| t.key == key).cloned();
+        found.ok_or_else(|| TiaError::new("NO_MIRROR", "there is no such table"))
+    }
+
+    /// Makes the present state of a table the one that later ones are compared with.
+    pub fn set_base(&self, id: &str, key: &str) -> Outcome<Archived> {
+        let mut mirror = Mirror::clone(self.mirrored(id)?.as_ref());
+        let table = mirror.tables.iter_mut().find(|t| t.key == key);
+        let table = table.ok_or_else(|| TiaError::new("NO_MIRROR", "there is no such table"))?;
+        table.base = Some(Base {
+            made_at: table.made_at.clone(),
+            rows: table.rows.clone(),
+        });
+        self.keep(mirror)
     }
 
     /// Asks a reading to stop. TIA Portal ends the step that it is at, and nothing is kept.

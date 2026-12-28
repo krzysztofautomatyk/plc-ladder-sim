@@ -21,7 +21,7 @@
   import TiaSync from "./TiaSync.svelte";
   import TiaTarget from "./TiaTarget.svelte";
   import TiaWhole from "./TiaWhole.svelte";
-  import { leftText } from "../../shared/stores/tiaProgress";
+  import TiaBusy from "./TiaBusy.svelte";
 
   type Way = Exclude<TiaMode, "home">;
   const WAYS: Record<Way, { title: string; icon: IconName; text: string }> = {
@@ -130,15 +130,7 @@
   </div>
 
   <div class="body">
-    {#if tia.busy}
-      <div class="busy" role="status">
-        <span class="spinner"></span>
-        <span class="now">{tia.stopping ? "Przerywanie, TIA Portal kończy bieżący krok" : tia.busy}…</span>
-        {#if tia.progress?.left != null}<span class="muted">{leftText(tia.progress.left)} do końca tego etapu</span>{/if}
-        {#if tia.reading}<button type="button" class="tia-btn" disabled={tia.stopping} onclick={() => void tia.stopReading()}>Przerwij</button>{/if}
-        {#if tia.progress}<progress max={tia.progress.of} value={tia.progress.at - 1} aria-label="Postęp importu"></progress>{/if}
-      </div>
-    {/if}
+    <TiaBusy />
     {#if noAccess}
       <div class="notice wide">
         <span>
@@ -355,30 +347,6 @@
   }
   .wide span {
     flex: 1;
-  }
-  .now {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  progress {
-    flex-basis: 100%;
-    width: 100%;
-    height: 8px;
-    accent-color: var(--accent);
-  }
-  .busy {
-    flex-wrap: wrap;
-    margin: 0;
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    padding: 10px 14px;
-    background: var(--accent-soft);
-    border: 1px solid var(--accent);
-    border-radius: 8px;
-    font-weight: 600;
   }
   .asked {
     border-color: var(--accent);

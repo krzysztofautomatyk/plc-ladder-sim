@@ -208,6 +208,28 @@ export interface MirrorProblem {
   places: MirrorPlace[];
 }
 
+/** Something that the tools of TIA Portal have found; the list of the import has no rows. */
+export interface MirrorTable {
+  key: string;
+  madeAt: string;
+  note?: string;
+  head: string[];
+  rows: string[][];
+  count?: number;
+  /** The state that later ones are compared with. */
+  base?: { madeAt: string; rows: string[][] };
+}
+
+/** One way from this computer to a PLC. */
+export interface PlcInterface {
+  cpu: string;
+  mode: string;
+  pc: string;
+  number: number;
+  target: string;
+  addresses: string[];
+}
+
 /** What is different from the import before. */
 export interface MirrorChanges {
   added: string[];
@@ -240,4 +262,5 @@ export interface MirrorIndex {
   panels?: { name: string; device: string; items: MirrorItem[] }[];
   /** That of the project first; imports from before have none. */
   languages?: string[];
+  tables?: MirrorTable[];
 }

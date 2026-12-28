@@ -248,6 +248,18 @@ class MirrorStore {
     else this.open({ key: "net", label: "Devices & networks" });
   }
 
+  /** The same import with something added; its blocks and what is open stay. */
+  replace(id: string, index: MirrorIndex) {
+    this.loaded = id;
+    this.index = index;
+    const main = plc.mainProgram.id;
+    plc.programs = plc.programs.map((p) =>
+      p.id === main ? { ...p, program: { ...p.program, metadata: { ...p.program.metadata, [MIRROR]: id } } } : p,
+    );
+    plc.historyEpoch += 1;
+    void plc.persistWorkspace();
+  }
+
   private draw(id: string) {
     void pictures.load(id, this.devices.map((d) => d.picture));
     this.calls = [];

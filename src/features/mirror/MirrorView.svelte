@@ -17,6 +17,8 @@
   import { printing } from "./printing.svelte";
   import ReportView from "./ReportView.svelte";
   import SearchDialog from "./SearchDialog.svelte";
+  import TableView from "./TableView.svelte";
+  import ToolsView from "../tia/ToolsView.svelte";
   import { languageName } from "./texts";
   import { refreshImport } from "../tia/refresh";
   import { tia } from "../../shared/stores/tia.svelte";
@@ -90,6 +92,8 @@
   {:else if active === "gsd"}<GsdView />
   {:else if active === "io"}<IoView />
   {:else if active === "report"}<ReportView />
+  {:else if active === "tools"}<ToolsView />
+  {:else if active.startsWith("table:")}{#key active}<TableView name={active.slice(6)} />{/key}
   {:else if active === "calls"}
     <div class="tia-page-header">
       <div>

@@ -1,0 +1,58 @@
+<script lang="ts">
+  /** What TIA Portal is doing now, how long it still takes, and the button to stop it. */
+  import { tia } from "../../shared/stores/tia.svelte";
+  import { leftText } from "../../shared/stores/tiaProgress";
+</script>
+
+{#if tia.busy}
+  <div class="busy" role="status">
+    <span class="spinner"></span>
+    <span class="now">{tia.stopping ? "Przerywanie, TIA Portal kończy bieżący krok" : tia.busy}…</span>
+    {#if tia.progress?.left != null}<span class="muted">{leftText(tia.progress.left)} do końca tego etapu</span>{/if}
+    {#if tia.reading}<button type="button" class="tia-btn" disabled={tia.stopping} onclick={() => void tia.stopReading()}>Przerwij</button>{/if}
+    {#if tia.progress}<progress max={tia.progress.of} value={tia.progress.at - 1} aria-label="Postęp"></progress>{/if}
+  </div>
+{/if}
+
+<style>
+  .busy {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    align-items: center;
+    margin: 0;
+    padding: 10px 14px;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    background: var(--accent-soft);
+    font-size: 12.5px;
+  }
+  .now {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .muted {
+    color: var(--text-muted);
+  }
+  progress {
+    flex-basis: 100%;
+    width: 100%;
+    height: 8px;
+    accent-color: var(--accent);
+  }
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--accent);
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: turn 0.9s linear infinite;
+  }
+  @keyframes turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+</style>

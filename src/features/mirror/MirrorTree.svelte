@@ -4,6 +4,7 @@
   import { plc } from "../../shared/stores/plc.svelte";
   import { KINDS, titleOf } from "./hardware";
   import { kindOf, labelOf, mirror, reasonOf } from "./mirror.svelte";
+  import { TABLES } from "./tables";
   import type { MirrorItem } from "./types";
 
   let { search = "" }: { search?: string } = $props();
@@ -140,6 +141,11 @@
       {@render leaf("gsd", "GSD files", 1, "file", "", "", "Opisy urządzeń innych producentów", () => mirror.open({ key: "gsd", label: "GSD files" }))}
       {@render leaf("io", "Lista I/O", 1, "table", String(mirror.io.length || ""), "", "Wejścia i wyjścia z modułami, także do Excela", () => mirror.open({ key: "io", label: "Lista I/O" }))}
       {@render leaf("report", "Raport problemów", 1, "warning", "", "", "Podwójne zapisy, nieużywane bloki i tagi", () => mirror.open({ key: "report", label: "Raport problemów" }))}
+      {@render leaf("tools", "Narzędzia TIA", 1, "zap", "", "", "Odsyłacze, sumy, Safety, eksporty i porównanie ze sterownikiem", () => mirror.open({ key: "tools", label: "Narzędzia TIA" }))}
+      {#each mirror.index.tables ?? [] as t (t.key)}
+        {@const title = TABLES[t.key]?.title ?? t.key}
+        {@render leaf(`table:${t.key}`, title, 2, "table", String(t.count ?? ""), "", title, () => mirror.open({ key: `table:${t.key}`, label: title }))}
+      {/each}
       {#each cpus as { cpu, parts }, i (cpu.name)}
         {@const key = i ? `plc${i}` : "plc"}
         {@render row(key, `${cpu.name} [${cpu.type}]`, 1, "cpu", "")}

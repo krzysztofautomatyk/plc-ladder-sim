@@ -33,6 +33,9 @@ pub struct Mirror {
     pub panels: Vec<Panel>,
     /// The languages of the texts, that of the project first.
     pub languages: Vec<String>,
+    /// What the tools of TIA Portal have found: cross-references, checksums and so on.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tables: Vec<Table>,
     /// The GSD files that the devices use, with their bitmaps.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gsd: Vec<Gsd>,
@@ -47,6 +50,36 @@ pub struct MirrorCpu {
     pub items: Vec<Item>,
     /// What the compiler of TIA Portal said.
     pub messages: Value,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Table {
+    /// `references`, `unused`, `sums`, `safety`, `technology`, `alarms`, `textlists` or
+    /// `online`.
+    pub key: String,
+    pub made_at: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    pub head: Vec<String>,
+    pub rows: Vec<Vec<String>>,
+    /// Told in the list, which has no rows.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub count: usize,
+    /// The state that later ones are compared with, for example that of the acceptance.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base: Option<Base>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Base {
+    pub made_at: String,
+    pub rows: Vec<Vec<String>>,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -436,6 +469,8 @@ pub fn build(
         cpus,
         panels,
         languages,
+        // They tell the state of their own time, which stands beside them.
+        tables: before.map(|m| m.tables.clone()).unwrap_or_default(),
         gsd: Vec::new(),
     }
 }
@@ -485,7 +520,36 @@ pub fn short(class: &str) -> &str {
     }
 }
 
+impl Table {
+    /// Without the rows, of which there can be a hundred thousand.
+    fn info(&self) -> Self {
+        Self {
+            key: self.key.clone(),
+            made_at: self.made_at.clone(),
+            note: self.note.clone(),
+            head: self.head.clone(),
+            rows: Vec::new(),
+            count: self.rows.len(),
+            base: self.base.as_ref().map(|b| Base {
+                made_at: b.made_at.clone(),
+                rows: Vec::new(),
+            }),
+        }
+    }
+}
+
 impl Mirror {
+    /// Puts a new table in the place of the old one; the state to compare with stays.
+    pub fn put(&mut self, table: Table) {
+        match self.tables.iter_mut().find(|t| t.key == table.key) {
+            Some(old) => {
+                let base = old.base.take();
+                *old = Table { base, ..table };
+            }
+            None => self.tables.push(table),
+        }
+    }
+
     /// Everything but the bodies.
     pub fn index(&self) -> Mirror {
         let light = |items: &[Item]| -> Vec<Item> {
@@ -526,6 +590,7 @@ impl Mirror {
             cpus: self.cpus.iter().map(cpu).collect(),
             panels: self.panels.iter().map(panel).collect(),
             languages: self.languages.clone(),
+            tables: self.tables.iter().map(Table::info).collect(),
             gsd: Vec::new(),
         }
     }

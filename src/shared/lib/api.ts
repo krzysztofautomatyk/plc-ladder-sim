@@ -10,7 +10,9 @@ import type {
   MirrorIndex,
   MirrorItem,
   MirrorProblem,
+  MirrorTable,
   MirrorUse,
+  PlcInterface,
 } from "../../features/mirror/types";
 import type {
   AppInfo,
@@ -237,6 +239,18 @@ export interface TiaScope {
   before: string;
 }
 
+export interface TiaOrigin {
+  processId: number;
+  version: number;
+  path: string;
+}
+
+export interface ToolsDone {
+  kept: ReadProject;
+  files: string[];
+  notes: { what: string; text: string }[];
+}
+
 export interface ReadProject {
   id: string;
   mirror: MirrorIndex;
@@ -351,6 +365,15 @@ export const api = {
   /** Devices, networks and all blocks: of a running TIA Portal, or of a project file. */
   tiaMirror: (origin: { processId: number; version: number; path: string }, scope: TiaScope) =>
     invoke<ReadProject>("tia_mirror", { origin, scope }),
+  /** Several things of TIA Portal at once; `null` when no folder was chosen for the files. */
+  tiaTools: (id: string, origin: TiaOrigin, what: string[]) => invoke<ToolsDone | null>("tia_tools", { id, origin, what }),
+  tiaMirrorTable: (id: string, key: string) => invoke<MirrorTable>("tia_mirror_table", { id, key }),
+  tiaMirrorBase: (id: string, key: string) => invoke<ReadProject>("tia_mirror_base", { id, key }),
+  tiaTake: (origin: TiaOrigin, what: "aml" | "texts") =>
+    invoke<{ messages: { level: string; text: string }[]; modified: boolean } | null>("tia_take", { origin, what }),
+  tiaInterfaces: (origin: TiaOrigin) => invoke<PlcInterface[]>("tia_interfaces", { origin }),
+  tiaCompareOnline: (id: string, origin: TiaOrigin, way: PlcInterface) =>
+    invoke<ToolsDone>("tia_compare_online", { id, origin, way }),
   tiaMirrorCancel: () => invoke<boolean>("tia_mirror_cancel"),
   tiaMirrorSearch: (id: string, wanted: string, language: string) =>
     invoke<MirrorHit[]>("tia_mirror_search", { id, wanted, language }),

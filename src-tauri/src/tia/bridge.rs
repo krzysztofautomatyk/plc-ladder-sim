@@ -145,6 +145,8 @@ mod windows {
             .args(["/nologo", "/platform:x64", "/target:exe", "/optimize+"])
             .arg(option("/out:", &fresh))
             .arg(option("/reference:", &tia.library))
+            // What came with a later version is left out for the ones before.
+            .args((18..=tia.version).map(|v| format!("/define:V{v}")))
             .args(panels.into_iter().flatten())
             .arg("/reference:System.Web.Extensions.dll")
             .arg(&source)

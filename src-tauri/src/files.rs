@@ -374,6 +374,26 @@ pub async fn save_workbook<R: Runtime>(
     Ok(Some(path))
 }
 
+pub async fn pick_folder<R: Runtime>(
+    app: &AppHandle<R>,
+    title: &str,
+) -> Result<Option<PathBuf>, String> {
+    let start = app.path().document_dir().ok();
+    let folder = begin_in(dialog(app, title), start).pick_folder().await;
+    Ok(folder.map(|f| f.path().to_path_buf()))
+}
+
+pub async fn pick_file<R: Runtime>(
+    app: &AppHandle<R>,
+    title: &str,
+    ending: &str,
+) -> Result<Option<PathBuf>, String> {
+    let start = app.path().document_dir().ok();
+    let dialog = dialog(app, title).add_filter(ending.to_uppercase(), &[ending]);
+    let file = begin_in(dialog, start).pick_file().await;
+    Ok(file.map(|f| f.path().to_path_buf()))
+}
+
 /// Writes the GSD files of an imported project into a folder that the user chooses.
 pub async fn save_gsd<R: Runtime>(
     app: &AppHandle<R>,

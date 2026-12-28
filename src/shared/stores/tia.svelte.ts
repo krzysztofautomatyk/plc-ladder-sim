@@ -1,6 +1,7 @@
 /** The transfer to TIA Portal and back, as the window knows it. */
 import { reasonOf } from "../../features/mirror/mirror.svelte";
-import { api, listenTiaStage, type TiaScope } from "../lib/api";
+import type { PlcInterface } from "../../features/mirror/types";
+import { api, listenTiaStage, type TiaOrigin, type TiaScope } from "../lib/api";
 import { progressOf, type TiaProgress } from "./tiaProgress";
 import type {
   CommandResult,
@@ -44,6 +45,9 @@ const REASONS: Record<string, string> = {
   NO_GROUP: "W Windows nie ma grupy „Siemens TIA Openness”. Doinstaluj składnik Openness instalatorem TIA Portal.",
   ACCESS_REFUSED: "Nie zatwierdzono pytania Windows, więc nic się nie zmieniło.",
   ACCESS_FAILED: "Windows nie dodał konta do grupy. Potrzebne jest hasło administratora tego komputera.",
+  NOT_REACHABLE: "Nie ma połączenia ze sterownikiem. Sprawdź kabel, adres i wybraną kartę sieciową.",
+  NEEDS_LOGIN:
+    "Sterownik wymaga hasła albo potwierdzenia certyfikatu. Połącz się z nim online w TIA Portal i przy otwartym połączeniu porównaj jeszcze raz.",
   UNSAVED: "Masz niezapisane zmiany. Zapisz projekt i spróbuj ponownie.",
 };
 
@@ -51,6 +55,20 @@ const REASONS: Record<string, string> = {
 const COMPLETE = ["AUTH_DENIED", "STALE_PLAN", "BUSY", "NO_GROUP", "ACCESS_REFUSED", "ACCESS_FAILED", "UNSAVED", "CANCELLED"];
 
 const STAGES: [RegExp, string][] = [
+  [/^progress (\d+)\/(\d+) references (.*)/, "Odsyłacze $1 z $2: $3"],
+  [/^progress (\d+)\/(\d+) sums (.*)/, "Sumy kontrolne $1 z $2: $3"],
+  [/^tool references/, "Czytanie odsyłaczy"],
+  [/^tool sums/, "Czytanie sum kontrolnych"],
+  [/^tool safety/, "Czytanie danych Safety"],
+  [/^tool technology/, "Czytanie obiektów technologicznych"],
+  [/^technology (.*)/, "Obiekt technologiczny: $1"],
+  [/^tool alarms/, "Eksport alarmów sterownika"],
+  [/^tool aml/, "Eksport urządzeń do pliku AML"],
+  [/^tool texts/, "Eksport tekstów projektu"],
+  [/^tool archive/, "Archiwizacja projektu"],
+  [/^take/, "Wczytywanie pliku do projektu w TIA Portal"],
+  [/^online/, "Łączenie ze sterownikiem"],
+  [/^compare/, "Porównywanie programu ze sterownikiem"],
   [/^progress (\d+)\/(\d+) device (.*)/, "Urządzenie $1 z $2: $3"],
   [/^progress (\d+)\/(\d+) export (.*)/, "Obiekt $1 z $2: $3"],
   [/^progress (\d+)\/(\d+) panel (.*)/, "Panel HMI, obiekt $1 z $2: $3"],
@@ -392,6 +410,53 @@ class TiaStore {
     }
     this.note("ok", `Urządzenia: ${mirror.devices?.length ?? 0}, podsieci: ${mirror.subnets?.length ?? 0}`);
     return found;
+  }
+
+  /** Sessions for the choice between the open project and its file, without a word. */
+  async refreshQuietly() {
+    if (this.busy) return;
+    const res = await api.tiaStatus();
+    if (res.ok && res.data) this.status = res.data;
+  }
+
+  private tell(notes: { what: string; text: string }[], files: string[]) {
+    const names: Record<string, string> = { references: "Odsyłacze", sums: "Sumy", safety: "Safety", technology: "Obiekty technologiczne", alarms: "Alarmy", textlists: "Listy tekstów", aml: "AML", texts: "Teksty", archive: "Archiwum" };
+    for (const n of notes) this.note("warning", `${names[n.what] ?? n.what}: ${n.text}`);
+    for (const f of files) this.note("ok", `Zapisano: ${f}`);
+    if (notes.length) this.error = `Nie wszystko się udało: ${notes.slice(0, 3).map((n) => `${names[n.what] ?? n.what} – ${n.text}`).join("; ")}${notes.length > 3 ? `, i ${notes.length - 3} innych w dzienniku` : ""}`;
+  }
+
+  async tools(id: string, origin: TiaOrigin, what: string[]) {
+    this.note("title", "Narzędzia TIA Portal");
+    this.reading = true;
+    this.stopping = false;
+    const done = await this.run("Łączenie z TIA Portal", () => api.tiaTools(id, origin, what));
+    this.reading = false;
+    if (done) {
+      this.tell(done.notes, done.files);
+      this.note("ok", "Gotowe");
+    }
+    return done;
+  }
+
+  interfaces(origin: TiaOrigin) {
+    return this.run("Szukanie kart sieciowych", () => api.tiaInterfaces(origin));
+  }
+
+  async compareOnline(id: string, origin: TiaOrigin, way: PlcInterface) {
+    this.note("title", `Porównanie ze sterownikiem ${way.cpu} przez ${way.pc}`);
+    const done = await this.run("Łączenie ze sterownikiem", () => api.tiaCompareOnline(id, origin, way));
+    if (done) this.note("ok", "Porównano ze sterownikiem");
+    return done;
+  }
+
+  async take(origin: TiaOrigin, what: "aml" | "texts") {
+    this.note("title", what === "aml" ? "Urządzenia z pliku AML do TIA Portal" : "Teksty z Excela do TIA Portal");
+    const done = await this.run("Wybór pliku", () => api.tiaTake(origin, what));
+    if (!done) return;
+    for (const m of done.messages) this.note(m.level === "error" ? "error" : "info", m.text || "Wczytano");
+    if (done.messages.some((m) => m.level === "error")) this.error = "TIA Portal nie przyjęło pliku. Powód jest w dzienniku poniżej.";
+    else this.note("ok", "Wczytano do otwartego projektu. Sprawdź zmiany w TIA Portal i zapisz je tam.");
   }
 
   /** The worker stops after the block that it is at. */
