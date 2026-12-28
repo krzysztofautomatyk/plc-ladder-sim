@@ -1,4 +1,5 @@
 /** The transfer to TIA Portal and back, as the window knows it. */
+import { reasonOf } from "../../features/mirror/mirror.svelte";
 import { api, listenTiaStage } from "../lib/api";
 import type {
   CommandResult,
@@ -58,8 +59,13 @@ const STAGES: [RegExp, string][] = [
   [/^tags/, "Zapisywanie tagów"],
   [/^import (.*)/, "Zapisywanie bloku $1"],
   [/^export (.*)/, "Pobieranie: $1"],
-  [/^compile/, "Kompilacja w TIA Portal"],
+  [/^compile (.*)/, "Kompilacja: $1"],
+  [/^compile/, "Kompilacja w TIA Portal, duży projekt trwa kilka minut"],
   [/^save/, "Zapisywanie projektu TIA Portal"],
+  [/^subnets/, "Czytanie podsieci"],
+  [/^device (.*)/, "Urządzenie: $1"],
+  [/^read (.*)/, "Przetwarzanie: $1"],
+  [/^keep/, "Zapisywanie importu"],
   [/^verify/, "Odczyt kontrolny i porównanie"],
   [/^open/, "Otwieranie projektu w TIA Portal, to może potrwać minutę"],
 ];
@@ -80,7 +86,7 @@ export function stageText(stage: string): string {
 }
 
 /** What the user has come for. */
-export type TiaMode = "home" | "create" | "send" | "fetch" | "sync";
+export type TiaMode = "home" | "whole" | "create" | "send" | "fetch" | "sync";
 
 export interface TiaLogLine {
   at: number;
@@ -342,6 +348,23 @@ class TiaStore {
       "ok",
       `Pobrano: bloki ${project.programs.length}, tagi ${project.tags.length}, sieci ${networks + kept}`,
     );
+  }
+
+  /** Everything that a project of TIA Portal has. Gives its file here and the list of it. */
+  async readWhole(origin: { processId: number; version: number; path: string }, compile: boolean) {
+    this.forget();
+    this.note("title", "Import całego projektu z TIA Portal");
+    const found = await this.run("Łączenie z TIA Portal", () => api.tiaMirror(origin, compile));
+    if (!found) return null;
+    const { mirror } = found;
+    for (const cpu of mirror.cpus) {
+      for (const m of cpu.messages ?? []) this.note(m.level === "error" ? "error" : "warning", `${m.path}: ${m.text}`);
+      const refused = cpu.items.filter((i) => i.error);
+      for (const i of refused) this.note("warning", `Bez zawartości: ${i.name} – ${reasonOf(i)}`);
+      this.note("ok", `${cpu.name}: ${cpu.items.length} obiektów, ${cpu.items.filter((i) => i.kind === "block").length} bloków`);
+    }
+    this.note("ok", `Urządzenia: ${mirror.devices?.length ?? 0}, podsieci: ${mirror.subnets?.length ?? 0}`);
+    return found;
   }
 
   // -- both ways -----------------------------------------------------------------------

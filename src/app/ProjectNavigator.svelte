@@ -2,6 +2,8 @@
   /** Project-centric navigator: favorites above the active project tree. */
   import { plc } from "../shared/stores/plc.svelte";
   import Icon from "../shared/components/Icon.svelte";
+  import MirrorTree from "../features/mirror/MirrorTree.svelte";
+  import { mirror } from "../features/mirror/mirror.svelte";
   import ProjectTree from "../features/siemens/ProjectTree.svelte";
   import { tia } from "../shared/stores/tia.svelte";
   import { dialogs } from "../shared/stores/dialogs.svelte";
@@ -290,6 +292,10 @@
         </div>
 
         {#if siemens}
+          {#if mirror.id}
+            <MirrorTree {search} />
+            <div class="nav-section-title">Program do symulacji</div>
+          {/if}
           <ProjectTree {search} {onOpenProgramCalls} />
         {:else}
         <div class="nav-group">

@@ -32,7 +32,7 @@ Widok **TIA Portal** w drzewie projektu zaczyna od tego pytania:
 - **Wyślij do TIA Portal:** program do projektu, który jest tam otwarty. Najpierw plan: co powstanie, co
   zostanie zastąpione, co zostaje. Bloki, które są już takie same, zostają nietknięte. Zastąpienie
   wymaga zgody, a kopie starych bloków zostają na dysku.
-- **Pobierz z TIA Portal:** cały program CPU jako nowy projekt albo w miejsce otwartego. Poprzedni
+- **Pobierz program do edycji:** cały program CPU jako nowy projekt albo w miejsce otwartego. Poprzedni
   stan zostaje na liście projektów.
 - **Synchronizuj:** porównanie blok po bloku i tag po tagu. Gdzie zmieniły się obie strony, wybierasz
   wersję; co jest tylko po jednej stronie, pojawia się po drugiej. Nic nie jest usuwane. Gdy obie strony
@@ -64,6 +64,28 @@ Zbiornik liczy sam program, więc działa od razu po **Start PLC**, także w PLC
 | tag `Motor.Predkosc` | zmienna `Predkosc` w DB `Motor` |
 | TON, TOF, RTO, CTU, CTD | TON, TOF, TONR, CTU, CTD z DB instancji `IEC_Timer_0_DB` itd. |
 | styk zbocza | P/N z pamięcią w `PLC_Sim_Edges` |
+
+## Cały projekt do przeglądania
+
+**TIA Portal → Importuj cały projekt** wczytuje projekt tak, jak wygląda w TIA Portal:
+
+- **Devices & networks:** podsieci, urządzenia, moduły, adresy IP i I/Q, nazwy PROFINET.
+- **Topology:** kable między portami, od sterownika w prawo.
+- **Program blocks:** wszystkie grupy i bloki: LAD i FBD jako schemat, SCL i STL jako tekst, GRAPH jako kroki i
+  przejścia. Kliknięcie nazwy bloku albo DB w sieci otwiera go. Szukanie działa w drzewie i w sieciach bloku.
+- **PLC data types, PLC tags, Watch tables** oraz lista bloków systemowych.
+
+Źródłem jest projekt otwarty w TIA Portal albo plik `.apNN`, który TIA Portal otwiera w tle i zamyka bez zapisu.
+
+- To podgląd: symulator tych bloków nie wykonuje i nie odsyła ich do TIA Portal. Program do symulacji stoi w
+  drzewie osobno.
+- TIA Portal nie wydaje bloków nieskompilowanych ani chronionych. Są w drzewie z kłódką i powodem. Program Safety z
+  hasłem kompiluje się tylko w TIA Portal.
+- Schemat jest rozmieszczany na nowo, bo TIA Portal nie zapisuje położenia elementów. Połączenia, operandy i
+  kolejność są te same.
+- Ekrany HMI, parametry modułów i napędów nie są importowane; urządzenia HMI są na liście.
+- Dane leżą na tym komputerze, w folderze danych aplikacji (`tia-mirror`), a nie w pliku projektu. Na innym komputerze
+  import trzeba powtórzyć.
 
 ## Bloki, grupy i atrybuty
 

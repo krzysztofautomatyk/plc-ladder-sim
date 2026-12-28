@@ -1,0 +1,1186 @@
+//! A whole project of TIA Portal, to look at: devices, networks, every block in its own
+//! language, data types, tags and watch tables. The worker writes the files of TIA
+//! Portal; here they become a compact form that the window can draw. Nothing of it is
+//! simulated or sent back.
+
+use super::import::access_of;
+use super::xml::{self, Node};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
+
+/// Raised when the form of the file changes.
+pub const FORMAT: u32 = 1;
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Mirror {
+    pub format: u32,
+    pub name: String,
+    pub path: String,
+    pub read_at: String,
+    /// Subnets and devices as the worker lists them.
+    pub subnets: Value,
+    pub devices: Value,
+    pub cpus: Vec<MirrorCpu>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MirrorCpu {
+    pub name: String,
+    pub r#type: String,
+    pub order: String,
+    pub items: Vec<Item>,
+    /// What the compiler of TIA Portal said.
+    pub messages: Value,
+}
+
+/// A block, data type, tag table or watch table.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Item {
+    pub id: usize,
+    /// `block`, `system`, `type`, `tags` or `watch`.
+    pub kind: String,
+    pub name: String,
+    pub group: String,
+    /// `OB`, `FB`, `FC`, `GlobalDB`, `InstanceDB` or `ArrayDB`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub class: String,
+    pub number: u32,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub language: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub protected: bool,
+    /// Why TIA Portal does not hand it out.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub error: String,
+    /// Left out in the list; asked for one by one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<Body>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Body {
+    pub title: String,
+    pub comment: String,
+    /// Author, family, version, layout and the block of an instance.
+    pub facts: BTreeMap<String, String>,
+    pub sections: Vec<Section>,
+    pub networks: Vec<Net>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<Tag>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<Sequence>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Section {
+    pub name: String,
+    pub members: Vec<Member>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Member {
+    pub name: String,
+    pub r#type: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub start: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub comment: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub retain: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub setpoint: bool,
+    /// Not reachable, not writable or not visible for HMI: `a`, `w`, `v`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub no: String,
+    /// Start values of single elements: path and value.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub elements: Vec<(String, String)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<Member>,
+}
+
+/// A line of a tag table, its constants or a watch table.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tag {
+    pub name: String,
+    pub r#type: String,
+    pub address: String,
+    pub comment: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub constant: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Net {
+    pub title: String,
+    pub comment: String,
+    pub language: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub graph: Option<Graph>,
+    /// The lines of STL and SCL.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+/// A network of LAD or FBD. Part 0 is the power rail.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Graph {
+    pub parts: Vec<Part>,
+    /// From part and pin to part and pin.
+    pub wires: Vec<(u32, String, u32, String)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Part {
+    pub id: u32,
+    pub name: String,
+    /// `FC` or `FB` of a call.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub call: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub instance: String,
+    /// Number of inputs of a box that can have more.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<u32>,
+    /// Data types and other choices in the box.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<(String, String)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub negated: Vec<String>,
+    /// Pins of a call in their order: name, section and type.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pins: Vec<(String, String, String)>,
+    /// Operands that a pin reads, and those that it writes.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub reads: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub writes: BTreeMap<String, Vec<String>>,
+    /// Pins that are there with nothing connected.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub open: Vec<String>,
+}
+
+/// A sequence of GRAPH.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Sequence {
+    /// What runs before and after the steps, in every scan.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub before: Vec<Net>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<Net>,
+    pub steps: Vec<Step>,
+    pub transitions: Vec<Transition>,
+    /// From and to, as `S1`, `T1` or a branch such as `B1`.
+    pub links: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Step {
+    pub number: u32,
+    pub name: String,
+    pub init: bool,
+    /// Qualifier and text of each action.
+    pub actions: Vec<(String, String)>,
+    pub conditions: Vec<(String, Graph)>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Transition {
+    pub number: u32,
+    pub name: String,
+    pub language: String,
+    pub graph: Option<Graph>,
+}
+
+// ---------------------------------------------------------------------------
+// The answer of the worker
+// ---------------------------------------------------------------------------
+
+/// Builds the mirror from the answer of the worker. `read` gives the text of a file.
+pub fn build(
+    answer: &Value,
+    read: &dyn Fn(&str) -> Result<String, String>,
+    stage: &dyn Fn(&str),
+) -> Mirror {
+    let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    let culture = text(answer, "culture");
+    let list = |v: &Value, key: &str| {
+        let list = v.get(key).and_then(Value::as_array);
+        list.cloned().unwrap_or_default()
+    };
+    let mut id = 0;
+    let mut cpus = Vec::new();
+    for cpu in list(answer, "cpus") {
+        let mut items = Vec::new();
+        for entry in list(&cpu, "entries") {
+            id += 1;
+            let mut item = Item {
+                id,
+                kind: text(&entry, "kind"),
+                name: text(&entry, "name"),
+                group: text(&entry, "group"),
+                class: text(&entry, "class"),
+                number: entry
+                    .get("number")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok())
+                    .unwrap_or_default(),
+                language: text(&entry, "language"),
+                protected: entry.get("protected") == Some(&Value::Bool(true)),
+                error: text(&entry, "error"),
+                body: None,
+            };
+            let file = text(&entry, "file");
+            if !file.is_empty() {
+                stage(&format!("read {}", item.name));
+                let found = read(&file).and_then(|xml| body(&xml, &culture));
+                match found {
+                    Ok(body) => item.body = Some(body),
+                    Err(e) => item.error = e,
+                }
+            }
+            items.push(item);
+        }
+        cpus.push(MirrorCpu {
+            name: text(&cpu, "name"),
+            r#type: text(&cpu, "type"),
+            order: text(&cpu, "order"),
+            items,
+            messages: cpu.get("messages").cloned().unwrap_or_default(),
+        });
+    }
+    Mirror {
+        format: FORMAT,
+        name: text(answer, "project"),
+        path: text(answer, "path"),
+        read_at: String::new(),
+        subnets: answer.get("subnets").cloned().unwrap_or_default(),
+        devices: answer.get("devices").cloned().unwrap_or_default(),
+        cpus,
+    }
+}
+
+impl Mirror {
+    /// Everything but the bodies.
+    pub fn index(&self) -> Mirror {
+        let light = |cpu: &MirrorCpu| MirrorCpu {
+            items: cpu
+                .items
+                .iter()
+                .map(|i| Item {
+                    id: i.id,
+                    kind: i.kind.clone(),
+                    name: i.name.clone(),
+                    group: i.group.clone(),
+                    class: i.class.clone(),
+                    number: i.number,
+                    language: i.language.clone(),
+                    protected: i.protected,
+                    error: i.error.clone(),
+                    body: None,
+                })
+                .collect(),
+            name: cpu.name.clone(),
+            r#type: cpu.r#type.clone(),
+            order: cpu.order.clone(),
+            messages: cpu.messages.clone(),
+        };
+        Mirror {
+            format: self.format,
+            name: self.name.clone(),
+            path: self.path.clone(),
+            read_at: self.read_at.clone(),
+            subnets: self.subnets.clone(),
+            devices: self.devices.clone(),
+            cpus: self.cpus.iter().map(light).collect(),
+        }
+    }
+
+    pub fn item(&self, id: usize) -> Option<&Item> {
+        let mut all = self.cpus.iter().flat_map(|c| &c.items);
+        all.find(|i| i.id == id)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// One file
+// ---------------------------------------------------------------------------
+
+pub fn body(text: &str, culture: &str) -> Result<Body, String> {
+    let root = xml::parse(text)?;
+    let object = root
+        .children
+        .iter()
+        .find(|n| n.name.starts_with("SW."))
+        .ok_or("the file has no object of a program")?;
+    let mut out = Body {
+        title: comment_in(object, "Title", culture),
+        comment: comment_in(object, "Comment", culture),
+        ..Body::default()
+    };
+    for key in [
+        "HeaderAuthor",
+        "HeaderFamily",
+        "HeaderName",
+        "HeaderVersion",
+        "MemoryLayout",
+        "InstanceOfName",
+        "ArrayDataType",
+        "ArrayLimitUpperBound",
+        "SecondaryType",
+    ] {
+        let value = object.property(key);
+        if !value.is_empty() {
+            out.facts.insert(key.into(), value.into());
+        }
+    }
+    let interface = object
+        .child("AttributeList")
+        .and_then(|a| a.child("Interface")?.child("Sections"));
+    out.sections = sections(interface, culture);
+    for node in object.all("ObjectList").flat_map(|l| &l.children) {
+        match node.name.as_str() {
+            "SW.Blocks.CompileUnit" => {
+                let unit = net(node, culture);
+                if let Some(graph) = source(node).filter(|s| s.name == "Graph") {
+                    out.sequence = Some(sequence(graph));
+                }
+                out.networks.push(unit);
+            }
+            "SW.Tags.PlcTag" | "SW.Tags.PlcUserConstant" => {
+                let constant = node.name == "SW.Tags.PlcUserConstant";
+                out.tags.push(Tag {
+                    name: node.property("Name").into(),
+                    r#type: node.property("DataTypeName").into(),
+                    address: node
+                        .property(if constant { "Value" } else { "LogicalAddress" })
+                        .into(),
+                    comment: comment_in(node, "Comment", culture),
+                    constant,
+                });
+            }
+            name if name.ends_with("TableEntry") => out.tags.push(Tag {
+                name: node.property("Name").into(),
+                r#type: node.property("DisplayFormat").into(),
+                address: node.property("Address").into(),
+                comment: comment_in(node, "Comment", culture),
+                constant: false,
+            }),
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
+/// The text in the language of the project, else in any other.
+fn chosen<'a>(texts: impl Iterator<Item = (&'a str, &'a str)>, culture: &str) -> String {
+    let texts: Vec<(&str, &str)> = texts.filter(|(_, t)| !t.trim().is_empty()).collect();
+    let own = texts.iter().find(|(c, _)| *c == culture);
+    own.or(texts.first())
+        .map_or(String::new(), |(_, t)| t.trim().to_string())
+}
+
+fn comment_in(object: &Node, composition: &str, culture: &str) -> String {
+    let lists = object.all("ObjectList").flat_map(|l| &l.children);
+    let texts = lists.filter(|n| n.attr("CompositionName") == Some(composition));
+    let items = texts
+        .flat_map(|t| t.all("ObjectList"))
+        .flat_map(|l| &l.children);
+    chosen(
+        items.map(|i| (i.property("Culture"), i.property("Text"))),
+        culture,
+    )
+}
+
+fn member_comment(member: &Node, culture: &str) -> String {
+    let texts = member.all("Comment").flat_map(|c| &c.children);
+    chosen(
+        texts.map(|t| (t.attr("Lang").unwrap_or_default(), t.text.as_str())),
+        culture,
+    )
+}
+
+fn sections(interface: Option<&Node>, culture: &str) -> Vec<Section> {
+    let all = interface.into_iter().flat_map(|s| s.all("Section"));
+    all.map(|s| Section {
+        name: s.attr("Name").unwrap_or_default().into(),
+        members: s.all("Member").map(|m| member(m, culture)).collect(),
+    })
+    .collect()
+}
+
+fn member(node: &Node, culture: &str) -> Member {
+    let access = access_of(node);
+    let no = [
+        (access.accessible, 'a'),
+        (access.writable, 'w'),
+        (access.visible, 'v'),
+    ];
+    // The parts of a data type stand in sections of their own.
+    let inner = node
+        .all("Sections")
+        .flat_map(|s| s.all("Section"))
+        .flat_map(|s| s.all("Member"));
+    Member {
+        name: node.attr("Name").unwrap_or_default().into(),
+        r#type: node.attr("Datatype").unwrap_or_default().into(),
+        start: node
+            .child("StartValue")
+            .map_or(String::new(), |v| v.text.trim().into()),
+        comment: member_comment(node, culture),
+        retain: access.retain,
+        setpoint: access.setpoint,
+        no: no.iter().filter(|(yes, _)| !yes).map(|(_, c)| c).collect(),
+        elements: node
+            .all("Subelement")
+            .filter_map(|e| {
+                let value = e.child("StartValue")?.text.trim().to_string();
+                Some((e.attr("Path")?.to_string(), value))
+            })
+            .collect(),
+        members: node
+            .all("Member")
+            .chain(inner)
+            .map(|m| member(m, culture))
+            .collect(),
+    }
+}
+
+fn source(unit: &Node) -> Option<&Node> {
+    let list = unit.child("AttributeList")?;
+    list.child("NetworkSource")?.children.first()
+}
+
+fn net(unit: &Node, culture: &str) -> Net {
+    let mut out = Net {
+        title: comment_in(unit, "Title", culture),
+        comment: comment_in(unit, "Comment", culture),
+        language: unit.property("ProgrammingLanguage").into(),
+        ..Net::default()
+    };
+    match source(unit) {
+        Some(s) if s.name == "FlgNet" => out.graph = Some(graph(s)),
+        Some(s) if s.name == "StatementList" => out.text = Some(statements(s, culture)),
+        Some(s) if s.name == "StructuredText" => {
+            let mut text = String::new();
+            s.children.iter().for_each(|n| scl(n, &mut text));
+            out.text = Some(text);
+        }
+        _ => {}
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Names
+// ---------------------------------------------------------------------------
+
+/// Whether TIA Portal writes the name without quotes behind a dot.
+fn plain(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_alphabetic() || c == '_')
+        && chars.all(|c| c.is_alphanumeric() || c == '_')
+}
+
+fn slice(modifier: &str) -> String {
+    format!(".%{}", modifier.to_uppercase())
+}
+
+fn component(node: &Node, first: bool, local: bool, out: &mut String) {
+    let name = node.attr("Name").unwrap_or_default();
+    match (first, local, plain(name)) {
+        (true, true, true) => out.push_str(&format!("#{name}")),
+        (true, true, false) => out.push_str(&format!("#\"{name}\"")),
+        // TIA Portal keeps the two as tags.
+        (true, false, _) if ["TRUE", "FALSE"].contains(&name) => out.push_str(name),
+        (true, false, _) => out.push_str(&format!("\"{name}\"")),
+        (false, _, true) => out.push_str(name),
+        (false, _, false) => out.push_str(&format!("\"{name}\"")),
+    }
+    if node.attr("AccessModifier") == Some("Array") {
+        let index: Vec<String> = node.all("Access").map(operand).collect();
+        out.push_str(&format!("[{}]", index.join(", ")));
+    }
+    if let Some(modifier) = node.attr("SliceAccessModifier") {
+        out.push_str(&slice(modifier));
+    }
+}
+
+fn symbol(node: &Node, scope: &str) -> String {
+    let mut out = String::new();
+    let local = matches!(scope, "LocalVariable" | "LocalConstant");
+    for (i, part) in node.all("Component").enumerate() {
+        if i > 0 {
+            out.push('.');
+        }
+        component(part, i == 0, local, &mut out);
+    }
+    out
+}
+
+fn width(name: &str) -> &'static str {
+    match name.to_lowercase().as_str() {
+        "bool" | "bit" => "",
+        "byte" | "sint" | "usint" | "char" => "B",
+        "word" | "int" | "uint" => "W",
+        "dword" | "dint" | "udint" | "real" | "time" | "double" => "D",
+        _ => "?",
+    }
+}
+
+/// An absolute address such as `%DB5.DBW2` or `%MD20`.
+fn absolute(node: &Node) -> String {
+    let bits: u32 = node
+        .attr("BitOffset")
+        .and_then(|b| b.parse().ok())
+        .unwrap_or_default();
+    let kind = node.attr("Type").unwrap_or_default();
+    let at = match width(kind) {
+        "" => format!("X{}.{}", bits / 8, bits % 8),
+        w => format!("{w}{}", bits / 8),
+    };
+    let short = at.trim_start_matches('X');
+    let area = node.attr("Area").unwrap_or_default();
+    match (area, node.attr("BlockNumber")) {
+        ("DB", Some(n)) => format!("%DB{n}.DB{at}"),
+        ("DB", None) => format!("%DB{at}"),
+        ("Memory", _) => format!("%M{short}"),
+        ("Input", _) => format!("%I{short}"),
+        ("Output", _) => format!("%Q{short}"),
+        ("PeripheryInput", _) => format!("%I{short}:P"),
+        ("PeripheryOutput", _) => format!("%Q{short}:P"),
+        ("Local", _) => format!("%L{short}"),
+        ("Timer", _) => format!("%T{bits}"),
+        ("Counter", _) => format!("%C{bits}"),
+        (area, _) => format!("{area} {at}"),
+    }
+}
+
+fn indirect(node: &Node) -> String {
+    let area = match node.attr("Area").unwrap_or_default() {
+        "Local" => "L",
+        "Memory" => "M",
+        "Input" => "I",
+        "Output" => "Q",
+        "DB" => "DB",
+        "DI" => "DI",
+        _ => "",
+    };
+    let w = width(node.attr("Width").unwrap_or_default());
+    if let Some(register) = node.attr("Register") {
+        let bits: u32 = node
+            .attr("BitOffset")
+            .and_then(|b| b.parse().ok())
+            .unwrap_or_default();
+        return format!("{area}{w}[{register}, P#{}.{}]", bits / 8, bits % 8);
+    }
+    let inner: Vec<String> = node.all("Access").map(operand).collect();
+    format!("{area}{w}[{}]", inner.join(", "))
+}
+
+fn constant(node: &Node, scope: &str) -> String {
+    if let Some(name) = node.attr("Name") {
+        return match scope {
+            "LocalConstant" => format!("#{name}"),
+            _ => format!("\"{name}\""),
+        };
+    }
+    let value = node.child("ConstantValue").map_or("", |v| v.text.as_str());
+    value.to_string()
+}
+
+/// The text of an operand as the editors of TIA Portal show it.
+pub fn operand(access: &Node) -> String {
+    let scope = access.attr("Scope").unwrap_or_default();
+    let Some(node) = access.children.iter().find(|n| n.name != "LineComment") else {
+        return String::new();
+    };
+    match node.name.as_str() {
+        "Symbol" => symbol(node, scope),
+        "Constant" => constant(node, scope),
+        "Address" => absolute(node),
+        "Indirect" => indirect(node),
+        "Label" => node.attr("Name").unwrap_or_default().into(),
+        "CallInfo" | "Instruction" => node.attr("Name").unwrap_or_default().into(),
+        other => format!("<{other}>"),
+    }
+}
+
+fn instance(node: &Node) -> String {
+    let Some(instance) = node.child("Instance") else {
+        return String::new();
+    };
+    symbol(instance, instance.attr("Scope").unwrap_or_default())
+}
+
+// ---------------------------------------------------------------------------
+// LAD and FBD
+// ---------------------------------------------------------------------------
+
+fn uid(node: &Node) -> u32 {
+    let id = node.attr("UId").and_then(|id| id.parse().ok());
+    id.unwrap_or_default()
+}
+
+pub fn graph(source: &Node) -> Graph {
+    let mut out = Graph::default();
+    let mut operands: HashMap<u32, String> = HashMap::new();
+    let mut at: HashMap<u32, usize> = HashMap::new();
+    for node in source.all("Parts").flat_map(|p| &p.children) {
+        let id = uid(node);
+        if node.name == "Access" {
+            operands.insert(id, operand(node));
+            continue;
+        }
+        let info = node.child("CallInfo");
+        let named = info.unwrap_or(node);
+        let mut part = Part {
+            id,
+            name: named.attr("Name").unwrap_or_default().into(),
+            call: info
+                .and_then(|i| i.attr("BlockType"))
+                .unwrap_or_default()
+                .into(),
+            instance: instance(named),
+            ..Part::default()
+        };
+        for choice in named.all("TemplateValue") {
+            let name = choice.attr("Name").unwrap_or_default();
+            let value = choice.text.trim();
+            match choice.attr("Type") {
+                Some("Cardinality") => part.card = value.parse().ok(),
+                _ => part.choices.push((name.into(), value.into())),
+            }
+        }
+        let own = |n: &Node, key: &str| n.attr(key).unwrap_or_default().to_string();
+        part.pins = named
+            .all("Parameter")
+            .map(|p| (own(p, "Name"), own(p, "Section"), own(p, "Type")))
+            .collect();
+        part.negated = node.all("Negated").map(|n| own(n, "Name")).collect();
+        at.insert(id, out.parts.len());
+        out.parts.push(part);
+    }
+    let pin = |n: &Node| (uid(n), n.attr("Name").unwrap_or_default().to_string());
+    for wire in source.all("Wires").flat_map(|w| &w.children) {
+        let mut ends = wire.children.iter();
+        let Some(first) = ends.next() else { continue };
+        let ends: Vec<&Node> = ends.collect();
+        match first.name.as_str() {
+            "IdentCon" => {
+                let text = operands.get(&uid(first)).cloned().unwrap_or_default();
+                for end in ends.iter().filter(|e| e.name == "NameCon") {
+                    let (id, name) = pin(end);
+                    let part = at.get(&id).and_then(|i| out.parts.get_mut(*i));
+                    if let Some(part) = part {
+                        part.reads.insert(name, text.clone());
+                    }
+                }
+            }
+            "NameCon" | "Powerrail" => {
+                let (from, name) = match first.name.as_str() {
+                    "NameCon" => pin(first),
+                    _ => (0, String::new()),
+                };
+                for end in ends {
+                    match end.name.as_str() {
+                        "NameCon" => {
+                            let (to, into) = pin(end);
+                            out.wires.push((from, name.clone(), to, into));
+                        }
+                        "IdentCon" => {
+                            let text = operands.get(&uid(end)).cloned().unwrap_or_default();
+                            let part = at.get(&from).and_then(|i| out.parts.get_mut(*i));
+                            if let Some(part) = part {
+                                part.writes.entry(name.clone()).or_default().push(text);
+                            }
+                        }
+                        _ => {
+                            let part = at.get(&from).and_then(|i| out.parts.get_mut(*i));
+                            if let Some(part) = part {
+                                part.open.push(name.clone());
+                            }
+                        }
+                    }
+                }
+            }
+            // An input without anything.
+            _ => {
+                for end in ends.iter().filter(|e| e.name == "NameCon") {
+                    let (id, name) = pin(end);
+                    if let Some(part) = at.get(&id).and_then(|i| out.parts.get_mut(*i)) {
+                        part.open.push(name);
+                    }
+                }
+            }
+        }
+    }
+    let labels = source.all("Labels").flat_map(|l| &l.children);
+    out.labels = labels
+        .filter_map(|l| Some(l.child("Label")?.attr("Name")?.to_string()))
+        .collect();
+    out
+}
+
+// ---------------------------------------------------------------------------
+// STL
+// ---------------------------------------------------------------------------
+
+fn words(node: &Node, culture: &str) -> String {
+    let mut texts = node.all("Text").map(|t| t.text.as_str());
+    if let Some(text) = texts.next() {
+        return text.trim_end().to_string();
+    }
+    member_comment(node, culture)
+}
+
+/// The mnemonics that TIA Portal shows for the tokens of its files.
+fn mnemonic(token: &str) -> String {
+    let compare = |op: &str| match op {
+        "EQ" => Some("=="),
+        "NE" => Some("<>"),
+        "GT" => Some(">"),
+        "LT" => Some("<"),
+        "GE" => Some(">="),
+        "LE" => Some("<="),
+        "ADD" => Some("+"),
+        "SUB" => Some("-"),
+        "MUL" => Some("*"),
+        "DIV" => Some("/"),
+        _ => None,
+    };
+    if let Some((op, kind)) = token.split_once('_') {
+        if let (Some(sign), "I" | "D" | "R") = (compare(op), kind) {
+            return format!("{sign}{kind}");
+        }
+    }
+    let shown = match token {
+        "Assign" => "=",
+        "Rise" => "FP",
+        "Fall" => "FN",
+        "Extend" => "SE",
+        "Free" => "FR",
+        "OffDelay" => "SF",
+        "Retentive" => "SS",
+        "OnDelay" => "SD",
+        "Pulse" => "SP",
+        "OPEN_DB" => "OPN",
+        "OPEN_DI" => "OPNDI",
+        "ADD" => "+",
+        "ADDAR1" => "+AR1",
+        "ADDAR2" => "+AR2",
+        "RND_M" => "RND-",
+        "RND_P" => "RND+",
+        "BRACKET" => ")",
+        "MCR_BRACK" => "MCR(",
+        "BRACK_MCR" => ")MCR",
+        "ABS_R" => "ABS",
+        "MOD_D" => "MOD",
+        "LAR1_ACCU1" => "LAR1",
+        "LAR2_ACCU1" => "LAR2",
+        "TAR1_ACCU1" => "TAR1",
+        "TAR2_ACCU1" => "TAR2",
+        other => other,
+    };
+    match shown.split_once('_') {
+        Some((op, "BRACK")) => format!("{op}("),
+        Some((op @ ("INV" | "NEG"), kind)) => format!("{op}{kind}"),
+        // `L_DBLG`, `NOP_0`, `LAR1_AR2`
+        Some((op, rest)) => format!("{op} {rest}"),
+        None => shown.into(),
+    }
+}
+
+fn statements(source: &Node, culture: &str) -> String {
+    let mut lines = Vec::new();
+    for line in source.all("StlStatement") {
+        let token = line
+            .child("StlToken")
+            .and_then(|t| t.attr("Text"))
+            .unwrap_or_default();
+        let access = line.child("Access");
+        let label = line
+            .child("LabelDeclaration")
+            .and_then(|l| l.child("Label")?.attr("Name"));
+        let comment = line
+            .all("LineComment")
+            .chain(access.into_iter().flat_map(|a| a.all("LineComment")))
+            .map(|c| words(c, culture))
+            .find(|t| !t.is_empty());
+        let mut text = label.map_or(String::new(), |l| format!("{l}:"));
+        match token {
+            "COMMENT" => {
+                lines.push(format!("//{}", comment.unwrap_or_default()));
+                continue;
+            }
+            "EMPTY_LINE" => {
+                lines.push(text);
+                continue;
+            }
+            _ => {}
+        }
+        while text.chars().count() < 7 {
+            text.push(' ');
+        }
+        text.push_str(&mnemonic(token));
+        if let Some(access) = access {
+            while text.chars().count() < 13 {
+                text.push(' ');
+            }
+            text.push(' ');
+            text.push_str(&operand(access));
+            let call = access
+                .children
+                .iter()
+                .find(|c| ["Instruction", "CallInfo"].contains(&c.name.as_str()));
+            if let Some(call) = call {
+                let of = instance(call);
+                if !of.is_empty() {
+                    text.push_str(&format!(", {of}"));
+                }
+            }
+            if let Some(comment) = &comment {
+                text.push_str(&format!("  //{comment}"));
+            }
+            lines.push(text);
+            for p in call.into_iter().flat_map(|c| c.all("Parameter")) {
+                let value = p.child("Access").map(operand).unwrap_or_default();
+                let name = p.attr("Name").unwrap_or_default();
+                lines.push(format!("              {name:<12} := {value}"));
+            }
+            continue;
+        }
+        if let Some(comment) = &comment {
+            text.push_str(&format!("  //{comment}"));
+        }
+        lines.push(text);
+    }
+    lines.join("\n")
+}
+
+// ---------------------------------------------------------------------------
+// SCL
+// ---------------------------------------------------------------------------
+
+fn times(node: &Node) -> usize {
+    let n = node.attr("Num").and_then(|n| n.parse().ok()).unwrap_or(1);
+    std::cmp::min(n, 1000)
+}
+
+/// The file has every token of the text in its order, also the blanks.
+fn scl(node: &Node, out: &mut String) {
+    let all = |out: &mut String| node.children.iter().for_each(|n| scl(n, out));
+    match node.name.as_str() {
+        "Token" => out.push_str(node.attr("Text").unwrap_or_default()),
+        "Blank" => out.push_str(&" ".repeat(times(node))),
+        "NewLine" => out.push_str(&"\n".repeat(times(node))),
+        "LineComment" => {
+            let words: String = node.all("Text").map(|t| t.text.as_str()).collect();
+            if node.attr("Inserted") == Some("true") {
+                out.push_str(&format!("(*{words}*)"));
+            } else {
+                out.push_str(&format!("//{words}"));
+            }
+        }
+        "Comment" => {
+            let words: String = node.all("Text").map(|t| t.text.as_str()).collect();
+            out.push_str(&format!("(*{words}*)"));
+        }
+        "Text" => out.push_str(&node.text),
+        "Access" => {
+            let scope = node.attr("Scope").unwrap_or_default();
+            for child in &node.children {
+                match child.name.as_str() {
+                    "Symbol" => scl_symbol(child, scope, out),
+                    "Constant" => match child.attr("Name") {
+                        Some(_) => out.push_str(&constant(child, scope)),
+                        None => child.children.iter().for_each(|n| scl(n, out)),
+                    },
+                    "Address" => out.push_str(&absolute(child)),
+                    "CallInfo" | "Instruction" => scl_call(child, out),
+                    _ => scl(child, out),
+                }
+            }
+        }
+        "ConstantValue" => out.push_str(&node.text),
+        "ConstantType" | "IntegerAttribute" | "StringAttribute" | "BooleanAttribute"
+        | "TemplateValue" => {}
+        "Parameter" => {
+            out.push_str(node.attr("Name").unwrap_or_default());
+            all(out);
+        }
+        _ => all(out),
+    }
+}
+
+fn scl_symbol(node: &Node, scope: &str, out: &mut String) {
+    let local = matches!(scope, "LocalVariable" | "LocalConstant");
+    let mut first = true;
+    for child in &node.children {
+        if child.name != "Component" {
+            scl(child, out);
+            continue;
+        }
+        let name = child.attr("Name").unwrap_or_default();
+        let quoted = !plain(name) || (first && !local);
+        if first && local {
+            out.push('#');
+        }
+        match quoted && !(first && ["TRUE", "FALSE"].contains(&name)) {
+            true => out.push_str(&format!("\"{name}\"")),
+            false => out.push_str(name),
+        }
+        // The brackets of an array, with everything between them.
+        child.children.iter().for_each(|n| scl(n, out));
+        if let Some(modifier) = child.attr("SliceAccessModifier") {
+            out.push_str(&slice(modifier));
+        }
+        first = false;
+    }
+}
+
+fn scl_call(node: &Node, out: &mut String) {
+    let of = instance(node);
+    match node.attr("Name") {
+        _ if !of.is_empty() => out.push_str(&of),
+        Some(name) if node.name == "CallInfo" => out.push_str(&format!("\"{name}\"")),
+        Some(name) => out.push_str(name),
+        None => {}
+    }
+    let rest = node.children.iter().filter(|c| c.name != "Instance");
+    rest.for_each(|n| scl(n, out));
+}
+
+// ---------------------------------------------------------------------------
+// GRAPH
+// ---------------------------------------------------------------------------
+
+fn sequence(source: &Node) -> Sequence {
+    let mut out = Sequence::default();
+    let number = |n: &Node, key: &str| -> u32 {
+        let value = n.attr(key).and_then(|v| v.parse().ok());
+        value.unwrap_or_default()
+    };
+    let name = |n: &Node| n.attr("Name").unwrap_or_default().to_string();
+    let net = |n: &Node| n.child("FlgNet").map(graph);
+    let permanent = |kind: &str| -> Vec<Net> {
+        let all = source.all(kind).flat_map(|p| p.all("PermanentOperation"));
+        all.map(|p| Net {
+            language: p.attr("ProgrammingLanguage").unwrap_or_default().into(),
+            graph: net(p),
+            ..Net::default()
+        })
+        .collect()
+    };
+    out.before = permanent("PreOperations");
+    out.after = permanent("PostOperations");
+    for sequence in source.all("Sequence") {
+        for step in sequence.all("Steps").flat_map(|s| s.all("Step")) {
+            let actions = step.all("Actions").flat_map(|a| a.all("Action"));
+            let actions = actions.map(|a| {
+                let mut text = String::new();
+                a.children.iter().for_each(|n| scl(n, &mut text));
+                let mark = |key: &str| a.attr(key).unwrap_or_default();
+                let lock = if mark("Interlock") == "true" {
+                    "-(C)-"
+                } else {
+                    ""
+                };
+                let head = format!("{lock} {} {}", mark("Event"), mark("Qualifier"));
+                (head.trim().to_string(), text.trim().to_string())
+            });
+            let mut conditions = Vec::new();
+            for kind in ["Supervisions", "Interlocks"] {
+                let all = step.all(kind).flat_map(|k| &k.children);
+                conditions.extend(all.filter_map(|c| Some((c.name.clone(), net(c)?))));
+            }
+            out.steps.push(Step {
+                number: number(step, "Number"),
+                name: name(step),
+                init: step.attr("Init") == Some("true"),
+                actions: actions.collect(),
+                conditions,
+            });
+        }
+        let transitions = sequence
+            .all("Transitions")
+            .flat_map(|t| t.all("Transition"));
+        for t in transitions {
+            out.transitions.push(Transition {
+                number: number(t, "Number"),
+                name: name(t),
+                language: t.attr("ProgrammingLanguage").unwrap_or_default().into(),
+                graph: net(t),
+            });
+        }
+        let end = |n: &Node| {
+            let node = n.children.first()?;
+            let number = node.attr("Number").unwrap_or_default();
+            Some(match node.name.as_str() {
+                "StepRef" => format!("S{number}"),
+                "TransitionRef" => format!("T{number}"),
+                "BranchRef" => format!("B{number}"),
+                _ => return None,
+            })
+        };
+        for link in sequence.all("Connections").flat_map(|c| &c.children) {
+            let from = link.child("NodeFrom").and_then(end);
+            let to = link.child("NodeTo").and_then(end);
+            if let (Some(from), Some(to)) = (from, to) {
+                out.links.push((from, to));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn block(language: &str, source: &str) -> String {
+        format!(
+            r#"<Document><SW.Blocks.FB ID="0"><AttributeList><HeaderAuthor>AB</HeaderAuthor><Interface><Sections xmlns="i"><Section Name="Input"><Member Name="Start" Datatype="Bool" Remanence="Retain"><Comment><MultiLanguageText Lang="sv-SE">Starta</MultiLanguageText><MultiLanguageText Lang="en-GB">Start it</MultiLanguageText></Comment></Member><Member Name="Dane" Datatype="&quot;Typ&quot;"><Sections><Section Name="None"><Member Name="A" Datatype="Array[0..1] of Int"><Subelement Path="1"><StartValue>7</StartValue></Subelement></Member></Section></Sections></Member></Section></Sections></Interface><Name>Napęd</Name></AttributeList><ObjectList><SW.Blocks.CompileUnit ID="1"><AttributeList><NetworkSource>{source}</NetworkSource><ProgrammingLanguage>{language}</ProgrammingLanguage></AttributeList><ObjectList><MultilingualText ID="2" CompositionName="Title"><ObjectList><MultilingualTextItem ID="3"><AttributeList><Culture>en-GB</Culture><Text>Drive</Text></AttributeList></MultilingualTextItem></ObjectList></MultilingualText></ObjectList></SW.Blocks.CompileUnit></ObjectList></SW.Blocks.FB></Document>"#
+        )
+    }
+
+    #[test]
+    fn an_interface_keeps_types_comments_and_elements() {
+        let body = body(&block("FBD", ""), "en-GB").unwrap();
+        assert_eq!(body.facts["HeaderAuthor"], "AB");
+        let members = &body.sections[0].members;
+        assert_eq!(members[0].comment, "Start it");
+        assert!(members[0].retain);
+        assert_eq!(members[1].members[0].elements[0], ("1".into(), "7".into()));
+        assert_eq!(body.networks[0].title, "Drive");
+        // Another language of the project takes what is there.
+        let other = super::body(&block("FBD", ""), "pl-PL").unwrap();
+        assert_eq!(other.sections[0].members[0].comment, "Starta");
+    }
+
+    #[test]
+    fn a_network_becomes_parts_wires_and_operands() {
+        let source = r#"<FlgNet xmlns="f"><Parts><Access Scope="GlobalVariable" UId="21"><Symbol><Component Name="DB 1" /><Component Name="Tab" AccessModifier="Array"><Access Scope="LocalVariable"><Symbol><Component Name="i" /></Symbol></Access></Component><Component Name="9x" SliceAccessModifier="x3" /></Symbol></Access><Access Scope="LocalVariable" UId="22"><Symbol><Component Name="Q" /></Symbol></Access><Part Name="A" UId="30"><TemplateValue Name="Card" Type="Cardinality">2</TemplateValue><Negated Name="in2" /></Part><Call UId="31"><CallInfo Name="Silnik" BlockType="FB"><Instance Scope="GlobalVariable" UId="32"><Component Name="Silnik_DB" /></Instance><Parameter Name="On" Section="Input" Type="Bool" /><Parameter Name="Run" Section="Output" Type="Bool" /></CallInfo></Call></Parts><Wires><Wire UId="40"><IdentCon UId="21" /><NameCon UId="30" Name="in1" /></Wire><Wire UId="41"><Powerrail /><NameCon UId="31" Name="en" /></Wire><Wire UId="42"><NameCon UId="30" Name="out" /><NameCon UId="31" Name="On" /></Wire><Wire UId="43"><NameCon UId="31" Name="Run" /><IdentCon UId="22" /></Wire><Wire UId="44"><OpenCon UId="50" /><NameCon UId="30" Name="in2" /></Wire></Wires></FlgNet>"#;
+        let body = body(&block("FBD", source), "en-GB").unwrap();
+        let graph = body.networks[0].graph.as_ref().unwrap();
+        let (gate, call) = (&graph.parts[0], &graph.parts[1]);
+        assert_eq!((gate.card, gate.negated[0].as_str()), (Some(2), "in2"));
+        assert_eq!(gate.reads["in1"], r#""DB 1".Tab[#i]."9x".%X3"#);
+        assert_eq!(gate.open, ["in2"]);
+        assert_eq!(call.instance, r#""Silnik_DB""#);
+        assert_eq!(call.writes["Run"], ["#Q"]);
+        assert_eq!(graph.wires[0], (0, "".into(), 31, "en".into()));
+        assert_eq!(graph.wires[1], (30, "out".into(), 31, "On".into()));
+    }
+
+    #[test]
+    fn stl_has_the_mnemonics_of_the_editor() {
+        let line = |token: &str, more: &str| {
+            format!(r#"<StlStatement UId="1">{more}<StlToken Text="{token}" /></StlStatement>"#)
+        };
+        let local =
+            r##"<Access Scope="LocalVariable"><Symbol><Component Name="x" /></Symbol></Access>"##;
+        let source = format!(
+            "<StatementList>{}{}{}{}{}{}{}</StatementList>",
+            line("COMMENT", "<LineComment><Text> Uwaga</Text></LineComment>"),
+            line(
+                "L_DBNO",
+                r#"<LabelDeclaration><Label Name="M1" /></LabelDeclaration>"#
+            ),
+            line("EQ_I", ""),
+            line("A_BRACK", ""),
+            line("Assign", local),
+            line(
+                "T",
+                r#"<Access Scope="Address"><Indirect Width="Word" Area="Local" Register="AR1" BitOffset="20" /></Access>"#
+            ),
+            line(
+                "L",
+                r#"<Access Scope="Address"><Address Area="DB" Type="Word" BitOffset="16" BlockNumber="5" /></Access>"#
+            ),
+        );
+        let body = body(&block("STL", &source), "en-GB").unwrap();
+        let text = body.networks[0].text.clone().unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(
+            lines,
+            [
+                "// Uwaga",
+                "M1:    L DBNO",
+                "       ==I",
+                "       A(",
+                "       =      #x",
+                "       T      LW[AR1, P#2.4]",
+                "       L      %DB5.DBW2",
+            ]
+        );
+    }
+
+    #[test]
+    fn scl_is_written_token_by_token() {
+        let source = r#"<StructuredText><Token Text="IF" UId="1" /><Blank UId="2" /><Access Scope="LocalVariable" UId="3"><Symbol UId="4"><Component Name="a" UId="5"><Token Text="[" UId="6" /><Access Scope="LiteralConstant" UId="7"><Constant UId="8"><ConstantValue UId="9">1</ConstantValue></Constant></Access><Token Text="]" UId="10" /></Component><Token Text="." UId="11" /><Component Name="b c" UId="12" /></Symbol></Access><NewLine Num="2" UId="13" /><LineComment UId="14"><Text UId="15"> ok</Text></LineComment><NewLine UId="16" /><LineComment Inserted="true" UId="17"><Text UId="18">x</Text></LineComment><Access Scope="Call" UId="19"><CallInfo Name="Fn" BlockType="FC" UId="20"><Token Text="(" UId="21" /><Parameter Name="p" UId="22"><Blank UId="23" /><Token Text=":=" UId="24" /><Blank UId="25" /><Access Scope="GlobalVariable" UId="26"><Symbol UId="27"><Component Name="T" UId="28" /></Symbol></Access></Parameter><Token Text=")" UId="29" /></CallInfo></Access><Token Text=";" UId="30" /></StructuredText>"#;
+        let body = body(&block("SCL", source), "en-GB").unwrap();
+        assert_eq!(
+            body.networks[0].text.as_deref(),
+            Some("IF #a[1].\"b c\"\n\n// ok\n(*x*)\"Fn\"(p := \"T\");")
+        );
+    }
+
+    #[test]
+    fn a_sequence_has_steps_transitions_and_links() {
+        let source = r#"<Graph xmlns="g"><PreOperations /><Sequence><Steps><Step Number="1" Name="Czekaj" Init="true"><Actions><Action Event="S1" Qualifier="N"><Access Scope="LocalVariable"><Symbol><Component Name="M" /></Symbol></Access></Action></Actions><Supervisions /><Interlocks /></Step></Steps><Transitions><Transition Number="1" Name="Dalej" ProgrammingLanguage="LAD"><FlgNet><Parts><Part Name="TrCoil" UId="1" /></Parts><Wires /></FlgNet></Transition></Transitions><Branches /><Connections><Connection><NodeFrom><StepRef Number="1" /></NodeFrom><NodeTo><TransitionRef Number="1" /></NodeTo><LinkType>Direct</LinkType></Connection></Connections></Sequence><PostOperations /></Graph>"#;
+        let body = body(&block("GRAPH", source), "en-GB").unwrap();
+        let sequence = body.sequence.unwrap();
+        assert!(sequence.steps[0].init);
+        assert_eq!(sequence.steps[0].actions[0], ("S1 N".into(), "#M".into()));
+        assert_eq!(sequence.transitions[0].language, "LAD");
+        assert_eq!(sequence.links, [("S1".to_string(), "T1".to_string())]);
+    }
+
+    #[test]
+    fn a_refused_block_stays_in_the_list_with_its_reason() {
+        let answer = json!({"project": "P", "culture": "en-GB", "devices": [], "cpus": [{"name": "PLC", "entries": [
+            {"kind": "block", "name": "A", "class": "FB", "number": 3, "file": "00001.xml"},
+            {"kind": "block", "name": "F", "class": "FB", "number": 4, "error": "not permitted"},
+            {"kind": "block", "name": "B", "class": "FC", "number": 5, "file": "00002.xml"},
+        ]}]});
+        let read = |file: &str| match file {
+            "00001.xml" => Ok(block("FBD", "")),
+            _ => Ok("<broken".to_string()),
+        };
+        let mirror = build(&answer, &read, &|_| {});
+        let items = &mirror.cpus[0].items;
+        assert!(items[0].body.is_some() && items[0].error.is_empty());
+        assert_eq!(items[1].error, "not permitted");
+        assert!(items[2].body.is_none() && !items[2].error.is_empty());
+        assert!(mirror.index().cpus[0]
+            .items
+            .iter()
+            .all(|i| i.body.is_none()));
+        assert_eq!(mirror.item(3).unwrap().name, "B");
+        let text = serde_json::to_string(&mirror).unwrap();
+        assert_eq!(serde_json::from_str::<Mirror>(&text).unwrap(), mirror);
+    }
+}

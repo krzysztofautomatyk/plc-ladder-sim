@@ -24,6 +24,7 @@ using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
 using Siemens.Engineering.SW.Tags;
 using Siemens.Engineering.SW.Types;
+using Siemens.Engineering.SW.WatchAndForceTables;
 
 /// <summary>A refusal with a code that the application explains.</summary>
 public class Refusal : Exception
@@ -174,6 +175,7 @@ public class Worker
             case "export": return WithTia(tia => Export(tia));
             case "import": return WithTia(tia => Import(tia));
             case "create": return Create();
+            case "everything": return Text("path") == "" ? WithTia(tia => Everything(Project(tia))) : FromFile();
             default: throw new Refusal("BAD_REQUEST", "unknown command");
         }
     }
@@ -445,6 +447,216 @@ public class Worker
             "uncompiled", Blocks(plc.BlockGroup).Any(b => !b.IsConsistent) || Types(plc.TypeGroup).Any(t => !t.IsConsistent));
     }
 
+    // -- a whole project ------------------------------------------------------
+
+    /// Opens the project without a window. It is closed without saving, so what the
+    /// compiler changes never reaches the disk.
+    object FromFile()
+    {
+        var file = new FileInfo(Text("path"));
+        if (!file.Exists) throw new Refusal("PROJECT_CLOSED", "there is no file " + file.FullName);
+        Stage("start");
+        using (var tia = new TiaPortal(TiaPortalMode.WithoutUserInterface))
+        {
+            Stage("open");
+            var project = tia.Projects.Open(file);
+            try { return Everything(project); }
+            finally { project.Close(); }
+        }
+    }
+
+    /// Devices, networks and the program of every CPU. Nothing in the project is changed,
+    /// apart from being compiled when that was asked for.
+    object Everything(ProjectBase project)
+    {
+        Stage("subnets");
+        var subnets = project.Subnets.Select(s => (object)Map("name", s.Name, "type", s.NetType.ToString(),
+            "ioSystems", s.IoSystems.Select(i => (object)Map("name", i.Name, "number", i.Number)).ToList())).ToList();
+        var devices = new List<object>();
+        Action<Device, string> add = (device, group) =>
+        {
+            Stage("device " + device.Name);
+            devices.Add(Map("name", device.Name, "type", device.TypeIdentifier ?? "", "group", group,
+                "comment", Attribute(device, "Comment"),
+                "items", device.DeviceItems.Select(i => Hardware(i)).ToList()));
+        };
+        foreach (var d in project.Devices) add(d, "");
+        foreach (var g in project.DeviceGroups) DeviceFolder(g, "", add);
+        foreach (var d in project.UngroupedDevicesGroup.Devices) add(d, "\u0001");
+        return Map("project", project.Name,
+            "path", project.Path == null ? "" : project.Path.FullName,
+            "culture", project.LanguageSettings.EditingLanguage.Culture.Name,
+            "author", project.Author ?? "", "comment", Attribute(project, "Comment"),
+            "subnets", subnets, "devices", devices,
+            "cpus", Cpus(project).Select(c => Program(c)).ToList());
+    }
+
+    static void DeviceFolder(DeviceUserGroup group, string path, Action<Device, string> add)
+    {
+        var own = Below(path, group.Name);
+        foreach (var d in group.Devices) add(d, own);
+        foreach (var g in group.Groups) DeviceFolder(g, own, add);
+    }
+
+    /// The names of the device and its port, for example of the partner of a cable.
+    static string[] PortName(NetworkPort port)
+    {
+        var item = port.OwnedBy as IEngineeringObject;
+        var name = item == null ? "" : Attribute(item, "Name");
+        while (item != null && !(item is Device)) item = item.Parent;
+        return new[] { item == null ? "" : ((Device)item).Name, name };
+    }
+
+    static object Hardware(DeviceItem item)
+    {
+        var map = Map("name", item.Name, "type", item.TypeIdentifier ?? "", "position", item.PositionNumber,
+            "class", item.Classification.ToString(), "builtIn", item.IsBuiltIn);
+        var more = Attribute(item, "TypeName");
+        if (more != "") map["typeName"] = more;
+        var addresses = item.Addresses.Select(a => (object)Map("io", a.IoType.ToString(),
+            "start", a.StartAddress, "bits", a.Length)).ToList();
+        if (addresses.Count > 0) map["addresses"] = addresses;
+        var container = item.GetService<SoftwareContainer>();
+        if (container != null && container.Software != null) map["software"] = container.Software.GetType().Name;
+        var net = item.GetService<NetworkInterface>();
+        if (net != null)
+            map["net"] = Map("type", net.InterfaceType.ToString(), "mode", net.InterfaceOperatingMode.ToString(),
+                "nodes", net.Nodes.Select(n => (object)Map("name", n.Name,
+                    "subnet", n.ConnectedSubnet == null ? "" : n.ConnectedSubnet.Name,
+                    "address", Attribute(n, "Address"), "mask", Attribute(n, "SubnetMask"),
+                    "router", Attribute(n, "UseRouter") == "True" ? Attribute(n, "RouterAddress") : "",
+                    "pnName", Attribute(n, "PnDeviceName"))).ToList(),
+                "controls", net.IoControllers.Where(c => c.IoSystem != null).Select(c => c.IoSystem.Name).ToList(),
+                "belongsTo", net.IoConnectors.Where(c => c.ConnectedToIoSystem != null)
+                    .Select(c => c.ConnectedToIoSystem.Name).ToList());
+        var port = item.GetService<NetworkPort>();
+        if (port != null) map["cables"] = port.ConnectedPorts.Select(p => PortName(p)).ToList();
+        var items = item.DeviceItems.Select(i => Hardware(i)).ToList();
+        if (items.Count > 0) map["items"] = items;
+        return map;
+    }
+
+    object Program(Cpu cpu)
+    {
+        var folder = Text("folder");
+        var plc = cpu.Software;
+        var messages = new List<object>();
+        var entries = new List<object>();
+        // What TIA Portal refuses is tried again once it is compiled.
+        var refused = new List<Refused>();
+        Func<Refused, bool> hand = one =>
+        {
+            Stage("export " + one.Name);
+            var file = (++files).ToString("D5") + ".xml";
+            try
+            {
+                one.Export(new FileInfo(Path.Combine(folder, file)));
+                one.Entry["file"] = file;
+                one.Entry.Remove("error");
+                return true;
+            }
+            catch (EngineeringException e)
+            {
+                one.Entry["error"] = e.Message.Trim();
+                return false;
+            }
+        };
+        Action<string, string, string, IEngineeringServiceProvider, Dictionary<string, object>, Action<FileInfo>> save =
+            (kind, name, group, item, more, export) =>
+        {
+            more["kind"] = kind;
+            more["name"] = name;
+            more["group"] = group;
+            entries.Add(more);
+            if (export == null) return;
+            var one = new Refused { Name = name, Item = item, Entry = more, Export = export };
+            if (!hand(one)) refused.Add(one);
+        };
+        Action<PlcTagTableGroup, string> tables = null;
+        tables = (group, path) =>
+        {
+            foreach (var t in group.TagTables)
+                save("tags", t.Name, path, null, Map("default", t.IsDefault), f => t.Export(f, ExportOptions.None));
+            foreach (var g in group.Groups) tables(g, Below(path, g.Name));
+        };
+        tables(plc.TagTableGroup, "");
+        Action<PlcTypeGroup, string> types = null;
+        types = (group, path) =>
+        {
+            foreach (var t in group.Types)
+                save("type", t.Name, path, t, Map(), f => t.Export(f, ExportOptions.None));
+            foreach (var g in group.Groups) types(g, Below(path, g.Name));
+        };
+        types(plc.TypeGroup, "");
+        Func<PlcBlock, Dictionary<string, object>> about = b => Map("class", b.GetType().Name, "number", b.Number,
+            "language", b.ProgrammingLanguage.ToString(), "protected", b.IsKnowHowProtected);
+        Action<PlcBlockGroup, string> blocks = null;
+        blocks = (group, path) =>
+        {
+            foreach (var b in group.Blocks)
+                save("block", b.Name, path, b, about(b), f => b.Export(f, ExportOptions.None));
+            foreach (var g in group.Groups) blocks(g, Below(path, g.Name));
+        };
+        blocks(plc.BlockGroup, "");
+        // What TIA Portal has made by itself is listed only.
+        Action<PlcSystemBlockGroup, string> system = null;
+        system = (group, path) =>
+        {
+            foreach (var b in group.Blocks) save("system", b.Name, path, null, about(b), null);
+            foreach (var g in group.Groups) system(g, Below(path, g.Name));
+        };
+        foreach (var g in plc.BlockGroup.SystemBlockGroups) system(g, g.Name);
+        Action<PlcWatchAndForceTableGroup, string> watch = null;
+        watch = (group, path) =>
+        {
+            foreach (var t in group.WatchTables)
+                save("watch", t.Name, path, null, Map(), f => t.Export(f, ExportOptions.None));
+            foreach (var g in group.Groups) watch(g, Below(path, g.Name));
+        };
+        watch(plc.WatchAndForceTableGroup, "");
+        // One after the other and handed out at once: a compiled block makes those that use
+        // it inconsistent. A second round helps the ones whose data types came later.
+        for (var round = 0; round < 2 && Flag("compile"); round++)
+            foreach (var one in refused.Where(x => x.Item != null).ToList())
+            {
+                CompileOne(one.Item, one.Name, messages);
+                if (hand(one)) refused.Remove(one);
+            }
+        return Map("name", cpu.Name, "type", cpu.TypeName, "order", cpu.OrderNumber.Trim(),
+            "entries", entries, "messages", messages);
+    }
+
+    class Refused
+    {
+        public string Name;
+        public IEngineeringServiceProvider Item;
+        public Dictionary<string, object> Entry;
+        public Action<FileInfo> Export;
+    }
+
+    static void CompileOne(IEngineeringServiceProvider item, string name, List<object> messages)
+    {
+        var compiler = item.GetService<ICompilable>();
+        if (compiler == null) return;
+        Stage("compile " + name);
+        try { Collect(compiler.Compile().Messages, "", messages); }
+        catch (EngineeringException e)
+        {
+            var text = e.Message.Trim();
+            if (!messages.Cast<Dictionary<string, object>>().Any(m => (string)m["path"] == name && (string)m["text"] == text))
+                messages.Add(Map("level", "warning", "path", name, "text", text));
+        }
+    }
+
+    int files;
+
+    static string Below(string path, string name)
+    {
+        // A folder can have a slash in its name, as in "AK/AE".
+        name = name.Replace("/", "\u2215");
+        return path == "" ? name : path + "/" + name;
+    }
+
     // -- files to TIA -------------------------------------------------------
 
     object Import(TiaPortal tia)
@@ -611,8 +823,11 @@ public class Worker
             // The last line only repeats the numbers.
             if (into.Count < 200 && here != "" && !string.IsNullOrEmpty(m.Description)
                 && (m.State == CompilerResultState.Error || m.State == CompilerResultState.Warning))
-                into.Add(Map("level", m.State == CompilerResultState.Error ? "error" : "warning",
-                    "path", here, "text", m.Description));
+            {
+                var level = m.State == CompilerResultState.Error ? "error" : "warning";
+                if (!into.Cast<Dictionary<string, object>>().Any(x => (string)x["path"] == here && (string)x["text"] == m.Description))
+                    into.Add(Map("level", level, "path", here, "text", m.Description));
+            }
             Collect(m.Messages, here, into);
         }
     }

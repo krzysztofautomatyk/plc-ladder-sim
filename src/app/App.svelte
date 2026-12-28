@@ -33,6 +33,8 @@
   import ModbusConfigView from "../features/modbus/ModbusConfigView.svelte";
   import WaterTankRegisterMapView from "../features/modbus/WaterTankRegisterMapView.svelte";
   import McpView from "../features/mcp/McpView.svelte";
+  import MirrorView from "../features/mirror/MirrorView.svelte";
+  import { mirror } from "../features/mirror/mirror.svelte";
   import DbView from "../features/siemens/DbView.svelte";
   import TagTableView from "../features/siemens/TagTableView.svelte";
   import { siemens } from "../features/siemens/siemens.svelte";
@@ -73,7 +75,7 @@
   type MenuId = "file" | "edit" | "view" | "project" | "tools" | "comm" | "help";
   interface TabItem {
     key: string;
-    kind: "program" | "watch" | "map" | "view";
+    kind: "program" | "watch" | "map" | "view" | "mirror";
     id: string;
     label: string;
     icon: IconName;
@@ -142,6 +144,11 @@
     void reportUnsaved(anyDirty);
   });
   const dirtyLabels = $derived(unsaved.dirtyLabels);
+
+  $effect(() => {
+    const id = mirror.id;
+    untrack(() => void mirror.follow(id));
+  });
 
   // The MCP server can look at a project for Siemens, so it has to know the open one.
   $effect(() => {
@@ -310,6 +317,9 @@
         closable: true,
       });
     }
+    for (const t of mirror.tabs) {
+      list.push({ key: `mirror:${t.key}`, kind: "mirror", id: t.key, label: t.label, icon: "swap", closable: true });
+    }
     const extra = EXTRA_TABS[plc.view];
     if (extra && !closedTabs.includes(extra.id)) {
       list.push({
@@ -328,6 +338,7 @@
     if (tab.kind === "program") return plc.view === "ladder" && plc.activeProgramId === tab.id;
     if (tab.kind === "watch") return plc.view === "watch" && plc.selectedWatchTableId === tab.id;
     if (tab.kind === "map") return plc.view === "regmap";
+    if (tab.kind === "mirror") return plc.view === "mirror" && mirror.active === tab.id;
     return plc.view === tab.id;
   }
 
@@ -345,6 +356,8 @@
       plc.setView("watch");
     } else if (tab.kind === "map") {
       plc.setView("regmap");
+    } else if (tab.kind === "mirror") {
+      mirror.open({ key: tab.id, label: tab.label });
     } else {
       plc.setView(tab.id as AppView);
     }
@@ -353,6 +366,7 @@
   function closeTab(e: MouseEvent, tab: TabItem) {
     e.stopPropagation();
     if (!tab.closable) return;
+    if (tab.kind === "mirror") return mirror.close(tab.id);
     closedTabs = [...closedTabs, tab.key];
     if (tabActive(tab)) {
       if (tab.kind === "program") {
@@ -629,6 +643,8 @@
     {#if plc.controller === "siemens"}<TagTableView />{:else}<SymbolTableView />{/if}
   {:else if v === "db"}
     <DbView />
+  {:else if v === "mirror"}
+    <MirrorView />
   {:else if v === "memory"}
     <MemoryView />
   {:else if v === "alloc"}

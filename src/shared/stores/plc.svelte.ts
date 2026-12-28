@@ -3014,9 +3014,14 @@ class PlcStore {
   async replaceFromTia(content: TiaProject): Promise<string | null> {
     if (this.controller !== "siemens") return "Otwarty projekt nie jest projektem Siemens.";
     const before = this.buildProjectFile();
+    // The imported project to look at stays with this one.
+    const mirror = this.mainProgram.program.metadata?.["tia:mirror"];
+    const programs = content.programs.map((p) =>
+      mirror && p.kind === "main" ? { ...p, program: { ...p.program, metadata: { ...p.program.metadata, "tia:mirror": mirror } } } : p,
+    );
     const doc: ProjectFile = {
       ...before,
-      programs: content.programs,
+      programs,
       program: content.programs.find((p) => p.kind === "program")?.program ?? content.programs[0]!.program,
       tags: content.tags,
       seeds: content.seeds,

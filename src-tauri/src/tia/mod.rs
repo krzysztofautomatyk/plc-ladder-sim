@@ -3,6 +3,7 @@
 //! - `model`: the project, and what the transfer reports about it.
 //! - `export`, `import`: SimaticML, without TIA Portal and without Windows.
 //! - `bridge`: the worker in C# that talks to TIA Portal.
+//! - `mirror`: a whole project to look at: devices, networks, blocks of every language.
 //! - `sync`: what is different on the two sides, and one program out of both.
 //! - `access`: the group of Windows that TIA Portal asks for.
 //! - `service`: the steps of a transfer, for the window and for MCP.
@@ -17,6 +18,7 @@ pub mod bridge;
 pub mod commands;
 pub mod export;
 pub mod import;
+pub mod mirror;
 pub mod model;
 pub mod service;
 pub mod sync;

@@ -173,11 +173,10 @@ mod windows {
                 }
             });
         }
-        let end = std::time::Instant::now() + LIMIT;
         let mut last = String::new();
         loop {
-            let left = end.saturating_duration_since(std::time::Instant::now());
-            match lines.recv_timeout(left) {
+            // Counted from the last sign of life: a large project takes long.
+            match lines.recv_timeout(LIMIT) {
                 Ok(line) => match line.strip_prefix('#') {
                     Some(text) => stage(text),
                     None if !line.trim().is_empty() => last = line,

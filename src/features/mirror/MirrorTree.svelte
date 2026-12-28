@@ -1,0 +1,183 @@
+<script lang="ts">
+  /** The imported project of TIA Portal in the project tree: devices, networks and programs. */
+  import Icon, { type IconName } from "../../shared/components/Icon.svelte";
+  import { plc } from "../../shared/stores/plc.svelte";
+  import { KINDS } from "./hardware";
+  import { kindOf, labelOf, mirror, reasonOf } from "./mirror.svelte";
+  import type { MirrorItem } from "./types";
+
+  let { search = "" }: { search?: string } = $props();
+  let open = $state<Record<string, boolean>>({ top: true, plc: true, "plc/blocks": true });
+
+  const wanted = $derived(search.trim().toLowerCase());
+  const isOpen = (key: string) => !!wanted || !!open[key];
+  const toggle = (key: string) => (open = { ...open, [key]: !open[key] });
+  const ORDER = ["OB", "FB", "FC", "GlobalDB", "InstanceDB", "ArrayDB"];
+
+  interface Folder {
+    name: string;
+    path: string;
+    folders: Folder[];
+    items: MirrorItem[];
+    count: number;
+  }
+
+  /** Folders of TIA Portal come before the blocks in them. */
+  function tree(items: MirrorItem[]): Folder {
+    const root: Folder = { name: "", path: "", folders: [], items: [], count: 0 };
+    for (const item of items) {
+      if (wanted && !labelOf(item).toLowerCase().includes(wanted)) continue;
+      let at = root;
+      at.count += 1;
+      for (const name of item.group.split("/").filter(Boolean)) {
+        let next = at.folders.find((f) => f.name === name);
+        if (!next) at.folders.push((next = { name, path: `${at.path}/${name}`, folders: [], items: [], count: 0 }));
+        at = next;
+        at.count += 1;
+      }
+      at.items.push(item);
+    }
+    const sort = (f: Folder) => {
+      f.folders.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      f.items.sort((a, b) => ORDER.indexOf(a.class ?? "") - ORDER.indexOf(b.class ?? "") || a.number - b.number || a.name.localeCompare(b.name));
+      f.folders.forEach(sort);
+    };
+    sort(root);
+    return root;
+  }
+
+  const PARTS: { key: string; kind: MirrorItem["kind"]; label: string; icon: IconName }[] = [
+    { key: "blocks", kind: "block", label: "Program blocks", icon: "folder" },
+    { key: "system", kind: "system", label: "System blocks", icon: "cpu" },
+    { key: "tags", kind: "tags", label: "PLC tags", icon: "tag" },
+    { key: "types", kind: "type", label: "PLC data types", icon: "grid" },
+    { key: "watch", kind: "watch", label: "Watch tables", icon: "eye" },
+  ];
+  const cpus = $derived(
+    (mirror.index?.cpus ?? []).map((cpu) => ({
+      cpu,
+      parts: PARTS.map((p) => ({ ...p, tree: tree(cpu.items.filter((i) => i.kind === p.kind)) })).filter((p) => p.tree.count),
+    })),
+  );
+  const UNGROUPED = "Ungrouped devices";
+  const groups = $derived.by(() => {
+    const all = new Map<string, typeof mirror.devices>();
+    for (const d of mirror.devices) {
+      if (wanted && !`${d.name} ${d.model} ${d.nodes.map((n) => n.address).join(" ")}`.toLowerCase().includes(wanted)) continue;
+      const group = d.device.group === "\u0001" ? UNGROUPED : d.device.group;
+      all.set(group, [...(all.get(group) ?? []), d]);
+    }
+    for (const list of all.values()) list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    return [...all];
+  });
+  const ICONS: Record<string, IconName> = { OB: "file", FB: "layers", FC: "layers", DB: "table", UDT: "grid" };
+  const icon = (item: MirrorItem): IconName =>
+    item.error || item.protected ? "lock" : (ICONS[kindOf(item)] ?? (item.kind === "watch" ? "eye" : "table"));
+  const active = (key: string) => plc.view === "mirror" && mirror.active === key;
+</script>
+
+{#snippet row(key: string, label: string, depth: number, ico: IconName, meta: string)}
+  <button type="button" class="nav-item" aria-expanded={isOpen(key)} onclick={() => toggle(key)}>
+    <span class="indent" style:width="{depth * 14}px"></span>
+    <span class="chev" class:shut={!isOpen(key)}><Icon name="chevron-down" size={12} /></span>
+    <span class="nav-ico"><Icon name={ico === "folder" && isOpen(key) ? "folder-open" : ico} size={14} /></span>
+    <span class="nav-label">{label}</span>
+    <span class="nav-meta">{meta}</span>
+  </button>
+{/snippet}
+
+{#snippet leaf(key: string, label: string, depth: number, ico: IconName, meta: string, kind: string, title: string, run: () => void)}
+  <button type="button" class="nav-item leaf" class:active={active(key)} {title} onclick={run}>
+    <span class="indent" style:width="{depth * 14 + 12}px"></span>
+    <span class="nav-ico {kind}"><Icon name={ico} size={14} /></span>
+    <span class="nav-label">{label}</span>
+    <span class="nav-meta">{meta}</span>
+  </button>
+{/snippet}
+
+{#snippet inside(folder: Folder, base: string, depth: number)}
+  {#each folder.folders as f (f.path)}
+    {@render row(`${base}${f.path}`, f.name, depth, "folder", String(f.count))}
+    {#if isOpen(`${base}${f.path}`)}{@render inside(f, base, depth + 1)}{/if}
+  {/each}
+  {#each folder.items as item (item.id)}
+    {@const kind = kindOf(item)}
+    {@render leaf(
+      `item:${item.id}`,
+      item.name,
+      depth,
+      icon(item),
+      item.kind === "block" || item.kind === "system" ? `${kind}${item.number}` : "",
+      `kind-${kind}`,
+      item.error ? `${labelOf(item)}: ${reasonOf(item)}` : labelOf(item),
+      () => mirror.openItem(item),
+    )}
+  {/each}
+{/snippet}
+
+<div class="nav-group tree">
+  {#if mirror.loading}<p class="nav-empty">Wczytywanie importu z TIA Portal…</p>{/if}
+  {#if mirror.error && !mirror.index}<p class="nav-empty">{mirror.error}</p>{/if}
+  {#if mirror.index}
+    {@render row("top", mirror.index.name, 0, "swap", "TIA")}
+    {#if isOpen("top")}
+      {@render leaf("net", "Devices & networks", 1, "wifi", String(mirror.devices.length), "", "Podsieci i urządzenia", () => mirror.open({ key: "net", label: "Devices & networks" }))}
+      {@render leaf("topology", "Topology", 1, "swap", "", "", "Kable między portami", () => mirror.open({ key: "topology", label: "Topology" }))}
+      {#each cpus as { cpu, parts }, i (cpu.name)}
+        {@const key = i ? `plc${i}` : "plc"}
+        {@render row(key, `${cpu.name} [${cpu.type}]`, 1, "cpu", "")}
+        {#if isOpen(key)}
+          {#each parts as p (p.key)}
+            {@render row(`${key}/${p.key}`, p.label, 2, p.icon, String(p.tree.count))}
+            {#if isOpen(`${key}/${p.key}`)}{@render inside(p.tree, `${key}/${p.key}`, 3)}{/if}
+          {/each}
+        {/if}
+      {/each}
+      {#each groups as [group, list] (group)}
+        {#if group}{@render row(`dev/${group}`, group, 1, "folder", String(list.length))}{/if}
+        {#if !group || isOpen(`dev/${group}`)}
+          {#each list as d (d.name)}
+            {@render leaf(`dev:${d.name}`, d.name, group ? 2 : 1, KINDS[d.kind].icon, "", "", `${d.name} · ${d.model}`, () => mirror.openDevice(d.name))}
+          {/each}
+        {/if}
+      {/each}
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .tree {
+    padding: 0 6px;
+    display: grid;
+    gap: 1px;
+  }
+  .nav-item {
+    padding-left: 6px;
+    gap: 5px;
+    text-align: left;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 26px;
+  }
+  .indent {
+    flex-shrink: 0;
+  }
+  .chev {
+    display: inline-flex;
+    color: var(--text-muted);
+    transition: transform 0.12s ease;
+  }
+  .chev.shut {
+    transform: rotate(-90deg);
+  }
+  .leaf:not(.active) .kind-OB {
+    color: var(--purple);
+  }
+  .leaf:not(.active) .kind-FC,
+  .leaf:not(.active) .kind-FB {
+    color: var(--green-text);
+  }
+  .leaf:not(.active) .kind-DB,
+  .leaf:not(.active) .kind-UDT {
+    color: var(--accent-text);
+  }
+</style>

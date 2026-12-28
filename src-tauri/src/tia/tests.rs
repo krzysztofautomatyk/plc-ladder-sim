@@ -1125,3 +1125,56 @@ fn tia_lab_tree() {
         motor.program.metadata.get("tia:number")
     );
 }
+
+/// Turns an answer of the worker in `TIA_MIRROR` (`data.json` and the folder `xml`)
+/// into `mirror.json`, and tells what the parser did not know.
+#[test]
+#[ignore = "needs the files of a project in TIA_MIRROR"]
+fn tia_lab_mirror() {
+    let folder = std::path::PathBuf::from(std::env::var("TIA_MIRROR").expect("TIA_MIRROR"));
+    let answer = std::fs::read_to_string(folder.join("data.json")).unwrap();
+    let answer: serde_json::Value = serde_json::from_str(&answer).unwrap();
+    let read =
+        |f: &str| std::fs::read_to_string(folder.join("xml").join(f)).map_err(|e| e.to_string());
+    let mirror = super::mirror::build(&answer, &read, &|_| {});
+    let text = serde_json::to_string(&mirror).unwrap();
+    std::fs::write(folder.join("mirror.json"), &text).unwrap();
+    let (mut nets, mut empty) = (0, 0);
+    for item in mirror.cpus.iter().flat_map(|c| &c.items) {
+        if !item.error.is_empty() {
+            println!("ERROR {} {}: {:.90}", item.kind, item.name, item.error);
+        }
+        for net in item.body.iter().flat_map(|b| &b.networks) {
+            nets += 1;
+            empty += usize::from(net.graph.is_none() && net.text.is_none());
+        }
+    }
+    println!("{} bytes, {nets} networks, {empty} empty", text.len());
+}
+
+/// A whole project file in `TIA_FILE`, through the service, as the window does it.
+#[test]
+#[ignore = "opens the project of TIA_FILE in TIA Portal; takes many minutes"]
+fn tia_lab_whole_project() {
+    use super::service::{Origin, TiaService};
+    let folder = std::path::PathBuf::from(std::env::var("TIA_MIRROR").expect("TIA_MIRROR"));
+    let service = TiaService::new();
+    service.open(folder.join("app"));
+    let origin = Origin {
+        process_id: 0,
+        version: 0,
+        path: std::env::var("TIA_FILE").expect("TIA_FILE"),
+    };
+    let found = service
+        .mirror(&origin, true, &|s| println!("  {s}"))
+        .unwrap();
+    let mut kinds = std::collections::BTreeMap::new();
+    for item in found.mirror.cpus.iter().flat_map(|c| &c.items) {
+        let refused = !item.error.is_empty();
+        *kinds.entry((item.kind.clone(), refused)).or_insert(0) += 1;
+        if refused {
+            println!("REFUSED {} {}: {}", item.class, item.name, item.error);
+        }
+    }
+    println!("RESULT {} {kinds:?}", found.id);
+}

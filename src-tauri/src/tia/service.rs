@@ -4,6 +4,7 @@
 use super::bridge::{self, Installation, TiaError};
 use super::export::{export, Block, BlockKind, Package, TagOut, Target};
 use super::import::{import, Imported, Tree};
+use super::mirror::{self, Item, Mirror};
 use super::model::{keys, Finding, Findings, Level, Project, Unit, UnitKind};
 use super::sync::{self, Row, Side};
 use crate::plc::compiler::{Address, LadderElement, Rung};
@@ -15,7 +16,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, VecDeque};
-use std::path::PathBuf;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const KEPT_REQUESTS: usize = 20;
@@ -131,6 +133,29 @@ struct Requests {
     list: VecDeque<Request>,
 }
 
+/// Where a whole project is read from: a running TIA Portal, or a file that is opened
+/// for this in the background.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Origin {
+    #[serde(default)]
+    pub process_id: u32,
+    #[serde(default)]
+    pub version: u32,
+    #[serde(default)]
+    pub path: String,
+}
+
+/// A mirror that was read, and the name of its file.
+#[derive(Debug, Clone, Serialize)]
+pub struct Archived {
+    pub id: String,
+    pub mirror: Mirror,
+}
+
+/// Limit of an archive that is unpacked: a file must not fill the memory.
+const MAX_ARCHIVE: u64 = 1024 * 1024 * 1024;
+
 #[derive(Default)]
 pub struct TiaService {
     folder: RwLock<Option<PathBuf>>,
@@ -141,6 +166,8 @@ pub struct TiaService {
     busy: Mutex<()>,
     /// File of the project that was made last.
     created: Mutex<Option<PathBuf>>,
+    /// The mirror that was opened last.
+    mirror: Mutex<Option<(String, Arc<Mirror>)>>,
 }
 
 /// What the worker says about a project.
@@ -230,6 +257,29 @@ fn tree_of(answer: Option<&Value>) -> Tree {
         }
     }
     tree
+}
+
+/// The version of TIA Portal that a project file belongs to: `.ap19` or `.ap15_1`.
+fn version_of(path: &Path) -> Outcome<u32> {
+    let bad = || {
+        TiaError::new(
+            "BAD_REQUEST",
+            "this is no project file of TIA Portal (.apNN)",
+        )
+    };
+    let ending = path.extension().ok_or_else(bad)?.to_string_lossy();
+    let ending = ending.to_lowercase();
+    let digits: String = ending
+        .strip_prefix("ap")
+        .ok_or_else(bad)?
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    let version = digits.parse().map_err(|_| bad())?;
+    match path.is_file() {
+        true => Ok(version),
+        false => Err(TiaError::new("PROJECT_CLOSED", "there is no such file")),
+    }
 }
 
 /// A new folder for the files of one transfer. In the temporary files of the user and
@@ -629,6 +679,100 @@ impl TiaService {
         Ok(imported)
     }
 
+    // -- a whole project -----------------------------------------------------------
+
+    /// Reads devices, networks and all blocks, and keeps them in a file of their own.
+    /// `compile` lets TIA Portal compile first; a file is never saved.
+    pub fn mirror(
+        &self,
+        origin: &Origin,
+        compile: bool,
+        stage: &dyn Fn(&str),
+    ) -> Outcome<Archived> {
+        let _turn = self.turn()?;
+        let version = match origin.path.trim() {
+            "" => origin.version,
+            path => version_of(Path::new(path))?,
+        };
+        let folder = work_folder()?;
+        let request = json!({
+            "command": "everything", "processId": origin.process_id, "path": origin.path.trim(),
+            "folder": folder, "compile": compile,
+        });
+        let answer = self.call(version, request, stage);
+        let read = |file: &str| {
+            // Only names that the worker makes: digits and `.xml`.
+            let digits = file.trim_end_matches(".xml");
+            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                return Err("a strange name of a file".into());
+            }
+            std::fs::read_to_string(folder.join(file)).map_err(|e| e.to_string())
+        };
+        let found = answer.map(|answer| mirror::build(&answer, &read, stage));
+        let _ = std::fs::remove_dir_all(&folder);
+        let mut found = found?;
+        found.read_at = Utc::now().to_rfc3339();
+        stage("keep");
+        self.keep(found)
+    }
+
+    fn keep(&self, mirror: Mirror) -> Outcome<Archived> {
+        let text = serde_json::to_vec(&mirror).map_err(strange)?;
+        let mut id = hex::encode(Sha256::digest(&text));
+        id.truncate(32);
+        let folder = self.folder("tia-mirror")?;
+        let fresh = folder.join(format!("{id}.part"));
+        let write = || -> std::io::Result<()> {
+            let file = std::fs::File::create(&fresh)?;
+            let mut packed = flate2::write::GzEncoder::new(file, flate2::Compression::default());
+            packed.write_all(&text)?;
+            packed.finish()?.sync_all()?;
+            std::fs::rename(&fresh, folder.join(format!("{id}.json.gz")))
+        };
+        write().map_err(on_disk)?;
+        let index = mirror.index();
+        *self.mirror.lock() = Some((id.clone(), Arc::new(mirror)));
+        Ok(Archived { id, mirror: index })
+    }
+
+    fn mirrored(&self, id: &str) -> Outcome<Arc<Mirror>> {
+        let mut open = self.mirror.lock();
+        if let Some((known, mirror)) = open.as_ref() {
+            if known == id {
+                return Ok(Arc::clone(mirror));
+            }
+        }
+        let gone = |e: String| TiaError::new("NO_MIRROR", e);
+        if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(gone("this is no name of an imported project".into()));
+        }
+        let path = self.folder("tia-mirror")?.join(format!("{id}.json.gz"));
+        let file = std::fs::File::open(path).map_err(|e| gone(e.to_string()))?;
+        let mut text = Vec::new();
+        flate2::read::GzDecoder::new(file)
+            .take(MAX_ARCHIVE)
+            .read_to_end(&mut text)
+            .map_err(|e| gone(e.to_string()))?;
+        let mirror: Mirror = serde_json::from_slice(&text).map_err(|e| gone(e.to_string()))?;
+        if mirror.format != mirror::FORMAT {
+            return Err(gone("it was made by another version".into()));
+        }
+        let mirror = Arc::new(mirror);
+        *open = Some((id.to_string(), Arc::clone(&mirror)));
+        Ok(mirror)
+    }
+
+    /// The list of everything that was read, without the contents of the blocks.
+    pub fn mirror_index(&self, id: &str) -> Outcome<Mirror> {
+        Ok(self.mirrored(id)?.index())
+    }
+
+    pub fn mirror_item(&self, id: &str, item: usize) -> Outcome<Item> {
+        let mirror = self.mirrored(id)?;
+        let found = mirror.item(item).cloned();
+        found.ok_or_else(|| TiaError::new("NO_MIRROR", "there is no such block"))
+    }
+
     fn turn(&self) -> Outcome<parking_lot::MutexGuard<'_, ()>> {
         let turn = self.busy.try_lock();
         turn.ok_or_else(|| TiaError::new("BUSY", "another transfer is running"))
@@ -934,4 +1078,40 @@ pub fn compare(sent: &Project, back: &Project) -> Value {
         }
     }
     json!({"equal": equal, "different": different})
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod mirror_tests {
+    use super::*;
+
+    #[test]
+    fn an_import_is_kept_and_found_again() {
+        let folder = std::env::temp_dir().join(format!("plc-mirror-{}", uuid::Uuid::new_v4()));
+        let service = TiaService::default();
+        service.open(folder.clone());
+        let mirror = Mirror {
+            format: mirror::FORMAT,
+            name: "Linia".into(),
+            ..Mirror::default()
+        };
+        let kept = service.keep(mirror).unwrap();
+        // As after a new start of the application.
+        let again = TiaService::default();
+        again.open(folder.clone());
+        assert_eq!(again.mirror_index(&kept.id).unwrap().name, "Linia");
+        for bad in ["", "../../secret", "00000000000000000000000000000000"] {
+            assert_eq!(again.mirror_index(bad).unwrap_err().code, "NO_MIRROR");
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn only_project_files_are_opened() {
+        for bad in ["C:/x.exe", "C:/x", "C:/x.apx"] {
+            assert_eq!(version_of(Path::new(bad)).unwrap_err().code, "BAD_REQUEST");
+        }
+        let gone = version_of(Path::new("C:/nothing/x.ap19")).unwrap_err();
+        assert_eq!(gone.code, "PROJECT_CLOSED");
+    }
 }

@@ -1,0 +1,270 @@
+<script lang="ts">
+  /** A block, data type or table of the imported project, in its own language. */
+  import Icon from "../../shared/components/Icon.svelte";
+  import CodeText from "./CodeText.svelte";
+  import GraphSvg from "./GraphSvg.svelte";
+  import MemberRows from "./MemberRows.svelte";
+  import { kindOf, mirror, reasonOf } from "./mirror.svelte";
+  import SequenceView from "./SequenceView.svelte";
+  import type { MirrorNet } from "./types";
+
+  let { id }: { id: number } = $props();
+  const head = $derived(mirror.items.get(id));
+  const body = $derived(mirror.item(id)?.body);
+  $effect(() => void mirror.load(id));
+
+  let search = $state("");
+  let closed = $state<Record<number, boolean>>({});
+  let zoom = $state(1);
+  let faceOpen = $state<boolean | null>(null);
+  const wanted = $derived(search.trim().toLowerCase());
+  const code = $derived(!!body?.networks.length);
+  const members = $derived((body?.sections ?? []).filter((s) => s.members.length));
+  /** In a block with code the networks are what one came for. */
+  const showFace = $derived(faceOpen ?? !code);
+
+  function textOf(net: MirrorNet): string {
+    const graph = net.graph?.parts.map((p) =>
+      [p.name, p.instance, ...Object.values(p.reads ?? {}), ...Object.values(p.writes ?? {}).flat()].join("\n"),
+    );
+    return [net.title, net.comment, net.text, ...(graph ?? [])].join("\n").toLowerCase();
+  }
+  const nets = $derived(
+    (body?.networks ?? []).map((net, i) => ({ net, number: i + 1 })).filter(({ net }) => net.graph || net.text !== undefined || !body?.sequence).filter(({ net }) => !wanted || textOf(net).includes(wanted)),
+  );
+  const fold = (all: boolean) => (closed = all ? Object.fromEntries((body?.networks ?? []).map((_, i) => [i + 1, true])) : {});
+  const FACTS: Record<string, string> = {
+    InstanceOfName: "Instancja bloku",
+    HeaderAuthor: "Autor",
+    HeaderFamily: "Rodzina",
+    HeaderVersion: "Wersja",
+    MemoryLayout: "Dostęp",
+    ArrayDataType: "Typ elementów",
+    ArrayLimitUpperBound: "Ostatni element",
+    SecondaryType: "Zdarzenie",
+  };
+  const LAYOUT: Record<string, string> = { Optimized: "zoptymalizowany", Standard: "standardowy" };
+  const facts = $derived(Object.entries(body?.facts ?? {}).filter(([k, v]) => k in FACTS && v !== "0.0.0.0"));
+</script>
+
+{#if !head}
+  <p class="empty">Tego obiektu nie ma w imporcie.</p>
+{:else}
+  <div class="tia-page-header">
+    <div>
+      <h1>
+        {head.name}
+        {#if head.kind === "block" || head.kind === "system"}<span class="number">[{kindOf(head)}{head.number}]</span>{/if}
+        {#if head.language && head.language !== "DB"}<span class="chip">{head.language}</span>{/if}
+      </h1>
+      <p>
+        {body?.title || ""}
+        {#each facts as [key, value], i (key)}{i || body?.title ? " · " : ""}{FACTS[key]}:
+          {#if key === "InstanceOfName" && mirror.byName.has(value.toLowerCase())}<button type="button" class="link" onclick={() => mirror.goTo(value)}>{value}</button>{:else}{LAYOUT[value] ?? value}{/if}{/each}
+      </p>
+      {#if body?.comment}<p class="comment">{body.comment}</p>{/if}
+    </div>
+    {#if code}
+      <div class="tia-actions">
+        <input type="search" placeholder="Szukaj w sieciach…" aria-label="Szukaj w sieciach bloku" bind:value={search} />
+        <button type="button" class="tia-btn" onclick={() => fold(Object.keys(closed).length === 0)}>
+          {Object.keys(closed).length ? "Rozwiń wszystkie" : "Zwiń wszystkie"}
+        </button>
+        <button type="button" class="tia-btn" aria-label="Pomniejsz" onclick={() => (zoom = Math.max(0.5, zoom - 0.1))}>−</button>
+        <button type="button" class="tia-btn" aria-label="Powiększ" onclick={() => (zoom = Math.min(1.8, zoom + 0.1))}>+</button>
+      </div>
+    {/if}
+  </div>
+
+  {#if head.error}
+    <div class="refused">
+      <Icon name="lock" size={16} />
+      <div>
+        <strong>TIA Portal nie wydało zawartości tego bloku.</strong>
+        <p title={head.error}>{reasonOf(head)}</p>
+      </div>
+    </div>
+  {:else if head.kind === "system"}
+    <p class="empty">Blok systemowy: TIA Portal tworzy go samo i nie udostępnia zawartości.</p>
+  {:else if !body}
+    <p class="empty">{mirror.error || "Wczytywanie…"}</p>
+  {:else}
+    {#if body.tags?.length || head.kind === "tags" || head.kind === "watch"}
+      <div class="tia-table-wrap">
+        <table class="tia-table">
+          <thead><tr><th>Name</th><th>{head.kind === "watch" ? "Display format" : "Data type"}</th><th>Address</th><th>Comment</th></tr></thead>
+          <tbody>
+            {#each body.tags ?? [] as t, i (i)}
+              <tr>
+                <td>{t.name}{#if t.constant}<span class="chip">stała</span>{/if}</td><td>{t.type}</td><td><code>{t.address}</code></td><td>{t.comment}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+    {#if members.length}
+      <div class="face">
+        {#if code}
+          <button type="button" class="face-head" aria-expanded={showFace} onclick={() => (faceOpen = !showFace)}>
+            <span class:shut={!showFace}><Icon name="chevron-down" size={12} /></span> Interfejs bloku
+            <small>{members.map((s) => `${s.name} ${s.members.length}`).join(" · ")}</small>
+          </button>
+        {/if}
+        {#if showFace}
+          <div class="tia-table-wrap">
+            <table class="tia-table">
+              <thead>
+                <tr><th>Name</th><th>Data type</th><th>{head.class?.endsWith("DB") ? "Start value" : "Default value"}</th><th>Retain</th><th>Accessible</th><th>Writable</th><th>Visible</th><th>Setpoint</th><th>Comment</th></tr>
+              </thead>
+              <tbody>
+                {#each members as s (s.name)}
+                  {#if s.name !== "None"}<tr class="section"><td colspan="9">{s.name}</td></tr>{/if}
+                  <MemberRows members={s.members} />
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+      </div>
+    {/if}
+    {#if body.sequence}<SequenceView sequence={body.sequence} />{/if}
+    {#each nets as { net, number } (number)}
+      <section class="net">
+        <button type="button" class="net-head" aria-expanded={!closed[number]} onclick={() => (closed = { ...closed, [number]: !closed[number] })}>
+          <span class:shut={closed[number]}><Icon name="chevron-down" size={12} /></span>
+          <strong>Network {number}:</strong>
+          <span class="net-title">{net.title}</span>
+          <span class="chip">{net.language}</span>
+        </button>
+        {#if !closed[number]}
+          {#if net.comment}<p class="net-comment">{net.comment}</p>{/if}
+          <div class="canvas" style:zoom>
+            {#if net.graph}
+              {#each net.graph.labels ?? [] as label (label)}<p class="label">{label}:</p>{/each}
+              {#if net.graph.parts.length}<GraphSvg graph={net.graph} ladder={net.language.endsWith("LAD")} marked={wanted} />{/if}
+            {:else if net.text !== undefined}<CodeText text={net.text} />
+            {:else if !body.sequence}<p class="blank">Pusta sieć</p>{/if}
+          </div>
+        {/if}
+      </section>
+    {/each}
+    {#if code && !nets.length}<p class="empty">Żadna sieć nie zawiera „{search}”.</p>{/if}
+    {#if !code && !members.length && !body.tags?.length && head.kind !== "tags" && head.kind !== "watch"}<p class="empty">Ten blok jest pusty.</p>{/if}
+  {/if}
+{/if}
+
+<style>
+  .number {
+    font-family: var(--font-mono);
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+  .chip {
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    background: var(--bg-hover);
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .comment,
+  .net-comment {
+    white-space: pre-wrap;
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent-text);
+    font: inherit;
+    cursor: pointer;
+  }
+  input {
+    width: 190px;
+  }
+  .net,
+  .face {
+    margin: 12px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-card);
+    overflow: hidden;
+  }
+  /* A block can have a hundred networks: only those in sight are drawn. */
+  .net {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 260px;
+  }
+  .net-head,
+  .face-head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+    padding: 7px 12px;
+    border: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-card-2);
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .net-title {
+    flex: 1;
+  }
+  .face-head small {
+    color: var(--text-muted);
+  }
+  .shut {
+    transform: rotate(-90deg);
+  }
+  .net-head span:first-child,
+  .face-head span:first-child {
+    display: inline-flex;
+  }
+  .net-comment {
+    margin: 0;
+    padding: 8px 12px 0 32px;
+    color: var(--green-text);
+    font-size: 12px;
+  }
+  .canvas {
+    padding: 14px;
+    overflow-x: auto;
+  }
+  .label {
+    margin: 0 0 8px;
+    font-family: var(--font-mono);
+    font-weight: 700;
+  }
+  .blank {
+    margin: 0;
+    color: var(--text-faint);
+  }
+  .section td {
+    font-weight: 700;
+    background: var(--bg-card-2);
+  }
+  .empty {
+    padding: 14px 16px;
+    color: var(--text-muted);
+  }
+  .refused {
+    display: flex;
+    gap: 12px;
+    margin: 14px 16px;
+    padding: 12px 14px;
+    border: 1px solid var(--amber);
+    border-radius: 8px;
+    background: var(--amber-soft);
+  }
+  .refused p {
+    margin: 4px 0 0;
+    white-space: pre-wrap;
+  }
+</style>

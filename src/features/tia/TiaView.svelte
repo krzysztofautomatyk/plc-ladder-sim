@@ -20,9 +20,15 @@
   import TiaSend from "./TiaSend.svelte";
   import TiaSync from "./TiaSync.svelte";
   import TiaTarget from "./TiaTarget.svelte";
+  import TiaWhole from "./TiaWhole.svelte";
 
   type Way = Exclude<TiaMode, "home">;
   const WAYS: Record<Way, { title: string; icon: IconName; text: string }> = {
+    whole: {
+      title: "Importuj cały projekt",
+      icon: "layers",
+      text: "Urządzenia, sieci, topologia i wszystkie bloki tak, jak wyglądają w TIA Portal. Do przeglądania, bez symulacji.",
+    },
     create: {
       title: "Utwórz projekt w TIA Portal",
       icon: "file-plus",
@@ -34,9 +40,9 @@
       text: "Twój program do projektu, który masz otwarty w TIA Portal. Najpierw zobaczysz plan zmian.",
     },
     fetch: {
-      title: "Pobierz z TIA Portal",
+      title: "Pobierz program do edycji",
       icon: "download",
-      text: "Cały program sterownika do aplikacji. Projekt w TIA Portal się nie zmieni.",
+      text: "Program LAD, tagi i bloki danych sterownika do edytora i symulacji. Projekt w TIA Portal się nie zmieni.",
     },
     sync: {
       title: "Synchronizuj",
@@ -186,7 +192,7 @@
           <button
             type="button"
             class="way"
-            disabled={busy || (!siemens && mode !== "fetch")}
+            disabled={busy || (!siemens && mode !== "fetch" && mode !== "whole")}
             onclick={() => tia.open(mode as Way)}
           >
             <span class="icon"><Icon name={way.icon} size={22} /></span>
@@ -216,6 +222,8 @@
     {:else}
       {#if tia.mode === "create"}
         <TiaCreate />
+      {:else if tia.mode === "whole"}
+        <TiaWhole />
       {:else}
         {#if !tia.result}<TiaTarget />{/if}
         {#if tia.mode === "send"}

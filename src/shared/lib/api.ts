@@ -1,6 +1,7 @@
 /**
  * Tauri IPC helpers + browser mock fallback.
  */
+import type { MirrorIndex, MirrorItem } from "../../features/mirror/types";
 import type {
   AppInfo,
   AuditEntry,
@@ -313,6 +314,11 @@ export const api = {
   ) => invoke<TiaResult>("tia_create", { project, target }),
   tiaImport: (target: TiaTarget, compile: boolean) =>
     invoke<TiaImport>("tia_import", { target, compile }),
+  /** Devices, networks and all blocks: of a running TIA Portal, or of a project file. */
+  tiaMirror: (origin: { processId: number; version: number; path: string }, compile: boolean) =>
+    invoke<{ id: string; mirror: MirrorIndex }>("tia_mirror", { origin, compile }),
+  tiaMirrorIndex: (id: string) => invoke<MirrorIndex>("tia_mirror_index", { id }),
+  tiaMirrorItem: (id: string, item: number) => invoke<MirrorItem>("tia_mirror_item", { id, item }),
   tiaCompare: (project: TiaProject, target: TiaTarget, compile: boolean) =>
     invoke<TiaDifferences>("tia_compare", { project, target, compile }),
   tiaMerge: (project: TiaProject, target: TiaTarget, tia: string, choices: Record<string, TiaSide>) =>

@@ -1,0 +1,142 @@
+<script lang="ts">
+  /** A LAD or FBD network, drawn as the editor of TIA Portal shows it. */
+  import { layoutGraph, textWidth } from "./graphLayout";
+  import { mirror } from "./mirror.svelte";
+  import type { MirrorGraph } from "./types";
+
+  let { graph, ladder = false, marked = "" }: { graph: MirrorGraph; ladder?: boolean; marked?: string } = $props();
+  const plan = $derived(layoutGraph(graph, ladder));
+  const path = (points: [number, number][]) => points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join("");
+  const hit = (text: string) => !!marked && text.toLowerCase().includes(marked);
+  /** Block of an operand such as `"DB".Member`. */
+  const blockOf = (text: string) => text.match(/^"([^"]+)"/)?.[1] ?? "";
+</script>
+
+{#snippet operand(text: string, x: number, y: number, anchor: "start" | "middle" | "end")}
+  {@const block = blockOf(text)}
+  {#if block && mirror.byName.has(block.toLowerCase())}
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <text class="operand link" class:hit={hit(text)} {x} {y} text-anchor={anchor} role="link" tabindex="-1" onclick={() => mirror.goTo(block)}
+      >{text}<title>Otwórz {block}</title></text
+    >
+  {:else}
+    <text class="operand" class:local={text.startsWith("#")} class:hit={hit(text)} {x} {y} text-anchor={anchor}>{text}</text>
+  {/if}
+{/snippet}
+
+<svg width={plan.width} height={plan.height + 6} viewBox="0 -4 {plan.width} {plan.height + 6}" role="img" aria-label="Sieć {ladder ? 'LAD' : 'FBD'}">
+  {#each plan.wires as wire, i (i)}<path class="wire" d={path(wire.points)} />{/each}
+  {#each plan.boxes as box (box.id)}
+    <g transform="translate({box.x} {box.y})">
+      {#each box.above as text, i (i)}
+        {@render operand(text, box.width / 2, -6 - (box.above.length - 1 - i) * 15, "middle")}
+      {/each}
+      {#if box.shape === "contact"}
+        <path class="glyph" d="M0 12H10M20 12H30M10 3V21M20 3V21" />
+        {#if box.title === "/"}<path class="glyph" d="M8 21L22 3" />
+        {:else if box.title}<text class="mark" x="15" y="16" text-anchor="middle">{box.title}</text>{/if}
+      {:else if box.shape === "coil"}
+        <path class="glyph" d="M0 12H6M24 12H30M10 3Q3 12 10 21M20 3Q27 12 20 21" />
+        <text class="mark" x="15" y="16" text-anchor="middle">{box.title}</text>
+      {:else}
+        <rect class="box" class:call={!!box.part?.call} class:hit={hit(box.title)} width={box.width} height={box.height} rx="2" />
+        {#if box.part?.call && mirror.byName.has(box.title.toLowerCase())}
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <text class="title link" x={box.width / 2} y="15" text-anchor="middle" role="link" tabindex="-1" onclick={() => mirror.goTo(box.title)}
+            >{box.title}<title>Otwórz {box.title}</title></text
+          >
+        {:else}
+          <text class="title" x={box.width / 2} y="15" text-anchor="middle">{box.title}</text>
+        {/if}
+        {#if box.note}<text class="note" x={box.width / 2} y="28" text-anchor="middle">{box.note}</text>{/if}
+      {/if}
+      {#each box.left as pin (pin.name)}
+        {#if pin.text}
+          <path class="wire" d="M{-14} {pin.y}H0" />
+          {@render operand(pin.text, -18, pin.y + 4, "end")}
+        {:else if box.shape === "box" && !graph.wires.some((w) => w[2] === box.id && w[3] === pin.name)}
+          <path class="wire open" d="M-10 {pin.y}H0" />
+        {/if}
+        {#if pin.negated}<circle class="not" cx="-4" cy={pin.y} r="3.6" />{/if}
+        {#if pin.label}<text class="pin" x="6" y={pin.y + 4}>{pin.label}</text>{/if}
+      {/each}
+      {#each box.right as pin (pin.name)}
+        {#if pin.text}
+          <path class="wire" d="M{box.width} {pin.y}h14" />
+          {@render operand(pin.text, box.width + 18, pin.y + 4, "start")}
+        {/if}
+        {#if pin.negated}<circle class="not" cx={box.width + 4} cy={pin.y} r="3.6" />{/if}
+        {#if pin.label}<text class="pin" x={box.width - 6 - textWidth(pin.label) * 0} y={pin.y + 4} text-anchor="end">{pin.label}</text>{/if}
+      {/each}
+    </g>
+  {/each}
+</svg>
+
+<style>
+  svg {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+  .wire {
+    fill: none;
+    stroke: var(--wire);
+    stroke-width: 1.3;
+  }
+  .open {
+    stroke: var(--border-strong);
+  }
+  .glyph {
+    fill: none;
+    stroke: var(--wire);
+    stroke-width: 1.6;
+  }
+  .box {
+    fill: var(--glyph-fill);
+    stroke: var(--border-strong);
+    stroke-width: 1.2;
+  }
+  .call {
+    fill: var(--accent-soft);
+    stroke: var(--accent);
+  }
+  .not {
+    fill: var(--glyph-fill);
+    stroke: var(--wire);
+    stroke-width: 1.2;
+  }
+  text {
+    fill: var(--text);
+  }
+  .title {
+    font-weight: 700;
+    fill: var(--text-strong);
+  }
+  .note,
+  .pin {
+    fill: var(--text-muted);
+    font-size: 10px;
+  }
+  .mark {
+    font-size: 9.5px;
+    font-weight: 700;
+  }
+  .local {
+    fill: var(--green-text);
+  }
+  .link {
+    cursor: pointer;
+  }
+  .link:hover {
+    text-decoration: underline;
+    fill: var(--accent-text);
+  }
+  text.hit {
+    fill: var(--amber-text);
+    font-weight: 700;
+  }
+  rect.hit {
+    stroke: var(--amber);
+    stroke-width: 2.5;
+  }
+</style>

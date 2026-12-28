@@ -1,0 +1,129 @@
+/** A whole project of TIA Portal as `src-tauri/src/tia/mirror.rs` hands it out. */
+
+export interface MirrorPart {
+  id: number;
+  name: string;
+  call?: string;
+  instance?: string;
+  card?: number;
+  choices?: [string, string][];
+  negated?: string[];
+  pins?: [name: string, section: string, type: string][];
+  reads?: Record<string, string>;
+  writes?: Record<string, string[]>;
+  open?: string[];
+}
+
+export interface MirrorGraph {
+  parts: MirrorPart[];
+  /** From part and pin to part and pin; part 0 is the power rail. */
+  wires: [from: number, fromPin: string, to: number, toPin: string][];
+  labels?: string[];
+}
+
+export interface MirrorNet {
+  title: string;
+  comment: string;
+  language: string;
+  graph?: MirrorGraph;
+  text?: string;
+}
+
+export interface MirrorMember {
+  name: string;
+  type: string;
+  start?: string;
+  comment?: string;
+  retain?: boolean;
+  setpoint?: boolean;
+  /** Not accessible, writable or visible for HMI: `a`, `w`, `v`. */
+  no?: string;
+  elements?: [string, string][];
+  members?: MirrorMember[];
+}
+
+export interface MirrorTag {
+  name: string;
+  type: string;
+  address: string;
+  comment: string;
+  constant?: boolean;
+}
+
+export interface MirrorSequence {
+  before?: MirrorNet[];
+  after?: MirrorNet[];
+  steps: { number: number; name: string; init: boolean; actions: [string, string][]; conditions: [string, MirrorGraph][] }[];
+  transitions: { number: number; name: string; language: string; graph: MirrorGraph | null }[];
+  links: [string, string][];
+}
+
+export interface MirrorBody {
+  title: string;
+  comment: string;
+  facts: Record<string, string>;
+  sections: { name: string; members: MirrorMember[] }[];
+  networks: MirrorNet[];
+  tags?: MirrorTag[];
+  sequence?: MirrorSequence;
+}
+
+export interface MirrorItem {
+  id: number;
+  kind: "block" | "system" | "type" | "tags" | "watch";
+  name: string;
+  group: string;
+  class?: string;
+  number: number;
+  language?: string;
+  protected?: boolean;
+  error?: string;
+  body?: MirrorBody;
+}
+
+export interface MirrorNode {
+  name: string;
+  subnet: string;
+  address: string;
+  mask: string;
+  router: string;
+  pnName: string;
+}
+
+export interface MirrorHardware {
+  name: string;
+  type: string;
+  typeName?: string;
+  position: number;
+  class: string;
+  builtIn: boolean;
+  software?: string;
+  addresses?: { io: string; start: number; bits: number }[];
+  net?: { type: string; mode: string; nodes: MirrorNode[]; controls: string[]; belongsTo: string[] };
+  /** Device and port at the other end of each cable. */
+  cables?: [device: string, port: string][];
+  items?: MirrorHardware[];
+}
+
+export interface MirrorDevice {
+  name: string;
+  type: string;
+  group: string;
+  comment: string;
+  items: MirrorHardware[];
+}
+
+export interface MirrorIndex {
+  name: string;
+  path: string;
+  readAt: string;
+  subnets: { name: string; type: string; ioSystems: { name: string; number: number }[] }[] | null;
+  devices: MirrorDevice[] | null;
+  cpus: {
+    name: string;
+    type: string;
+    order: string;
+    items: MirrorItem[];
+    messages: { level: string; path: string; text: string }[] | null;
+  }[];
+}

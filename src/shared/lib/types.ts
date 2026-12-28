@@ -466,6 +466,7 @@ export type AppView =
   | "mcp"
   | "tia"
   | "db"
+  | "mirror"
   | "math"
   | "audit"
   | "watch"

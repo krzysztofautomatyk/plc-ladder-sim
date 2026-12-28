@@ -163,12 +163,12 @@ describe("the TIA Portal view", () => {
 
   it("asks first what the user wants, and offers a finished example", async () => {
     const { plc, draw, button } = await view();
-    for (const way of ["Utwórz projekt w TIA Portal", "Wyślij do TIA Portal", "Pobierz z TIA Portal", "Synchronizuj"]) {
+    for (const way of ["Utwórz projekt w TIA Portal", "Wyślij do TIA Portal", "Pobierz program do edycji", "Synchronizuj"]) {
       expect(button(way), way).not.toContain("disabled");
     }
     plc.controller = "plc_sim";
     expect(button("Synchronizuj")).toContain("disabled");
-    expect(button("Pobierz z TIA Portal")).not.toContain("disabled");
+    expect(button("Pobierz program do edycji")).not.toContain("disabled");
     expect(draw()).toContain("Otwórz przepompownię");
   });
 

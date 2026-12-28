@@ -2,8 +2,11 @@
 
 use super::access::{self, Access, Leave};
 use super::bridge::TiaError;
+use super::mirror::{Item, Mirror};
 use super::model::{Finding, Project};
-use super::service::{CpuRef, Differences, NewTiaProject, Preview, Request, TiaService};
+use super::service::{
+    Archived, CpuRef, Differences, NewTiaProject, Origin, Preview, Request, TiaService,
+};
 use super::sync::Side;
 use crate::close_guard::CloseGuard;
 use crate::commands::{AppState, CommandResult};
@@ -167,6 +170,48 @@ pub async fn tia_import<R: Runtime>(
     let result = run(app, work).await;
     log_transfer(&handle, "TIA_IMPORT", &what, &result);
     result
+}
+
+/// Reads a whole project: devices, networks and the blocks of all languages.
+#[tauri::command]
+pub async fn tia_mirror<R: Runtime>(
+    app: AppHandle<R>,
+    origin: Origin,
+    compile: bool,
+) -> CommandResult<Archived> {
+    let handle = app.clone();
+    let result = run(app, move |tia, stage| tia.mirror(&origin, compile, stage)).await;
+    let state = handle.state::<AppState>();
+    match (&result.data, &result.error) {
+        (Some(found), _) => {
+            let items: usize = found.mirror.cpus.iter().map(|c| c.items.len()).sum();
+            let detail = format!(
+                "project={} items={items} id={}",
+                found.mirror.name, found.id
+            );
+            record(&state, "TIA_MIRROR", detail);
+        }
+        (_, error) => record(
+            &state,
+            "TIA_MIRROR_FAILED",
+            error.clone().unwrap_or_default(),
+        ),
+    }
+    result
+}
+
+#[tauri::command]
+pub async fn tia_mirror_index<R: Runtime>(app: AppHandle<R>, id: String) -> CommandResult<Mirror> {
+    run(app, move |tia, _| tia.mirror_index(&id)).await
+}
+
+#[tauri::command]
+pub async fn tia_mirror_item<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    item: usize,
+) -> CommandResult<Item> {
+    run(app, move |tia, _| tia.mirror_item(&id, item)).await
 }
 
 #[tauri::command]
