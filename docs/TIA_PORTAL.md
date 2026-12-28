@@ -4,7 +4,7 @@ Projekt może być napisany dla **PLC Sim** albo dla **Siemens S7-1200 / S7-1500
 przy tworzeniu projektu. Projekt Siemens używa adresów, tagów i bloków jak w TIA Portal, a jego
 program można przenieść do TIA Portal i pobrać z powrotem.
 
-> Transfer zmienia tylko projekt inżynierski. Aplikacja nigdy nie łączy się online ze sterownikiem
+> Transfer zmienia tylko projekt inżynierski. Aplikacja łączy się ze sterownikiem tylko w „Porównaj ze sterownikiem”, wyłącznie do odczytu,
 > i niczego do niego nie wgrywa. Kompilacja bez błędów nie zastępuje odbioru programu na obiekcie.
 
 ## Wymagania
@@ -100,6 +100,23 @@ Portal otwiera go w tle i zamyka bez zapisu.
 - **Alarmy HMI:** Openness ich nie udostępnia. W TIA Portal wyeksportuj *HMI alarms* do Excela, a tutaj na dowolnym obiekcie panelu
   kliknij **Wczytaj alarmy z Excela…**. Każdy alarm dostaje bit w sterowniku.
 - **Drukuj / PDF…** drukuje blok, folder albo cały program z sieciami. Duży program dzieli się na części po 120 bloków.
+
+### Narzędzia TIA
+
+**Narzędzia TIA** w drzewie importu używają projektu otwartego w TIA Portal albo jego pliku. Zaznacz kilka rzeczy naraz: TIA
+Portal otwiera się wtedy raz. Wyniki są tabelami w drzewie, z filtrem i zapisem do Excela, i zostają w projekcie.
+
+- **Odsyłacze** (od V18): każde użycie według TIA Portal i lista obiektów nieużywanych.
+- **Sumy kontrolne** i **Safety**: **Ustaw jako odbiór** zapamiętuje stan, a następny odczyt pokazuje, co się od niego
+  zmieniło. Sygnatury bloków F i ustawienia Safety są czytane bez hasła, więc czasem nie wszystkie.
+- **Obiekty technologiczne** z parametrami.
+- **Alarmy sterownika** i listy tekstów (od V18).
+- **Do plików:** AML dla EPLAN, teksty projektu do Excela (jeden plik na język), archiwum `.zapNN`. Pliki mają w nazwie datę i
+  godzinę, więc niczego nie nadpisują. Archiwum powstaje tylko z zapisanego projektu.
+- **Do projektu w TIA:** przetłumaczone teksty i urządzenia z AML, tylko do otwartego projektu i bez zapisu. Istniejące
+  urządzenia nie są nadpisywane: nowe trafiają na listę do rozmieszczenia (parking lot).
+- **Porównaj ze sterownikiem:** jedyne miejsce, w którym aplikacja łączy się ze sterownikiem. Czyta program i pokazuje
+  różnice, potem się rozłącza. Hasła i certyfikatu nie przyjmie: połącz się wtedy sam w TIA Portal i porównaj ponownie.
 
 Podczas importu widać postęp, przybliżony czas do końca etapu i **Przerwij**. **Odśwież zmienione** pobiera tylko bloki o
 nowej dacie zmiany i wypisuje, co jest nowe, zmienione i usunięte. Panele nie mają takiej daty, więc odświeża się je w całości,

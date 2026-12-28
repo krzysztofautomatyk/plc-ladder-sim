@@ -244,6 +244,29 @@ mod tests {
         assert!(read(b"PK nothing").is_err());
     }
 
+    /// TIA Portal writes prefixes, shared strings and full paths.
+    #[test]
+    fn a_workbook_of_tia_portal_is_read() {
+        let main = "xmlns:x=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"";
+        let parts = [
+            ("xl/workbook.xml", format!("\u{feff}<x:workbook {main}><x:sheets><x:sheet name=\"Instance alarms\" sheetId=\"1\" r:id=\"R3\" xmlns:r=\"r\"/></x:sheets></x:workbook>")),
+            ("xl/_rels/workbook.xml.rels", "<Relationships><Relationship Target=\"/xl/worksheets/sheet.xml\" Id=\"R3\"/></Relationships>".into()),
+            ("xl/sharedStrings.xml", format!("<x:sst {main}><x:si><x:t>Location</x:t></x:si><x:si><x:r><x:t>Brak </x:t></x:r><x:r><x:t>oleju</x:t></x:r></x:si></x:sst>")),
+            ("xl/worksheets/sheet.xml", format!("<x:worksheet {main}><x:sheetData><x:row r=\"1\"><x:c r=\"A1\" t=\"s\"><x:v>0</x:v></x:c></x:row><x:row r=\"2\"><x:c r=\"C2\" t=\"s\"><x:v>1</x:v></x:c></x:row></x:sheetData></x:worksheet>")),
+        ];
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, content) in parts {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(content.as_bytes()).unwrap();
+        }
+        let sheets = read(&zip.finish().unwrap().into_inner()).unwrap();
+        assert_eq!(sheets[0].name, "Instance alarms");
+        assert_eq!(
+            sheets[0].rows,
+            [vec!["Location"], vec!["", "", "Brak oleju"]]
+        );
+    }
+
     #[test]
     fn columns_have_letters() {
         for (n, name) in [(0, "A"), (25, "Z"), (26, "AA"), (701, "ZZ"), (702, "AAA")] {

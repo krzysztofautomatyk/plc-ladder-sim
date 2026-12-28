@@ -359,6 +359,20 @@ fn workbook(path: &Path, key: &str, now: &str) -> Result<Table, String> {
         }
         table.rows.extend(rows);
     }
+    // One column for each language and extra text, most of them empty in every project.
+    let used = |c: &usize| {
+        let mut cells = table.rows.iter().filter_map(|r| r.get(*c));
+        cells.any(|t| !t.trim().is_empty())
+    };
+    let columns: Vec<usize> = (0..table.head.len()).filter(used).collect();
+    if !table.rows.is_empty() {
+        let only = |row: &Vec<String>| -> Vec<String> {
+            let cell = |c: &usize| row.get(*c).cloned().unwrap_or_default();
+            columns.iter().map(cell).collect()
+        };
+        table.head = only(&table.head);
+        table.rows = table.rows.iter().map(only).collect();
+    }
     Ok(table)
 }
 
@@ -1629,7 +1643,7 @@ mod mirror_tests {
         };
         let sheet = crate::xlsx::Sheet {
             name: "Alarms".into(),
-            rows: vec![vec!["ID".into()], vec!["1".into()]],
+            rows: vec![vec!["ID".into(), "Empty".into()], vec!["1".into()]],
         };
         let book = crate::xlsx::write(&[sheet]).unwrap();
         std::fs::write(folder.join("alarms-0.xlsx"), book).unwrap();
