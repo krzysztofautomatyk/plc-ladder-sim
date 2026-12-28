@@ -115,7 +115,7 @@
               {:else if t.points}<polyline points={t.points} fill="none" stroke={paint(t.fore, "#3a4248")} stroke-width="2" />
               {:else if /^(Circle|Ellipse)/.test(t.kind)}<ellipse cx={t.x + t.width / 2} cy={t.y + t.height / 2} rx={t.width / 2} ry={t.height / 2} fill={paint(t.back, "none")} stroke="#8b959c" />
               {:else}
-                <rect x={t.x} y={t.y} width={Math.max(1, t.width)} height={Math.max(1, t.height)} fill={paint(t.back, PARTS.test(t.kind) ? "#eef0f1" : "#dbe6ef")} stroke={t.kind === "TextField" ? "none" : "#8b959c"} />
+                <rect x={t.x} y={t.y} width={Math.max(1, t.width)} height={Math.max(1, t.height)} fill={paint(t.back, PARTS.test(t.kind) ? "#eef0f1" : "#dbe6ef")} fill-opacity={PARTS.test(t.kind) ? 1 : 0.55} stroke={t.kind === "TextField" ? "none" : "#8b959c"} />
               {/if}
               {#if t.text || /IOField|Symbolic/.test(t.kind) || (!PARTS.test(t.kind) && !t.points && !/^(Circle|Ellipse|Line)/.test(t.kind))}
                 <text x={t.x + t.width / 2} y={t.y + t.height / 2 + size / 3} text-anchor="middle" font-size={size} fill={paint(t.fore, "#1f262b")}
