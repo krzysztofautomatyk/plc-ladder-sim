@@ -58,3 +58,8 @@ release-artifacts/
 
 # Installers built by scripts/release.mjs
 release-assets/
+
+# Made on each computer: knowledge graph, worktrees and settings of agents
+graphify-out/
+.claude/worktrees/
+.claude/settings.local.json

@@ -7,7 +7,7 @@ Development and SCADA lab setup guide.
 | Tool | Version | Notes |
 |------|---------|--------|
 | **Rust** | 1.88+ | [rustup.rs](https://rustup.rs) |
-| **Node.js** | 20+ LTS | npm included |
+| **Node.js** | 22.12+ LTS | npm included |
 | **Platform deps** | OS-specific | [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) |
 
 ### macOS
@@ -32,6 +32,9 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 - [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) (C++ workload)
 - [Rust](https://rustup.rs) and [Node.js](https://nodejs.org)
 - WebView2 (usually preinstalled on Windows 10/11)
+
+All of it at once, on a new computer: `powershell -ExecutionPolicy Bypass -File scripts\setup-windows.ps1 -Install`
+(what else to bring along: [NOWY_KOMPUTER.md](NOWY_KOMPUTER.md), in Polish).
 
 ## 2. Install & run
 

@@ -1,0 +1,4 @@
+# rustup installs what is missing here by itself, also on a new computer.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
