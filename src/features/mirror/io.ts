@@ -118,7 +118,7 @@ export interface ChannelRow {
   tags: IoRow[];
 }
 
-const MOST_BITS = 64;
+const MOST_BITS = 32;
 
 /** Every input and output of a module, also those without a tag. */
 export function channelRows(item: MirrorHardware, io: IoRow[]): ChannelRow[] {

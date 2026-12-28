@@ -6,7 +6,7 @@
   import { tick } from "svelte";
   import { channelRows, isAnalog, moduleName } from "./io";
   import { mirror } from "./mirror.svelte";
-  import { readable } from "./parameters";
+  import { readable, sameSettings } from "./parameters";
   import Rail from "./Rail.svelte";
 
   let { name }: { name: string } = $props();
@@ -29,7 +29,7 @@
   const told = $derived((chosen ? [...parts([chosen])].map((p) => p.item) : rail.length > 1 ? [] : rows.map((r) => r.item)).map((item) => ({
     item,
     params: readable(item.params),
-    channels: (item.channels ?? []).map((c) => ({ ...c, params: readable(c.params) })),
+    channels: sameSettings((item.channels ?? []).map((c) => ({ ...c, params: readable(c.params) }))),
   })).filter((t) => t.params.length || t.channels.length || t.item.drive?.length));
   const label = (type: string | undefined) => (type && !/^\[.*\]$/.test(type) ? type.trim() : "");
 </script>
@@ -70,7 +70,7 @@
   {#if chosen && !told.length && !channels.length}<p class="none pad">Moduł {chosen.name} nie ma parametrów w tym imporcie.</p>{/if}
   {#each told as t, i (i)}
     <section class="told">
-      <h2>{t.item.name}{t.item.position < 1000 && rail.length > 1 ? `, slot ${t.item.position}` : ""}</h2>
+      <h2>{t.item.builtIn && chosen ? `Ustawienia ${t.item.name}` : t.item.name}</h2>
       {#if t.item.drive?.length}
         <table class="tia-table">
           <thead><tr><th>Parametr</th><th>Opis</th><th>Wartość</th><th>Jednostka</th></tr></thead>
@@ -80,15 +80,10 @@
       {#if t.params.length}
         <dl>{#each t.params as p (p.key)}<div title={p.key}><dt>{p.name}</dt><dd>{p.value}</dd></div>{/each}</dl>
       {/if}
-      {#if t.channels.some((c) => c.params.length)}
-        <details open={t.channels.length <= 16}>
-          <summary>Kanały ({t.channels.length})</summary>
-          <table class="tia-table">
-            <thead><tr><th>Kanał</th><th>Rodzaj</th><th>Ustawienia</th></tr></thead>
-            <tbody>{#each t.channels as c, n (n)}<tr><td>{c.number}</td><td>{c.io} {c.type}</td><td>{c.params.map((p) => `${p.name}: ${p.value}`).join("; ")}</td></tr>{/each}</tbody>
-          </table>
-        </details>
-      {/if}
+      {#each t.channels as c, n (n)}
+        <h3>{c.io === "Input" ? "Wejścia" : "Wyjścia"}, kanał {c.channels}</h3>
+        <dl>{#each c.params as p (p.key)}<div title={p.key}><dt>{p.name}</dt><dd>{p.value}</dd></div>{/each}</dl>
+      {/each}
     </section>
   {/each}
   <div class="tia-table-wrap">
@@ -205,9 +200,9 @@
     margin: 0;
     text-align: right;
   }
-  summary {
-    cursor: pointer;
-    margin-bottom: 6px;
+  h3 {
+    margin: 8px 0 4px;
+    font-size: 12px;
   }
   .note,
   .none {

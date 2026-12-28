@@ -35,7 +35,10 @@
   };
 
   let search = $state("");
-  let zoom = $state(1);
+  let room = $state(0);
+  let chosenZoom = $state(0);
+  /** The whole screen fits, until the user wants it otherwise. */
+  const zoom = $derived(chosenZoom || Math.min(1.5, Math.max(0.2, (room - 24) / (body?.screen?.width || 1280))));
   let thing = $state.raw<MirrorThing | null>(null);
   const words = $derived(search.toLowerCase().split(/\s+/).filter(Boolean));
   const rows = $derived(
@@ -88,8 +91,8 @@
     </div>
     <div class="tia-actions">
       {#if body?.screen}
-        <button type="button" class="tia-btn" aria-label="Pomniejsz" onclick={() => (zoom = Math.max(0.3, zoom - 0.1))}>−</button>
-        <button type="button" class="tia-btn" aria-label="Powiększ" onclick={() => (zoom = Math.min(2, zoom + 0.1))}>+</button>
+        <button type="button" class="tia-btn" aria-label="Pomniejsz" onclick={() => (chosenZoom = Math.max(0.2, zoom - 0.1))}>−</button>
+        <button type="button" class="tia-btn" aria-label="Powiększ" onclick={() => (chosenZoom = Math.min(2, zoom + 0.1))}>+</button>
       {:else if body?.tags}<input type="search" placeholder="Filtruj…" aria-label="Filtruj" bind:value={search} />{/if}
       <button type="button" class="tia-btn" title="W TIA Portal: HMI alarms → Export. Openness nie udostępnia alarmów panelu." onclick={addAlarms}>
         <Icon name="upload" size={13} /> Wczytaj alarmy z Excela…
@@ -101,7 +104,7 @@
   {:else if body.screen}
     {@const s = body.screen}
     <div class="screen">
-      <div class="canvas">
+      <div class="canvas" bind:clientWidth={room}>
         <svg width={s.width * zoom} height={s.height * zoom} viewBox="0 0 {s.width || 1} {s.height || 1}" role="img" aria-label="Ekran {head.name}">
           <rect width={s.width} height={s.height} fill={paint(s.back, "#d5d9dc")} />
           {#each s.things as t, i (i)}
@@ -173,15 +176,17 @@
 <style>
   .screen {
     display: grid;
-    grid-template-columns: 1fr 270px;
+    grid-template-columns: minmax(0, 1fr) 270px;
     gap: 14px;
     padding: 14px 16px;
     font-size: 12.5px;
   }
   .canvas {
+    min-width: 0;
     overflow: auto;
   }
   svg {
+    box-sizing: content-box;
     border: 10px solid #3a4248;
     border-radius: 8px;
     font-family: Arial, sans-serif;

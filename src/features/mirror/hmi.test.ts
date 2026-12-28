@@ -3,7 +3,7 @@ import { alarmBit, operandOf } from "./hmi";
 import { channelOf, channelRows, ioList, moduleOf, ioModules, parseAddress, withAddress } from "./io";
 import { deviceFacts } from "./hardware";
 import { inLanguage } from "./texts";
-import { readable } from "./parameters";
+import { readable, sameSettings } from "./parameters";
 import { leftText, progressOf } from "../../shared/stores/tiaProgress";
 import type { MirrorItem } from "./types";
 
@@ -87,9 +87,14 @@ describe("texts and parameters", () => {
     expect(inLanguage(undefined, "sv-SE")).toBe("");
   });
   it("are named and without what says nothing", () => {
-    const found = readable({ InputDelay: "3.2 ms", TypeGuid: "x", ShortCircuitToGround: "True", Empty: "" });
-    expect(found.map((p) => p.value).sort()).toEqual(["3.2 ms", "tak"]);
-    expect(found.find((p) => p.key === "InputDelay")!.name).toContain("filtr");
+    const found = readable({ InputDelay: "6", TypeGuid: "x", DiagnosticsShortCircuitToGround: "True", Empty: "" });
+    expect(found.map((p) => p.value).sort()).toEqual(["3,2 ms", "tak"]);
+    expect(found.find((p) => p.key === "InputDelay")!.name).toContain("Filtr");
+    // A value that nobody knows is told as it is.
+    expect(readable({ InputDelay: "99" })[0]!.value).toBe("99");
+    const one = { io: "Input", params: found };
+    const rows = sameSettings([{ ...one, number: 0 }, { ...one, number: 1 }, { ...one, number: 5 }, { ...one, io: "Output", number: 2 }]);
+    expect(rows.map((r) => r.channels)).toEqual(["0–1, 5", "2"]);
   });
 });
 
