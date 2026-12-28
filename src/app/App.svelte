@@ -20,6 +20,7 @@
   } from "../shared/lib/keys";
   import { plc } from "../shared/stores/plc.svelte";
   import { mcp } from "../shared/stores/mcp.svelte";
+  import { followClient } from "../features/mcp/follow";
   import { unsaved } from "../shared/stores/unsaved.svelte";
   import type { AppView } from "../shared/lib/types";
   import { ElementPropertiesDialog, LadderEditor } from "../features/ladder";
@@ -52,6 +53,8 @@
   import DialogHost from "../shared/components/DialogHost.svelte";
   import NumberInput from "../shared/components/NumberInput.svelte";
   import AboutDialog from "./AboutDialog.svelte";
+  import ExportAiDialog from "../features/export/ExportAiDialog.svelte";
+  import { exportAi } from "../features/export/exportAi.svelte";
   import SavedFileNotice from "./SavedFileNotice.svelte";
   import UnsavedChangesDialog from "./UnsavedChangesDialog.svelte";
   import QuitDialog from "./QuitDialog.svelte";
@@ -151,6 +154,12 @@
   $effect(() => {
     const id = mirror.id;
     untrack(() => void mirror.follow(id));
+  });
+
+  // An AI client with full access changes the project and the simulation as well.
+  $effect(() => {
+    const status = mcp.status;
+    untrack(() => void followClient(status));
   });
 
   // The MCP server can look at a project for Siemens, so it has to know the open one.
@@ -812,6 +821,10 @@
             {/if}
             <button type="button" role="menuitem" onclick={() => runMenu(() => plc.closeProject())}>
               <Icon name="x" size={14} /> Close Project
+            </button>
+            <div class="menu-sep"></div>
+            <button type="button" role="menuitem" title="Cały program jako tekst dla ChatGPT, Claude, Gemini i innych" onclick={() => runMenu(() => exportAi.show())}>
+              <Icon name="download" size={14} /> Eksport dla AI (Markdown)…
             </button>
             <div class="menu-sep"></div>
             <div class="menu-title">Aktywny blok LAD: {plc.program.name}</div>
@@ -1568,6 +1581,10 @@
           <Icon name="download" size={14} /> Save project as (.plcproj)…
         </button>
         <div class="menu-sep"></div>
+        <button type="button" role="menuitem" onclick={() => ioAction(() => exportAi.show())}>
+          <Icon name="download" size={14} /> Eksport dla AI (Markdown)…
+        </button>
+        <div class="menu-sep"></div>
         <button type="button" role="menuitem" onclick={() => ioAction(() => fileInput?.click())}>
           <Icon name="upload" size={14} /> Wczytaj blok LAD z JSON…
         </button>
@@ -1673,6 +1690,10 @@
 
 {#if updates.open}
   <UpdateDialog />
+{/if}
+
+{#if exportAi.open}
+  <ExportAiDialog />
 {/if}
 
 {#if aboutOpen}

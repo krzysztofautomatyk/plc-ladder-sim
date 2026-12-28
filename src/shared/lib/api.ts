@@ -355,6 +355,9 @@ export const api = {
   tiaStatus: () => invoke<TiaStatus>("tia_status"),
   tiaInspect: (processId: number, version: number) =>
     invoke<TiaInspection>("tia_inspect", { processId, version }),
+  /** The program as Markdown for an AI chat; `item` is one block of the import with what it uses. */
+  exportForAi: (project: TiaProject, siemens: boolean, mirror: string | null, wanted: { item: number | null; panels: boolean; language: string }) =>
+    invoke<{ name: string; text: string; blocks: number; missing: number }>("export_for_ai", { project, siemens, mirror, wanted }),
   tiaSetProject: (project: TiaProject | null) => invoke<null>("tia_set_project", { project }),
   tiaCheck: (project: TiaProject) => invoke<TiaFinding[]>("tia_check", { project }),
   tiaPreview: (project: TiaProject, target: TiaTarget) =>

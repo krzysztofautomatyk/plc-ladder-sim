@@ -58,7 +58,8 @@ const STATE_CHANGING: [&str; 39] = [
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 91] = [
+const OTHER: [&str; 92] = [
+    "export_for_ai",
     "s7_plant_launch",
     "tia_edit",
     "tia_revert",
@@ -218,7 +219,7 @@ fn app() -> tauri::App<MockRuntime> {
         Arc::clone(&memory),
     );
     app.manage(AppState {
-        s7: crate::s7::commands::new(),
+        s7: Arc::clone(&workshop.s7),
         tia: crate::tia::service::TiaService::new(),
         engine,
         mcp: McpController::new(

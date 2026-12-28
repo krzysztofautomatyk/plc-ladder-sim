@@ -5,6 +5,7 @@
   import BlockEditor from "./BlockEditor.svelte";
   import BlockWay from "./BlockWay.svelte";
   import { editor } from "./editor.svelte";
+  import { exportAi } from "../export/exportAi.svelte";
   import CodeText from "./CodeText.svelte";
   import DbTree from "./DbTree.svelte";
   import GraphSvg from "./GraphSvg.svelte";
@@ -113,6 +114,7 @@
     {#if editor.can(head)}
       <div class="tia-actions">
         <button type="button" class="tia-btn tia-btn-primary" disabled={!body && !head.error} onclick={() => editor.open(head, body)}><Icon name="edit" size={13} /> {head.error ? "Napisz kod" : "Edytuj"}</button>
+        <button type="button" class="tia-btn" title="Ten blok z tym, czego używa, jako tekst dla ChatGPT, Claude, Gemini i innych" onclick={() => exportAi.show(id)}><Icon name="download" size={13} /> Dla AI…</button>
         {#if head.edited}<button type="button" class="tia-btn" title="Zmiany zrobione w aplikacji przepadną; blok zrobiony w aplikacji zniknie" onclick={() => void editor.revert(id)}><Icon name="undo" size={13} /> Cofnij do TIA</button>{/if}
       </div>
     {/if}

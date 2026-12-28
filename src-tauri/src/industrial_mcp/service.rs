@@ -1,6 +1,6 @@
 //! The tools behind the protocol: authorization, then a read of the process
 //! image that the scan keeps anyway, or work on a copy. Nothing here writes to the
-//! simulator; a proposal waits for the user.
+//! simulator, which only `operate` does; a proposal waits for the user.
 
 use super::call_log::{CallLog, OK};
 use super::config::{Principal, Role};
@@ -10,6 +10,7 @@ use super::contract::{
     TiaStatusArgs, TiaTargetArgs, ASSET_ID, MAX_TAGS, TOOLS,
 };
 use super::project::{self, Workshop};
+use super::tools;
 use crate::plc::compiler::MemArea;
 use crate::plc::memory::{PlcMemory, PointRead};
 use crate::plc::symbols::{PlcSymbol, SymbolTable};
@@ -98,8 +99,72 @@ impl TagServer {
                 let found = found.ok_or(CallError::AccessDenied)?;
                 Ok(json!({"transferId": found.id, "state": found.state, "note": found.note}))
             }),
-            _ => Err(CallError::Internal),
+            _ => self.more(principal, name, arguments).await,
         })
+    }
+
+    /// The tools of `tools`: reading on copies in turn, everything else at once.
+    async fn more(
+        &self,
+        principal: &Principal,
+        name: &str,
+        arguments: Option<JsonObject>,
+    ) -> Result<Value, CallError> {
+        macro_rules! args {
+            () => {{
+                let args = contract::parse(arguments)?;
+                check(&args)?;
+                args
+            }};
+        }
+        macro_rules! operate {
+            ($work:ident) => {{
+                let (args, own) = (args!(), self.clone());
+                let who = Principal::clone(principal);
+                aside(move || own.$work(&who, &args)).await
+            }};
+        }
+        let shop = Arc::clone(&self.workshop);
+        match name {
+            tools::S7_LIST => {
+                let args: tools::ListArgs = args!();
+                self.compute(move |shop| shop.list_items(&args)).await
+            }
+            tools::S7_ITEM => {
+                let args: tools::ItemArgs = args!();
+                self.compute(move |shop| shop.read_item(&args)).await
+            }
+            tools::S7_FIND => {
+                let args: tools::FindArgs = args!();
+                self.compute(move |shop| shop.find(&args)).await
+            }
+            tools::S7_TEST => {
+                let args: tools::TestArgs = args!();
+                self.compute(move |shop| shop.s7_test(args)).await
+            }
+            tools::S7_STATUS => {
+                let _: AssetArgs = args!();
+                aside(move || shop.s7_status()).await
+            }
+            tools::S7_READ => {
+                let args: tools::NamesArgs = args!();
+                aside(move || shop.s7_read(&args)).await
+            }
+            tools::APP_STATE => {
+                let args: tools::StateArgs = args!();
+                let (memory, log) = (Arc::clone(&self.memory), Arc::clone(&self.log));
+                aside(move || shop.app_state(&memory, &log, &args)).await
+            }
+            tools::S7_CONTROL => operate!(s7_control),
+            tools::S7_WRITE => operate!(s7_write),
+            tools::S7_FORCE => operate!(s7_force),
+            tools::S7_STARTS => operate!(s7_starts),
+            tools::S7_PLANT => operate!(s7_plant),
+            tools::LAD_CONTROL => operate!(lad_control),
+            tools::LAD_WRITE => operate!(lad_write),
+            tools::LAD_FORCE => operate!(lad_force),
+            _ => Err(CallError::Internal),
+        }
     }
 
     fn list_assets(
@@ -493,6 +558,16 @@ impl TagServer {
     }
 }
 
+/// Work that may wait for a scan, off the threads that answer requests.
+async fn aside(work: impl FnOnce() -> Value + Send + 'static) -> Result<Value, CallError> {
+    let task = tokio::task::spawn_blocking(work);
+    task.await.map_err(|_| CallError::Internal)
+}
+
+fn check(args: &impl tools::Addressed) -> Result<(), CallError> {
+    check_asset(args.asset_id())
+}
+
 /// Arguments that do not fit the schema, as an error of the project.
 fn misread(message: &str) -> Value {
     json!([{"at": "arguments", "message": message}])
@@ -510,7 +585,8 @@ fn check_asset(asset_id: &str) -> Result<(), CallError> {
 fn visible_tools(principal: &Principal) -> impl Iterator<Item = &'static Tool> {
     let role = principal.role;
     TOOLS.iter().filter(move |tool| match role {
-        Role::Engineer => true,
+        Role::Operator => true,
+        Role::Engineer => !tools::OPERATING.contains(&tool.name.as_ref()),
         Role::Viewer => READING.contains(&tool.name.as_ref()),
         Role::Health => tool.name == contract::GET_DATA_HEALTH,
     })

@@ -23,6 +23,7 @@ pub mod scl;
 pub mod seq;
 pub mod sim;
 pub mod stl;
+pub mod trial;
 pub mod types;
 pub mod value;
 

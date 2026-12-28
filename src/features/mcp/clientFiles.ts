@@ -13,7 +13,20 @@ const ENGINEERING = [
   "- `check_project`: kompilacja i kontrola bez wgrywania",
   "- `test_program`: próba w osobnym symulatorze, w czasie wirtualnym",
   "- `submit_proposal`, `get_proposal`: propozycja do Twojej oceny i jej wynik",
+  "- `s7_list_items`, `s7_read_item`, `s7_find`: bloki, zmienne i ekrany projektu z TIA Portal",
+  "- `s7_get_status`, `s7_read_values`: stan i wartości symulowanego sterownika S7",
+  "- `s7_test_program`: próba programu S7 na osobnej kopii, w czasie wirtualnym",
+  "- `get_app_state`: symulacja drabinki, Modbus, dziennik audytu i ostrzeżenia",
 ];
+
+const OPERATING = [
+  "- `s7_control`, `s7_write_values`, `s7_force_values`, `s7_plant`: sterowanie symulacją S7",
+  "- `s7_set_start_values`: wartości startowe w blokach danych",
+  "- `control_simulation`, `write_values`, `force_values`: sterowanie symulacją drabinki",
+];
+
+/** Both read and test everything; only an operator changes the simulation. */
+const programs = (role: McpRole) => role === "engineer" || role === "operator";
 
 export interface ClientAccess {
   id: string;
@@ -46,12 +59,13 @@ export function mcpJson(a: ClientAccess): string {
 export const scopeText = (a: Pick<ClientAccess, "role" | "tags">): string => {
   if (a.role === "health") return "tylko stan symulatora";
   if (a.role === "engineer") return "programowanie (za zgodą użytkownika)";
+  if (a.role === "operator") return "pełny (także sterowanie symulacją)";
   return a.tags.includes("*") ? "wszystkie tagi" : `wybrane tagi (${a.tags.length})`;
 };
 
 export function instruction(a: ClientAccess): string {
   const secret = a.token
-    ? "> **Ten plik zawiera token.** Kto go ma, może czytać tagi. Nie wysyłaj go i nie dodawaj do repozytorium. Usuń go po konfiguracji."
+    ? `> **Ten plik zawiera token.** Kto go ma, może ${a.role === "operator" ? "sterować symulacją" : programs(a.role) ? "czytać cały projekt" : "czytać tagi"}. Nie wysyłaj go i nie dodawaj do repozytorium. Usuń go po konfiguracji.`
     : `> Token pokazuje się tylko raz, przy tworzeniu klienta. Wstaw go zamiast \`${TOKEN_PLACEHOLDER}\`. Jeśli go nie masz, usuń klienta w aplikacji i dodaj go od nowa.`;
   const tools =
     a.role === "health"
@@ -61,14 +75,17 @@ export function instruction(a: ClientAccess): string {
           "- `describe_tags`: nazwy, adresy i typy tagów",
           "- `read_tag_values`: wartości od 1 do 100 tagów z jednego skanu",
           "- `get_data_health`: czy symulator pracuje i jak stare są dane",
-          ...(a.role === "engineer" ? ENGINEERING : []),
+          ...(programs(a.role) ? ENGINEERING : []),
+          ...(a.role === "operator" ? OPERATING : []),
         ].join("\n");
   const question =
     a.role === "health"
       ? "Sprawdź przez plc-sim, czy symulator PLC pracuje."
-      : a.role === "engineer"
-        ? "Napisz przez plc-sim program sterowania dwiema pompami z naprzemienną pracą, przetestuj go, przygotuj mapę Modbus TCP dla SCADA i prześlij mi propozycję."
-        : "Pokaż przez plc-sim listę tagów i odczytaj ich bieżące wartości.";
+      : a.role === "operator"
+        ? "Sprawdź przez plc-sim otwarty projekt S7, uruchom symulację i powiedz, dlaczego napęd nie startuje. Jeśli pomoże zmiana wartości startowej, zmień ją i sprawdź jeszcze raz."
+        : a.role === "engineer"
+          ? "Napisz przez plc-sim program sterowania dwiema pompami z naprzemienną pracą, przetestuj go, przygotuj mapę Modbus TCP dla SCADA i prześlij mi propozycję."
+          : "Pokaż przez plc-sim listę tagów i odczytaj ich bieżące wartości.";
   return `# Połączenie z PLC Ladder Simulator przez MCP
 
 Klient: \`${a.id}\` · dostęp: ${scopeText(a)} · ważny do: ${a.expiresAt.slice(0, 10)}
@@ -125,9 +142,11 @@ Klient działający w chmurze, na przykład łącznik dodany na claude.ai, nie z
 ${tools}
 
 ${
-    a.role === "engineer"
-      ? "Klient nie wgra programu sam. Propozycja pojawia się w aplikacji w widoku **MCP (AI)**, gdzie widać drabinkę, tagi i mapę Modbus. Zmieni coś dopiero **Zastosuj**, a symulację uruchamiasz przyciskiem ▶ RUN. Uwaga wpisana przy odrzuceniu trafia do AI."
-      : "Serwer tylko czyta. Nie ustawi wyjścia, rejestru ani programu."
+    a.role === "operator"
+      ? "Klient sam steruje symulacją i zmienia wartości startowe projektu S7, a każda zmiana ma wpis w dzienniku audytu. Program drabinkowy nadal tylko proponuje: wgrasz go przyciskiem **Zastosuj** w widoku **MCP (AI)**. Nie sięga do prawdziwego sterownika i nie zmienia projektu w TIA Portal."
+      : a.role === "engineer"
+        ? "Klient nie wgra programu sam. Propozycja pojawia się w aplikacji w widoku **MCP (AI)**, gdzie widać drabinkę, tagi i mapę Modbus. Zmieni coś dopiero **Zastosuj**, a symulację uruchamiasz przyciskiem ▶ RUN. Uwaga wpisana przy odrzuceniu trafia do AI."
+        : "Serwer tylko czyta. Nie ustawi wyjścia, rejestru ani programu."
   }
 
 ## Gdy nie działa

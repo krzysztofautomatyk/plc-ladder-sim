@@ -685,7 +685,7 @@ async fn tools_of_an_engineer_are_hidden_from_the_others() {
     }
     let list = lab.rpc(ENGINEER, "tools/list", json!({})).await;
     let tools = list.body["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 15);
+    assert_eq!(tools.len(), 22);
     let writes: Vec<&str> = tools
         .iter()
         .filter(|t| t["annotations"]["readOnlyHint"] != true)

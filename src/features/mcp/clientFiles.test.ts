@@ -55,4 +55,16 @@ describe("files for an MCP client", () => {
     expect(scopeText(access({ tags: ["a", "b"] }))).toBe("wybrane tagi (2)");
     expect(scopeText(access({ role: "health" }))).toBe("tylko stan symulatora");
   });
+
+  it("gives control of the simulation to an operator only", () => {
+    const text = (role: ClientAccess["role"]) => instruction(access({ role }));
+    expect(text("operator")).toContain("s7_write_values");
+    expect(text("operator")).toContain("s7_read_item");
+    expect(text("operator")).toContain("może sterować symulacją");
+    expect(text("engineer")).toContain("s7_read_item");
+    expect(text("engineer")).toContain("może czytać cały projekt");
+    expect(text("engineer")).not.toContain("s7_write_values");
+    expect(text("viewer")).not.toContain("s7_");
+    expect(scopeText(access({ role: "operator" }))).toBe("pełny (także sterowanie symulacją)");
+  });
 });

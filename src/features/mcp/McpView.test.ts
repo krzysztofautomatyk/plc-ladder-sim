@@ -32,6 +32,8 @@ const status = (over: Partial<McpStatus> = {}): McpStatus => ({
   waiting: 0,
   revision: 0,
   refusals: 0,
+  import: null,
+  simulated: "",
   ...over,
 });
 

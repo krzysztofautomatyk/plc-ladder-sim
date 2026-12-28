@@ -131,6 +131,12 @@ na życzenie.
 - Panele WinCC Unified i ekrany Runtime Professional nie są importowane; urządzenia są na liście.
 - Import jest częścią pliku projektu `.plcproj`, więc działa też na innym komputerze.
 
+### Program dla ChatGPT, Claude lub Gemini
+
+**File → Eksport dla AI (Markdown)…** zapisuje sprzęt, tagi, typy, bloki z kodem i wartości startowe w jednym pliku
+tekstowym. Duży projekt nie zmieści się w jednej rozmowie: wtedy użyj **Dla AI…** w otwartym bloku. Plik zawiera
+program instalacji, a wysłany do usługi AI opuszcza komputer.
+
 ## Bloki, grupy i atrybuty
 
 Drzewo projektu Siemens jest ułożone jak w TIA Portal:

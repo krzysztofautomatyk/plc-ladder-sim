@@ -69,6 +69,18 @@ The name of a tag can stand for its address. `get_project` gives how many of eac
 
 Transfer to TIA Portal: `tia_status` finds the running TIA Portal, and with `processId` its CPUs. `tia_preview_transfer` says what would change and what stops it. `tia_read_program` reads the program of a CPU. `tia_request_transfer` asks the user for a transfer `to_tia` or `from_tia`; they start it in the TIA Portal view, and `tia_get_transfer` tells the result. No tool writes to TIA Portal by itself, and none reaches a real PLC.
 
+## An imported S7 project
+
+The window can also hold a whole project imported from TIA Portal. It is separate from the ladder project above, and proposals do not change it.
+
+1. `s7_list_items` for an overview, `s7_read_item` for a block, `s7_find` for who writes a variable (`uses`), who calls a block (`calls`) and for faults (`problems`). Read what matters for the question, not everything.
+2. `s7_test_program` tries the program on a copy, in virtual time. Use `watch` to see which condition is missing. `from: "present"` begins with the state that the user sees.
+3. `s7_read_values` reads the running simulation, `s7_get_status` its events and what the simulator leaves out. Judge a result by these notes.
+
+Names are written as in TIA Portal: `"DB".member[3]`, `"Tag"`, `%I0.0`. Values too: `true`, `2.5`, `"T#3s"`. Values of `#local` variables cannot be read; use the instance data block.
+
+With `s7_control` you may operate the simulation: `load`, then `run`. Try on a copy first, tell the user what you change, and let go of your forces at the end. `s7_set_start_values` changes the import in the app and restarts a loaded simulation; TIA Portal gets it only when the user sends the block there. `control_simulation`, `write_values` and `force_values` do the same for the ladder simulation.
+
 ## What goes wrong most often
 
 - **Constants are whole numbers.** `R1 > 100` and `MOVE(5, R1)` take 0 to 65535. A value that the user should be able to change belongs into a register with a tag, for example `Level_High` at R107, and 100 in `initialValues`.

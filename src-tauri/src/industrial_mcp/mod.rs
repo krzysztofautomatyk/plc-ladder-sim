@@ -1,14 +1,16 @@
-//! Read-only MCP server over the process image of the simulator.
+//! MCP server for AI clients over the simulator and the imported project.
 //!
 //! Security posture:
 //! - Off until the user starts it in the window, or `PLC_INDUSTRIAL_MCP_CONFIG`
 //!   names a valid file.
 //! - Listens on 127.0.0.1 only, with no setting to change that.
 //! - Every request needs a token; who it belongs to decides the tools and tags.
-//! - No tool changes the simulator. Reads come from `PlcMemory`, so a call never
-//!   causes a scan or a request to a device. An engineer can hand in a program, which
-//!   stays a proposal until the user applies it in the window. The same goes for a
-//!   transfer to or from TIA Portal.
+//! - Only an operator changes the simulation, a role that the user gives on purpose. All
+//!   of that is in `operate`, and every change is in the audit trail. For the others no
+//!   tool changes anything: a test runs on a copy.
+//! - An engineer can hand in a program, which stays a proposal until the user applies it
+//!   in the window. The same goes for a transfer to or from TIA Portal.
+//! - Nothing reaches a real PLC, and Modbus cannot be switched on or opened for writing.
 //!
 //! See docs/INDUSTRIAL_MCP.md.
 
@@ -18,13 +20,19 @@ mod call_log;
 mod config;
 mod contract;
 mod control;
+mod desk;
 mod http;
+mod operate;
 mod project;
 mod service;
+mod tools;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod bench;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+mod operate_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod project_tests;
@@ -34,6 +42,7 @@ mod tests;
 
 pub use config::Role;
 pub use control::{McpCheck, McpController, McpNewClient, McpStatus};
+pub use desk::Desk;
 pub use project::{Decision, Proposal, Workshop};
 use tauri::{AppHandle, Manager, Runtime};
 use tracing::error;

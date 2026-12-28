@@ -3,6 +3,7 @@
 //! that waits for the user.
 
 use super::contract::clean_text;
+use super::desk::Desk;
 use crate::plc::compiler::{
     compile, Address, CompiledProgram, LadderElement, LadderProgram, MemArea, Rung,
 };
@@ -18,13 +19,14 @@ use crate::plc::notation::{
 };
 use crate::plc::siemens::format_siemens;
 use crate::plc::symbols::{address_text, DataType, PlcSymbol, SymbolTable};
+use crate::s7::sim::Simulator;
 use crate::tia::service::TiaService;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 pub const MAX_NETWORKS: usize = 200;
@@ -330,7 +332,7 @@ fn range_error(config: &MemoryConfig, a: &Address) -> Option<String> {
     })
 }
 
-fn to_word(area: MemArea, value: &Value) -> Result<u16, &'static str> {
+pub(super) fn to_word(area: MemArea, value: &Value) -> Result<u16, &'static str> {
     let number = match value {
         Value::Bool(on) => Some(u64::from(*on)),
         other => other.as_u64(),
@@ -885,7 +887,7 @@ fn lint(out: &mut Checked) {
 // The test run
 // ---------------------------------------------------------------------------
 
-fn read(memory: &PlcMemory, a: &Address) -> Option<u16> {
+pub(super) fn read(memory: &PlcMemory, a: &Address) -> Option<u16> {
     let bit = |on: bool| u16::from(on);
     match a.area {
         MemArea::Coil => memory.get_coil(a.index).map(bit).ok(),
@@ -1084,6 +1086,10 @@ pub struct Workshop {
     /// One computation at a time, so that clients cannot take the processor.
     pub computing: tokio::sync::Semaphore,
     pub tia: Arc<TiaService>,
+    /// The simulated CPU, the same one that the window shows.
+    pub s7: Arc<Simulator>,
+    /// Set once the window exists.
+    pub desk: OnceLock<Desk>,
 }
 
 impl Workshop {
@@ -1103,7 +1109,58 @@ impl Workshop {
             proposals: Mutex::default(),
             computing: tokio::sync::Semaphore::new(1),
             tia: TiaService::new(),
+            s7: Simulator::new(),
+            desk: OnceLock::new(),
         })
+    }
+
+    /// The places in the ladder PLC that a client names, all of them or none.
+    pub(super) fn places<'a>(
+        &self,
+        names: impl Iterator<Item = &'a String>,
+    ) -> Result<Vec<(String, Address)>, String> {
+        let mut known = Checked::default();
+        self.symbols.inspect(|table| {
+            for tag in table {
+                let address = Address {
+                    area: tag.area,
+                    index: tag.index,
+                    bit: None,
+                };
+                known.names.insert(tag.name.clone(), address);
+            }
+        });
+        let config = self.allocation.get();
+        let place = |name: &String| {
+            let a = value_address(&known, name).map_err(|e| format!("BAD_VALUES: {e}"))?;
+            if let Some(e) = range_error(&config, &a) {
+                return Err(format!("BAD_VALUES: {e}"));
+            }
+            if a.area == MemArea::Constant {
+                return Err(format!("BAD_VALUES: {name} is no place in the memory"));
+            }
+            Ok((name.clone(), a))
+        };
+        names.map(place).collect()
+    }
+
+    pub(super) fn program_name(&self) -> String {
+        self.engine
+            .program_snapshot()
+            .map(|p| p.name)
+            .unwrap_or_default()
+    }
+
+    pub(super) fn has_program(&self) -> bool {
+        self.engine.program_snapshot().is_some()
+    }
+
+    pub(super) fn ladder_runs(&self) -> bool {
+        self.engine.is_running()
+    }
+
+    pub(super) fn stop_ladder(&self) {
+        self.engine.stop();
     }
 
     pub fn check(&self, spec: &ProjectSpec) -> Checked {

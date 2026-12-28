@@ -184,6 +184,83 @@ pub fn write(cpu: &mut Cpu, at: Ptr, text: &str) -> bool {
     }
 }
 
+/// Everything with a value of its own at a place, by name: the members of a structure and
+/// the elements of an array, `limit` at most.
+pub fn leaves(prog: &Program, name: &str, at: Ptr, limit: usize, out: &mut Vec<String>) {
+    if out.len() >= limit {
+        return;
+    }
+    let info = prog.types.info(at.ty);
+    match &info.ty {
+        Ty::Struct(s) if info.name != "DTL" => {
+            for f in &s.fields {
+                // Behind such a member is only a pointer to somewhere else.
+                let pointer = f.section == super::types::Section::InOut
+                    && !matches!(prog.types.info(f.ty).ty, Ty::El(_));
+                if !pointer {
+                    let place = Ptr {
+                        bit: at.bit + f.off,
+                        ty: f.ty,
+                        ..at
+                    };
+                    leaves(
+                        prog,
+                        &format!("{name}{}", dotted(&f.name)),
+                        place,
+                        limit,
+                        out,
+                    );
+                }
+            }
+        }
+        Ty::Array { dims, of, stride } if !dims.is_empty() => {
+            let mut index: Vec<i64> = dims.iter().map(|d| d.0).collect();
+            let mut bit = at.bit;
+            while out.len() < limit && dims.iter().zip(&index).all(|(d, i)| *i <= d.1) {
+                let texts: Vec<String> = index.iter().map(i64::to_string).collect();
+                let place = Ptr { bit, ty: *of, ..at };
+                let own = format!("{name}[{}]", texts.join(", "));
+                leaves(prog, &own, place, limit, out);
+                bit = bit.saturating_add(*stride);
+                // The last index runs fastest.
+                for (k, (low, high)) in dims.iter().enumerate().rev() {
+                    let Some(i) = index.get_mut(k) else { break };
+                    *i += 1;
+                    if *i <= *high || k == 0 {
+                        break;
+                    }
+                    *i = *low;
+                }
+            }
+        }
+        _ => out.push(name.to_string()),
+    }
+}
+
+/// Whether a variable has the value that somebody has typed; none if it cannot have it.
+pub fn agrees(cpu: &Cpu, at: Ptr, wanted: &str) -> Option<bool> {
+    let wanted = wanted.trim();
+    let shown = read(cpu, at)?;
+    Some(match &cpu.program.types.info(at.ty).ty {
+        Ty::El(e) => match (typed(wanted, *e)?, cpu.read(at, *e)?) {
+            // Nobody types all the digits of a fraction.
+            (V::F(a), V::F(b)) => (a - b).abs() <= 1e-4 * a.abs().max(1.0),
+            (a, _) => value::show(&a, Some(*e)) == shown,
+        },
+        Ty::Text { .. } => shown == wanted || shown == format!("'{wanted}'"),
+        _ => shown == wanted,
+    })
+}
+
+fn dotted(name: &str) -> String {
+    let plain = name.chars().all(|c| c.is_alphanumeric() || c == '_')
+        && !name.starts_with(|c: char| c.is_ascii_digit());
+    match plain {
+        true => format!(".{name}"),
+        false => format!(".\"{name}\""),
+    }
+}
+
 /// `"DB".unit[2].timer` for the place of an instance.
 pub fn name_of(prog: &Program, at: Ptr) -> String {
     let Some(block) = at
@@ -212,13 +289,7 @@ fn inside(prog: &Program, ty: TyId, begin: u32, goal: Ptr, out: &mut String) {
                 .rev()
                 .find(|f| f.off + begin <= goal.bit && holds(begin + f.off, f.ty));
             if let Some(f) = last {
-                let plain = f.name.chars().all(|c| c.is_alphanumeric() || c == '_')
-                    && !f.name.starts_with(|c: char| c.is_ascii_digit());
-                out.push_str(&if plain {
-                    format!(".{}", f.name)
-                } else {
-                    format!(".\"{}\"", f.name)
-                });
+                out.push_str(&dotted(&f.name));
                 inside(prog, f.ty, begin + f.off, goal, out);
             }
         }

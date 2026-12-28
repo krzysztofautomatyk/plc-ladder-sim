@@ -11,7 +11,7 @@ use super::value::{self, Ptr, V};
 use crate::tia::mirror::Mirror;
 use parking_lot::{Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -91,6 +91,18 @@ pub struct Live {
     pub values: Vec<Option<String>>,
 }
 
+/// The state of the simulated CPU at one moment, taken apart from it.
+pub struct Twin {
+    pub mirror: String,
+    pub program: Arc<Program>,
+    pub clock: i64,
+    pub zone: i64,
+    pub cycle_ms: i64,
+    pub saved: Saved,
+    pub forces: BTreeMap<String, Force>,
+    pub plant: Option<Plant>,
+}
+
 struct Machine {
     cpu: Cpu,
     mirror: String,
@@ -163,6 +175,23 @@ impl Machine {
         found
     }
 
+    fn check_all(&mut self, values: &[(String, String)]) -> Result<(), String> {
+        for (name, text) in values {
+            let at = self
+                .place(name)
+                .ok_or_else(|| format!("S7_NO_VARIABLE: {name}"))?;
+            let fits = match self.cpu.program.types.info(at.ty).ty {
+                Ty::El(elem) => find::typed(text, elem).is_some(),
+                Ty::Text { .. } => true,
+                _ => false,
+            };
+            if !fits {
+                return Err(format!("S7_BAD_VALUE: {name} := {text}"));
+            }
+        }
+        Ok(())
+    }
+
     fn status(&self) -> Status {
         let average = self.times.iter().sum::<u64>() / (self.times.len() as u64).max(1);
         let local = value::moment(self.cpu.time() + self.cpu.zone);
@@ -222,6 +251,72 @@ impl Simulator {
         Ok(held.insert(machine).status())
     }
 
+    /// A changed program takes the place of the old one: the machines around it, the cycle,
+    /// the speed and the forces stay, and it runs on if it has run. The variables begin
+    /// with their start values. Gives the forces whose variables are gone.
+    pub fn reload(
+        self: &Arc<Self>,
+        mirror: &Mirror,
+        id: &str,
+        cpu: usize,
+    ) -> Result<(Status, Vec<String>), String> {
+        let old = self.with(|m| {
+            let plan = m.plant.as_ref().map(|p| Plan::clone(&p.plan));
+            Ok((m.status(), plan))
+        })?;
+        self.load(mirror, id, cpu)?;
+        let (before, plan) = old;
+        self.settings(before.cycle_ms, before.speed)?;
+        if plan.is_some() {
+            self.plant(plan)?;
+        }
+        let mut lost = Vec::new();
+        for (name, value) in &before.forces {
+            if self.force(name, Some(value)).is_err() {
+                lost.push(name.clone());
+            }
+        }
+        if before.state == State::Run {
+            self.control(Action::Run)?;
+        }
+        Ok((self.status(), lost))
+    }
+
+    /// Everything that a run apart from this one needs. The two share nothing that changes.
+    pub fn twin(&self) -> Result<Twin, String> {
+        self.with(|m| {
+            Ok(Twin {
+                mirror: m.mirror.clone(),
+                program: Arc::clone(&m.cpu.program),
+                clock: m.cpu.clock,
+                zone: m.cpu.zone,
+                cycle_ms: m.cpu.cycle,
+                saved: m.cpu.save(),
+                forces: m.cpu.forces.clone(),
+                plant: m.plant.clone(),
+            })
+        })
+    }
+
+    /// The machines around the CPU: what they are, how they stand and what is wrong.
+    pub fn machines(&self) -> Option<(Arc<Plan>, Picture, Vec<Problem>)> {
+        let held = self.machine.lock();
+        let m = held.as_ref()?;
+        let p = m.plant.as_ref()?;
+        Some((Arc::clone(&p.plan), p.picture(&m.cpu), p.problems.clone()))
+    }
+
+    /// The names under a name: a whole data block or structure, or the variable itself.
+    pub fn names(&self, name: &str, limit: usize) -> Result<Vec<String>, String> {
+        self.with(|m| {
+            let mut out = Vec::new();
+            if let Some(at) = m.place(name) {
+                find::leaves(&m.cpu.program, name, at, limit, &mut out);
+            }
+            Ok(out)
+        })
+    }
+
     pub fn unload(&self) {
         self.turn.fetch_add(1, Ordering::SeqCst);
         *self.machine.lock() = None;
@@ -253,6 +348,12 @@ impl Simulator {
                 blocks: 0,
             },
         }
+    }
+
+    /// The import that the program is from; empty without one.
+    pub fn mirror(&self) -> String {
+        let held = self.machine.lock();
+        held.as_ref().map(|m| m.mirror.clone()).unwrap_or_default()
     }
 
     pub fn notes(&self) -> Vec<Note> {
@@ -459,6 +560,25 @@ impl Simulator {
                 true => Ok(()),
                 false => Err(format!("S7_BAD_VALUE: {text}")),
             }
+        })
+    }
+
+    /// Says what is wrong with the first of these values that a variable cannot have.
+    pub fn check_all(&self, values: &[(String, String)]) -> Result<(), String> {
+        self.with(|m| m.check_all(values))
+    }
+
+    /// All between the same two scans, or none.
+    pub fn write_all(&self, values: &[(String, String)]) -> Result<(), String> {
+        self.with(|m| {
+            m.check_all(values)?;
+            for (name, text) in values {
+                let at = m.place(name);
+                if !at.is_some_and(|at| find::write(&mut m.cpu, at, text)) {
+                    return Err(format!("S7_BAD_VALUE: {name} := {text}"));
+                }
+            }
+            Ok(())
         })
     }
 

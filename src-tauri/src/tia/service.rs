@@ -10,6 +10,7 @@ use super::model::{keys, Finding, Findings, Level, Project, Unit, UnitKind};
 use super::panel;
 use super::pictures::{self, Catalogue, Gsd, GsdFacts, Picture};
 use super::refs;
+use super::starts::Changed;
 use super::sync::{self, Row, Side};
 use crate::plc::compiler::{Address, LadderElement, Rung};
 use crate::plc::notation::format_rung;
@@ -204,6 +205,14 @@ pub struct Archived {
 /// Limit of an archive that is unpacked: a file must not fill the memory.
 const MAX_ARCHIVE: u64 = 1024 * 1024 * 1024;
 
+/// The import that has taken the place of others. The window takes it up when it has one
+/// of them open.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Successor {
+    pub from: Vec<String>,
+    pub to: String,
+}
+
 #[derive(Default)]
 pub struct TiaService {
     folder: RwLock<Option<PathBuf>>,
@@ -220,6 +229,9 @@ pub struct TiaService {
     mirror: Mutex<Option<(String, Arc<Mirror>)>>,
     /// Ids of the imports that edits have made in this session, the oldest first.
     drafts: Mutex<std::collections::VecDeque<String>>,
+    /// Imports that a change has replaced, and which one it is now, until the window has
+    /// it open.
+    successor: Mutex<Option<Successor>>,
     /// Where the drawings of the devices are; read once, because it takes seconds.
     catalogue: Mutex<Option<Arc<Catalogue>>>,
 }
@@ -458,6 +470,60 @@ impl TiaService {
 
     pub fn set_project(&self, project: Option<Project>) {
         *self.project.write() = project;
+        let open = self.opened();
+        let mut next = self.successor.lock();
+        // The window has taken it up, or it shows another project.
+        if next
+            .as_ref()
+            .is_some_and(|s| !open.is_some_and(|id| s.from.contains(&id)))
+        {
+            *next = None;
+        }
+    }
+
+    /// The import that the window has open, by the project that it has handed over.
+    fn opened(&self) -> Option<String> {
+        self.note("tia:mirror")
+    }
+
+    /// A line of the metadata of the main program.
+    pub fn note(&self, key: &str) -> Option<String> {
+        let project = self.project.read();
+        let units = project.iter().flat_map(|p| &p.programs);
+        let mut notes = units.filter_map(|u| u.program.metadata.get(key));
+        notes.find(|text| !text.is_empty()).cloned()
+    }
+
+    pub fn successor(&self) -> Option<Successor> {
+        self.successor.lock().clone()
+    }
+
+    fn newest(&self, id: &str) -> String {
+        match self.successor.lock().as_ref() {
+            Some(s) if s.from.iter().any(|f| f == id) => s.to.clone(),
+            _ => id.to_string(),
+        }
+    }
+
+    /// The import that the window works with, with the changes that it has not seen yet.
+    pub fn current(&self) -> Option<String> {
+        self.opened().map(|id| self.newest(&id))
+    }
+
+    /// Changes start values of data blocks in the open import.
+    pub fn set_starts(
+        &self,
+        cpu: usize,
+        values: &[(String, String)],
+    ) -> Outcome<(String, Vec<Changed>)> {
+        let none = || TiaError::new("NO_MIRROR", "no imported project is open in the window");
+        let id = self.current().ok_or_else(none)?;
+        let mut done = Vec::new();
+        let (kept, _) = self.changed(&id, |m| {
+            done = super::starts::set(m, cpu, values)?;
+            Ok(0)
+        })?;
+        Ok((kept.id, done))
     }
 
     pub fn is_siemens(&self) -> bool {
@@ -1043,15 +1109,29 @@ impl TiaService {
         id: &str,
         work: impl FnOnce(&mut Mirror) -> Result<usize, String>,
     ) -> Outcome<(Archived, usize)> {
-        let before = self.mirrored(id)?;
+        // One change at a time, each on top of the one before it, whoever makes it.
+        let mut row = self.drafts.lock();
+        let id = self.newest(id);
+        let before = self.mirrored(&id)?;
         let mut mirror = Mirror::clone(&before);
         let item = work(&mut mirror).map_err(|e| {
             let (code, text) = e.split_once(": ").unwrap_or(("BAD_BLOCK", &e));
             TiaError::new(code, text)
         })?;
         let kept = self.keep(mirror)?;
+        if kept.id != id {
+            let mut next = self.successor.lock();
+            let known = next.take().filter(|s| s.to == id);
+            let mut from = known.map(|s| s.from).unwrap_or_default();
+            from.push(id);
+            // A change that was taken back leads to an import that was there before.
+            from.retain(|f| *f != kept.id);
+            *next = Some(Successor {
+                from,
+                to: kept.id.clone(),
+            });
+        }
         // Of a row of changes only the last ones are kept: each has the size of the import.
-        let mut row = self.drafts.lock();
         row.push_back(kept.id.clone());
         if row.len() > 20 {
             let folder = self.folder("tia-mirror")?;

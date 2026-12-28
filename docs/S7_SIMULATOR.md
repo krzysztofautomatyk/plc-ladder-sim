@@ -13,6 +13,9 @@ i prób. Nie zastępuje testu na sterowniku ani odbioru programu Safety.
 4. Strona **Symulacja** w drzewie ma listę obserwowanych zmiennych z wykresem, zdarzenia CPU, wymuszenia oraz pełny
    spis tego, czego symulator nie robi albo robi inaczej.
 
+Klient AI może przez MCP czytać program i wartości oraz sprawdzać program na osobnej kopii, a z dostępem „Pełny dostęp”
+także sterować symulacją i zmieniać wartości startowe ([INDUSTRIAL_MCP.md](INDUSTRIAL_MCP.md)).
+
 ## Co jest wykonywane
 
 - Języki: LAD, FBD, SCL, STL i GRAPH; bloki OB, FB, FC z multiinstancjami, DB, typy PLC, tablice, wycinki (`%X0`).

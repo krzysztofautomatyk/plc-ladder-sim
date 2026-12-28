@@ -335,7 +335,7 @@ export interface AppInfo {
 
 export type ProjectLink = "repository" | "releases" | "documentation" | "issues" | "security";
 
-export type McpRole = "viewer" | "engineer" | "health";
+export type McpRole = "viewer" | "engineer" | "operator" | "health";
 
 export interface McpClient {
   id: string;
@@ -363,6 +363,10 @@ export interface McpStatus {
   waiting: number;
   /** Changes with every change of the proposals. */
   revision: number;
+  /** A client has changed the imported project: `to` takes the place of each of `from`. */
+  import: { from: string[]; to: string } | null;
+  /** The import whose program is in the simulated S7 CPU; empty without one. */
+  simulated: string;
 }
 
 /** A value that a project gives to the memory once, when it is applied. */

@@ -92,7 +92,7 @@ UI (Svelte 5) ──invoke/events──▶ Tauri commands
 - Test/security/performance report: **[docs/QUALITY_REPORT.md](./docs/QUALITY_REPORT.md)**
 - Modbus map & diagnostics: **[docs/MODBUS.md](./docs/MODBUS.md)**
 - Installers & tags: **[docs/RELEASES.md](./docs/RELEASES.md)**
-- AI over MCP: reads tags, writes ladder programs and Modbus maps that you approve (prototype): **[docs/INDUSTRIAL_MCP.md](./docs/INDUSTRIAL_MCP.md)**
+- AI over MCP: reads the whole project, also an imported S7 one, tests on a copy, writes ladder programs and Modbus maps that you approve and, with a separate access, operates the simulation (prototype): **[docs/INDUSTRIAL_MCP.md](./docs/INDUSTRIAL_MCP.md)**
 - AI agents & GitHub Copilot (PL/EN): **[docs/AI_AGENTS.md](./docs/AI_AGENTS.md)**
 
 ### Instruction packages (frontend)

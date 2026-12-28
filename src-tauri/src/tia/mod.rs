@@ -20,6 +20,7 @@
 pub mod access;
 pub mod bridge;
 pub mod commands;
+pub mod document;
 pub mod export;
 pub mod find;
 pub mod import;
@@ -27,8 +28,10 @@ pub mod mirror;
 pub mod model;
 pub mod panel;
 pub mod pictures;
+pub mod readable;
 pub mod refs;
 pub mod service;
+pub mod starts;
 pub mod sync;
 pub(crate) mod xml;
 

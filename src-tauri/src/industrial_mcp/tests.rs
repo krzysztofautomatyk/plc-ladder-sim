@@ -14,6 +14,7 @@ use crate::plc::compiler::{compile, Address, LadderElement, LadderProgram, MathO
 use crate::plc::engine::{PlcEngine, ScanEvents, ScanTickEvent};
 use crate::plc::memconfig::MemoryConfigStore;
 use crate::plc::memory::{MemorySnapshot, PlcMemory, PlcRunState, PointValue};
+use crate::plc::modbus::ModbusController;
 use crate::plc::modbus_map::ModbusMap;
 use crate::plc::symbols::{DataType, PlcSymbol, SymbolTable};
 use chrono::{TimeZone, Utc};
@@ -41,6 +42,8 @@ impl ScanEvents for Quiet {
     fn fault(&self, _: &ScanTickEvent) {}
 }
 
+pub const OPERATOR: &str = "operator-token-0123456789-0123456789";
+
 pub fn digest(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
 }
@@ -58,6 +61,7 @@ fn config() -> Value {
         principal("limited", LIMITED, "viewer", &["s_q0", "not_in_table"]),
         principal("health", HEALTH, "health", &["*"]),
         principal("engineer", ENGINEER, "engineer", &[]),
+        principal("operator", OPERATOR, "operator", &[]),
         expired,
     ]})
 }
@@ -112,6 +116,16 @@ impl Lab {
             MemoryConfigStore::new(),
             Arc::clone(&memory),
         );
+        let ladder = Arc::clone(&engine);
+        let _ = workshop.desk.set(super::desk::Desk {
+            modbus: ModbusController::new(
+                Arc::clone(&memory),
+                ModbusMap::new(),
+                Arc::clone(&audit),
+            ),
+            start: Box::new(move || ladder.start(Quiet).map_err(|e| e.to_string())),
+            show: Box::new(|| {}),
+        });
         let server = TagServer {
             memory: Arc::clone(&memory),
             symbols: Arc::clone(&symbols),
@@ -138,8 +152,12 @@ impl Lab {
         self.memory.increment_scan(10);
     }
 
+    pub fn workshop_symbols(&self, tags: Vec<PlcSymbol>) {
+        self.symbols.replace(tags);
+    }
+
     /// Actor, action and detail of every audit entry.
-    fn entries(&self) -> Vec<(String, String, String)> {
+    pub fn entries(&self) -> Vec<(String, String, String)> {
         let entries = self.audit.entries().into_iter();
         entries.map(|e| (e.actor, e.action, e.detail)).collect()
     }
@@ -283,6 +301,7 @@ fn conforms(value: &Value, schema: &Value) -> Result<(), String> {
         "integer" => value.is_i64() || value.is_u64(),
         "boolean" => value.is_boolean(),
         "null" => value.is_null(),
+        "number" => value.is_number(),
         other => panic!("type {other}"),
     };
     let ok = match &schema["type"] {
@@ -344,7 +363,7 @@ fn config_defaults_and_byte_order_mark() {
     bytes.extend(config().to_string().bytes());
     let config = Config::parse(&bytes).unwrap();
     assert_eq!(config.port, 5031);
-    assert_eq!(config.principals.len(), 5);
+    assert_eq!(config.principals.len(), 6);
     assert_eq!(config.revision.len(), 12);
 }
 
@@ -1080,7 +1099,12 @@ pub fn fingerprint(lab: &Lab) -> Value {
 
 #[tokio::test]
 async fn security_nothing_a_client_sends_changes_the_simulator() {
-    let lab = Lab::new().await;
+    // More calls than a second allows; the limit has tests of its own.
+    let lab = Lab::with(Limits {
+        requests_per_second: 1_000,
+        ..Limits::default()
+    })
+    .await;
     lab.scanned();
     let before = fingerprint(&lab);
     let ids = json!({"assetId": "plc-sim", "tagIds": ["s_q0"]});
@@ -1120,6 +1144,8 @@ fn security_module_uses_no_writer() {
         include_str!("project.rs"),
         include_str!("call_log.rs"),
         include_str!("config.rs"),
+        include_str!("tools.rs"),
+        include_str!("desk.rs"),
     ];
     let writers = [
         "set_coil",
@@ -1146,6 +1172,21 @@ fn security_module_uses_no_writer() {
         ".replace(",
         ".upsert(",
         ".mem_config",
+        "set_force",
+        "release_force",
+        "release_all_forces",
+        "release_all(",
+        "s7.load(",
+        "s7.reload(",
+        "s7.control(",
+        "s7.settings(",
+        "s7.write",
+        "s7.force(",
+        "s7.plant(",
+        "s7.launch(",
+        "s7.carry(",
+        "s7.trip(",
+        "set_starts(",
     ];
     for source in sources {
         for writer in writers {

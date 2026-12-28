@@ -2,6 +2,7 @@
 
 use super::access::{self, Access, Leave};
 use super::bridge::TiaError;
+use super::document::{self, Document, Wanted};
 use super::find::{Hit, Problem};
 use super::mirror::{Draft, Item, Mirror, Table};
 use super::model::{Finding, Project};
@@ -275,6 +276,30 @@ pub async fn tia_revert<R: Runtime>(
             "TIA_REVERT_BLOCK",
             format!("item={item}"),
         );
+    }
+    result
+}
+
+/// The program as one text for an AI chat: that of the editor, and the import beside it.
+#[tauri::command]
+pub async fn export_for_ai<R: Runtime>(
+    app: AppHandle<R>,
+    project: Project,
+    siemens: bool,
+    mirror: Option<String>,
+    wanted: Wanted,
+) -> CommandResult<Document> {
+    let map = app.state::<AppState>().modbus.map().snapshot();
+    let handle = app.clone();
+    let result = run(app, move |tia, _| {
+        let mirror = mirror.map(|id| tia.mirrored(&id)).transpose()?;
+        document::write(&project, siemens, &map, mirror.as_deref(), &wanted)
+            .map_err(|e| TiaError::new("NO_BLOCK", e))
+    })
+    .await;
+    if let Some(document) = &result.data {
+        let detail = format!("blocks={} bytes={}", document.blocks, document.text.len());
+        record(&handle.state::<AppState>(), "EXPORT_FOR_AI", detail);
     }
     result
 }

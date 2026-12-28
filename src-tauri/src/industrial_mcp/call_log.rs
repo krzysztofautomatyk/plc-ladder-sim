@@ -115,6 +115,17 @@ impl CallLog {
         }
     }
 
+    /// A change in the simulation, which is never only counted.
+    pub fn changed(&self, principal: &Principal, action: &str, detail: &str) {
+        let actor = format!("mcp:{}", principal.id);
+        self.audit
+            .record(actor, action, detail, self.memory.program_hash());
+    }
+
+    pub fn audit(&self) -> &AuditTrail {
+        &self.audit
+    }
+
     fn see(&self, principal: Option<&Principal>, target: &'static str, outcome: &'static str) {
         let mut seen = self.seen.lock();
         let count = match outcome {

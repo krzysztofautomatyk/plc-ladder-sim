@@ -1,10 +1,18 @@
 # MCP server for AI clients (prototype)
 
 An optional [MCP](https://modelcontextprotocol.io) server inside the app process
-lets an AI client read the tags of the simulator and, with the access **Programowanie**,
-write PLC programs and Modbus maps. No call changes the simulator: a program is a
-proposal until you apply it in the window. Reads come from the process image that the
-scan keeps anyway, so a call never causes a scan or a request to a device.
+lets an AI client look into the app. What it may do depends on the access you give it:
+
+| Access | Reads | Changes |
+|--------|-------|---------|
+| **Odczyt tagów** (`viewer`) | All or chosen tags | Nothing |
+| **Programowanie** (`engineer`) | Everything: the ladder project, an imported S7 project, both simulations, the audit trail | Nothing by itself. A program is a proposal until you apply it |
+| **Pełny dostęp** (`operator`) | The same | Also both simulations and the start values of an imported S7 project, without asking |
+| **Tylko stan** (`health`) | Whether the simulator works | Nothing |
+
+No access reaches a real PLC, changes the project in TIA Portal, or turns on Modbus writes.
+Reads come from the process image that the scan keeps anyway, so a read never causes a scan
+or a request to a device.
 
 > Training and lab use with simulator data only. It is not a safety function, not a
 > control path and not qualified for a production plant.
@@ -16,8 +24,8 @@ drives the app window and exists only in development builds.
 
 Open **MCP (AI)** in the project tree:
 
-1. **Klienci → + Dodaj klienta** makes a client with a name, an access (programming, reading
-   of all or chosen tags, or only the state of the simulator) and an expiry date.
+1. **Klienci → + Dodaj klienta** makes a client with a name, an access (see above) and an expiry
+   date. The access of a client cannot be changed: add another client for more.
 2. The token is shown once. **Pobierz instrukcję** saves a guide for Claude Code, Codex
    and other clients with the token filled in; **Pobierz plik .mcp.json** saves the
    configuration of Claude Code. Both files are secrets: delete them after use.
@@ -67,6 +75,38 @@ Limits: 200 networks, 500 tags, 300 initial values, 300 map entries with 20000 a
 a test of 100 steps and 30000 scans. A client has one waiting proposal at a time.
 Proposals are kept until the app is closed.
 
+## Let AI look at an S7 project
+
+With the access **Programowanie** the client also reads the project imported from TIA Portal
+that is open in the window: blocks, data types, tags, hardware and panels
+(`s7_list_items`, `s7_read_item`, `s7_find`). `s7_read_values` reads the
+[simulated CPU](S7_SIMULATOR.md), and `s7_test_program` runs the program on a CPU of its own,
+in virtual time, from the start values or from a copy of the running simulation. The
+simulation in the window is not touched. For example: *"Dlaczego nie startuje przenośnik?
+Sprawdź na kopii, których warunków brakuje."*
+
+What leaves the computer is the whole program of the plant. Ask its owner first.
+
+For a chat without MCP, **File → Eksport dla AI (Markdown)…** writes the same into one file.
+
+## Let AI operate the simulation
+
+**Pełny dostęp** is a separate access, never given to a client that exists already. Such a client
+
+- loads, runs, pauses, stops and restarts the simulated S7 CPU, writes and forces its values
+  and operates the simulated machines,
+- runs and stops the ladder simulation, writes and forces its values and clears its memory,
+- changes start values in the data blocks of the imported project. The change is a new import
+  in the app, which the window takes up; a loaded simulation starts again with it. An
+  unsaved draft in the block editor stays. You send the block to TIA Portal yourself.
+
+A call with several values does all of it or nothing. Every change has an audit entry with
+the client as its actor. Forces of a client stay until someone lets them go, also after the
+client has gone: look at the list of forces. A ladder program is still a proposal.
+
+Not possible: reading the values of a block's own variables (`#name`; read its instance data
+block instead), and start values in an array inside an array.
+
 ## TIA Portal
 
 For a [project written for Siemens](TIA_PORTAL.md) the engineer has five more tools.
@@ -111,7 +151,7 @@ printf %s "$TOKEN" | openssl dgst -sha256 -r | cut -d' ' -f1
 |-------|---------|
 | `port` | Port on `127.0.0.1` (default 5031). The address cannot be changed |
 | `id` | 1 to 32 of `a-z`, `0-9`, `-`, `_`; the name in the audit log |
-| `role` | `engineer`: all tools and the whole project. `viewer`: the reading tools, within `tags`. `health`: only `get_data_health` |
+| `role` | `operator`: all tools, also those that change the simulation. `engineer`: all others and the whole project. `viewer`: the reading tools, within `tags`. `health`: only `get_data_health` |
 | `tokenSha256` | SHA-256 of the token. A token shorter than 32 characters never works |
 | `tags` | Ids of the tags this principal may read, or `["*"]` for all |
 | `expiresAtUtc` | Required. Checked with every request |
@@ -144,9 +184,30 @@ Only for `engineer`:
 | `submit_proposal` | `assetId`, `title`, `summary`, `project` | Id of the proposal |
 | `get_proposal` | `assetId`, `proposalId` | State and your note |
 
-Mistakes in a project are not tool errors: the result lists them, so that the client can
-mend them. There is no tool that loads a program, sets a value or starts the simulation.
-There is no history: the simulator keeps none.
+| `s7_list_items` | `assetId`; `kind`, `query`, `offset`, `limit` | CPUs, panels and items of the S7 project, up to 200 a page |
+| `s7_read_item` | `assetId`; `id`, `name` or `part`; `offset` | An item as text, 20,000 characters a page |
+| `s7_find` | `assetId`, `what`, `query` | Places of a text or a variable, calls, problems |
+| `s7_get_status` | `assetId` | State, events, forces, notes and machines of the simulated CPU |
+| `s7_read_values` | `assetId`, `names` (up to 200) | Values of one scan |
+| `s7_test_program` | `assetId`, `steps`; `cpu`, `from`, `cycleMs`, `watch` | Steps, failed expectations, changes, events |
+| `get_app_state` | `assetId`; `names` | Ladder simulation, Modbus, S7, latest audit entries and warnings |
+
+Only for `operator`:
+
+| Tool | Arguments | Audit entry |
+|------|-----------|-------------|
+| `s7_control` | `assetId`, `action`; `cpu`, `scans`, `cycleMs`, `speed` | `S7_LOAD`, `S7_CONTROL`, `S7_SETTINGS` |
+| `s7_write_values` | `assetId`, `values` (up to 100) | `S7_WRITE` |
+| `s7_force_values` | `assetId`; `values`, `releaseAll` | `S7_FORCE` |
+| `s7_set_start_values` | `assetId`, `values`; `cpu` | `S7_START_VALUES` |
+| `s7_plant` | `assetId`, `action`; `name`, `track`, `at` | `S7_PLANT` |
+| `control_simulation` | `assetId`, `action`; `cycleMs` | As by hand: `START_SIMULATION`, `STOP_SIMULATION`, `RESET_MEMORY`, `SET_CYCLE_MS` |
+| `write_values` | `assetId`, `values` | `WRITE_VALUES` |
+| `force_values` | `assetId`; `values`, `releaseAll` | `SET_FORCE`, `RELEASE_FORCE`, `RELEASE_ALL_FORCES` |
+
+Mistakes in a project and wrong names or values are not tool errors: the result has them in
+`error` or in a list, so that the client can mend them. There is no history: the simulator
+keeps none.
 
 Tags with an id that repeats, is longer than 80 characters or has control
 characters are left out.
@@ -218,7 +279,8 @@ digest of the configuration. The window leaves `MCP_START`, `MCP_STOP`,
 `MCP_SET_PORT`, `MCP_ADD_CLIENT`, `MCP_REMOVE_CLIENT` and `MCP_TEST`; a connection test
 also causes one refusal `BAD_TOKEN`. `MCP_PROPOSAL_APPLIED` and `MCP_PROPOSAL_REJECTED` name
 the client and the size of the project; what applying changes has the same entries as
-when you do it by hand, so names from the project are in those. The entries of the calls
+when you do it by hand, so names from the project are in those. The entries of
+changes by an `operator` hold the names and values changed. The entries of the calls
 never hold tokens, tag ids, values or text of a client, and the
 messages of the SDK, which can quote such text, are kept out of the Logs view. Killing
 the process loses at most the counts of the last minute.
@@ -243,8 +305,10 @@ revisions 2025-06-18, 2025-11-25 and 2026-07-28.
   clients out. It cannot disturb the scan.
 - Names and comments of tags are text typed by users. They are passed on as data,
   without control characters, but a model can still be misled by them.
-- What a client reads goes to the AI service that the client uses. An `engineer` reads the
-  whole project, with its comments.
+- What a client reads goes to the AI service that the client uses. An `engineer` and an
+  `operator` read the whole project, with its comments, and an imported S7 project too.
+- An `operator` acts without asking. With Modbus running, clients of it see what the operator
+  writes, so do not give this access while something real hangs on the simulator.
 - A program written by AI can be wrong or unsafe, also when all its tests pass. It is for
   the simulator; do not take it to a real controller without a review.
 - The server brings further third-party code into the binary; ship its licence texts

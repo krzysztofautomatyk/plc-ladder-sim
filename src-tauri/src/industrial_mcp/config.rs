@@ -47,6 +47,9 @@ pub enum Role {
     /// Reads everything and may propose a program. Nothing of it is loaded until
     /// the user applies it in the window.
     Engineer,
+    /// Everything an engineer may, and it operates the simulation: start, stop, write,
+    /// force, start values. The user gives this role to a client on purpose.
+    Operator,
 }
 
 /// The file as it is written.
@@ -73,7 +76,7 @@ fn default_port() -> u16 {
     DEFAULT_PORT
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Principal {
     /// Position in the configuration; names the principal in counters.
     pub index: usize,
@@ -89,7 +92,7 @@ impl Principal {
         match self.role {
             Role::Viewer => self.tags.contains(ALL_TAGS) || self.tags.contains(tag_id),
             // It gets the whole project anyway.
-            Role::Engineer => true,
+            Role::Engineer | Role::Operator => true,
             Role::Health => false,
         }
     }

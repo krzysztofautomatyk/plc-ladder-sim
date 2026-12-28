@@ -23,7 +23,7 @@ use close_guard::{CloseDecision, CloseGuard, CLOSE_REQUESTED_EVENT};
 use commands::AppState;
 use industrial_mcp::{McpController, Workshop};
 use plc::compiler::{compile, demo_program};
-use plc::engine::PlcEngine;
+use plc::engine::{PlcEngine, ScanEvents};
 use plc::memory::PlcMemory;
 use plc::modbus::ModbusController;
 use plc::modbus_map::ModbusMap;
@@ -137,6 +137,14 @@ pub fn run() {
                 Arc::clone(&memory),
             );
             let tia = Arc::clone(&workshop.tia);
+            let s7 = Arc::clone(&workshop.s7);
+            let (ladder, window) = (Arc::clone(&engine), app.handle().clone());
+            let (image, screen) = (Arc::clone(&memory), app.handle().clone());
+            let _ = workshop.desk.set(industrial_mcp::Desk {
+                modbus: Arc::clone(&modbus),
+                start: Box::new(move || ladder.start(window.clone()).map_err(|e| e.to_string())),
+                show: Box::new(move || screen.memory(&image.snapshot_ui())),
+            });
             let mcp = McpController::new(
                 Arc::clone(&memory),
                 Arc::clone(&symbols),
@@ -151,7 +159,7 @@ pub fn run() {
             }
             app.manage(files::Files::default());
             app.manage(AppState {
-                s7: s7::commands::new(),
+                s7,
                 tia,
                 mcp,
                 memory,
@@ -238,6 +246,7 @@ pub fn run() {
             tia::commands::tia_status,
             tia::commands::tia_inspect,
             tia::commands::tia_set_project,
+            tia::commands::export_for_ai,
             tia::commands::tia_check,
             tia::commands::tia_preview,
             tia::commands::tia_export,

@@ -4,7 +4,6 @@ use super::ir::{Note, Probe};
 use super::plant::{Picture, Plan, Problem};
 use super::sim::{Action, Live, Reading, Status};
 use crate::commands::{AppState, CommandResult};
-use std::sync::Arc;
 use tauri::{AppHandle, Manager, Runtime, State};
 
 fn answer<T: serde::Serialize>(result: Result<T, String>) -> CommandResult<T> {
@@ -167,9 +166,4 @@ pub fn s7_plant_carry(
 #[tauri::command]
 pub fn s7_plant_trip(state: State<'_, AppState>, drive: usize, on: bool) -> CommandResult<()> {
     answer(state.s7.trip(drive, on))
-}
-
-/// The simulator belongs to the window and ends with it.
-pub fn new() -> Arc<super::sim::Simulator> {
-    super::sim::Simulator::new()
 }

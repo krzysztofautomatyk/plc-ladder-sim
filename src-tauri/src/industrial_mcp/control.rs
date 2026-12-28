@@ -12,6 +12,7 @@ use super::service::TagServer;
 use crate::audit::AuditTrail;
 use crate::plc::memory::PlcMemory;
 use crate::plc::symbols::SymbolTable;
+use crate::tia::service::Successor;
 use chrono::{DateTime, Duration as Days, Utc};
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -59,6 +60,10 @@ pub struct McpStatus {
     pub waiting: usize,
     /// Changes with every change of the proposals.
     pub revision: u32,
+    /// A client has changed the imported project; the window takes the new import up.
+    pub import: Option<Successor>,
+    /// The import whose program is in the simulated S7 CPU; empty without one.
+    pub simulated: String,
 }
 
 /// The token is given out here and nowhere else; only its digest is kept.
@@ -233,6 +238,8 @@ impl McpController {
             refusals,
             waiting: self.workshop.waiting(),
             revision: self.workshop.revision(),
+            import: self.workshop.tia.successor(),
+            simulated: self.workshop.s7.mirror(),
         }
     }
 
@@ -321,7 +328,7 @@ impl McpController {
             })
             .map_err(cannot)?;
         inner.server = Some(Server { log, stop, ended });
-        warn!("MCP server listening on 127.0.0.1:{port} (read-only)");
+        warn!("MCP server listening on 127.0.0.1:{port}");
         Ok(detail)
     }
 
@@ -388,7 +395,9 @@ impl McpController {
             uuid::Uuid::new_v4().simple()
         );
         let expires_at_utc = Utc::now() + Days::days(days);
-        let scope = match tags.iter().any(|t| t == "*") || role == Role::Engineer {
+        let scope = match tags.iter().any(|t| t == "*")
+            || matches!(role, Role::Engineer | Role::Operator)
+        {
             true => "all".to_string(),
             false => tags.len().to_string(),
         };

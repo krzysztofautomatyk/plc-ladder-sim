@@ -96,8 +96,8 @@
     <div>
       <h1>MCP (AI) — Claude i inne klienty</h1>
       <p>
-        AI czyta tagi, a z dostępem „Programowanie” pisze programy i mapy Modbus. Każdy projekt czeka
-        tu na Twoją zgodę. Serwer jest dostępny wyłącznie z tego komputera.
+        Z dostępem „Programowanie” AI czyta cały projekt i pisze programy oraz mapy Modbus, które czekają tu na Twoją
+        zgodę. Dopiero „Pełny dostęp” pozwala mu sterować symulacją. Serwer jest dostępny wyłącznie z tego komputera.
       </p>
     </div>
   </div>
@@ -286,6 +286,7 @@
               Dostęp
               <select bind:value={role}>
                 <option value="engineer">Programowanie (za Twoją zgodą)</option>
+                <option value="operator">Pełny dostęp: także sterowanie symulacją</option>
                 <option value="viewer">Odczyt tagów</option>
                 <option value="health">Tylko stan symulatora</option>
               </select>
@@ -315,8 +316,14 @@
           </div>
           {#if role === "engineer"}
             <p class="mcp-note">
-              Klient widzi cały projekt i może proponować program, tagi, wartości początkowe i mapę Modbus.
-              Niczego nie wgra bez kliknięcia „Zastosuj”.
+              Klient widzi cały projekt, także zaimportowany z TIA Portal, i sprawdza program na osobnej kopii. Może
+              proponować program, tagi, wartości początkowe i mapę Modbus. Niczego nie wgra bez kliknięcia „Zastosuj”.
+            </p>
+          {:else if role === "operator"}
+            <p class="mcp-note mcp-bad">
+              Klient robi to samo co przy programowaniu, a do tego bez pytania uruchamia i zatrzymuje symulację, zapisuje i
+              wymusza wartości oraz zmienia wartości startowe w projekcie S7. Każda zmiana trafia do dziennika audytu.
+              Nie sięga do prawdziwego sterownika, nie zmienia projektu w TIA Portal i nie włącza zapisu Modbus.
             </p>
           {/if}
           {#if role === "viewer" && !allTags}
