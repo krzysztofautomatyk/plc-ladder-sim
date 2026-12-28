@@ -108,7 +108,7 @@
   <label class="check"><input type="checkbox" bind:checked={panels} disabled={busy} /> <span>Ekrany, zmienne i listy tekstów paneli HMI, około 3 minuty na panel</span></label>
   <label class="check">
     <input type="checkbox" bind:checked={drives} disabled={busy} />
-    <span>Dane napędów (silnik, rampy, limity). TIA Portal otwiera każdy napęd osobno, więc trwa to kilkanaście sekund na sztukę.</span>
+    <span>Dane napędów (prędkości, rampy, limity). TIA Portal otwiera każdy napęd osobno, więc trwa to kilkanaście sekund na sztukę.</span>
   </label>
   <div class="row">
     {#if siemens}
