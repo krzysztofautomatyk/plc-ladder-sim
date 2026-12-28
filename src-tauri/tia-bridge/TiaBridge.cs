@@ -1118,8 +1118,13 @@ public class Worker
                     rows.Add(Row(cpu.Name, "System version", settings.SafetySystemVersion == null ? "" : settings.SafetySystemVersion.Value));
                     rows.Add(Row(cpu.Name, "Change history", settings.ActivationOfFChangeHistory ? "on" : "off"));
                     rows.Add(Row(cpu.Name, "Safety mode can be disabled", settings.SafetyModeCanBeDisabled ? "yes" : "no"));
+                    // Openness does not tell the unit of the times, so they stand as they come.
                     foreach (var g in admin.RuntimeGroups)
-                        rows.Add(Row(g.Name, "Runtime group", g.FOBName + " > " + g.MainSafetyBlockName + ", max " + g.MaximumCycleTime + " ms, warning " + g.WarnCycleTime + " ms"));
+                    {
+                        rows.Add(Row(g.Name, "Runtime group", g.FOBName + " > " + g.MainSafetyBlockName));
+                        rows.Add(Row(g.Name, "Maximum cycle time", g.MaximumCycleTime.ToString()));
+                        rows.Add(Row(g.Name, "Warn cycle time", g.WarnCycleTime.ToString()));
+                    }
                 }
                 catch (EngineeringException e) { rows.Add(Row(cpu.Name, "Settings", e.Message.Trim())); }
             }

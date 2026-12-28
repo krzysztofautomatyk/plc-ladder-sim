@@ -426,7 +426,8 @@ class TiaStore {
     // The first lines only name the method that was called.
     notes = notes.map((n) => ({ ...n, text: n.text.trim().split(/\r?\n/).at(-1)! }));
     if (notes.some((n) => /no exportable alarm/i.test(n.text))) this.note("info", "Program nie ma alarmów do odczytania");
-    notes = notes.filter((n) => !/no exportable alarm/i.test(n.text));
+    if (notes.some((n) => /no text list/i.test(n.text))) this.note("info", "Program nie ma list tekstów alarmów");
+    notes = notes.filter((n) => !/no exportable alarm|no text list/i.test(n.text));
     for (const n of notes) this.note("warning", `${names[n.what] ?? n.what}: ${n.text}`);
     for (const f of files) this.note("ok", `Zapisano: ${f}`);
     // Objects without cross-references are nothing that one can do something about.
