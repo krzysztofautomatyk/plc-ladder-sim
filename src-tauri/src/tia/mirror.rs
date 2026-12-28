@@ -293,6 +293,30 @@ fn list_at(v: &Value, key: &str) -> Vec<Value> {
     list.cloned().unwrap_or_default()
 }
 
+/// The data of the drives is read only on demand, so a reading without it keeps the old one.
+fn keep_drives(old: &Value, new: &mut Value) {
+    let (Some(old), Some(new)) = (old.as_array(), new.as_array_mut()) else {
+        return;
+    };
+    for item in new.iter_mut() {
+        let same = |o: &&Value| {
+            let keys = ["name", "position", "type"];
+            keys.iter().all(|key| o.get(key) == item.get(key))
+        };
+        let Some(was) = old.iter().find(same) else {
+            continue;
+        };
+        if let Some(inner) = was.get("items") {
+            if let Some(items) = item.get_mut("items") {
+                keep_drives(inner, items);
+            }
+        }
+        if let (Some(drive), Some(item)) = (was.get("drive"), item.as_object_mut()) {
+            item.entry("drive").or_insert_with(|| drive.clone());
+        }
+    }
+}
+
 /// The name under which the stamp of an object is told to the worker.
 pub fn stamp_key(owner: &str, item: &Item) -> String {
     format!("{owner}|{}|{}", item.kind, item.name)
@@ -387,7 +411,13 @@ pub fn build(
     let hardware = answer.get("hardware") != Some(&Value::Bool(false));
     let devices = match before {
         Some(old) if !hardware => old.devices.clone(),
-        _ => answer.get("devices").cloned().unwrap_or_default(),
+        old => {
+            let mut devices = answer.get("devices").cloned().unwrap_or_default();
+            if let Some(old) = old {
+                keep_drives(&old.devices, &mut devices);
+            }
+            devices
+        }
     };
     if let Some(old) = before.filter(|_| panels.is_empty()) {
         panels = old.panels.clone();
@@ -1401,6 +1431,23 @@ mod tests {
         assert_eq!(mirror.item(3).unwrap().name, "B");
         let text = serde_json::to_string(&mirror).unwrap();
         assert_eq!(serde_json::from_str::<Mirror>(&text).unwrap(), mirror);
+    }
+
+    #[test]
+    fn the_data_of_a_drive_stays_until_it_is_read_again() {
+        let station = |drive: serde_json::Value| json!([{"name": "S", "items": [{"name": "CU", "position": 1, "type": "x", "drive": drive}]}]);
+        let old = station(json!([1]));
+        let mut new = json!([{"name": "S", "items": [{"name": "CU", "position": 1, "type": "x"}]}]);
+        keep_drives(&old, &mut new);
+        assert_eq!(new, old);
+        let mut fresh = station(json!([2]));
+        keep_drives(&old, &mut fresh);
+        assert_eq!(fresh, station(json!([2])));
+        // Another module in the slot has nothing from the old one.
+        let mut other =
+            json!([{"name": "S", "items": [{"name": "CU", "position": 1, "type": "y"}]}]);
+        keep_drives(&old, &mut other);
+        assert!(!other.to_string().contains("drive"));
     }
 
     #[test]
