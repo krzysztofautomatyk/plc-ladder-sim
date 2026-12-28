@@ -46,13 +46,14 @@ const REASONS: Record<string, string> = {
   ACCESS_REFUSED: "Nie zatwierdzono pytania Windows, więc nic się nie zmieniło.",
   ACCESS_FAILED: "Windows nie dodał konta do grupy. Potrzebne jest hasło administratora tego komputera.",
   NOT_REACHABLE: "Nie ma połączenia ze sterownikiem. Sprawdź kabel, adres i wybraną kartę sieciową.",
+  NO_INTERFACE: "Tej karty sieciowej już nie ma. Kliknij „Znajdź karty sieciowe” jeszcze raz.",
   NEEDS_LOGIN:
     "Sterownik wymaga hasła albo potwierdzenia certyfikatu. Połącz się z nim online w TIA Portal i przy otwartym połączeniu porównaj jeszcze raz.",
   UNSAVED: "Masz niezapisane zmiany. Zapisz projekt i spróbuj ponownie.",
 };
 
 /** These say it all; the words of TIA Portal would only confuse. */
-const COMPLETE = ["AUTH_DENIED", "STALE_PLAN", "BUSY", "NO_GROUP", "ACCESS_REFUSED", "ACCESS_FAILED", "UNSAVED", "CANCELLED"];
+const COMPLETE = ["AUTH_DENIED", "STALE_PLAN", "BUSY", "NO_GROUP", "ACCESS_REFUSED", "ACCESS_FAILED", "UNSAVED", "CANCELLED", "NO_INTERFACE"];
 
 const STAGES: [RegExp, string][] = [
   [/^progress (\d+)\/(\d+) references (.*)/, "Odsyłacze $1 z $2: $3"],

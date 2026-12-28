@@ -1185,7 +1185,7 @@ public class Worker
             var mode = online.Configuration.Modes.Find(Text("mode"));
             var pc = mode == null ? null : mode.PcInterfaces.Find(Text("pc"), Number("number"));
             var target = pc == null ? null : pc.TargetInterfaces.Find(Text("target"));
-            if (target == null) throw new Refusal("BAD_REQUEST", "this interface is not there any more");
+            if (target == null) throw new Refusal("NO_INTERFACE", "this interface is not there any more");
             online.Configuration.ApplyConfiguration(target);
             var question = "";
             // Neither a password nor a certificate is accepted here: that is up to the user.
@@ -1208,7 +1208,8 @@ public class Worker
             Action<Siemens.Engineering.Compare.CompareResultElement, string> look = null;
             look = (element, path) =>
             {
-                var name = element.LeftName != "" ? element.LeftName : element.RightName;
+                // The side without it is named "Does not exist".
+                var name = element.ComparisonResult.ToString() == "LeftMissing" ? element.RightName : element.LeftName;
                 var parts = element.Elements.ToList();
                 var state = element.ComparisonResult.ToString();
                 if (parts.Count == 0)
