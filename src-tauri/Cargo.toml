@@ -27,7 +27,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# float_roundtrip: a REAL that is read and written again stays the same, so a version on GitHub shows no false change.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 tokio = { version = "1", features = ["full"] }
 tokio-modbus = { version = "0.17", default-features = false, features = ["tcp-server"] }
 futures = "0.3"
@@ -61,6 +62,14 @@ hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 http-body-util = { version = "0.1" }
 # Signed updates from the GitHub releases. 2.14 matches the Tauri of the lock file.
 tauri-plugin-updater = "~2.14"
+# Projects on GitHub (src/github). Git is built in, so the user does not have to install it. Not 0.22: there macOS
+# takes OpenSSL of the computer that builds, which the computer of the user does not have.
+git2 = { version = "0.21", default-features = false, features = ["https", "vendored-libgit2"] }
+# The token of GitHub in the keychain of the system.
+keyring = "4.2"
+# Both come with the updater already.
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

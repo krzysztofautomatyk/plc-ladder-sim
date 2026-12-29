@@ -10,6 +10,7 @@ mod desktop;
 #[cfg(all(feature = "dev-mcp", debug_assertions))]
 mod dev_mcp;
 mod files;
+mod github;
 mod industrial_mcp;
 mod logbuf;
 mod plc;
@@ -159,6 +160,12 @@ pub fn run() {
                 Err(e) => error!(error = %e, "no TIA Portal transfer: no data folder"),
             }
             app.manage(files::Files::default());
+            let data = app.path().app_data_dir();
+            match data.map(|data| github::GitHub::open(&data)) {
+                Ok(Ok(github)) => drop(app.manage(Arc::new(github))),
+                Ok(Err(e)) => error!(error = %e, "no GitHub: the connection was not prepared"),
+                Err(e) => error!(error = %e, "no GitHub: no data folder"),
+            }
             app.manage(AppState {
                 s7,
                 tia,
@@ -325,6 +332,30 @@ pub fn run() {
             s7::commands::s7_set_approved,
             s7::commands::s7_plant_carry,
             s7::commands::s7_plant_trip,
+            github::commands::github_status,
+            github::commands::github_sign_in,
+            github::commands::github_sign_in_tool,
+            github::commands::github_device,
+            github::commands::github_device_done,
+            github::commands::github_device_stop,
+            github::commands::github_sign_out,
+            github::commands::github_repositories,
+            github::commands::github_create,
+            github::commands::github_connect,
+            github::commands::github_commit,
+            github::commands::github_push,
+            github::commands::github_fetch,
+            github::commands::github_merge,
+            github::commands::github_accept,
+            github::commands::github_history,
+            github::commands::github_changes,
+            github::commands::github_branches,
+            github::commands::github_compare,
+            github::commands::github_version,
+            github::commands::github_arrive,
+            github::commands::github_arrived,
+            github::commands::github_unlink,
+            github::commands::github_page,
         ])
         .build(tauri::generate_context!())
         .expect("error while running PLC Ladder Simulator Pro")

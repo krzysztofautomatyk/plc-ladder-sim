@@ -51,13 +51,19 @@ async function commitDrafts(): Promise<boolean> {
   return true;
 }
 
-export async function saveProjectNow(): Promise<boolean> {
+/** `ask`: whether a project without a file of its own asks for a place. */
+async function saveEverywhere(ask: "if_new" | "never"): Promise<boolean> {
   if (!(await commitDrafts())) return false;
   // The copy in the application first: it is there whatever happens to the file.
   if ((await plc.saveProject()) !== null) return false;
-  if (projectFiles.here) await projectFiles.write("if_new");
+  if (projectFiles.here) await projectFiles.write(ask);
   return true;
 }
+
+export const saveProjectNow = () => saveEverywhere("if_new");
+
+/** For a step that only needs the project saved, not a file: a window of the system would hold that step up. */
+export const saveProjectQuietly = () => saveEverywhere("never");
 
 /** Auto Save: save the project/workspace if needed and persist the catalog. */
 export async function autoSaveNow(): Promise<boolean> {

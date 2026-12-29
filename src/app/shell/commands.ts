@@ -1,4 +1,5 @@
 /** The commands of the window that have an icon at the top, a shortcut, or both. Their keys are in `shared/lib/keymap.ts`. */
+import { github } from "../../features/github/github.svelte";
 import { ladder } from "../../features/ladder/lib/ladderEditing.svelte";
 import { mirror } from "../../features/mirror/mirror.svelte";
 import { askNewProject } from "../../features/projects/newProject.svelte";
@@ -73,6 +74,13 @@ const COMMANDS: Record<CommandId, () => Command> = {
     run: () => plc.setView("diagnostics"),
   }),
   transfer: () => ({ name: t("Import / Export"), icon: "swap", active: shell.transferOpen, run: () => (shell.transferOpen = !shell.transferOpen) }),
+  github: () => ({
+    name: t("Projekt na GitHubie"),
+    icon: "github",
+    active: plc.view === "github",
+    state: github.summary || undefined,
+    run: () => plc.setView("github"),
+  }),
   demo: () => ({ name: t("Load Demo_Start_Stop template"), icon: "sparkles", disabled: plc.busy, run: () => plc.loadDemo() }),
   help: () => ({ name: t("Help & About"), icon: "help", run: () => (shell.aboutOpen = true) }),
   search: () => ({ name: t("Search usage…"), icon: "search", disabled: !shell.hasProject, run: search }),
@@ -90,5 +98,5 @@ export const QUICK: readonly (readonly CommandId[])[] = [
   ["undo", "redo"],
   ["start", "stop"],
   ["watch", "modbus", "mcp"],
-  ["map", "diagnostics", "transfer", "demo", "help"],
+  ["map", "diagnostics", "transfer", "github", "demo", "help"],
 ];

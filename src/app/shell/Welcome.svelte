@@ -5,6 +5,7 @@
   import Icon from "../../shared/components/Icon.svelte";
   import { askNewProject } from "../../features/projects/newProject.svelte";
   import { openExample } from "../../features/sim7/example";
+  import { plc } from "../../shared/stores/plc.svelte";
   import { shell } from "./shell.svelte";
 </script>
 
@@ -19,6 +20,7 @@
     <Icon name="file-plus" size={16} /> {t("New Project")}
   </Button>
   <div class="learn">
+    <Button onclick={() => plc.setView("github")}><Icon name="github" size={16} /> {t("Otwórz z GitHuba…")}</Button>
     <Button onclick={() => (shell.exercisesOpen = true)}><Icon name="check" size={16} /> {t("Ćwiczenia…")}</Button>
     <Button title={t("Nowy projekt z gotowym programem S7-1500, instalacją i wizualizacją")} onclick={() => void openExample()}>
       <Icon name="play" size={16} /> {t("Przykład S7: linia pakowania")}

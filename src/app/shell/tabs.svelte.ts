@@ -27,6 +27,7 @@ const EXTRA_TABS = perLanguage((): Partial<Record<AppView, { id: AppView; label:
   alloc: { id: "alloc", label: t("Memory Allocation"), icon: "memory" },
   modbus: { id: "modbus", label: "Modbus TCP", icon: "cpu" },
   mcp: { id: "mcp", label: "MCP AI", icon: "bot" },
+  github: { id: "github", label: "GitHub", icon: "github" },
   tia: { id: "tia", label: "TIA Portal", icon: "swap" },
   db: { id: "db", label: t("Data block"), icon: "table" },
   diagnostics: { id: "diagnostics", label: t("Diagnostics"), icon: "activity" },

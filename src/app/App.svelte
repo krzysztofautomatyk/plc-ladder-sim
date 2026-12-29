@@ -7,6 +7,7 @@
   import AuditBanner from "../features/audit/AuditBanner.svelte";
   import ExerciseBar from "../features/exercises/ExerciseBar.svelte";
   import { exercises } from "../features/exercises/exercises.svelte";
+  import { github } from "../features/github/github.svelte";
   import { followClient } from "../features/mcp/follow";
   import { mirror } from "../features/mirror/mirror.svelte";
   import { scene } from "../features/sim7/scene.svelte";
@@ -59,6 +60,7 @@
 
   editorTabs.follow();
   editorHistory.follow();
+  github.follow();
 
   $effect(() => {
     document.documentElement.dataset.theme = plc.theme;
@@ -114,6 +116,9 @@
           <EditorTabs />
           {#if exercises.current && plc.view === "ladder"}<ExerciseBar onlist={() => (shell.exercisesOpen = true)} />{/if}
           <div class="center-body"><ViewHost view={plc.view} /></div>
+        {:else if plc.view === "github"}
+          <!-- A project can come from there when none is open yet. -->
+          <div class="center-body"><ViewHost view="github" /></div>
         {:else}
           <Welcome />
         {/if}

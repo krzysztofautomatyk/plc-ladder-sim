@@ -23,7 +23,7 @@ const LIST: &str = "recent.json";
 const KEPT: usize = 12;
 const MAX_FILE: u64 = 256 * 1024 * 1024;
 /// The import from TIA Portal inside a project file: `{id, data}`.
-const IMPORT: &str = "tiaImport";
+pub(crate) const IMPORT: &str = "tiaImport";
 /// GSD files of all languages and their bitmaps. An import can name anything else.
 const GSD_ENDINGS: [&str; 12] = [
     "gsd", "gse", "gsg", "gsf", "gsi", "gsp", "gss", "xml", "gsdml", "bmp", "dib", "png",
@@ -156,7 +156,7 @@ fn field<'a>(project: &'a Value, key: &str) -> &'a str {
     project.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn mirror_of(project: &Value) -> Option<String> {
+pub(crate) fn mirror_of(project: &Value) -> Option<String> {
     let programs = project.get("programs")?.as_array()?;
     programs.iter().find_map(|p| {
         let id = p.get("program")?.get("metadata")?.get(MIRROR)?.as_str()?;
@@ -165,14 +165,18 @@ fn mirror_of(project: &Value) -> Option<String> {
 }
 
 /// The project with its import from TIA Portal, so that the file has everything. An
-/// import that this computer cannot read is taken over from `old`, the file so far.
-fn pack(content: &str, tia: &TiaService, old: Option<&Path>) -> Result<(Value, String), String> {
+/// import that this computer cannot read is taken over from the file so far: `old` looks there.
+pub(crate) fn pack(
+    content: &str,
+    tia: &TiaService,
+    old: impl FnOnce(&str) -> Option<Value>,
+) -> Result<(Value, String), String> {
     let mut project: Value = serde_json::from_str(content).map_err(text)?;
     if let Some(id) = mirror_of(&project) {
         let import = match tia.packed(&id) {
             Ok(data) => Some(json!({"id": id, "data": BASE64_STANDARD.encode(data)})),
             // Without its data the project is still worth saving.
-            Err(_) => old.and_then(|path| import_in(path, &id)),
+            Err(_) => old(&id),
         };
         if let (Some(import), Some(fields)) = (import, project.as_object_mut()) {
             fields.insert(IMPORT.into(), import);
@@ -184,21 +188,24 @@ fn pack(content: &str, tia: &TiaService, old: Option<&Path>) -> Result<(Value, S
 
 /// The import `id` as it stands in a project file.
 fn import_in(path: &Path, id: &str) -> Option<Value> {
-    let mut project: Value = serde_json::from_str(&read(path).ok()?).ok()?;
+    import_of(serde_json::from_str(&read(path).ok()?).ok()?, id)
+}
+
+pub(crate) fn import_of(mut project: Value, id: &str) -> Option<Value> {
     let import = project.as_object_mut()?.remove(IMPORT)?;
     (field(&import, "id") == id).then_some(import)
 }
 
 /// What was taken out of a project file.
-struct Unpacked {
-    project: Value,
-    json: String,
+pub(crate) struct Unpacked {
+    pub project: Value,
+    pub json: String,
     /// Why the import from TIA Portal in the file could not be used.
-    problem: Option<String>,
+    pub problem: Option<String>,
 }
 
 /// Takes the import out of the file and keeps it where the application reads it.
-fn unpack(content: &str, tia: &TiaService) -> Result<Unpacked, String> {
+pub(crate) fn unpack(content: &str, tia: &TiaService) -> Result<Unpacked, String> {
     let mut project: Value = serde_json::from_str(content).map_err(text)?;
     let import = project.as_object_mut().and_then(|p| p.remove(IMPORT));
     let problem = import.and_then(|import| {
@@ -346,7 +353,7 @@ pub async fn save<R: Runtime>(
     let folder = data_folder(app)?;
     let known: Value = serde_json::from_str(content).map_err(text)?;
     let known = app.state::<Files>().path_of(&folder, field(&known, "id"));
-    let (project, content) = pack(content, tia, known.as_deref())?;
+    let (project, content) = pack(content, tia, |id| import_in(known.as_deref()?, id))?;
     let (name, id) = (field(&project, "name"), field(&project, "id"));
     let path = match (known, ask) {
         (Some(path), Ask::IfNew | Ask::Never) => path,
@@ -516,16 +523,16 @@ mod tests {
         let project = json!({"id": "p1", "name": "Moj", "programs": [
             {"kind": "main", "program": {"metadata": {MIRROR: id}}}
         ]});
-        let (_, content) = pack(&project.to_string(), &one, None).unwrap();
+        let (_, content) = pack(&project.to_string(), &one, |_| None).unwrap();
         let file = here.join("Moj.plcproj");
         write(&file, &content).unwrap();
 
         let two = service(&there);
         assert!(two.mirror_index(&id).is_err());
         // Not known here yet: the file keeps its import even when it is saved.
-        let (_, again) = pack(&project.to_string(), &two, Some(&file)).unwrap();
+        let (_, again) = pack(&project.to_string(), &two, |id| import_in(&file, id)).unwrap();
         assert_eq!(again, content);
-        let (_, without) = pack(&project.to_string(), &two, None).unwrap();
+        let (_, without) = pack(&project.to_string(), &two, |_| None).unwrap();
         assert!(!without.contains(IMPORT));
         let unpacked = unpack(&read(&file).unwrap(), &two).unwrap();
         assert_eq!(unpacked.project, project);

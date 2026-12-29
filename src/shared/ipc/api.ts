@@ -7,6 +7,20 @@
  */
 import { invoke } from "./invoke";
 import type { BlockDraft, EditedBlock } from "../types/mirror";
+import type {
+  GithubAccount,
+  GithubBranch,
+  GithubChange,
+  GithubCompared,
+  GithubPage,
+  GithubPoint,
+  GithubProject,
+  GithubPulled,
+  GithubRepository,
+  GithubSide,
+  GithubStatus,
+  GithubVersion,
+} from "../types/github";
 import type { PlantPicture, PlantPlan, PlantProblem, PlantSet } from "../types/plant";
 import type {
   S7Action,
@@ -171,6 +185,34 @@ export const api = {
   openProjectFile: (path: string | null) => invoke<{ path: string; json: string; import_problem?: string | null } | null>("open_project_file", { path }),
   writeProjectFile: (json: string, ask: "always" | "if_new" | "never") =>
     invoke<string | null>("write_project_file", { json, ask }),
+  /** GitHub: errors are single words, which `features/github/words.ts` explains. */
+  githubStatus: (json: string | null) => invoke<GithubStatus>("github_status", { json }),
+  githubSignIn: (token: string) => invoke<GithubAccount>("github_sign_in", { token }),
+  githubSignInTool: () => invoke<GithubAccount>("github_sign_in_tool"),
+  githubDevice: () => invoke<{ code: string; expires_in: number }>("github_device"),
+  githubDeviceDone: () => invoke<GithubAccount>("github_device_done"),
+  githubDeviceStop: () => invoke<null>("github_device_stop"),
+  githubSignOut: () => invoke<null>("github_sign_out"),
+  githubRepositories: () => invoke<GithubRepository[]>("github_repositories"),
+  githubCreate: (json: string, name: string, description: string, isPrivate: boolean) =>
+    invoke<string>("github_create", { json, name, description, private: isPrivate }),
+  githubConnect: (json: string, name: string) => invoke<null>("github_connect", { json, name }),
+  githubCommit: (json: string, message: string) => invoke<string>("github_commit", { json, message }),
+  githubPush: (project: string) => invoke<null>("github_push", { project }),
+  githubFetch: (project: string) => invoke<null>("github_fetch", { project }),
+  githubMerge: (json: string, choices: Record<string, GithubSide>, message: string) =>
+    invoke<GithubPulled>("github_merge", { json, choices, message }),
+  githubAccept: (project: string, version: string) => invoke<null>("github_accept", { project, version }),
+  githubHistory: (project: string, skip: number, count: number) =>
+    invoke<GithubVersion[]>("github_history", { project, skip, count }),
+  githubChanges: (project: string, version: string) => invoke<GithubChange[]>("github_changes", { project, version }),
+  githubBranches: (project: string) => invoke<GithubBranch[]>("github_branches", { project }),
+  githubCompare: (json: string, from: GithubPoint, to: GithubPoint) => invoke<GithubCompared>("github_compare", { json, from, to }),
+  githubVersion: (project: string, version: string) => invoke<GithubProject>("github_version", { project, version }),
+  githubArrive: (name: string) => invoke<GithubProject>("github_arrive", { name }),
+  githubArrived: (project: string) => invoke<null>("github_arrived", { project }),
+  githubUnlink: (project: string) => invoke<null>("github_unlink", { project }),
+  githubPage: (page: GithubPage) => invoke<null>("github_page", { page }),
   saveProject: (json: string) => invoke<string>("save_project_file", { json }),
   loadSavedProject: () => invoke<string | null>("load_project_file"),
   saveWorkspace: (json: string) => invoke<string>("save_workspace_file", { json }),

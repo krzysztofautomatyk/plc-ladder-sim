@@ -12,6 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { hardToReadInProject } from "./e2e-contrast.mjs";
+import { checkGithub } from "./e2e-github.mjs";
 import { checkShortcuts } from "./e2e-shortcuts.mjs";
 import { checkFormats, checkStep7 } from "./e2e-step7.mjs";
 
@@ -561,9 +562,7 @@ try {
   check((await drop.getAttribute("aria-label")) === "Communication", "the right arrow goes to the next menu");
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await checkShortcuts(page, check);
-  await checkFormats(page, check);
-  await checkStep7(page, check);
+  for (const part of [checkShortcuts, checkFormats, checkGithub, checkStep7]) await part(page, check);
 
   // ── Result ───────────────────────────────────────────────────────────────
   if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);

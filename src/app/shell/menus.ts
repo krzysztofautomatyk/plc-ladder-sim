@@ -78,6 +78,7 @@ function file(): MenuSection[] {
         saveAs(),
       ],
     },
+    { items: [{ ...item("github"), label: t("GitHub: wersje i wysyłanie…") }] },
     { title: t("Ostatnie projekty"), items: recent },
     { items: [{ label: t("Close Project"), icon: "x", run: () => plc.closeProject() }] },
     { items: [forAi()] },

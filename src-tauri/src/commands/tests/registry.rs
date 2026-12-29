@@ -46,7 +46,31 @@ const STATE_CHANGING: [&str; 40] = [
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 108] = [
+const OTHER: [&str; 132] = [
+    "github_status",
+    "github_sign_in",
+    "github_sign_in_tool",
+    "github_device",
+    "github_device_done",
+    "github_device_stop",
+    "github_sign_out",
+    "github_repositories",
+    "github_create",
+    "github_connect",
+    "github_commit",
+    "github_push",
+    "github_fetch",
+    "github_merge",
+    "github_accept",
+    "github_history",
+    "github_changes",
+    "github_branches",
+    "github_compare",
+    "github_version",
+    "github_arrive",
+    "github_arrived",
+    "github_unlink",
+    "github_page",
     "s7_apply_set",
     "s7_set_back",
     "s7_set_approved",
@@ -178,6 +202,7 @@ fn every_registered_command_is_sorted() {
         .map(|element| {
             let name = element.strip_prefix("tia::").unwrap_or(element);
             let name = name.strip_prefix("s7::").unwrap_or(name);
+            let name = name.strip_prefix("github::").unwrap_or(name);
             name.strip_prefix("commands::").unwrap_or_else(|| {
                 panic!("`{element}` in generate_handler! is not a plain `commands::name`")
             })

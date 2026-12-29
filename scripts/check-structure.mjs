@@ -18,6 +18,7 @@ const IMPORTED_PROJECT = ["mirror", "step7", "sim7", "hmi", "tia", "export"]; //
 export const FEATURE_EDGES = {
   diagnostics: ["audit"],
   export: IMPORTED_PROJECT,
+  github: ["ladder", "projects"],
   hmi: IMPORTED_PROJECT,
   ladder: ["symbols", "watch"],
   mcp: ["ladder", "modbus", "mirror", "sim7"],

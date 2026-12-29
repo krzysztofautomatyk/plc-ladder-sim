@@ -34,6 +34,7 @@ export const DEFAULTS = {
   map: mod("K", true),
   diagnostics: mod("G", true),
   transfer: mod("X", true),
+  github: mod("H", true),
   // Loads another project, so it has no key that could be pressed by mistake.
   demo: none,
   help: { mac: ["F1"], windows: ["F1"], linux: ["F1"] },

@@ -5,6 +5,7 @@
   import NumberInput from "../../shared/components/NumberInput.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
+  import { github } from "../../features/github/github.svelte";
   import { projectFiles } from "../../features/projects/projectFiles.svelte";
   import { shell } from "./shell.svelte";
 
@@ -61,6 +62,11 @@
     <span class="status-dot" class:green={shell.mcpRunning} class:amber={shell.mcpWaiting}></span>
     {t("MCP AI: {0}", shell.mcpRunning ? t("Active") : t("Inactive"))}
   </span>
+  {#if github.link}
+    <button type="button" class="status-item status-link" title={github.link.full_name} onclick={() => plc.setView("github")}>
+      <Icon name="github" size={12} /> <span class="status-label">GitHub:</span> {github.summary}
+    </button>
+  {/if}
   <span class="status-item" title={projectFiles.pathOf(plc.activeProjectId) || plc.savedProjectPath || t("Project save state")}>
     {#if shell.dirty}
       <span class="status-dot amber"></span> {savedLabel}
@@ -70,3 +76,16 @@
   </span>
   <span class="status-item clock">{clockText(clockNow)}</span>
 </footer>
+
+<style>
+  .status-link {
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  .status-link:hover {
+    text-decoration: underline;
+  }
+</style>

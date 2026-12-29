@@ -5,6 +5,7 @@
   import { plc } from "../../shared/stores/plc.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import MirrorTree from "../../features/mirror/MirrorTree.svelte";
+  import { github } from "../../features/github/github.svelte";
   import { mirror } from "../../features/mirror/mirror.svelte";
   import { navLayout } from "./navLayout.svelte";
   import ProjectTree from "../../features/siemens/ProjectTree.svelte";
@@ -257,6 +258,16 @@
         {/if}
 
         <div class="nav-items nav-bottom-items">
+          <button
+            type="button"
+            class="nav-item"
+            class:active={plc.view === "github"}
+            title={github.summary ? t("GitHub: {0}", github.summary) : t("Wyślij projekt na GitHub i śledź zmiany")}
+            onclick={() => plc.setView("github")}
+          >
+            <span class="nav-ico"><Icon name="github" size={16} /></span>
+            <span class="nav-label">GitHub</span>
+          </button>
           {#if siemens}
             <button
               type="button"

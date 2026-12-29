@@ -1,3 +1,11 @@
+<script lang="ts" module>
+  /** What a comparison of two versions says about an element. */
+  export interface ElementMark {
+    kind: "added" | "removed" | "changed" | "moved";
+    text: string;
+  }
+</script>
+
 <script lang="ts">
   /**
    * One instruction on the diagram: labels, glyph from the registry, selection and
@@ -30,6 +38,7 @@
     forced?: boolean;
     /** Faults found while editing. */
     issues?: string[];
+    mark?: ElementMark;
     /** Where a dragged element would go; "none" refuses it here. */
     slots?: CellSlots | "none";
     onSimulate?: () => void;
@@ -46,11 +55,13 @@
     simulation = false,
     forced = false,
     issues = [],
+    mark,
     slots,
     onSimulate,
     onReleaseForce,
   }: Props = $props();
 
+  const MARKS = { added: "+", removed: "−", changed: "~", moved: "↔" };
   const entry = $derived(getRegistryEntry(element.type));
   const def = $derived(entry.def);
   const Glyph = $derived(entry.Glyph);
@@ -194,6 +205,9 @@
       }}>F</button
     >
   {/if}
+  {#if mark}
+    <span class="mark {mark.kind}" role="img" title={mark.text} aria-label={mark.text}>{MARKS[mark.kind]}</span>
+  {/if}
   {#if issues.length}
     <span class="issue" role="img" title={issues.join("\n")} aria-label={issues.join(" ")}>!</span>
   {/if}
@@ -329,6 +343,48 @@
   }
   .force-badge:hover {
     filter: brightness(1.1);
+  }
+  /* A comparison of two versions; the sign says the same as the colour. */
+  .mark {
+    position: absolute;
+    left: 1px;
+    bottom: 1px;
+    z-index: 9;
+    width: 16px;
+    height: 16px;
+    background: var(--mark);
+    color: var(--bg-card);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+    cursor: help;
+  }
+  .mark.added {
+    --mark: var(--green-text);
+  }
+  .mark.removed {
+    --mark: var(--red-text);
+  }
+  .mark.changed,
+  .mark.moved {
+    --mark: var(--amber-text);
+  }
+  .cell:has(> .mark.added) {
+    background: color-mix(in srgb, var(--green) 24%, transparent);
+    box-shadow: inset 0 0 0 2px var(--green-text);
+  }
+  .cell:has(> .mark.removed) {
+    background: color-mix(in srgb, var(--red) 22%, transparent);
+    box-shadow: inset 0 0 0 2px var(--red-text);
+  }
+  .cell:has(> .mark.changed) {
+    background: color-mix(in srgb, var(--amber) 28%, transparent);
+    box-shadow: inset 0 0 0 2px var(--amber-text);
+  }
+  .cell:has(> .mark.moved) {
+    box-shadow: inset 0 0 0 2px var(--amber-text);
   }
   .issue {
     position: absolute;

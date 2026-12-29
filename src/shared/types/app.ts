@@ -28,6 +28,7 @@ export type AppView =
   | "modbus"
   | "regmap"
   | "mcp"
+  | "github"
   | "tia"
   | "db"
   | "mirror"

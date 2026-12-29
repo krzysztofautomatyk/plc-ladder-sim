@@ -21,4 +21,13 @@ ignore = [
     #   different format would invalidate existing audit trails.
     # Review: when the audit trail format changes, or if a vulnerability appears.
     "RUSTSEC-2026-0543",
+
+    # git2 0.21.0, unsound, direct dependency.
+    # Fix: 0.22.0. There macOS takes OpenSSL of the computer that builds, and the
+    #   application would not start on a computer without it.
+    # Reason: only `DiffBinaryFile::data()` is affected. src/github makes no diff
+    #   with git2; it compares projects itself.
+    # Review: when git2 can use the TLS of macOS again, or OpenSSL is built in, or
+    #   if a vulnerability appears.
+    "RUSTSEC-2026-0706",
 ]

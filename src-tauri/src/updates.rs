@@ -1,6 +1,6 @@
 //! Updates from the GitHub releases of the project: check, download and install.
 //!
-//! The only code that talks to the network on its own. A package is used only
+//! The only code that talks to the network on its own; `github.rs` does it when the user asks. A package is used only
 //! when its signature matches the public key in `tauri.conf.json`; the updater
 //! plugin checks that while it downloads. Nothing is installed without a
 //! command from the window.

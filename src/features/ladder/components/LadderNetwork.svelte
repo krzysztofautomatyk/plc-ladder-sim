@@ -17,7 +17,7 @@
     Rung as RungType,
   } from "../../../shared/types";
   import NetworkHeader from "./NetworkHeader.svelte";
-  import LadderElementHost from "./LadderElementHost.svelte";
+  import LadderElementHost, { type ElementMark } from "./LadderElementHost.svelte";
   import { elementIsForced } from "../../../shared/ladder/simulation";
   import { seriesPowerIn, seriesPowerOut, splitRungElements } from "../../../shared/ladder/ladderLayout";
   import { ladder } from "../lib/ladderEditing.svelte";
@@ -43,6 +43,10 @@
     /** Simulation mode: read-only program, clicks force values. */
     simulation?: boolean;
     forces?: ForceRecord[];
+    /** Coloured elements of a comparison, by their ids. */
+    marks?: ReadonlyMap<string, ElementMark>;
+    /** Of the program that this network belongs to, when it is not the one in the editor. */
+    metadata?: Record<string, string>;
     onSimulateElement?: (el: LadderElement) => void;
     onReleaseElementForce?: (el: LadderElement) => void;
     onComment?: (c: string) => void;
@@ -66,6 +70,8 @@
     editable = false,
     simulation = false,
     forces = [],
+    marks,
+    metadata,
     onSimulateElement,
     onReleaseElementForce,
     onComment,
@@ -85,7 +91,7 @@
   const split = $derived(splitRungElements(rung.elements ?? []));
   const empty = $derived(split.left.length + split.right.length + or.length === 0);
   /** TIA Portal has something here that the editor cannot draw. */
-  const keptFromTia = $derived(!!plc.program.metadata?.[`tia:net:${rung.id}`]);
+  const keptFromTia = $derived(!!(metadata ?? plc.program.metadata)?.[`tia:net:${rung.id}`]);
   const all = $derived(rungElements(rung));
   const anyActive = $derived(all.some((e) => isElementActive(e.id)));
   const troubles = $derived([
@@ -180,6 +186,7 @@
     {simulation}
     forced={elementIsForced(el, forces)}
     issues={issues.get(el.id)}
+    mark={marks?.get(el.id)}
     slots={slotsFor(el, place)}
     onSimulate={() => onSimulateElement?.(el)}
     onReleaseForce={() => onReleaseElementForce?.(el)}

@@ -13,6 +13,7 @@ export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Pr
         const answer = (await import("./mockTia")).mockTia(cmd, args);
         if (answer) return answer as CommandResult<T>;
       }
+      if (cmd.startsWith("github_")) return (await import("./mockGithub")).mockGithub(cmd, args) as CommandResult<T>;
       return mockInvoke<T>(cmd, args);
     }
     return await tauriInvoke<CommandResult<T>>(cmd, args);

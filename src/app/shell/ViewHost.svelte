@@ -26,6 +26,7 @@
     mirror: () => import("../../features/mirror/MirrorView.svelte"),
     mcp: () => import("../../features/mcp/McpView.svelte"),
     tia: () => import("../../features/tia/TiaView.svelte"),
+    github: () => import("../../features/github/GithubView.svelte"),
     math: () => import("../../features/docs/MathHelpView.svelte"),
   };
 </script>

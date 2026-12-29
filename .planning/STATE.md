@@ -170,6 +170,7 @@ Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 | 261229-crb | Wygląd według IBM Carbon: motywy Gray 10 i Gray 100, ikony, IBM Plex, wspólne klasy | 2026-12-29 | — | [261229-crb-ibm-carbon](./quick/261229-crb-ibm-carbon/) |
 | 261229-qak | Szybkie ikony zamiast logo i paska, skróty dla trzech systemów, czytelność | 2026-12-29 | — | [261229-qak-szybkie-ikony-i-skroty](./quick/261229-qak-szybkie-ikony-i-skroty/) |
 | 261229-s7e | Edytory bloków Siemens jak w TIA Portal na osobnej ścieżce, wartości dec/hex/bin, nic nie otwiera się samo | 2026-12-29 | — | [261229-s7e-edytor-siemens](./quick/261229-s7e-edytor-siemens/) |
+| 261229-ghb | Projekty na GitHubie: publikacja, wersje, wysyłanie, pobieranie, łączenie zmian, historia, wizualna porównywarka gałęzi i wersji | 2026-12-29 | — | [261229-ghb-github](./quick/261229-ghb-github/) |
 
 ### Roadmap Evolution
 

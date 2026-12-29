@@ -67,10 +67,14 @@ fn address(link: ProjectLink) -> String {
 }
 
 pub fn open_link(link: ProjectLink) -> Result<(), String> {
-    let address = address(link);
+    open_page(&address(link))
+}
+
+/// Shows a page in the browser. Only for an address that the application has made itself.
+pub fn open_page(address: &str) -> Result<(), String> {
     let mut command = if cfg!(windows) {
         let mut command = Command::new("rundll32");
-        command.args(["url.dll,FileProtocolHandler", &address]);
+        command.args(["url.dll,FileProtocolHandler", address]);
         command
     } else {
         let mut command = Command::new(if cfg!(target_os = "macos") {
@@ -78,7 +82,7 @@ pub fn open_link(link: ProjectLink) -> Result<(), String> {
         } else {
             "xdg-open"
         });
-        command.arg(&address);
+        command.arg(address);
         command
     };
     run(&mut command)

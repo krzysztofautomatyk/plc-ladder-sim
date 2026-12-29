@@ -16,6 +16,7 @@ import * as sim7 from "./sim7";
 import * as hmi from "./hmi";
 import * as tia from "./tia";
 import * as mirror from "./mirror";
+import * as github from "./github";
 
 type Book = Record<string, string>;
 export const areas: Record<string, { english?: Book; polish?: Book }> = {
@@ -33,6 +34,7 @@ export const areas: Record<string, { english?: Book; polish?: Book }> = {
   hmi,
   tia,
   mirror,
+  github,
 };
 
 const join = (side: "english" | "polish"): Book => Object.assign({}, ...Object.values(areas).map((area) => area[side]));

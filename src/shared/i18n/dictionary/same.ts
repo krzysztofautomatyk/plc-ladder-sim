@@ -16,6 +16,7 @@ export const same: string[] = [
   "{0} ms",
   "Modbus TCP: {0}",
   "MCP AI: {0}",
+  "GitHub: {0}",
   "Watch / Force",
   "ms",
   "MCP AI",

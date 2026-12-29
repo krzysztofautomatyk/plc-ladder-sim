@@ -43,6 +43,7 @@ app  ──▶  features  ──▶  shared
 | `docs/` | help for the instructions |
 | `exercises/` | tasks with an automatic check; the tasks are in `exercises.json` |
 | `export/` | the program as text for an AI chat |
+| `github/` | the project on GitHub: signing in, versions, sending, fetching, history; `compare/`: two branches or versions side by side ([page](GITHUB.md)) |
 | `hmi/` | 2D visualization: `drawing/` shows it, `editor/` changes it |
 | `ladder/` | LAD editor: `components/` draws, `lib/editing/` is what the user does |
 | `mcp/` | MCP server: clients, proposals, instructions for them |
@@ -85,7 +86,7 @@ fails when one path imports another.
 | --- | --- |
 | `components/` | `Button`, `FileButton`, `Tabs`, `Field`, dialog, menu, icon, number field; `icons/` is generated from IBM Carbon |
 | `i18n/` | Polish and English ([README](../src/shared/i18n/README.md)) |
-| `ipc/` | `api.ts` has one function for each command, `events.ts` the events, `mock.ts` the stand-in for the browser, `mockTia.ts` the S7 example in it |
+| `ipc/` | `api.ts` has one function for each command, `events.ts` the events, `mock.ts` the stand-in for the browser, `mockTia.ts` the S7 example in it, `mockGithub.ts` a repository in it |
 | `ladder/` | rules of LAD without a window: `elements/`, `address/`, editing, checks ([README](../src/shared/ladder/README.md)) |
 | `lib/` | small helpers without a subject of their own |
 | `project/` | programs, blocks and Watch tables as data |
@@ -106,6 +107,7 @@ fails when one path imports another.
 | `s7/` | the simulated CPU of Siemens ([README](../src-tauri/src/s7/README.md)) |
 | `tia/` | SimaticML and TIA Portal; `write/` makes files of changed S7 blocks ([README](../src-tauri/src/tia/README.md)) |
 | `industrial_mcp/` | MCP server for AI clients ([README](../src-tauri/src/industrial_mcp/README.md)) |
+| `github.rs` | projects on GitHub; the parts are listed in [GITHUB.md](GITHUB.md) |
 | `audit.rs` | hash chain of actions |
 | `storage.rs` | files that survive a crash: every save goes through it |
 | `files.rs` | project files and the list of recent ones |

@@ -17,7 +17,7 @@ vi.mock("../../shared/ipc/api", async (original) => {
 import { dialogs } from "../../shared/stores/dialogs.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
 import { savedFile } from "../../shared/stores/savedFile.svelte";
-import { saveProjectAsNow, saveProjectNow } from "./projectActions";
+import { saveProjectAsNow, saveProjectNow, saveProjectQuietly } from "./projectActions";
 import { projectFiles } from "./projectFiles.svelte";
 
 const recent = (id: string, path: string): RecentFile => ({ id, path, name: "Moj", kind: "project", at: "", found: true });
@@ -41,6 +41,12 @@ describe("saving", () => {
     expect(savedFile.title).toBe("Projekt zapisany");
     expect(await saveProjectAsNow()).toBe(true);
     expect(backend.writeProjectFile.mock.calls[1]![1]).toBe("always");
+  });
+
+  it("asks for no place when another step only needs the project saved", async () => {
+    expect(await saveProjectQuietly()).toBe(true);
+    expect(backend.saveProject).toHaveBeenCalled();
+    expect(backend.writeProjectFile.mock.calls[0]![1]).toBe("never");
   });
 
   it("keeps the project in the application when the user gives up or the disk refuses", async () => {

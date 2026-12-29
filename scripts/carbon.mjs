@@ -120,7 +120,7 @@ const ICONS = {
   refresh: "renew", clock: "time", terminal: "terminal", zap: "flash", pin: "pin", printer: "printer", lock: "locked",
   maximize: "maximize", wifi: "wifi", layers: "layers", grid: "grid", "file-plus": "document--add", floppy: "save",
   "arrow-up": "arrow--up", "arrow-down": "arrow--down", monitor: "screen", sun: "sun", moon: "moon",
-  network: "network--4", keyboard: "keyboard",
+  network: "network--4", keyboard: "keyboard", github: "logo--github", compare: "compare",
 };
 
 /** All icons are drawn on 32 x 32; circles and the like become part of the markup. */

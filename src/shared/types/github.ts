@@ -1,0 +1,111 @@
+/** Projects on GitHub; mirrors `src-tauri/src/github`. */
+export type GithubKind = "added" | "removed" | "changed";
+export type GithubArea = "program" | "tag" | "watch" | "modbus" | "memory" | "import" | "project";
+export type GithubSide = "ours" | "theirs";
+
+export interface GithubAccount {
+  id: number;
+  login: string;
+  name: string | null;
+}
+
+/** One network as text, before and after. */
+export interface GithubNetwork {
+  number: number;
+  kind: GithubKind;
+  before: string;
+  after: string;
+}
+
+export interface GithubChange {
+  area: GithubArea;
+  kind: GithubKind;
+  /** Of a program, tag or table; elsewhere the name of the field. */
+  name: string;
+  networks: GithubNetwork[];
+}
+
+export interface GithubVersion {
+  id: string;
+  title: string;
+  text: string;
+  author: string;
+  at: string;
+  merge: boolean;
+  /** The version before it; of a join the side that was here. */
+  parent: string | null;
+  /** Not on GitHub yet. */
+  unsent: boolean;
+  /** On GitHub, but not taken over yet. */
+  incoming: boolean;
+}
+
+/** A branch on GitHub, as it was when it was last looked at. */
+export interface GithubBranch {
+  name: string;
+  /** The one that this project is sent to. */
+  own: boolean;
+  last: GithubVersion;
+}
+
+/** One side of a comparison. */
+export type GithubPoint = { kind: "now" } | { kind: "version"; id: string } | { kind: "nothing" };
+
+export interface GithubCompared {
+  before: unknown;
+  after: unknown;
+  changes: GithubChange[];
+}
+
+export interface GithubLink {
+  full_name: string;
+  branch: string;
+  changes: GithubChange[];
+  ahead: number;
+  behind: number;
+  last: GithubVersion | null;
+  import_missing: boolean;
+}
+
+export interface GithubStatus {
+  account: GithubAccount | null;
+  /** Whether signing in through the browser, and with GitHub CLI, is possible. */
+  browser: boolean;
+  tool: boolean;
+  link: GithubLink | null;
+}
+
+export interface GithubRepository {
+  full_name: string;
+  private: boolean;
+  description: string | null;
+  pushed_at: string | null;
+}
+
+export interface GithubProject {
+  json: string;
+  id: string;
+  name: string;
+  /** This project has a history on this computer already. */
+  linked: boolean;
+  import_problem: string | null;
+}
+
+export interface GithubConflict {
+  key: string;
+  area: GithubArea;
+  name: string;
+  ours: GithubKind;
+  theirs: GithubKind;
+}
+
+export type GithubPulled =
+  | { kind: "up_to_date" }
+  | { kind: "conflicts"; conflicts: GithubConflict[] }
+  | { kind: "ready"; version: string; project: GithubProject; renamed: string[] };
+
+export type GithubPage =
+  | { kind: "project"; project: string }
+  | { kind: "version"; project: string; version: string }
+  | { kind: "new_token" }
+  | { kind: "device" };
