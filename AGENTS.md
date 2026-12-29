@@ -41,6 +41,7 @@ npm run check          # svelte-check — must be 0 errors / 0 warnings
 npm run test           # Vitest unit tests
 npm run structure      # file size, direction of imports, paths in the documentation
 npm run test:e2e       # the built window in Chrome, with the mock backend
+npm run carbon         # writes the theme colours and icons from the packages of IBM Carbon
 npm run tauri:dev      # full desktop app (needs Rust + Tauri system deps, see docs/SETUP.md)
 ```
 
@@ -66,18 +67,24 @@ cargo fmt --all -- --check
 2. **Security defaults are intentional:** Modbus binds to localhost and writes are
    disabled until enabled; minimal Tauri capabilities; CSP set; audit chain restored
    and verified on startup. Don't regress these.
-3. **Instruction packages:** one folder per IEC instruction under
+3. **Look:** IBM Carbon, Gray 10 (light) and Gray 100 (dark). Use the shared classes and the variables of
+   `src/app/styles/base.css`, never a colour in place; icons through `Icon.svelte`; `Button`, `Tabs`
+   and `Field` from `src/shared/components/`. It is a tool for work: data 14 px, no text under 12 px, no decoration and
+   no animation. The bar at the top has a quiet tone of its own (`--header-*`), so it stands apart from the
+   work below. Own components only for what Carbon does not have: LAD, schematics, visualization.
+   A shortcut is a command of `src/app/shell/commands.ts`, never a fixed key; show it with `keymap.hint(id)`.
+4. **Instruction packages:** one folder per IEC instruction under
    `src/shared/ladder/elements/`; glyphs are pure SVG (no store/click logic);
    register with one line in `_shared/registry.ts`.
-4. **Rung model:** `Rung.elements` is `RungNode[]` (elements + inline `parallel`
+5. **Rung model:** `Rung.elements` is `RungNode[]` (elements + inline `parallel`
    groups); edit via the pure helpers in `src/shared/ladder/ladderEdit.ts`. Coils
    only on the output rail. Per-element labels live in `program.metadata["lbl:<id>"]`.
-5. **No god files.** The limit is 600 lines, and a file is split by responsibility. `shared` imports no feature, and a
+6. **No god files.** The limit is 600 lines, and a file is split by responsibility. `shared` imports no feature, and a
    feature imports only those listed in `scripts/check-structure.mjs`.
-6. **Two languages.** Every text of the window goes through `t("…")` and has an entry in `src/shared/i18n/dictionary/`.
+7. **Two languages.** Every text of the window goes through `t("…")` and has an entry in `src/shared/i18n/dictionary/`.
    A test fails for a missing one.
-7. **Bytecode counts by position:** a new variant of `Instruction` goes to the end of the enum.
-8. Keep changes surgical and consistent with surrounding code; don't reformat unrelated
+8. **Bytecode counts by position:** a new variant of `Instruction` goes to the end of the enum.
+9. Keep changes surgical and consistent with surrounding code; don't reformat unrelated
    files (fmt/clippy/svelte-check own formatting).
 
 ## Reusable prompts

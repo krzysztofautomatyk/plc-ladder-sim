@@ -238,8 +238,8 @@ fn number(op: Op, num: Num, a: &V, b: &V) -> (V, bool) {
     (V::I(whole), over)
 }
 
-/// A line without its label and comment: instruction and operand.
-fn split(line: &str) -> (Option<&str>, &str, &str) {
+/// A line without its comment. Two strokes inside quotes begin none.
+fn code(line: &str) -> &str {
     let mut end = line.len();
     let mut quoted = None;
     let bytes = line.as_bytes();
@@ -254,7 +254,12 @@ fn split(line: &str) -> (Option<&str>, &str, &str) {
             _ => {}
         }
     }
-    let line = line.get(..end).unwrap_or_default().trim();
+    line.get(..end).unwrap_or_default().trim()
+}
+
+/// A line without its label and comment: instruction and operand.
+fn split(line: &str) -> (Option<&str>, &str, &str) {
+    let line = code(line);
     let label = line.split_once(':').filter(|(l, rest)| {
         !rest.starts_with('=')
             && !l.is_empty()

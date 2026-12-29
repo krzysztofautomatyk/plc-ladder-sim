@@ -117,13 +117,11 @@
     max-width: 100%;
   }
   .wf-cfg-label {
-    font-size: 9px;
+    font-size: 12px;
     color: var(--tia-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
   }
   .wf-config select {
-    font-size: 10px;
+    font-size: 14px;
     padding: 1px 2px;
     min-width: 0;
     max-width: min(110px, 100%);

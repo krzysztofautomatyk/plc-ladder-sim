@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Where the open block stands among the calls: the way from above, who calls it and whom it calls. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { kindOf, labelOf, mirror } from "../mirror.svelte";
@@ -35,15 +36,15 @@
 />
 
 <nav class="way" aria-label={t("Hierarchia wywołań")}>
-  <button type="button" class="tia-btn" disabled={!mirror.past.length} title={t("Wstecz (Alt+←)")} aria-label={t("Wstecz")} onclick={() => mirror.travel(true)}>
-    <Icon name="chevron-left" size={13} />
-  </button>
-  <button type="button" class="tia-btn" disabled={!mirror.future.length} title={t("Dalej (Alt+→)")} aria-label={t("Dalej")} onclick={() => mirror.travel(false)}>
-    <Icon name="chevron-right" size={13} />
-  </button>
-  <button type="button" class="tia-btn" disabled={!mirror.way.length} title={t("Do bloku, który wywołuje ten")} onclick={() => void mirror.leave()}>
-    <Icon name="arrow-up" size={13} /> {t("W górę")}
-  </button>
+  <Button disabled={!mirror.past.length} title={t("Wstecz (Alt+←)")} aria-label={t("Wstecz")} onclick={() => mirror.travel(true)}>
+    <Icon name="chevron-left" size={16} />
+  </Button>
+  <Button disabled={!mirror.future.length} title={t("Dalej (Alt+→)")} aria-label={t("Dalej")} onclick={() => mirror.travel(false)}>
+    <Icon name="chevron-right" size={16} />
+  </Button>
+  <Button disabled={!mirror.way.length} title={t("Do bloku, który wywołuje ten")} onclick={() => void mirror.leave()}>
+    <Icon name="arrow-up" size={16} /> {t("W górę")}
+  </Button>
   <ol>
     {#each mirror.way as step, i (i)}
       {@const above = of(step.item)}
@@ -58,13 +59,13 @@
   </ol>
   {#if up.length}
     <div class="menu">
-      <button type="button" class="tia-btn" aria-expanded={open === "up"} onclick={() => (open = open === "up" ? "" : "up")}>{t("Wywoływany przez ({0})", up.length)}</button>
+      <Button aria-expanded={open === "up"} onclick={() => (open = open === "up" ? "" : "up")}>{t("Wywoływany przez ({0})", up.length)}</Button>
       {#if open === "up"}<div class="list">{#each up as c, i (i)}{@render call(c, c.from, () => void mirror.rise(c))}{/each}</div>{/if}
     </div>
   {/if}
   {#if down.length}
     <div class="menu">
-      <button type="button" class="tia-btn" aria-expanded={open === "down"} onclick={() => (open = open === "down" ? "" : "down")}>{t("Wywołuje ({0})", down.length)}</button>
+      <Button aria-expanded={open === "down"} onclick={() => (open = open === "down" ? "" : "down")}>{t("Wywołuje ({0})", down.length)}</Button>
       {#if open === "down"}<div class="list">{#each down as c, i (i)}{@render call(c, c.to, () => void mirror.enter(c))}{/each}</div>{/if}
     </div>
   {/if}
@@ -82,7 +83,7 @@
     padding: 6px 16px;
     background: var(--bg-chrome);
     border-bottom: 1px solid var(--border);
-    font-size: 12px;
+    font-size: 14px;
   }
   ol {
     flex: 1;
@@ -121,7 +122,6 @@
     padding: 4px;
     background: var(--bg-card);
     border: 1px solid var(--border-strong);
-    border-radius: 8px;
     box-shadow: var(--shadow-lg);
   }
   .row {
@@ -131,7 +131,6 @@
     width: 100%;
     padding: 5px 8px;
     border: 0;
-    border-radius: 5px;
     background: none;
     color: inherit;
     font: inherit;
@@ -147,7 +146,6 @@
   .dot {
     width: 9px;
     height: 9px;
-    border-radius: 2px;
     background: currentColor;
   }
 </style>

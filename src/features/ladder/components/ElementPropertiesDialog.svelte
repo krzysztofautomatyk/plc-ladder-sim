@@ -4,6 +4,8 @@
    * address or the name of a tag and is checked while it is typed. The rules are
    * the same as for typing on the diagram: `elementFields`.
    */
+  import Field from "../../../shared/components/Field.svelte";
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { untrack } from "svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
@@ -185,28 +187,26 @@
   {/if}
 
   {#each numberChoices as choice (choice.key)}
-    <div class="field">
-      <label for="{uid}-{choice.key}">{choice.label}</label>
-      <div>
+    <Field beside label={choice.label} hint={NUM_TYPE_HELP()[choice.value]}>
+      {#snippet children(id, describedby)}
         <select
-          id="{uid}-{choice.key}"
+          {id}
+          aria-describedby={describedby}
           value={choice.value}
           onchange={(e) => setNumberType(choice.key, e.currentTarget.value as NumType)}
         >
           {#each NUM_TYPES as type (type)}<option value={type}>{NUM_NAMES[type]}</option>{/each}
         </select>
-        <small>{NUM_TYPE_HELP()[choice.value]}</small>
-      </div>
-    </div>
+      {/snippet}
+    </Field>
   {/each}
 
   {#each fields as f, i (f.key)}
     {@const error = errorOf(f)}
-    <div class="field">
-      <label for="{uid}-{f.key}">{f.label}</label>
-      <div>
+    <Field beside id="{uid}-{f.key}" label={f.label} {error} hint={meaning(f)}>
+      {#snippet children(id, describedby)}
         <ValueInput
-          id="{uid}-{f.key}"
+          {id}
           bind:value={
             () => texts[f.key] ?? "",
             (v) => {
@@ -221,24 +221,21 @@
           label={f.label}
           autofocus={i === 0}
           invalid={!!error}
-          describedBy="{uid}-{f.key}-note"
+          describedBy={describedby}
           onblur={() => (refused[f.key] = "")}
           onRefuse={(text) => (refused[f.key] = refusal(draft, f.key, text, ladder.fieldContext()))}
           placeholder={f.optional ? t("puste") : ""}
         />
-        <small id="{uid}-{f.key}-note" class:error={!!error}>{error || meaning(f)}</small>
-      </div>
-    </div>
+      {/snippet}
+    </Field>
   {/each}
 
   {#if draft.type !== "wire"}
-    <div class="field">
-      <label for="{uid}-caption">{t("Podpis")}</label>
-      <div>
-        <input id="{uid}-caption" type="text" maxlength="10" bind:value={caption} autocomplete="off" spellcheck="false" />
-        <small>{t("Do 10 znaków. Puste pole: nazwa tagu.")}</small>
-      </div>
-    </div>
+    <Field beside label={t("Podpis")} hint={t("Do 10 znaków. Puste pole: nazwa tagu.")}>
+      {#snippet children(id, describedby)}
+        <input {id} aria-describedby={describedby} type="text" maxlength="10" bind:value={caption} autocomplete="off" spellcheck="false" />
+      {/snippet}
+    </Field>
     <details>
       <summary>{t("Jak wpisać adres?")}</summary>
       <dl>
@@ -261,8 +258,8 @@
   {/if}
 
   {#snippet footer()}
-    <button type="button" class="tia-btn" onclick={onClose}>{t("Anuluj")}</button>
-    <button type="submit" class="tia-btn tia-btn-primary">{t("Zastosuj")}</button>
+    <Button onclick={onClose}>{t("Anuluj")}</Button>
+    <Button type="submit" kind="primary">{t("Zastosuj")}</Button>
   {/snippet}
 </Dialog>
 
@@ -279,7 +276,6 @@
     height: 44px;
     padding: 0;
     border: 1px solid var(--border);
-    border-radius: 8px;
     background: var(--bg-card);
     color: var(--text);
     cursor: pointer;
@@ -304,35 +300,6 @@
   .help {
     color: var(--text-muted);
   }
-  .field {
-    display: grid;
-    grid-template-columns: 116px 1fr;
-    gap: 12px;
-  }
-  .field label {
-    padding-top: 7px;
-    font-weight: 600;
-  }
-  .field select,
-  .field input {
-    width: 100%;
-    box-sizing: border-box;
-    min-height: 32px;
-    font-size: 13px;
-  }
-  small {
-    display: block;
-    margin-top: 4px;
-    font-size: 11.5px;
-    color: var(--text-muted);
-  }
-  small:empty {
-    display: none;
-  }
-  .error {
-    color: var(--red-text);
-    font-weight: 600;
-  }
   summary {
     cursor: pointer;
     color: var(--accent-text);
@@ -346,7 +313,7 @@
   }
   dt {
     font-family: var(--font-mono);
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-strong);
   }
   dd {

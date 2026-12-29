@@ -135,7 +135,6 @@
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
     z-index: 6;
-    box-shadow: var(--shadow-sm);
   }
   .grp {
     display: flex;
@@ -148,7 +147,7 @@
     border-right: 0;
   }
   .cap {
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 600;
     line-height: 1.2;
     color: var(--text-muted);
@@ -165,7 +164,6 @@
     height: 28px;
     padding: 0 6px;
     border: 1px solid var(--border);
-    border-radius: 5px;
     background: var(--bg-card);
     color: var(--text);
     cursor: pointer;
@@ -194,13 +192,12 @@
   }
   kbd {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: 12px;
     line-height: 1;
     color: var(--text-muted);
     background: var(--bg-card-2);
     border: 1px solid var(--border-subtle);
     border-bottom-width: 2px;
-    border-radius: 3px;
     padding: 1px 3px;
   }
   /* Little room: the groups lose their names, not their instructions. */
@@ -211,7 +208,7 @@
     }
   }
   .tool.txt {
-    font-size: 11.5px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
   }
 </style>

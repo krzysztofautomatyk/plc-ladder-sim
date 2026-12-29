@@ -3,6 +3,7 @@
   import ContextMenu from "../../shared/components/ContextMenu.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import type { MenuRequest } from "../../shared/components/menu";
+  import { onTabKey } from "../../shared/components/tabKeys";
   import { t } from "../../shared/i18n/index.svelte";
   import { tabOrder } from "./tabOrder.svelte";
   import { editorTabs, type TabItem } from "./tabs.svelte";
@@ -10,6 +11,9 @@
   let menu = $state.raw<MenuRequest | null>(null);
   let draggedTab = $state("");
   let dropAt = $state<{ key: string; behind: boolean } | null>(null);
+
+  /** The tab that Tab stops at: the open one, or the first when the view has no tab. */
+  const stop = $derived(editorTabs.list.find((tab) => editorTabs.isActive(tab)) ?? editorTabs.list[0]);
 
   function showMenu(e: MouseEvent, tab: TabItem) {
     e.preventDefault();
@@ -37,6 +41,7 @@
   role="tablist"
   tabindex="-1"
   aria-label={t("Open editors")}
+  onkeydown={(e) => onTabKey(e, (i) => editorTabs.activate(editorTabs.list[i]!))}
   onwheel={(e) => {
     if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY;
   }}
@@ -63,7 +68,7 @@
         if (e.button === 1) editorTabs.close(e, tab);
       }}
       aria-selected={editorTabs.isActive(tab)}
-      tabindex="0"
+      tabindex={tab === stop ? 0 : -1}
       title={tab.label}
       onclick={() => editorTabs.activate(tab)}
       onkeydown={(e) => {
@@ -74,7 +79,7 @@
         }
       }}
     >
-      <span class="tab-ico"><Icon name={tab.icon} size={13} /></span>
+      <span class="tab-ico"><Icon name={tab.icon} size={16} /></span>
       <span class="tab-label">{tab.label}</span>
       {#if tab.dirty}<span class="tab-dot" title={t("Unsaved edits")}></span>{/if}
       {#if tabOrder.isPinned(tab.key)}
@@ -88,7 +93,7 @@
             tabOrder.pin(tab.key, false);
           }}
         >
-          <Icon name="pin" size={11} />
+          <Icon name="pin" size={12} />
         </button>
       {:else if tab.closable}
         <button
@@ -98,7 +103,7 @@
           title={t("Close {0}", tab.label)}
           onclick={(e) => editorTabs.close(e, tab)}
         >
-          <Icon name="x" size={11} />
+          <Icon name="x" size={12} />
         </button>
       {/if}
     </div>
@@ -110,7 +115,7 @@
     aria-label={t("New PLC program")}
     onclick={() => editorTabs.add()}
   >
-    <Icon name="plus" size={15} />
+    <Icon name="plus" size={16} />
   </button>
 </div>
 

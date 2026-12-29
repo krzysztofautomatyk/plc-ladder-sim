@@ -1,5 +1,6 @@
 <script lang="ts">
   /** What goes into the file for an AI chat. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
   import { labelOf, mirror } from "../mirror/mirror.svelte";
@@ -31,8 +32,8 @@
     <p class="warn">{t("Plik zawiera kod projektu. Po wysłaniu do AI w internecie opuszcza ten komputer, więc sprawdź, czy wolno Ci go udostępnić.")}</p>
     {#if exportAi.error}<p class="fault-banner" role="alert">{exportAi.error}</p>{/if}
     <p>
-      <button type="submit" class="tia-btn tia-btn-primary" disabled={exportAi.busy}>{exportAi.busy ? t("Przygotowuję…") : t("Zapisz plik")}</button>
-      <button type="button" class="tia-btn" onclick={() => (exportAi.open = false)}>{t("Anuluj")}</button>
+      <Button type="submit" kind="primary" disabled={exportAi.busy}>{exportAi.busy ? t("Przygotowuję…") : t("Zapisz plik")}</Button>
+      <Button onclick={() => (exportAi.open = false)}>{t("Anuluj")}</Button>
     </p>
   </form>
 </Dialog>

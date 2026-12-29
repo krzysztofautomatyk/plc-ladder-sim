@@ -62,7 +62,6 @@ describe("the Watch / Force table view", () => {
 
     const html = render(WatchForceView).body.replace(/<!--.*?-->/g, "");
 
-    expect(html).toContain("Watch / Force tables");
     expect(html).toContain("Moja tabela");
     expect(html).toContain("Sekcja operatora");
     expect(html).toContain("Start_PB");
@@ -86,7 +85,6 @@ describe("the Watch / Force table view", () => {
     expect(html).toContain("Przesuń wcześniej");
     expect(html).toContain("Przesuń później");
     expect(html).toContain("Dodaj kolor");
-    expect(html).toContain("Tryb edycji");
     expect(html).toContain("Edycja");
     expect(html).toContain("Praca");
     expect(html).toContain("Tryb zapisu bitu");

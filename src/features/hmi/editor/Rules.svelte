@@ -1,5 +1,6 @@
 <script lang="ts">
   /** What changes when: each rule has a condition, a layer and what that looks like meanwhile. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { colorOf } from "../hmi";
@@ -95,7 +96,7 @@
     </div>
   </fieldset>
 {/each}
-<button type="button" class="tia-btn" disabled={rules.length >= 40} onclick={add}><Icon name="plus" size={12} /> {t("Dodaj regułę{0}", layer ? t(" dla „{0}”", layer) : "")}</button>
+<Button disabled={rules.length >= 40} onclick={add}><Icon name="plus" size={12} /> {t("Dodaj regułę{0}", layer ? t(" dla „{0}”", layer) : "")}</Button>
 {#if rules.length > 1}<p>{t("Gdy pasuje kilka reguł, wygrywa ostatnia.")}</p>{/if}
 
 <style>
@@ -105,13 +106,12 @@
     margin: 0 0 8px;
     padding: 6px 8px 8px;
     border: 1px solid var(--border);
-    border-radius: 6px;
     background: var(--bg-card);
   }
   legend {
     padding: 0 4px;
     color: var(--text-muted);
-    font-size: 10.5px;
+    font-size: 12px;
   }
   .line {
     display: flex;
@@ -161,12 +161,12 @@
     border-radius: 999px;
     background: var(--bg-card-2);
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: 12px;
     cursor: pointer;
   }
   p {
     margin: 6px 0 0;
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: 12px;
   }
 </style>

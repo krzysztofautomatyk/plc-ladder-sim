@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Copies of the chosen networks, each on the next addresses. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { untrack } from "svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
@@ -94,8 +95,8 @@
   {/if}
 
   {#snippet footer()}
-    <button type="button" class="tia-btn" onclick={onClose}>{t("Anuluj")}</button>
-    <button type="submit" class="tia-btn tia-btn-primary" disabled={plan.errors.length > 0}>{t("Dodaj kopie ({0})", copies)}</button>
+    <Button onclick={onClose}>{t("Anuluj")}</Button>
+    <Button type="submit" kind="primary" disabled={plan.errors.length > 0}>{t("Dodaj kopie ({0})", copies)}</Button>
   {/snippet}
 </Dialog>
 
@@ -121,7 +122,7 @@
     background: var(--bg-card);
     padding: 4px 10px 4px 0;
     text-align: left;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--text-muted);
   }
@@ -131,7 +132,7 @@
   }
   code {
     font-family: var(--font-mono);
-    font-weight: 700;
+    font-weight: 600;
     color: var(--accent-text);
   }
   p {

@@ -14,7 +14,7 @@ maps below, and no path in the documentation that does not exist. It is also one
 | `src-tauri/src/` | the application behind it: Rust |
 | `src-tauri/tia-bridge/` | the C# worker that talks to TIA Portal ([README](../src-tauri/tia-bridge/README.md)) |
 | `programs/` | ladder programs and maps that both sides read |
-| `scripts/` | checks, end-to-end test, licences, release |
+| `scripts/` | checks, end-to-end test, licences, colours and icons of IBM Carbon, release |
 | `docs/` | documentation; `docs/release-notes/` has one file for each version, `docs/WINDOWS_HANDOFF.md` the work left for a Windows computer |
 | `.github/` | instructions for Copilot; no checks run on GitHub |
 | `.planning/` | plans and state of the GSD workflow |
@@ -31,10 +31,10 @@ app  ──▶  features  ──▶  shared
 | `src/app/` | |
 | --- | --- |
 | `App.svelte` | puts the parts of the window together |
-| `shell/` | menu bar, toolbar, editor tabs, status bar, `ViewHost.svelte` (which view a tab shows), global shortcuts, undo |
+| `shell/` | menu bar with the quick icons (`QuickAccess.svelte`), their commands (`commands.ts`), editor tabs, status bar, `ViewHost.svelte` (which view a tab shows), undo |
 | `projects/` | project navigator and the window for a new project |
-| `dialogs/` | About, Quit, unsaved changes |
-| `styles/` | global CSS; colours and sizes are variables in `base.css` |
+| `dialogs/` | About, Quit, unsaved changes, settings of the shortcuts |
+| `styles/` | global CSS in the look of IBM Carbon; variables in `base.css`, fonts in `fonts.css`, both themes in `carbon-themes.css` (generated), contrast settings of the system in `contrast.css`; `look.test.ts` checks colours, sizes and contrast |
 
 | `src/features/` | |
 | --- | --- |
@@ -52,16 +52,40 @@ app  ──▶  features  ──▶  shared
 | `projects/` | actions on projects and files that menus and views share |
 | `siemens/` | blocks, data blocks and tags of a ladder project for Siemens |
 | `sim7/` | the simulated S7 CPU, its plant, signals and the bundled example |
+| `step7/` | editors of S7 blocks: LAD, FBD, STL, SCL, GRAPH and the interface; its parts are below |
 | `symbols/` | PLC tags |
 | `tia/` | transfer to TIA Portal and back |
 | `updates/` | updates of the application |
 | `watch/` | Watch / Force tables and the time chart |
 
+### Paths of programming
+
+Each kind of controller has a path of its own. Paths never import each other; what is common is in `shared/`.
+
+| Path | Features | What it is |
+| --- | --- | --- |
+| A `ladder` | `ladder/`, `siemens/`, `watch/` | the simple ladder, the default one |
+| B `step7` | `step7/`, `mirror/`, `sim7/`, `hmi/`, `tia/` | S7 blocks as in TIA Portal |
+
+A path C is one more line in `PATHS` of `scripts/check-structure.mjs` and a feature with its editors. `npm run structure`
+fails when one path imports another.
+
+| `src/features/step7/` | |
+| --- | --- |
+| `BlockEditor.svelte`, `NetworkFrame.svelte` | the page of a block and the frame of one network |
+| `model/` | instructions, operands and changes of a network without a window |
+| `ladfbd/` | LAD and FBD: tree of a rung, edits, layout, drawing, conversion between the two |
+| `sequence/` | GRAPH: chart, steps, actions, checks |
+| `text/` | editor of STL and SCL: colours, hints, checks, find and replace |
+| `interface/` | table of the interface, of a data block and a data type |
+| `desk/` | what is chosen, dragged and typed on the page; instructions and favorites |
+| `session/` | drafts of the open blocks, their undo and the way into the project |
+
 | `src/shared/` | |
 | --- | --- |
-| `components/` | dialog, menu, icon, number field |
+| `components/` | `Button`, `FileButton`, `Tabs`, `Field`, dialog, menu, icon, number field; `icons/` is generated from IBM Carbon |
 | `i18n/` | Polish and English ([README](../src/shared/i18n/README.md)) |
-| `ipc/` | `api.ts` has one function for each command, `events.ts` the events, `mock.ts` the stand-in for the browser |
+| `ipc/` | `api.ts` has one function for each command, `events.ts` the events, `mock.ts` the stand-in for the browser, `mockTia.ts` the S7 example in it |
 | `ladder/` | rules of LAD without a window: `elements/`, `address/`, editing, checks ([README](../src/shared/ladder/README.md)) |
 | `lib/` | small helpers without a subject of their own |
 | `project/` | programs, blocks and Watch tables as data |
@@ -100,7 +124,10 @@ app  ──▶  features  ──▶  shared
 | a command of the backend | `src-tauri/src/commands/<subject>.rs`, or `commands` of `s7` or `tia` | [the recipe](#recipe-a-command) |
 | a view | `src/features/<area>/` | `AppView` in `src/shared/types/`, `src/app/shell/ViewHost.svelte`, `src/app/shell/tabs.svelte.ts`, `src/app/shell/menus.ts` |
 | an entry of a menu | `src/app/shell/menus.ts` | |
+| a command with a shortcut or a quick icon | `src/app/shell/commands.ts` | its default keys for each system in `src/shared/lib/keymap.ts`; the settings show it by themselves |
+| a button, tabs, a form field | `Button`, `Tabs`, `Field` in `src/shared/components/` | |
 | a context menu | items as data, see `src/shared/components/menu.ts` | `ContextMenu.svelte` draws all of them |
+| a colour or an icon | the lists in `scripts/carbon.mjs`, then `npm run carbon` | a colour of the application is a variable in `src/app/styles/base.css` |
 | a text | `t("…")` in place | `src/shared/i18n/dictionary/<area>.ts` |
 | state that several views need | a layer in `src/shared/stores/plc/`, or a store of the feature | |
 | an exercise | `src/features/exercises/exercises.json` | the count and a wrong program in `src-tauri/src/plc/exercise/tests.rs` |

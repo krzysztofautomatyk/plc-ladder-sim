@@ -206,12 +206,11 @@
     min-height: 32px;
     padding: 4px 9px;
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
     color: var(--text-strong);
     background: var(--bg-input);
     border: 1px solid var(--border-strong);
-    border-radius: 6px;
   }
   input:focus {
     outline: 2px solid var(--accent);
@@ -228,9 +227,8 @@
     min-height: 20px;
     height: 20px;
     padding: 0 4px;
-    font-size: 11px;
+    font-size: 12px;
     text-align: center;
-    border-radius: 3px;
   }
   .tip {
     position: absolute;
@@ -240,13 +238,12 @@
     width: max-content;
     padding: 5px 8px;
     border: 1px solid var(--border-strong);
-    border-radius: 7px;
     background: var(--bg-card);
     box-shadow: var(--shadow-md);
     color: var(--text-muted);
     font-family: var(--font-ui);
-    font-size: 11px;
-    font-weight: 500;
+    font-size: 12px;
+    font-weight: 400;
   }
   .free {
     color: var(--text-muted);
@@ -266,7 +263,6 @@
     box-sizing: border-box;
     background: var(--bg-card);
     border: 1px solid var(--border-strong);
-    border-radius: 7px;
     box-shadow: var(--shadow-lg);
     text-align: left;
   }
@@ -283,7 +279,6 @@
     align-items: baseline;
     gap: 9px;
     padding: 4px 7px;
-    border-radius: 4px;
     font-size: 12px;
     color: var(--text);
     white-space: nowrap;
@@ -295,7 +290,7 @@
   }
   code {
     font-family: var(--font-mono);
-    font-weight: 700;
+    font-weight: 600;
     color: var(--accent-text);
     min-width: 34px;
   }

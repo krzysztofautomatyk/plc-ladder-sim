@@ -123,6 +123,7 @@ class MirrorStore {
   readonly language = $derived(this.languages.includes(this.wantedLanguage) ? this.wantedLanguage : (this.languages[0] ?? ""));
   /** Tags in the clock byte and system byte of a CPU. */
   cpuTags = (item: MirrorHardware) => cpuTags(item, this.tables);
+  readonly allTags = $derived(this.tables.flatMap((t) => t.body?.tags ?? []));
   readonly tagNames = $derived(this.tables.flatMap((t) => (t.body?.tags ?? []).map((tag) => tag.name)));
   readonly io = $derived.by(() => ioList(this.tables, this.devices));
   private readonly ioModules = $derived.by(() => ioModules(this.devices));
@@ -247,9 +248,8 @@ class MirrorStore {
       this.active = place(keep.active) || this.tabs[0]?.key || "";
       if (this.active) return plc.setView("mirror");
     }
-    const start = [...this.items.values()].find((i) => i.class === "OB" && i.number === 1);
-    if (start) this.openItem(start);
-    else this.open({ key: "net", label: t("Devices & networks") });
+    // The result of the import, and no program: that one is opened from the tree.
+    this.open({ key: "net", label: t("Devices & networks") });
   }
 
   /** The same import with something added; its blocks and what is open stay. */
@@ -260,7 +260,6 @@ class MirrorStore {
     plc.programs = plc.programs.map((p) =>
       p.id === main ? { ...p, program: { ...p.program, metadata: { ...p.program.metadata, [MIRROR]: id } } } : p,
     );
-    plc.historyEpoch += 1;
     void plc.persistWorkspace();
   }
 
@@ -432,7 +431,7 @@ class MirrorStore {
     if (next) this.active = next.key;
     else {
       this.active = "";
-      if (plc.view === "mirror") plc.setView("ladder");
+      if (plc.view === "mirror") plc.setView("none");
     }
   }
 

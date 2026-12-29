@@ -3,6 +3,9 @@
    * A project that an AI client proposes: the networks as they will look, tags,
    * initial values and the Modbus table. Nothing is loaded before "Zastosuj".
    */
+  import Tabs from "../../shared/components/Tabs.svelte";
+  import Button from "../../shared/components/Button.svelte";
+  import Icon from "../../shared/components/Icon.svelte";
   import { localeTag, t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { mcp } from "../../shared/stores/mcp.svelte";
@@ -108,25 +111,14 @@
     </div>
   {/if}
 
-  <div class="tabs" role="tablist">
-    {#each tabs as [id, name, count] (id)}
-      <button
-        type="button"
-        role="tab"
-        aria-selected={shown === id}
-        class:active={shown === id}
-        onclick={() => (tab = id)}>{name} ({count})</button
-      >
-    {/each}
+  <Tabs tabs={tabs.map(([id, name, count]) => ({ id, label: `${name} (${count})` }))} value={shown} label={t("Podgląd")} onselect={(id) => (tab = id)}>
     {#if shown === "modbus"}
-      <button
-        type="button"
-        class="tia-btn"
+      <Button
         onclick={() => downloadText(`mapa-modbus-${proposal.id}.csv`, registerCsv(registers))}
-        >{t("⬇ Pobierz CSV")}</button
+        ><Icon name="download" /> {t("Pobierz CSV")}</Button
       >
     {/if}
-  </div>
+  </Tabs>
 
   <div class="preview">
     {#if shown === "ladder" && proposal.program}
@@ -196,8 +188,8 @@
   {#if mcp.outdated}
     <div class="warnings" role="alert">
       <strong>{t("Tę propozycję zastąpiła nowsza.")}</strong>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => mcp.showNext()}
-        >{t("Pokaż nowszą")}</button
+      <Button kind="primary" onclick={() => mcp.showNext()}
+        >{t("Pokaż nowszą")}</Button
       >
     </div>
   {/if}
@@ -219,12 +211,11 @@
       </label>
     {/if}
     <input bind:value={note} maxlength="300" placeholder={t("Uwaga dla AI (nieobowiązkowa)")} />
-    <button type="button" class="tia-btn tia-btn-run" disabled={busy || mcp.outdated} onclick={apply}>{t("✓ Zastosuj")}</button>
-    <button
-      type="button"
-      class="tia-btn tia-btn-stop"
+    <Button kind="run" disabled={busy || mcp.outdated} onclick={apply}>{t("✓ Zastosuj")}</Button>
+    <Button
+      kind="stop"
       disabled={busy || mcp.outdated}
-      onclick={reject}>{t("✗ Odrzuć")}</button
+      onclick={reject}>{t("✗ Odrzuć")}</Button
     >
   </footer>
 </section>
@@ -239,8 +230,7 @@
     min-width: 0;
   }
   header,
-  footer,
-  .tabs {
+  footer {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
@@ -275,16 +265,6 @@
   }
   .bad {
     color: var(--tia-fault);
-  }
-  .tabs [role="tab"] {
-    border: 1px solid var(--tia-border);
-    background: var(--bg-card-2);
-    padding: 4px 10px;
-    cursor: pointer;
-  }
-  .tabs .active {
-    background: var(--accent);
-    color: var(--accent-contrast);
   }
   .preview {
     max-height: 420px;

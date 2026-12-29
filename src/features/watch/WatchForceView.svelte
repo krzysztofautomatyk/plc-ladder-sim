@@ -4,6 +4,9 @@
    * sections, 1–10 columns and draggable column widths. Bit inputs and
    * markers toggle with a click; holding/internal words open the force dialog.
    */
+  import Tabs from "../../shared/components/Tabs.svelte";
+  import Button from "../../shared/components/Button.svelte";
+  import Icon from "../../shared/components/Icon.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { onlyAllowed } from "../../shared/lib/onlyAllowed";
@@ -127,59 +130,40 @@
   data-watch-section=""
 >
   <div class="wf-mode-bar">
-    <span class="wf-mode-title">
-      {t("Watch / Force")}
-      <small>· {plc.watchMode === "edit" ? t("tryb edycji") : t("tryb pracy")}</small>
-    </span>
     <div class="wf-mode-switch" role="group" aria-label={t("Tryb widoku Watch / Force")}>
       <button
         type="button"
         class:active={plc.watchMode === "edit"}
         title={t("Pełna edycja: zmiana nazw, kolumn, kolorów, dostępów, kolejności i sekcji")}
-        onclick={() => plc.setWatchMode("edit")}>{t("✎ Edycja")}</button
+        onclick={() => plc.setWatchMode("edit")}><Icon name="edit" size={12} /> {t("Edycja")}</button
       >
       <button
         type="button"
         class:active={plc.watchMode === "work"}
         title={t("Tryb pracy: tylko wartości, sterowanie i kolory — bez zbędnych kontrolek")}
-        onclick={() => plc.setWatchMode("work")}>{t("▶ Praca")}</button
+        onclick={() => plc.setWatchMode("work")}><Icon name="play" size={12} /> {t("Praca")}</button
       >
     </div>
-    <button
-      type="button"
-      class="tia-btn"
-      class:tia-btn-primary={trend.open}
+    <Button
+      kind={trend.open ? "primary" : undefined}
       aria-pressed={trend.open}
       title={t("Przebieg sygnałów w czasie, zapisywany w każdym skanie")}
-      onclick={() => trend.toggle(watched)}>{t("Wykres")}</button
+      onclick={() => trend.toggle(watched)}>{t("Wykres")}</Button
     >
     {#if plc.watchMode === "edit"}
-      <button type="button" class="tia-btn" onclick={() => plc.addWatchTable()}
-        >{t("+ Nowa tabela")}</button
+      <Button onclick={() => plc.addWatchTable()}
+        >{t("+ Nowa tabela")}</Button
       >
     {/if}
   </div>
 
-  {#if plc.watchMode === "edit"}
-    <div class="tia-page-header">
-      <div>
-        <h1>{t("Watch / Force tables")}</h1>
-        <p>
-          {t("Tryb edycji: sekcje, 1–10 kolumn, zmieniana szerokość kolumn, paleta kolorów, dostęp RO/RW, tryb zapisu bitów i kolejność. W trybie pracy wszystkie zbędne kontrolki znikają.")}
-        </p>
-      </div>
-    </div>
-  {/if}
-
   <div class="wf-tabs">
-    {#each plc.watchTables as one (one.id)}
-      <button
-        type="button"
-        class="wf-tab"
-        class:active={table?.id === one.id}
-        onclick={() => plc.openWatchTable(one.id)}>{one.name || t("(bez nazwy)")}</button
-      >
-    {/each}
+    <Tabs
+      tabs={plc.watchTables.map((one) => ({ id: one.id, label: one.name || t("(bez nazwy)") }))}
+      value={table?.id}
+      label={t("Watch / Force")}
+      onselect={(id) => plc.openWatchTable(id)}
+    />
   </div>
 
   {#if trend.open}
@@ -207,19 +191,15 @@
           >
         {/each}
       </div>
-      <button type="button" class="tia-btn" onclick={() => plc.addWatchSection(table.id)}
-        >{t("+ Sekcja")}</button
+      <Button onclick={() => plc.addWatchSection(table.id)}
+        >{t("+ Sekcja")}</Button
       >
-      <button
-        type="button"
-        class="tia-btn"
+      <Button
         title={t("Dodaj wszystkie tagi z PLC tags, których nie ma jeszcze w tej tabeli")}
-        onclick={() => plc.addAllSymbolsToWatchTable(table.id)}>{t("+ Dodaj wszystkie tagi")}</button
+        onclick={() => plc.addAllSymbolsToWatchTable(table.id)}>{t("+ Dodaj wszystkie tagi")}</Button
       >
-      <button
-        type="button"
-        class="tia-btn"
-        onclick={() => plc.removeWatchTable(table.id)}>{t("Usuń tabelę")}</button
+      <Button
+        onclick={() => plc.removeWatchTable(table.id)}>{t("Usuń tabelę")}</Button
       >
       <span class="wf-width-info">{t("szerokość: {0} px", tableWidth)}</span>
       </div>
@@ -241,7 +221,7 @@
           <div class="wf-col-head" style={gridStyle}>
             {#each widths as w, i (i)}
               <div class="wf-col-title" style="width:{w}px">
-                <span>{t("Kolumna {0}", i + 1)}</span>
+                <span title={t("Kolumna {0}", i + 1)}>{i + 1}</span>
                 <span class="wf-w">{t("{0}px", w)}</span>
                 <span
                   class="wf-resizer"
@@ -298,10 +278,8 @@
                     }
                   }}
                 />
-                <button
-                  type="button"
-                  class="tia-btn"
-                  onclick={() => addItem(table.id, section.id)}>{t("+ Dodaj zmienną")}</button
+                <Button
+                  onclick={() => addItem(table.id, section.id)}>{t("+ Dodaj zmienną")}</Button
                 >
               </div>
             {/if}
@@ -336,21 +314,11 @@
     border-bottom: 1px solid var(--tia-border);
     flex-shrink: 0;
   }
-  .wf-mode-title {
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--tia-blue-dark);
-  }
-  .wf-mode-title small {
-    font-weight: 400;
-    color: var(--tia-muted);
-  }
   .wf-mode-switch {
     display: inline-flex;
     flex-shrink: 0;
     white-space: nowrap;
     border: 1px solid var(--tia-border);
-    border-radius: 3px;
     overflow: hidden;
     background: var(--bg-card);
   }
@@ -359,7 +327,7 @@
     border-right: 1px solid var(--tia-border-light);
     background: transparent;
     padding: 3px 11px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--tia-muted);
   }
@@ -367,8 +335,8 @@
     border-right: none;
   }
   .wf-mode-switch button.active {
-    background: var(--tia-blue);
-    color: var(--accent-contrast);
+    background: var(--cds-layer-selected-inverse);
+    color: var(--cds-text-inverse);
   }
   .wf-view.work-mode .wf-scroll {
     padding: 6px 8px 16px;
@@ -376,36 +344,12 @@
   .wf-view.work-mode .wf-table {
     box-shadow: none;
   }
-  .wf-view.work-mode .wf-tabs {
-    padding-top: 3px;
-  }
-  .wf-view.work-mode .wf-tab {
-    padding: 3px 10px;
-  }
   .wf-tabs {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 6px 12px 0;
+    padding: 0 0 0 4px;
     border-bottom: 1px solid var(--tia-border);
     background: var(--tia-toolbar);
     flex-shrink: 0;
-  }
-  .wf-tab {
-    border: 1px solid var(--tia-border);
-    border-bottom: none;
-    background: var(--bg-card-2);
-    color: var(--tia-muted);
-    border-radius: 3px 3px 0 0;
-    padding: 5px 12px;
-    font-size: 12px;
-  }
-  .wf-tab.active {
-    background: var(--bg-card);
-    color: var(--tia-blue-dark);
-    font-weight: 700;
-    border-bottom: 1px solid var(--bg-card);
-    margin-bottom: -1px;
   }
   .wf-toolbar {
     display: flex;
@@ -416,7 +360,7 @@
     border-bottom: 1px solid var(--tia-border);
     background: var(--bg-card-2);
     flex-shrink: 0;
-    font-size: 12px;
+    font-size: 14px;
   }
   .wf-name {
     display: flex;
@@ -427,10 +371,11 @@
   }
   .wf-name input {
     width: 220px;
-    font-weight: 700;
+    font-weight: 600;
   }
   .wf-cols {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
     color: var(--tia-muted);
@@ -440,20 +385,19 @@
     padding: 3px 6px;
     border: 1px solid var(--tia-border);
     background: var(--bg-card);
-    border-radius: 2px;
     font-size: 12px;
     font-weight: 600;
   }
   .wf-col-btn.active {
     background: var(--tia-blue);
-    border-color: var(--tia-blue-dark);
+    border-color: var(--tia-blue);
     color: var(--accent-contrast);
   }
   .wf-width-info {
     margin-left: auto;
     font-family: var(--font-mono);
     color: var(--tia-muted);
-    font-size: 11px;
+    font-size: 12px;
   }
   .wf-scroll {
     flex: 1;
@@ -465,8 +409,7 @@
   .wf-table {
     background: var(--bg-card);
     border: 1px solid var(--tia-border);
-    box-shadow: 0 1px 3px var(--shadow-sm);
-  }
+      }
   .wf-col-head {
     display: grid;
     background: var(--bg-card-2);
@@ -480,8 +423,8 @@
     align-items: center;
     gap: 4px;
     padding: 5px 8px;
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
     color: var(--tia-blue-dark);
     border-right: 1px solid var(--tia-border-light);
     min-width: 0;
@@ -504,7 +447,7 @@
     font-family: var(--font-mono);
     font-weight: 400;
     color: var(--tia-muted);
-    font-size: 10px;
+    font-size: 12px;
   }
   .wf-resizer {
     position: absolute;
@@ -531,7 +474,7 @@
   }
   .wf-empty {
     padding: 10px;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--tia-muted);
     background: var(--bg-card);
     border-right: 1px solid var(--tia-border-light);
@@ -547,11 +490,14 @@
     padding: 6px 8px;
     background: var(--bg-card);
   }
+  .wf-add input::placeholder {
+    font-family: var(--font-ui);
+  }
   .wf-add input {
     flex: 1 1 140px;
     min-width: 0;
     max-width: 360px;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 14px;
   }
 </style>

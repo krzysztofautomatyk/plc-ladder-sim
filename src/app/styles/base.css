@@ -1,81 +1,56 @@
 /* =============================================================================
-   PLC Ladder Simulator Pro — premium project-centric IDE theme
-   Centralized design tokens: system fonts, 4/8px grid, light / dark / system.
+   The look of the window: IBM Carbon Design System, Gray 10 and Gray 100.
+   carbon-themes.css holds the values of Carbon; here they get the names that the
+   views use. A new colour is taken from Carbon first: scripts/carbon.mjs.
    ============================================================================= */
 
 :root {
-  color-scheme: light;
-  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI",
-    system-ui, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas,
-    monospace;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
 
-  /* The kinds of blocks, close to TIA Portal. */
-  --s7-ob: #8a3f9e;
-  --s7-fb: #1f6fb8;
-  --s7-fc: #3f8f2f;
-  --s7-db: #0e8aa0;
-  --s7-udt: #a86a1c;
-  --s7-mark: #ffe680;
-  --s7-mark-text: #3d2f00;
-  --bg-app: #e8ecf2;
-  --bg-chrome: #f3f5f9;
-  --bg-panel: #f7f9fc;
-  --bg-editor: #edf1f6;
-  --bg-canvas: #e9edf3;
-  --bg-card: #ffffff;
-  --bg-card-2: #f8fafc;
-  --bg-input: #ffffff;
-  --bg-input-hover: #f1f5f9;
-  --bg-hover: #e9eef6;
-  --bg-active: #dbeafe;
-  --bg-overlay: rgba(15, 23, 42, 0.28);
+  --bg-app: var(--cds-background);
+  --bg-chrome: var(--cds-layer-01);
+  --bg-panel: var(--cds-layer-01);
+  --bg-editor: var(--cds-background);
+  --bg-canvas: var(--cds-background);
+  --bg-card: var(--cds-layer-01);
+  --bg-card-2: var(--cds-layer-02);
+  --bg-input: var(--cds-field-02);
+  --bg-input-hover: var(--cds-field-hover-02);
+  --bg-hover: var(--cds-layer-hover-01);
+  --bg-active: var(--cds-layer-selected-01);
+  --bg-overlay: var(--cds-overlay);
 
-  --text: #243247;
-  --text-strong: #0f172a;
-  --text-muted: #64748b;
-  --text-faint: #94a3b8;
+  --text: var(--cds-text-primary);
+  --text-strong: var(--cds-text-primary);
+  --text-muted: var(--cds-text-secondary);
+  --text-faint: var(--cds-text-secondary);
 
-  --border: #d3dbe6;
-  --border-subtle: #e4e9f0;
-  --border-strong: #b6c1d0;
+  --border: var(--cds-border-subtle-00);
+  --border-subtle: var(--cds-border-subtle-00);
+  --border-strong: var(--cds-border-strong-01);
 
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-soft: #e0ecff;
-  --accent-text: #1d4ed8;
-  --accent-contrast: #ffffff;
+  --accent: var(--cds-button-primary);
+  --accent-hover: var(--cds-button-primary-hover);
+  --accent-contrast: var(--cds-text-on-color);
 
   /* Behind white text, in both themes. */
-  --green-solid: #15803d;
-  --red-solid: #b91c1c;
-  --green: #16a34a;
-  --green-bright: #22c55e;
-  --green-soft: #dcfce7;
-  --green-text: #15803d;
-  --red: #dc2626;
-  --red-soft: #fee2e2;
-  --red-text: #b91c1c;
-  --amber: #d97706;
-  --amber-soft: #fef3c7;
-  --amber-text: #92400e;
-  --purple: #7c3aed;
-  --purple-soft: #ede9fe;
+  --green-solid: #198038; /* green 60 */
+  --red-solid: var(--cds-button-danger-primary);
+  --green: var(--cds-support-success);
+  --green-bright: var(--cds-support-success);
+  --red: var(--cds-support-error);
+  --amber: var(--cds-support-caution-major);
 
-  --rail: #1e293b;
-  --wire: #1e293b;
-  --wire-hot: #16a34a;
-  --coil-on: #2563eb;
-  --glyph-fill: #ffffff;
-  --canvas-dot: rgba(30, 41, 59, 0.06);
+  --glyph-fill: transparent;
 
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.12);
-  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.18);
+  /* Carbon separates layers by colour; only what floats has a shadow. */
+  --shadow-md: 0 2px 6px var(--cds-shadow);
+  --shadow-lg: 0 2px 6px var(--cds-shadow);
 
   /* Legacy token aliases used by older feature views (kept mapped to theme). */
   --tia-blue: var(--accent);
-  --tia-blue-dark: var(--accent-text);
+  --tia-blue-dark: var(--text-strong);
   --tia-blue-mid: var(--accent);
   --tia-teal: var(--green);
   --tia-header: var(--bg-chrome);
@@ -96,137 +71,9 @@
   --tia-rail: var(--rail);
   --tia-wire: var(--wire);
   --tia-active: var(--green-bright);
-  --tia-active-glow: rgba(34, 197, 94, 0.35);
+  --tia-active-glow: color-mix(in srgb, var(--green) 35%, transparent);
   --tia-tree-hover: var(--bg-hover);
-  --tia-paper-warm: #fff8e1;
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --s7-ob: #c88bdc;
-  --s7-fb: #6db2f2;
-  --s7-fc: #85cf72;
-  --s7-db: #4fc6da;
-  --s7-udt: #e0a95c;
-  --s7-mark: #7a6200;
-  --s7-mark-text: #fff3c4;
-  --bg-app: #0b1220;
-  --bg-chrome: #0d1526;
-  --bg-panel: #0f182a;
-  --bg-editor: #0b1424;
-  --bg-canvas: #0b1220;
-  --bg-card: #111c31;
-  --bg-card-2: #0f192c;
-  --bg-input: #0d1729;
-  --bg-input-hover: #14223a;
-  --bg-hover: #17243c;
-  --bg-active: #1b365d;
-  --bg-overlay: rgba(2, 6, 16, 0.62);
-
-  --text: #d7e2f2;
-  --text-strong: #f4f8fe;
-  --text-muted: #8fa4c2;
-  --text-faint: #5f7597;
-
-  --border: #1c2b45;
-  --border-subtle: #162238;
-  --border-strong: #2a3d5f;
-
-  --accent: #3b82f6;
-  --accent-hover: #60a5fa;
-  --accent-soft: rgba(59, 130, 246, 0.18);
-  --accent-text: #8ab8ff;
-  --accent-contrast: #ffffff;
-
-  --green: #22c55e;
-  --green-bright: #22c55e;
-  --green-soft: rgba(34, 197, 94, 0.16);
-  --green-text: #5fe38b;
-  --red: #f87171;
-  --red-soft: rgba(248, 113, 113, 0.16);
-  --red-text: #fca5a5;
-  --amber: #fbbf24;
-  --amber-soft: rgba(251, 191, 36, 0.14);
-  --amber-text: #fcd34d;
-  --purple: #a78bfa;
-  --purple-soft: rgba(167, 139, 250, 0.16);
-
-  --rail: #6b7f9f;
-  --wire: #51637f;
-  --wire-hot: #22c55e;
-  --coil-on: #4da3ff;
-  --glyph-fill: transparent;
-  --canvas-dot: rgba(148, 178, 220, 0.07);
-
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.42);
-  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
-  --tia-paper-warm: rgba(251, 191, 36, 0.1);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --s7-ob: #c88bdc;
-    --s7-fb: #6db2f2;
-    --s7-fc: #85cf72;
-    --s7-db: #4fc6da;
-    --s7-udt: #e0a95c;
-    --s7-mark: #7a6200;
-    --s7-mark-text: #fff3c4;
-    --bg-app: #0b1220;
-    --bg-chrome: #0d1526;
-    --bg-panel: #0f182a;
-    --bg-editor: #0b1424;
-    --bg-canvas: #0b1220;
-    --bg-card: #111c31;
-    --bg-card-2: #0f192c;
-    --bg-input: #0d1729;
-    --bg-input-hover: #14223a;
-    --bg-hover: #17243c;
-    --bg-active: #1b365d;
-    --bg-overlay: rgba(2, 6, 16, 0.62);
-
-    --text: #d7e2f2;
-    --text-strong: #f4f8fe;
-    --text-muted: #8fa4c2;
-    --text-faint: #5f7597;
-
-    --border: #1c2b45;
-    --border-subtle: #162238;
-    --border-strong: #2a3d5f;
-
-    --accent: #3b82f6;
-    --accent-hover: #60a5fa;
-    --accent-soft: rgba(59, 130, 246, 0.18);
-    --accent-text: #8ab8ff;
-    --accent-contrast: #ffffff;
-
-    --green: #22c55e;
-    --green-bright: #22c55e;
-    --green-soft: rgba(34, 197, 94, 0.16);
-    --green-text: #5fe38b;
-    --red: #f87171;
-    --red-soft: rgba(248, 113, 113, 0.16);
-    --red-text: #fca5a5;
-    --amber: #fbbf24;
-    --amber-soft: rgba(251, 191, 36, 0.14);
-    --amber-text: #fcd34d;
-    --purple: #a78bfa;
-    --purple-soft: rgba(167, 139, 250, 0.16);
-
-    --rail: #6b7f9f;
-    --wire: #51637f;
-    --wire-hot: #22c55e;
-    --coil-on: #4da3ff;
-    --glyph-fill: transparent;
-    --canvas-dot: rgba(148, 178, 220, 0.07);
-
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-    --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.42);
-    --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
-    --tia-paper-warm: rgba(251, 191, 36, 0.1);
-  }
+  --tia-paper-warm: var(--amber-soft);
 }
 
 * {
@@ -242,51 +89,114 @@ body,
   width: 100%;
   overflow: hidden;
   font-family: var(--font-ui);
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: 14px;
+  line-height: 1.33333;
+  letter-spacing: 0.16px;
   color: var(--text);
   background: var(--bg-app);
-  -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--font-mono);
+}
+
+/* 12 px is the smallest text, whatever is around it. */
+small {
+  font-size: 12px;
 }
 
 button {
   font-family: inherit;
   font-size: inherit;
+  letter-spacing: inherit;
   color: inherit;
+  border-radius: 0;
   cursor: pointer;
 }
 
 button:disabled {
-  opacity: 0.42;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
+/* Fields of Carbon: filled, with a line below. */
 input,
 select,
 textarea {
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
+  letter-spacing: inherit;
   color: var(--text);
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  background-color: var(--bg-input);
+  border: 1px solid transparent;
+  border-bottom-color: var(--border-strong);
+  border-radius: 0;
   padding: 4px 8px;
-  min-height: 26px;
+  min-height: 28px;
 }
 
-input:hover,
-select:hover,
-textarea:hover {
-  border-color: var(--border-strong);
+input::placeholder,
+textarea::placeholder {
+  color: var(--cds-text-helper);
+  opacity: 1;
+}
+
+input:hover:not(:disabled),
+select:hover:not(:disabled),
+textarea:hover:not(:disabled) {
+  background-color: var(--bg-input-hover);
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  color: var(--cds-text-disabled);
+  border-bottom-color: transparent;
+  cursor: not-allowed;
+}
+
+select:not([multiple], [size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  /* Also where a view sets its own padding and background. */
+  padding-right: 24px !important;
+  background-image: var(--select-arrow) !important;
+  background-repeat: no-repeat !important;
+  background-position: right 4px center !important;
+  background-size: 16px !important;
+  text-overflow: ellipsis;
+}
+
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--cds-icon-primary);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  min-height: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0 4px 0 0;
+  vertical-align: -3px;
+  flex-shrink: 0;
 }
 
 input:focus,
 select:focus,
 textarea:focus {
-  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: 2px solid var(--cds-focus);
+  outline-offset: -2px;
+}
+
+input[type="checkbox"]:focus,
+input[type="radio"]:focus {
   outline-offset: 1px;
-  border-color: var(--accent);
 }
 
 /* A key that the field did not let in (see shared/lib/onlyAllowed.ts). */
@@ -299,8 +209,8 @@ input[data-refused] {
 button:focus-visible,
 [role="button"]:focus-visible,
 a:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: 2px solid var(--cds-focus);
+  outline-offset: -2px;
 }
 
 ::selection {
@@ -319,7 +229,6 @@ a:focus-visible {
 ::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--text-faint) 55%, transparent);
   border: 3px solid transparent;
-  border-radius: 8px;
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {

@@ -15,6 +15,8 @@ Z własnym projektem:
    Gdy blok jest wywoływany w wielu miejscach, wybierz wywołanie z listy **Podgląd wywołania**.
 3. Wartości zmieniasz w tabelach tagów, blokach danych, na liście I/O i przy modułach: bit kliknięciem, resztę przez
    wpisanie. Kłódka wymusza wartość.
+   Kliknięcie liczby w podglądzie bloku albo **AUTO** przy wartości wybiera zapis: dziesiętny, szesnastkowy albo binarny.
+   Wybór zostaje w projekcie, osobno dla każdej zmiennej. To samo działa w tabeli Watch i na blokach drabinki.
 4. Strona **Symulacja** w drzewie ma listę obserwowanych zmiennych z wykresem, zdarzenia CPU, wymuszenia oraz pełny
    spis tego, czego symulator nie robi albo robi inaczej.
 
@@ -156,12 +158,28 @@ Obie strony mają własne **Cofnij**. Może je też przygotować [AI podłączon
 
 ## Edytory
 
-**Edytuj** przy bloku otwiera go do zmian, a **Nowy blok…** w drzewie tworzy FB, FC, OB, DB albo typ danych.
+Kliknięty blok otwiera się od razu do zmian, a w trakcie symulacji pokazuje wartości; między jednym a drugim przełączają
+**Edytuj** i **Podgląd wartości**. Nic nie otwiera się samo. **Nowy blok…** w drzewie tworzy FB, FC, OB, DB albo typ danych.
 
-- FBD i LAD: instrukcja z palety, kliknięcie pinu wpisuje zmienną, neguje albo prowadzi przewód. Pola układają się same.
-- SCL i STL: kolorowanie i podpowiedzi nazw po `#` oraz `"`.
-- GRAPH: kroki, akcje z kwalifikatorami, przejścia, warunki, rozgałęzienia przez listę kroków przed przejściem i za nim.
-- Interfejs bloku, zmienne DB i pola typu danych.
+- **Networki:** przycisk **Dodaj nowy network** pod ostatnim; obok LAD, FBD, STL i SCL. Network przenosi się za nazwę.
+- **LAD i FBD:** instrukcje przeciąga się z listy po prawej, a bloki także z drzewa projektu. Zielone kwadraty pokazują, gdzie
+  można upuścić. Elementy przenosi się między networkami, z Ctrl kopiuje. Timer, licznik i FB dostają instancję same.
+  Network zmienia język między LAD i FBD.
+- **STL i SCL:** podpowiedzi, wywołanie bloku z parametrami, błędy w trakcie pisania, znajdź i zamień (Ctrl+F).
+- **GRAPH:** schemat z gałęziami alternatywnymi i równoległymi, skokami i końcem; obok kroku tabela akcji, Interlock
+  i Supervision. Krok przenosi się myszą.
+- **Interfejs, DB i typ danych:** tabela z typami, wartościami początkowymi i kolejnością zmienianą myszą.
+
+| Klawisz | Co robi w LAD i FBD |
+| --- | --- |
+| F9, F10, Shift+F7 | styk zwierny, rozwierny, cewka (w FBD: bramki & i >=1) |
+| F8 | pusty blok, wpisz jego nazwę |
+| Shift+F8, Shift+F9, Shift+F10 | otwórz gałąź, zamknij gałąź, styk równolegle |
+| Alt+F9 | negacja |
+| Enter albo pisanie | zmienna przy zaznaczonym elemencie; Enter prowadzi do następnego pustego miejsca |
+| Ctrl+R | nowy network za obecnym |
+
+Na Macu zamiast Ctrl jest ⌘.
 
 **Zastosuj** (Ctrl+S) zapisuje blok w aplikacji i ładuje program do symulatora, który zaczyna od wartości startowych.
 Miejsca, których symulator nie rozumie, są wypisane nad blokiem. **Cofnij do TIA** przywraca blok z importu. Kolejny import
@@ -180,7 +198,7 @@ Blok wykonuje się na dwa sposoby. Oglądany idzie instrukcja po instrukcji i za
 kod spłaszczony do małych kroków z jednym bitem pod ręką (`lean`, `fast`). Testy liczą każdy cykl oboma sposobami i porównują
 całą pamięć, więc zmiana w jednym z nich, której nie ma w drugim, kończy się błędem.
 
-To, co tworzą edytory, jest w `src/features/mirror/blocks/edited.blocks.json`: pisze go test okna, a wykonuje test symulatora.
+To, co tworzą edytory, jest w `src/features/step7/model/edited.blocks.json`: pisze go test okna, a wykonuje test symulatora.
 
 Podstawą zachowania są podręczniki Siemensa: STEP 7 (pomoc do instrukcji LAD, FBD, SCL, STL i GRAPH), *SIMATIC Safety –
 Configuring and Programming* oraz SINAMICS G120 (wpisy 109757227 i 109817921). Wyników nie porównano z PLCSIM ani ze sterownikiem.

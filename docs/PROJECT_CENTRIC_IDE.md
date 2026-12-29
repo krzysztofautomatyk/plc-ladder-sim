@@ -67,8 +67,21 @@ work; legacy v1 project files are migrated on load.
 Central design tokens in `src/app/styles/base.css` define Light, Dark and System themes
 (`data-theme` + `prefers-color-scheme`), system fonts, 4/8 px spacing, subtle
 separators, consistent SVG icons (`src/shared/components/Icon.svelte`), tooltips
-and keyboard shortcuts (`⌘/Ctrl+S`, `⌘/Ctrl+Shift+S`, `⌘/Ctrl+N`, `⌘/Ctrl+O`,
-`⌘/Ctrl+Z`, `⇧⌘/Ctrl+Z`, `Escape`).
+and keyboard shortcuts.
+
+The icons before the menu are the quick access. Their tooltip gives the name, the state and the shortcut:
+
+| Command | macOS | Windows | Linux |
+|---|---|---|---|
+| Start PLC / Stop PLC | `⌘R` / `⇧⌘R` | `F5` / `Shift+F5` | `F5` / `Shift+F5` |
+| New, Open, Save, Save As | `⌘N`, `⌘O`, `⌘S`, `⇧⌘S` | `Ctrl+N`, `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S` | as Windows |
+| Undo / Redo | `⌘Z` / `⇧⌘Z` | `Ctrl+Z` / `Ctrl+Y` | `Ctrl+Z` / `Ctrl+Shift+Z` |
+| Watch panel, Modbus TCP, MCP AI | `⇧⌘W`, `⇧⌘M`, `⇧⌘A` | `Ctrl+Shift+W`, `M`, `A` | as Windows |
+| Register map, Diagnostics, Import / Export | `⇧⌘K`, `⇧⌘G`, `⇧⌘X` | `Ctrl+Shift+K`, `G`, `X` | as Windows |
+| Help, Keyboard shortcuts | `F1`, `⌘,` | `F1`, `Ctrl+,` | as Windows |
+
+**Tools → Keyboard shortcuts…** (also under the gear of the navigator) changes them, for each system apart. The choice is
+kept on this computer. Keys that type text, belong to the system or to another command are refused.
 
 Ladder editor (LAD), edit mode:
 
@@ -90,11 +103,10 @@ Ladder editor (LAD), edit mode:
 Pasted timers and counters get free numbers. Faults that the compiler would
 refuse are marked on the element while editing; **Błędy** jumps to the next one.
 
-Layout: menu (File, Edit, View, Project, Tools, Communication, Help) · compact
-toolbar (New, Open, Save, Undo/Redo, Start/Stop PLC, Watch/Force, Modbus TCP
-ON/OFF, MCP AI ON/OFF, Modbus Map, Demo, Import/Export, Diagnostics, Help, cycle
-and I/O meta) · Project Navigator · editor tabs · docked/floating Watch/Force ·
-status bar. Light and Dark screenshots are in
+Layout: quick icons (New, Open, Save, Undo/Redo, Start/Stop PLC, Watch/Force, Modbus TCP,
+MCP AI, Modbus Map, Diagnostics, Import/Export, Demo, Help) and menu (File, Edit, View, Project, Tools,
+Communication, Help) in one bar · Project Navigator · editor tabs · docked/floating Watch/Force ·
+status bar with the cycle time. Light and Dark screenshots are in
 [`docs/screenshots/ide-light.png`](screenshots/ide-light.png) and
 [`docs/screenshots/ide-dark.png`](screenshots/ide-dark.png).
 

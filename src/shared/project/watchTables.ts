@@ -4,6 +4,7 @@
  * and the watch/force view.
  */
 import { perLanguage, t } from "../i18n/index.svelte";
+import { isFormat } from "../lib/valueFormat";
 import type {
   LadderProgram,
   MemoryConfig,
@@ -322,6 +323,7 @@ export function normalizeWatchItem(raw: unknown): WatchItem | null {
     colorId: typeof r.colorId === "string" && r.colorId ? r.colorId : null,
     colorWhen: normalizeColorWhen(r.colorWhen),
     writeMode: normalizeWriteMode(r.writeMode),
+    ...(isFormat(r.format) && r.format !== "dec" ? { format: r.format } : {}),
   };
 }
 
@@ -387,6 +389,7 @@ export function watchTablesContent(tables: WatchTable[]): string {
           colorId: item.colorId ?? null,
           colorWhen: normalizeColorWhen(item.colorWhen),
           writeMode: normalizeWriteMode(item.writeMode),
+          ...(item.format ? { format: item.format } : {}),
         })),
       })),
     })),

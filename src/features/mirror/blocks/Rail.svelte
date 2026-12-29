@@ -57,7 +57,7 @@
     right: 0;
     top: 78px;
     height: 18px;
-    background: linear-gradient(var(--border-strong), var(--border));
+    background: var(--border-strong);
   }
   .module {
     position: relative;
@@ -65,19 +65,18 @@
     grid-template-rows: auto 1fr auto auto;
     gap: 3px;
     justify-items: center;
-    width: 104px;
+    width: 116px;
     flex-shrink: 0;
     padding: 4px;
     border: 1px solid var(--border-strong);
-    border-radius: 4px;
     background: var(--bg-card);
     color: inherit;
     font: inherit;
-    font-size: 10.5px;
+    font-size: 12px;
     cursor: pointer;
   }
   .wide {
-    width: 130px;
+    width: 140px;
   }
   .module:hover,
   .chosen {
@@ -85,7 +84,7 @@
     box-shadow: 0 0 0 2px var(--accent-soft);
   }
   .slot {
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-muted);
   }
   .front {
@@ -93,7 +92,6 @@
     grid-template-rows: 12px 1fr 26px;
     width: 100%;
     height: 96px;
-    border-radius: 2px;
     background: #c9d0d4;
     color: #1f262b;
     overflow: hidden;
@@ -115,8 +113,8 @@
   }
   .type {
     padding: 3px 2px;
-    font-size: 9.5px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     overflow: hidden;
   }
   .leds {

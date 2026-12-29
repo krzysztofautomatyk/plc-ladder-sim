@@ -15,12 +15,12 @@ vi.mock("../../shared/ipc/api", async (original) => {
   };
 });
 import { plc } from "../../shared/stores/plc.svelte";
-import { layoutGraph } from "../mirror/blocks/graphLayout";
+import { layoutGraph } from "../step7/ladfbd/graphLayout";
 import { besideLines, netOf, pinKey, sortValues, within } from "./live";
 import { numberOf, s7 } from "./s7.svelte";
 import { errorText, eventText } from "./words";
 
-const probe = (p: Partial<S7Probe>): S7Probe => ({ net: 1, part: 0, pin: "", line: 0, col: 0, of: "", ...p });
+const probe = (p: Partial<S7Probe>): S7Probe => ({ net: 1, part: 0, pin: "", line: 0, col: 0, of: "", type: "Int", ...p });
 
 describe("values of a block", () => {
   it("go to the pins and lines where they belong", () => {
@@ -28,16 +28,16 @@ describe("values of a block", () => {
       [probe({ part: 5, pin: "IN1" }), probe({ part: 5, pin: "out" }), probe({ net: 2, line: 3, col: 4 }), probe({ of: "T1", part: 9, pin: "in" })],
       ["TRUE", null, "7", "FALSE"],
     );
-    expect(netOf(nets, 1).pins).toEqual(new Map([[pinKey(5, "in1"), "TRUE"]]));
-    expect(netOf(nets, 2).lines.get(3)).toEqual([{ col: 4, value: "7" }]);
-    expect(netOf(nets, 1, "T1").pins.get("9|in")).toBe("FALSE");
+    expect(netOf(nets, 1).pins).toEqual(new Map([[pinKey(5, "in1"), { value: "TRUE", type: "Int" }]]));
+    expect(netOf(nets, 2).lines.get(3)).toEqual([{ col: 4, value: "7", type: "Int" }]);
+    expect(netOf(nets, 1, "T1").pins.get("9|in")?.value).toBe("FALSE");
     expect(netOf(nets, 4).pins.size).toBe(0);
   });
 
   it("stand beside the line with the names from the text", () => {
     const text = '// first\n#sum := "Data"."my speed" + #sum;\n';
-    const lines = new Map([[2, [{ col: 8, value: "3" }, { col: 28, value: "4" }, { col: 0, value: "7" }]]]);
-    expect(besideLines(text, lines)).toEqual(["", "my speed = 3   sum = 4   sum = 7", ""]);
+    const lines = new Map([[2, [{ col: 8, value: "3", type: "Int" }, { col: 28, value: "4", type: "Int" }, { col: 0, value: "7", type: "Int" }]]]);
+    expect(besideLines(text, lines).map((l) => l.map((b) => `${b.short} = ${b.value}`))).toEqual([[], ["my speed = 3", "sum = 4", "sum = 7"], []]);
   });
 
   it("names a member of an instance by the instance", () => {
@@ -99,7 +99,7 @@ describe("the store", () => {
     calls.live.mockResolvedValue(ok({ ways: [{ caller: "Main", item: 1, network: 1, instance: '"I"' }], chosen: 0, values: ["TRUE"] }));
     await s7.load();
     await s7.look(7);
-    await vi.waitFor(() => expect(s7.nets.get("1")?.pins.get("1|in")).toBe("TRUE"));
+    await vi.waitFor(() => expect(s7.nets.get("1")?.pins.get("1|in")?.value).toBe("TRUE"));
     expect([calls.live.mock.lastCall, s7.instance]).toEqual([[7, 0], '"I"']);
     // Another block has taken its place before this one says goodbye.
     s7.leave(5);

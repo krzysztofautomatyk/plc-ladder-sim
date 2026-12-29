@@ -112,12 +112,11 @@
     max-width: 240px;
     padding: 5px 8px;
     border: 1px solid var(--red);
-    border-radius: 6px;
     background: var(--bg-card);
     box-shadow: var(--shadow-md);
     color: var(--red-text);
     font-family: var(--font-ui);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     line-height: 1.35;
     white-space: normal;

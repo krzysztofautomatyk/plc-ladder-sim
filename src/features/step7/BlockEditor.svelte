@@ -1,0 +1,388 @@
+<script lang="ts">
+  /** The page of a block: its interface, its networks or its sequence, and the instructions beside them. */
+  import { tick, untrack } from "svelte";
+  import Button from "../../shared/components/Button.svelte";
+  import ContextMenu from "../../shared/components/ContextMenu.svelte";
+  import Icon from "../../shared/components/Icon.svelte";
+  import type { MenuItem } from "../../shared/components/menu";
+  import { t } from "../../shared/i18n/index.svelte";
+  import { api } from "../../shared/ipc/api";
+  import { isMod, withMod } from "../../shared/lib/keys";
+  import { scrollerOf } from "../../shared/lib/scroller";
+  import { keymap } from "../../shared/stores/keymap.svelte";
+  import { plc } from "../../shared/stores/plc.svelte";
+  import type { MirrorItem, MirrorNet } from "../../shared/types/mirror";
+  import { exportAi } from "../export/exportAi.svelte";
+  import { kindOf, mirror } from "../mirror/mirror.svelte";
+  import { s7 } from "../sim7/s7.svelte";
+  import BoxPicker from "./desk/BoxPicker.svelte";
+  import { Desk, onTop } from "./desk/desk.svelte";
+  import { drag, type Load } from "./desk/drag.svelte";
+  import Favorites from "./desk/Favorites.svelte";
+  import InstructionCard from "./desk/InstructionCard.svelte";
+  import { Names } from "./desk/names.svelte";
+  import OperandField from "./desk/OperandField.svelte";
+  import MemberEditor from "./interface/MemberEditor.svelte";
+  import { callPart, emptyNet, hasSource, sourceOf } from "./model/edit";
+  import NetworkFrame from "./NetworkFrame.svelte";
+  import SequenceEditor from "./sequence/SequenceEditor.svelte";
+  import type { Session } from "./session/session.svelte";
+  import { sessions } from "./session/sessions.svelte";
+  import { callText } from "./text/callText";
+  import CodeEditor from "./text/CodeEditor.svelte";
+  import type { Code } from "./text/codeText";
+
+  let { head, session, watch, reopen }: { head: MirrorItem; session: Session; /** Shows the values of the simulated CPU instead. */ watch: () => void; /** Begins again with the block of the project. */ reopen: () => void } = $props();
+  const body = $derived(session.body);
+  const code = $derived(["OB", "FB", "FC"].includes(head.class ?? ""));
+  const language = $derived((head.language ?? "").replace("F_", ""));
+  /** SCL has no networks: the block is one text. */
+  const whole = $derived(language === "SCL" && body.networks.length === 1 && body.networks[0]!.text !== undefined);
+  const shown = $derived(session.nets.map((id, at) => ({ id, net: body.networks[at]! })).filter(({ net }) => net.graph || net.text !== undefined || !body.sequence));
+  const graphs = $derived(!!body.sequence || shown.some(({ net }) => net.graph));
+
+  const names = new Names(() => session);
+  // The networks and the interface change under one key, so that they are one step back.
+  const desk: Desk = new Desk(names.scope, (part, kind) => names.instance(part, `${kind}${desk.active.startsWith("n") ? desk.active.slice(1) : desk.active}`));
+  const ladder = $derived.by(() => {
+    void desk.active;
+    return desk.sheet()?.ladder() ?? !language.endsWith("FBD");
+  });
+  $effect(() => {
+    onTop.desk = desk;
+    return () => {
+      if (onTop.desk === desk) onTop.desk = null;
+    };
+  });
+  // A new network, or one that was clicked, takes what comes next.
+  $effect(() => {
+    const id = session.network;
+    if (id && session.net(id)?.graph) untrack(() => desk.active !== `n${id}` && desk.point(`n${id}`, null));
+  });
+
+  let root = $state<HTMLDivElement>();
+  /** In a narrow window the bar takes two lines, and the instructions begin below it. */
+  let barHeight = $state(40);
+  $effect(() => {
+    const page = scrollerOf(root);
+    const mine = untrack(() => session);
+    void tick().then(() => page.scrollTo(0, mine.scroll));
+    const keep = () => (mine.scroll = page.scrollTop);
+    page.addEventListener("scroll", keep, { passive: true });
+    return () => page.removeEventListener("scroll", keep);
+  });
+
+  // -- networks ------------------------------------------------------------------
+  const usual = $derived(shown.at(-1)?.net.language ?? (["LAD", "FBD", "STL"].includes(language) ? language : "LAD"));
+  async function addNet(speech = usual) {
+    const id = session.add([emptyNet(speech)]);
+    await tick();
+    const el = document.getElementById(`edit-net-${id}`);
+    el?.scrollIntoView({ block: "nearest" });
+    el?.querySelector<HTMLElement>("[data-net], textarea:not(.comment)")?.focus({ preventScroll: true });
+    return id;
+  }
+  let goal = $state(false);
+  const below = {
+    over: (load: Load) => (goal = load.kind === "instruction" || load.kind === "block" || load.kind === "network"),
+    leave: () => (goal = false),
+    async drop(load: Load) {
+      if (load.kind === "network") return session.shift(load.id, session.nets.length - 1);
+      const id = await addNet(["STL", "SCL"].includes(usual) ? "LAD" : usual);
+      const sheet = desk.sheet(`n${id}`);
+      if (!sheet) return;
+      if (load.kind === "instruction") return void desk.insert(load.what, null, sheet.key);
+      if (load.kind !== "block") return;
+      await mirror.load(load.id);
+      const item = mirror.item(load.id);
+      if (item) void desk.put(sheet, callPart(sheet.graph(), item));
+    },
+  };
+  const call = async (item: MirrorItem, speech: Code) => {
+    await mirror.load(item.id);
+    const full = mirror.item(item.id) ?? item;
+    const part = callPart({ parts: [], wires: [] }, full);
+    return callText(full, part.call === "FB" ? await names.instance(part, "") : "", speech);
+  };
+
+  // -- finding -------------------------------------------------------------------
+  let lit = $state(0);
+  async function show(id: number | undefined) {
+    if (!id) return;
+    if (session.shut.has(id)) session.fold(id);
+    lit = id;
+    await tick();
+    document.getElementById(`edit-net-${id}`)?.scrollIntoView({ block: "center" });
+    setTimeout(() => (lit = 0), 1800);
+  }
+  $effect(() => {
+    const place = mirror.goal;
+    if (!place || place.item !== head.id) return;
+    mirror.goal = null;
+    void show(untrack(() => session.nets[place.network - 1]));
+  });
+  const textOf = (net: MirrorNet) =>
+    [net.title, net.comment, net.text, ...(net.graph?.parts.flatMap((p) => [p.name, p.instance, ...Object.values(p.reads ?? {}), ...Object.values(p.writes ?? {}).flat()]) ?? [])].join("\n").toLowerCase();
+  let search = $state("");
+  let foundAt = -1;
+  const hits = $derived(search.trim() ? shown.filter(({ net }) => textOf(net).includes(search.trim().toLowerCase())) : []);
+  function seek(by: 1 | -1) {
+    if (!hits.length) return;
+    foundAt = (foundAt + by + hits.length) % hits.length;
+    void show(hits[foundAt]!.id);
+  }
+
+  // -- the block -----------------------------------------------------------------
+  async function source() {
+    const { name, text } = sourceOf(head, body);
+    const res = await api.saveTextFile(name, text);
+    plc.message = res.ok ? t("Źródło zapisane: {0}. W TIA Portal: External source files → Add new external file, potem Generate blocks from source.", name) : t("Nie zapisano źródła: {0}", res.error);
+  }
+  function more(e: MouseEvent) {
+    const at = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const shut = shown.every(({ id }) => session.shut.has(id));
+    const items: MenuItem[] = [
+      { label: shut ? t("Rozwiń wszystkie") : t("Zwiń wszystkie"), disabled: !shown.length, run: () => (session.shut = new Set(shut ? [] : shown.map(({ id }) => id))) },
+    ];
+    const out: MenuItem[] = [
+      { label: t("Źródło dla TIA…"), icon: "download", disabled: !hasSource(head, body), title: t("Plik, który TIA Portal wczyta jako External source"), run: source },
+      { label: t("Dla AI…"), icon: "download", title: t("Ten blok z tym, czego używa, jako tekst dla ChatGPT, Claude, Gemini i innych"), run: () => exportAi.show(head.id) },
+    ];
+    const back: MenuItem[] = [
+      { label: t("Porzuć zmiany"), icon: "undo", disabled: !session.dirty, run: reopen },
+      { label: t("Cofnij do TIA"), icon: "undo", danger: true, disabled: !head.edited, title: t("Zmiany zrobione w aplikacji przepadną; blok zrobiony w aplikacji zniknie"), run: () => sessions.revert(head) },
+    ];
+    desk.menu = { x: at.left, y: at.bottom, label: t("Więcej"), sections: [{ items }, { items: out }, { items: back }] };
+  }
+  function key(e: KeyboardEvent) {
+    const pressed = keymap.pressed(e);
+    if (pressed === "undo") session.undo();
+    else if (pressed === "redo") session.redo();
+    else if (isMod(e) && e.key.toLowerCase() === "b") void sessions.apply(session);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+</script>
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="page" onkeydown={key} bind:this={root}>
+  <div class="bar" bind:clientHeight={barHeight}>
+    <Button kind="primary" disabled={sessions.busy || !session.dirty} title={t("Zapisuje blok w projekcie i wgrywa go do symulatora ({0})", withMod("B"))} onclick={() => void sessions.apply(session)}><Icon name="check" size={16} /> {sessions.busy ? t("Zapisywanie…") : t("Zastosuj")}</Button>
+    <Button aria-label={t("Cofnij")} title={t("Cofnij")} disabled={!session.canUndo} onclick={() => session.undo()}><Icon name="undo" size={16} /></Button>
+    <Button aria-label={t("Ponów")} title={t("Ponów")} disabled={!session.canRedo} onclick={() => session.redo()}><Icon name="redo" size={16} /></Button>
+    {#if graphs}<span class="gap"></span><Favorites {desk} {ladder} />{/if}
+    <span class="rest"></span>
+    {#if shown.length > 1}
+      <label class="seek"><Icon name="search" size={16} /><input type="search" placeholder={t("Szukaj w sieciach…")} aria-label={t("Szukaj w sieciach bloku")} bind:value={search} oninput={() => (foundAt = -1)} onkeydown={(e) => e.key === "Enter" && (e.preventDefault(), seek(e.shiftKey ? -1 : 1))} /><small>{search.trim() ? hits.length : ""}</small></label>
+    {/if}
+    {#if graphs}
+      <Button aria-label={t("Pomniejsz")} onclick={() => (session.zoom = Math.max(0.5, session.zoom - 0.1))}>−</Button>
+      <Button aria-label={t("Powiększ")} onclick={() => (session.zoom = Math.min(1.8, session.zoom + 0.1))}>+</Button>
+    {/if}
+    {#if s7.on}<Button title={t("Pokazuje wartości z symulowanego sterownika")} onclick={watch}><Icon name="eye" size={16} /> {t("Podgląd wartości")}</Button>{/if}
+    <Button aria-label={t("Więcej")} title={t("Więcej")} onclick={more}><Icon name="more" size={16} /></Button>
+  </div>
+
+  <div class="work">
+    <div class="sheets">
+      {#if session.notes.length}
+        <div class="notes" role="alert">
+          <b>{t("Symulator nie rozumie {0} miejsc:", session.notes.length)}</b>
+          <ul>
+            {#each session.notes.slice(0, 20) as n, i (i)}
+              <li>{#if n.network}<button type="button" onclick={() => void show(session.nets[n.network - 1])}>{t("Network {0}:", n.network)}</button>{/if} <code>{n.text}</code></li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+
+      {#if body.sections.length || !code}
+        {@const open = session.faceOpen || !code}
+        <div class="face">
+          {#if code}
+            <button type="button" class="fold" aria-expanded={open} onclick={() => (session.faceOpen = !open)}>
+              <span class:shut={!open}><Icon name="chevron-down" size={12} /></span> {t("Interfejs bloku")}
+              <small>{body.sections.map((s) => `${s.name} ${s.members.length}`).join(" · ")}</small>
+            </button>
+          {/if}
+          {#if open}<MemberEditor {session} kind={kindOf(head)} name={head.name} />{/if}
+        </div>
+      {/if}
+
+      {#if body.sequence}<SequenceEditor {session} {desk} />{/if}
+      {#if whole}
+        {@const id = session.nets[0]!}
+        <section class="net" id="edit-net-{id}" class:lit={lit === id}>
+          <CodeEditor text={body.networks[0]!.text!} {language} scope={names.scope} change={(text, kind) => session.change(id, { text }, kind)} undo={() => session.undo()} redo={() => session.redo()} {call} />
+        </section>
+      {:else if code}
+        {#each shown as { id }, at (id)}<NetworkFrame {session} {id} number={at + 1} {desk} scope={names.scope} {call} lit={lit === id} />{/each}
+        {#if !body.sequence}
+          <div class="add" class:goal use:drag.take={below}>
+            <button type="button" class="new" onclick={() => void addNet()}><Icon name="plus" size={16} /> {t("Dodaj nowy network")}</button>
+            {#each ["LAD", "FBD", "STL", "SCL"] as l (l)}<button type="button" class:usual={l === usual} title={t("Dodaj nowy network w {0}", l)} onclick={() => void addNet(l)}>{l}</button>{/each}
+          </div>
+        {/if}
+      {/if}
+    </div>
+    {#if graphs}<div class="side" style:top="{barHeight}px" style:height="calc(100vh - {barHeight + 98}px)"><InstructionCard {desk} {ladder} own={head.name} /></div>{/if}
+  </div>
+</div>
+
+{#if desk.entry}{#key desk.entry}<OperandField {desk} entry={desk.entry} />{/key}{/if}
+{#if desk.picker}<BoxPicker {desk} />{/if}
+{#if desk.menu}<ContextMenu {...desk.menu} onClose={() => (desk.menu = null)} />{/if}
+{#if drag.load}<div class="ghost" class:no={!drag.allowed} style:left="{drag.x + 14}px" style:top="{drag.y + 12}px">{drag.label}</div>{/if}
+
+<style>
+  .bar {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    align-items: center;
+    padding: 5px 12px;
+    border-bottom: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    font-size: 14px;
+  }
+  .gap {
+    width: 1px;
+    height: 22px;
+    background: var(--border);
+  }
+  .rest {
+    flex: 1;
+  }
+  .seek {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .seek input {
+    width: 150px;
+  }
+  .page {
+    container-type: inline-size;
+  }
+  .work {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .side {
+    position: sticky;
+    display: grid;
+    width: 250px;
+    min-height: 260px;
+  }
+  .sheets {
+    padding-bottom: 40vh;
+  }
+  .notes {
+    margin: 10px 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--amber);
+    background: var(--amber-soft);
+    color: var(--amber-text);
+    font-size: 12px;
+  }
+  .notes button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .face,
+  .net {
+    margin: 10px 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+  }
+  .net {
+    padding: 10px 12px;
+  }
+  .lit {
+    outline: 3px solid var(--s7-mark);
+  }
+  .fold {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+    padding: 6px 10px;
+    border: 0;
+    background: var(--bg-card-2);
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .fold small {
+    color: var(--text-muted);
+  }
+  .fold span {
+    display: inline-flex;
+  }
+  .shut {
+    transform: rotate(-90deg);
+  }
+  .add {
+    display: flex;
+    margin: 10px 12px;
+    border: 1px dashed var(--border-strong);
+  }
+  .add button {
+    padding: 9px 14px;
+    border: 0;
+    border-left: 1px solid var(--border-subtle);
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .add .new {
+    display: flex;
+    flex: 1;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    border-left: 0;
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .add .usual {
+    color: var(--accent-text);
+  }
+  .add button:hover,
+  .goal {
+    background: var(--accent-soft);
+  }
+  .ghost {
+    position: fixed;
+    z-index: 60;
+    padding: 2px 9px;
+    border: 1px solid var(--accent);
+    background: var(--bg-card);
+    color: var(--text-strong);
+    font-size: 13px;
+    pointer-events: none;
+  }
+  .ghost.no {
+    border-color: var(--border-strong);
+    color: var(--text-muted);
+  }
+  /* Beside a wide Watch table there is no room for the instructions; the bar and F8 have them too. */
+  @container (max-width: 700px) {
+    .side {
+      display: none;
+    }
+  }
+</style>

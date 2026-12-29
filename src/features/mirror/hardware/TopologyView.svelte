@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Which port is connected to which: the topology view of TIA Portal. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import DevicePicture from "./DevicePicture.svelte";
   import { BOX, KINDS, titleOf, topology } from "./hardware";
@@ -24,9 +25,9 @@
     <p>{t("{0} urządzeń połączonych {1} kablami. Na linii są porty po obu stronach; linia przerywana zamyka pierścień.", plan.nodes.length, plan.edges.length)}</p>
   </div>
   <div class="tia-actions">
-    <button type="button" class="tia-btn" aria-label={t("Pomniejsz")} onclick={() => (zoom = Math.max(0.3, zoom - 0.15))}>−</button>
-    <button type="button" class="tia-btn" onclick={() => (zoom = 1)}>{Math.round(zoom * 100)}%</button>
-    <button type="button" class="tia-btn" aria-label={t("Powiększ")} onclick={() => (zoom = Math.min(2, zoom + 0.15))}>+</button>
+    <Button aria-label={t("Pomniejsz")} onclick={() => (zoom = Math.max(0.3, zoom - 0.15))}>−</Button>
+    <Button onclick={() => (zoom = 1)}>{Math.round(zoom * 100)}%</Button>
+    <Button aria-label={t("Powiększ")} onclick={() => (zoom = Math.min(2, zoom + 0.15))}>+</Button>
   </div>
 </div>
 <div class="canvas" bind:this={canvas}>
@@ -116,11 +117,11 @@
   }
   text {
     fill: var(--text);
-    font-size: 10.5px;
+    font-size: 12px;
   }
   .name {
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
   }
   .model {
     fill: var(--text-muted);

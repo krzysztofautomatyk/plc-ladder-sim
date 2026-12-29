@@ -1,5 +1,7 @@
 <script lang="ts">
   /** One set of values: what its button writes, what is there now, and why each value is so. */
+  import Field from "../../../shared/components/Field.svelte";
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { ORIGINS, type Origin, type PlantSetValue } from "../../sim7/plant";
@@ -45,21 +47,21 @@
   <p class="bad">{t("Tego zestawu nie ma już w projekcie.")}</p>
 {:else}
   {#if editing}
-    <label class="field">{t("Nazwa")}<input type="text" maxlength="80" value={set.name ?? ""} onchange={(e) => save({ name: e.currentTarget.value.trim() }, "name")} /></label>
-    <label class="field">{t("Opis")}<input type="text" maxlength="300" value={set.note ?? ""} onchange={(e) => save({ note: e.currentTarget.value.trim() }, "note")} /></label>
+    <Field label={t("Nazwa")}>{#snippet children(id)}<input {id} type="text" maxlength="80" value={set.name ?? ""} onchange={(e) => save({ name: e.currentTarget.value.trim() }, "name")} />{/snippet}</Field>
+    <Field label={t("Opis")}>{#snippet children(id)}<input {id} type="text" maxlength="300" value={set.note ?? ""} onchange={(e) => save({ note: e.currentTarget.value.trim() }, "note")} />{/snippet}</Field>
   {:else if set.note}<p>{set.note}</p>{/if}
 
   {#if set.proposed}
     <div class="offer">
       <p><b>{t("Propozycja.")}</b> {t("Przygotowało ją AI albo pochodzi z pliku. Sprawdź listę, zanim przycisk zacznie działać.")}</p>
-      <button type="button" class="tia-btn tia-btn-primary" disabled={!values.length} onclick={() => void sets.approve(id)}>{t("Zatwierdź zestaw")}</button>
+      <Button kind="primary" disabled={!values.length} onclick={() => void sets.approve(id)}>{t("Zatwierdź zestaw")}</Button>
     </div>
   {/if}
 
   <div class="act">
-    <button type="button" class="tia-btn tia-btn-primary" disabled={!!why || wrong > 0 || sets.busy} onclick={() => void sets.apply(id)}><Icon name="play" size={12} /> {t("Ustaw zmienne")}</button>
-    {#if s7.on && s7.status?.set === id}<button type="button" class="tia-btn" disabled={sets.busy} title={t("Wpisuje wartości sprzed ustawienia; tego, co program już zrobił, nie cofa")} onclick={() => void sets.back()}><Icon name="undo" size={12} /> {t("Przywróć poprzednie")}</button>{/if}
-    <button type="button" class="tia-btn" class:active={editing} aria-pressed={editing} onclick={() => ((editing = !editing), (fresh = false))}><Icon name="edit" size={12} /> {t("Edycja")}</button>
+    <Button kind="primary" disabled={!!why || wrong > 0 || sets.busy} onclick={() => void sets.apply(id)}><Icon name="play" size={12} /> {t("Ustaw zmienne")}</Button>
+    {#if s7.on && s7.status?.set === id}<Button disabled={sets.busy} title={t("Wpisuje wartości sprzed ustawienia; tego, co program już zrobił, nie cofa")} onclick={() => void sets.back()}><Icon name="undo" size={12} /> {t("Przywróć poprzednie")}</Button>{/if}
+    <Button active={editing} aria-pressed={editing} onclick={() => ((editing = !editing), (fresh = false))}><Icon name="edit" size={12} /> {t("Edycja")}</Button>
   </div>
   {#if why && !set.proposed}<p class="hint">{why}</p>
   {:else if wrong}<p class="bad">{t("Zestaw zapisuje się w całości albo wcale. Do poprawienia: {0}.", wrong)}</p>
@@ -79,7 +81,7 @@
             <label>{t("Wartość")}<input type="text" class="value" value={v.value} onchange={(e) => change(at, { ...v, value: e.currentTarget.value.trim() })} /></label>
             <label>{t("Skąd")}<select value={v.origin ?? ""} onchange={(e) => change(at, { ...v, origin: e.currentTarget.value as Origin })}>{#each Object.entries(ORIGINS()) as [k, label] (k)}<option value={k}>{label}</option>{/each}</select></label>
             <label class="check"><input type="checkbox" checked={isAssumed(v)} disabled={v.origin === "safety"} onchange={(e) => change(at, { ...v, assumed: e.currentTarget.checked })} /> {t("założenie")}</label>
-            <button type="button" class="tia-btn" aria-label={t("Usuń {0}", v.to)} onclick={() => change(at, null)}>×</button>
+            <Button aria-label={t("Usuń {0}", v.to)} onclick={() => change(at, null)}>×</Button>
           </div>
           <input type="text" aria-label={t("Dlaczego {0}", v.to)} placeholder={t("Dlaczego taka wartość")} value={v.note ?? ""} onchange={(e) => change(at, { ...v, note: e.currentTarget.value.trim() })} />
         {:else}
@@ -105,9 +107,9 @@
       <div class="new"><VarInput single value="" label={t("Nowa zmienna")} onchange={(to) => (change(values.length, { to, value: s7.values.get(to)?.value ?? "TRUE" }) && (fresh = false))} /></div>
     {/if}
     <div class="act">
-      <button type="button" class="tia-btn" disabled={values.length >= MOST_VALUES || fresh} onclick={() => (fresh = true)}><Icon name="plus" size={12} /> {t("Dodaj zmienną")}</button>
-      {#if s7.on && values.length}<button type="button" class="tia-btn" title={t("Obecne wartości z symulacji staną się wartościami zestawu")} onclick={takeNow}>{t("Weź obecne wartości")}</button>{/if}
-      <button type="button" class="tia-btn" onclick={() => void sets.remove(id, buttons)}><Icon name="trash" size={12} /> {t("Usuń zestaw")}</button>
+      <Button disabled={values.length >= MOST_VALUES || fresh} onclick={() => (fresh = true)}><Icon name="plus" size={12} /> {t("Dodaj zmienną")}</Button>
+      {#if s7.on && values.length}<Button title={t("Obecne wartości z symulacji staną się wartościami zestawu")} onclick={takeNow}>{t("Weź obecne wartości")}</Button>{/if}
+      <Button onclick={() => void sets.remove(id, buttons)}><Icon name="trash" size={12} /> {t("Usuń zestaw")}</Button>
     </div>
   {/if}
 {/if}
@@ -123,7 +125,7 @@
   }
   small {
     display: block;
-    font-size: 11px;
+    font-size: 12px;
     overflow-wrap: anywhere;
   }
   .bad {
@@ -136,7 +138,6 @@
     margin: 8px 0;
     padding: 8px 10px;
     border: 1px dashed var(--amber);
-    border-radius: 6px;
     background: var(--amber-soft);
   }
   .offer p {
@@ -147,12 +148,6 @@
     flex-wrap: wrap;
     gap: 6px;
     margin: 8px 0;
-  }
-  .field {
-    display: grid;
-    gap: 2px;
-    margin-bottom: 6px;
-    color: var(--text-muted);
   }
   .rows {
     margin: 8px 0;
@@ -184,7 +179,7 @@
   .link,
   code {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 14px;
     overflow-wrap: anywhere;
   }
   .link:hover {
@@ -195,7 +190,7 @@
     border-radius: 999px;
     background: var(--amber-soft);
     color: var(--amber-text);
-    font-size: 10.5px;
+    font-size: 14px;
     font-weight: 600;
   }
   .values {
@@ -204,7 +199,7 @@
     gap: 6px;
     margin: 2px 0;
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 14px;
     overflow-wrap: anywhere;
   }
   em {
@@ -240,7 +235,7 @@
     display: grid;
     gap: 2px;
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: 12px;
   }
   .check {
     display: inline-flex;
@@ -251,8 +246,7 @@
   .value {
     width: 90px;
   }
-  li > input,
-  .field input {
+  li > input {
     width: 100%;
   }
 </style>

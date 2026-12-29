@@ -1,7 +1,8 @@
 /* Styles of the whole window. The order matters: later files win. */
+@import "./fonts.css"; /* IBM Plex */
+@import "./carbon-themes.css"; /* Values of IBM Carbon, light and dark (generated) */
 @import "./base.css"; /* Design tokens, resets and scrollbars */
 @import "./shell.css"; /* Frame of the window: menu bar and side panel */
-@import "./toolbar.css"; /* Toolbar */
 @import "./workspace.css"; /* Side panel, tree and menus */
 @import "./editor.css"; /* Centre column, messages and the watch dock */
 @import "./statusbar.css"; /* Status bar */
@@ -9,3 +10,4 @@
 @import "./banners.css"; /* Banners above the pages */
 @import "./dialogs.css"; /* Dialogs */
 @import "./responsive.css"; /* Narrower windows */
+@import "./contrast.css"; /* Contrast themes, less motion */

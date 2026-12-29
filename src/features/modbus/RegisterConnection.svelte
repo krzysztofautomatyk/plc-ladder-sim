@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Whether a client gets through: the server and the gate of writes. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
 </script>
@@ -26,11 +27,11 @@
   </div>
   <div class="conn-actions">
     {#if !plc.modbus.running}
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => plc.startModbus()}
-        >{t("Start Modbus")}</button
+      <Button kind="primary" onclick={() => plc.startModbus()}
+        >{t("Start Modbus")}</Button
       >
     {:else}
-      <button type="button" class="tia-btn" onclick={() => plc.stopModbus()}>{t("Stop Modbus")}</button>
+      <Button onclick={() => plc.stopModbus()}>{t("Stop Modbus")}</Button>
     {/if}
     <label class="write-tog">
       <input
@@ -51,10 +52,9 @@
     gap: 10px;
     align-items: center;
     padding: 8px 12px;
-    border-radius: 4px;
     border: 1px solid var(--border);
     margin-bottom: 10px;
-    font-size: 12px;
+    font-size: 14px;
   }
   .conn.ok {
     background: var(--green-soft);
@@ -81,11 +81,10 @@
     align-items: center;
   }
   .pill {
-    font-family: Consolas, monospace;
-    font-weight: 700;
-    font-size: 11px;
+    font-family: var(--font-mono);
+    font-weight: 600;
+    font-size: 12px;
     padding: 2px 8px;
-    border-radius: 3px;
     background: var(--bg-card-2);
     color: var(--text-muted);
   }
@@ -98,7 +97,7 @@
     color: var(--red-text);
   }
   .hint-err {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--red-text);
   }
   .write-tog {

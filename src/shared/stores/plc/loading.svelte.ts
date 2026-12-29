@@ -35,7 +35,7 @@ import {
   waterTankSeeds,
   normalizeProgram,
   programContent,
-  SCENE,
+  APART,
 } from "./helpers";
 import { Catalog } from "./catalog.svelte";
 
@@ -96,13 +96,13 @@ export class Loading extends Catalog {
     // only through this store.
     if (!this.modbus.write_enabled) lost.push("modbusMap");
     if (!(await unsaved.confirmDiscard(lost))) return;
+    this.view = "ladder";
     await this.installWaterTank();
   }
 
   /** The load itself, without a question. */
   protected async installWaterTank() {
     this.busy = true;
-    this.view = "ladder";
     this.message = t("Loading Water_Tank_Dual_Pump…");
     try {
       if (this.status?.running || this.status?.run_state === "run") {
@@ -351,9 +351,9 @@ export class Loading extends Catalog {
 
   /** Compact editor state used by the toolbar Undo/Redo history. */
   editorSnapshot(): string {
-    // The plant and the visualization have a history of their own.
+    // The plant, the visualization and the blocks of Siemens have a history of their own.
     const programs = ($state.snapshot(this.programs) as PlcProgramUnit[]).map((p) =>
-      SCENE.some((key) => p.program.metadata?.[key] !== undefined) ? { ...p, program: { ...p.program, metadata: withScene(p.program.metadata, ["", ""]) } } : p,
+      APART.some((key) => p.program.metadata?.[key] !== undefined) ? { ...p, program: { ...p.program, metadata: withScene(p.program.metadata, [], APART) } } : p,
     );
     return JSON.stringify({
       programs,
@@ -382,12 +382,12 @@ export class Loading extends Catalog {
     };
     if (!Array.isArray(data.programs)) return false;
     const units = normalizeProgramUnits(data.programs, data.mainProgramId);
-    const scene = SCENE.map((key) => this.mainProgram.program.metadata?.[key] ?? "");
+    const scene = APART.map((key) => this.mainProgram.program.metadata?.[key] ?? "");
     this.programs = units.programs;
     this.mainProgramId = units.mainProgramId;
     if (scene.some(Boolean)) {
       const main = this.mainProgram.id;
-      this.programs = this.programs.map((p) => (p.id === main ? { ...p, program: { ...p.program, metadata: withScene(p.program.metadata, scene) } } : p));
+      this.programs = this.programs.map((p) => (p.id === main ? { ...p, program: { ...p.program, metadata: withScene(p.program.metadata, scene, APART) } } : p));
     }
     if (data.activeProgramId && this.programs.some((p) => p.id === data.activeProgramId)) {
       this.activeProgramId = data.activeProgramId;

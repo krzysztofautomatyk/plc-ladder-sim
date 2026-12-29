@@ -1,17 +1,18 @@
 <script lang="ts">
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   /** A block, data type or table of the imported project, in its own language. */
   import Icon from "../../../shared/components/Icon.svelte";
-  import BlockEditor from "./BlockEditor.svelte";
+  import BlockEditor from "../../step7/BlockEditor.svelte";
   import BlockWay from "./BlockWay.svelte";
-  import { editor } from "./editor.svelte";
+  import { sessions } from "../../step7/session/sessions.svelte";
   import { exportAi } from "../../export/exportAi.svelte";
-  import CodeText from "./CodeText.svelte";
+  import CodeText from "../../step7/text/CodeText.svelte";
   import DbTree from "../data/DbTree.svelte";
-  import GraphSvg from "./GraphSvg.svelte";
+  import GraphSvg from "../../step7/ladfbd/GraphSvg.svelte";
   import { kindOf, mirror, reasonOf } from "../mirror.svelte";
-  import SequenceView from "./SequenceView.svelte";
+  import SequenceView from "../../step7/sequence/SequenceView.svelte";
   import { netOf } from "../../sim7/live";
   import { s7 } from "../../sim7/s7.svelte";
   import SimValue from "../../sim7/SimValue.svelte";
@@ -27,13 +28,26 @@
   let lit = $state(0);
   $effect(() => {
     const goal = mirror.goal;
-    if (!goal || goal.item !== id || !body) return;
+    if (!goal || goal.item !== id || !body || session) return;
     mirror.goal = null;
     lit = goal.network;
     if (closed[goal.network]) closed = { ...closed, [goal.network]: false };
     void tick().then(() => document.getElementById(`net-${id}-${goal.network}`)?.scrollIntoView({ block: "center" }));
     setTimeout(() => (lit = 0), 1800);
   });
+
+  // -- writing: a block is open for it at once, and values are looked at while the CPU runs --------
+  let watching = $state<boolean | null>(null);
+  const draft = $derived(sessions.of(head));
+  const watched = $derived(s7.on && (watching ?? (s7.running && !draft?.dirty)));
+  const session = $derived(watched ? null : draft);
+  $effect(() => {
+    if (head && body && sessions.can(head)) untrack(() => sessions.open(head, body));
+  });
+  function reopen() {
+    sessions.discard(head);
+    if (head && body) sessions.open(head, body);
+  }
 
   // A tag that was looked for is brought into sight.
   $effect(() => {
@@ -44,7 +58,7 @@
 
   // -- the simulated CPU ----------------------------------------------------------
   const sim = $derived(s7.on);
-  const followed = $derived(sim && head?.kind === "block" && ["OB", "FB", "FC"].includes(head.class ?? "") && !!body);
+  const followed = $derived(sim && !session && head?.kind === "block" && ["OB", "FB", "FC"].includes(head.class ?? "") && !!body);
   $effect(() => {
     if (!followed) return;
     const mine = id;
@@ -93,8 +107,9 @@
 
 {#if !head}
   <p class="empty">{t("Tego obiektu nie ma w imporcie.")}</p>
-{:else if editor.item === id && editor.body}
-  <BlockEditor {head} />
+{:else if session}
+  <BlockWay item={head} />
+  {#key session}<BlockEditor {head} {session} watch={() => (watching = true)} {reopen} />{/key}
 {:else}
   {#if head.kind !== "tags" && head.kind !== "watch"}<BlockWay item={head} />{/if}
   <div class="tia-page-header">
@@ -112,21 +127,21 @@
       </p>
       {#if body?.comment}<p class="comment">{mirror.tr(body.comment)}</p>{/if}
     </div>
-    {#if editor.can(head)}
+    {#if head.kind === "block" || head.kind === "type"}
       <div class="tia-actions">
-        <button type="button" class="tia-btn tia-btn-primary" disabled={!body && !head.error} onclick={() => editor.open(head, body)}><Icon name="edit" size={13} /> {head.error ? t("Napisz kod") : t("Edytuj")}</button>
-        <button type="button" class="tia-btn" title={t("Ten blok z tym, czego używa, jako tekst dla ChatGPT, Claude, Gemini i innych")} onclick={() => exportAi.show(id)}><Icon name="download" size={13} /> {t("Dla AI…")}</button>
-        {#if head.edited}<button type="button" class="tia-btn" title={t("Zmiany zrobione w aplikacji przepadną; blok zrobiony w aplikacji zniknie")} onclick={() => void editor.revert(id)}><Icon name="undo" size={13} /> {t("Cofnij do TIA")}</button>{/if}
+        {#if sessions.can(head)}<Button kind="primary" disabled={!body && !head.error} onclick={() => ((watching = false), sessions.open(head, body))}><Icon name="edit" size={16} /> {head.error ? t("Napisz kod") : t("Edytuj")}</Button>{/if}
+        <Button title={t("Ten blok z tym, czego używa, jako tekst dla ChatGPT, Claude, Gemini i innych")} onclick={() => exportAi.show(id)}><Icon name="download" size={16} /> {t("Dla AI…")}</Button>
+        {#if head.edited}<Button title={t("Zmiany zrobione w aplikacji przepadną; blok zrobiony w aplikacji zniknie")} onclick={() => void sessions.revert(head)}><Icon name="undo" size={16} /> {t("Cofnij do TIA")}</Button>{/if}
       </div>
     {/if}
     {#if code}
       <div class="tia-actions">
         <input type="search" placeholder={t("Szukaj w sieciach…")} aria-label={t("Szukaj w sieciach bloku")} bind:value={search} />
-        <button type="button" class="tia-btn" onclick={() => fold(Object.keys(closed).length === 0)}>
+        <Button onclick={() => fold(Object.keys(closed).length === 0)}>
           {Object.keys(closed).length ? t("Rozwiń wszystkie") : t("Zwiń wszystkie")}
-        </button>
-        <button type="button" class="tia-btn" aria-label={t("Pomniejsz")} onclick={() => (zoom = Math.max(0.5, zoom - 0.1))}>−</button>
-        <button type="button" class="tia-btn" aria-label={t("Powiększ")} onclick={() => (zoom = Math.min(1.8, zoom + 0.1))}>+</button>
+        </Button>
+        <Button aria-label={t("Pomniejsz")} onclick={() => (zoom = Math.max(0.5, zoom - 0.1))}>−</Button>
+        <Button aria-label={t("Powiększ")} onclick={() => (zoom = Math.min(1.8, zoom + 0.1))}>+</Button>
       </div>
     {/if}
   </div>
@@ -204,7 +219,7 @@
             {#if net.graph}
               {#each net.graph.labels ?? [] as label (label)}<p class="label">{label}:</p>{/each}
               {#if net.graph.parts.length}<GraphSvg graph={net.graph} ladder={net.language.endsWith("LAD")} marked={wanted} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).pins : undefined} />{/if}
-            {:else if net.text !== undefined}<CodeText text={net.text} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).lines : undefined} />
+            {:else if net.text !== undefined}<CodeText text={net.text} language={net.language} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).lines : undefined} />
             {:else if !body.sequence}<p class="blank">{t("Pusta sieć")}</p>{/if}
           </div>
         {/if}
@@ -223,7 +238,6 @@
     width: 12px;
     height: 12px;
     margin-right: 6px;
-    border-radius: 3px;
     background: currentColor;
   }
   .lit {
@@ -253,7 +267,7 @@
     margin-left: 6px;
     padding: 1px 7px;
     border-radius: 999px;
-    font-size: 10.5px;
+    font-size: 12px;
     font-weight: 600;
     background: var(--bg-hover);
     color: var(--text-muted);
@@ -261,7 +275,7 @@
   }
   .mine {
     background: var(--accent);
-    color: #fff;
+    color: var(--cds-text-on-color);
   }
   .comment,
   .net-comment {
@@ -282,7 +296,6 @@
   .face {
     margin: 12px 16px;
     border: 1px solid var(--border);
-    border-radius: 8px;
     background: var(--bg-card);
   }
   .net {
@@ -322,7 +335,7 @@
     background: var(--bg-card-2);
     color: inherit;
     font: inherit;
-    font-size: 12px;
+    font-size: 14px;
     text-align: left;
     cursor: pointer;
   }
@@ -343,7 +356,7 @@
     margin: 0;
     padding: 8px 12px 0 32px;
     color: var(--green-text);
-    font-size: 12px;
+    font-size: 14px;
   }
   .canvas {
     padding: 14px;
@@ -352,7 +365,7 @@
   .label {
     margin: 0 0 8px;
     font-family: var(--font-mono);
-    font-weight: 700;
+    font-weight: 600;
   }
   .blank {
     margin: 0;
@@ -368,7 +381,6 @@
     margin: 14px 16px;
     padding: 12px 14px;
     border: 1px solid var(--amber);
-    border-radius: 8px;
     background: var(--amber-soft);
   }
   .refused p {

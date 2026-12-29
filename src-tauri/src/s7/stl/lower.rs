@@ -32,16 +32,23 @@ impl Low<'_, '_> {
             if op.is_empty() {
                 continue;
             }
+            let op = op.to_ascii_uppercase();
+            let op = op.as_str();
             steps.push(Step::Line(number));
             // The parameters of a call stand in the lines below it.
             let mut args = Vec::new();
             if op == "CALL" {
-                while let Some((name, value)) = lines.get(i).and_then(|l| {
-                    let (_, a, b) = split(l);
-                    let whole = l.split("//").next().unwrap_or_default();
-                    let _ = (a, b);
-                    whole.split_once(":=")
+                // Empty lines and comments may stand between them.
+                while let Some((ahead, line)) = lines.get(i..).and_then(|l| {
+                    l.iter()
+                        .map(|l| code(l))
+                        .enumerate()
+                        .find(|(_, l)| !l.is_empty())
                 }) {
+                    let Some((name, value)) = line.split_once(":=") else {
+                        break;
+                    };
+                    i += ahead;
                     args.push((
                         name.trim().trim_matches('"').to_string(),
                         value.trim().trim_end_matches(',').to_string(),

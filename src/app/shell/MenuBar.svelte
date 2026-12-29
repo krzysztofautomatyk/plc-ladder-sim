@@ -1,14 +1,15 @@
 <script lang="ts">
-  /** Menu bar with the name and the state of the open project. A menu opens under its own button. */
+  /** The quick icons, the menu, and the name and the state of the open project. A menu opens under its own button. */
   import { updates } from "../../features/updates/updates.svelte";
   import ContextMenu from "../../shared/components/ContextMenu.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { MENUS } from "./menus";
+  import QuickAccess from "./QuickAccess.svelte";
   import { shell } from "./shell.svelte";
 
-  const GAP = 4;
+  const GAP = 1;
   const buttons: HTMLButtonElement[] = $state([]);
   const at = $derived(MENUS().findIndex((m) => m.id === shell.menu));
   const place = $derived.by(() => {
@@ -35,10 +36,7 @@
 </script>
 
 <header class="app-menubar">
-  <div class="app-brand">
-    <span class="app-brand-mark">{t("PLC")}</span>
-    <span>{t("PLC Ladder Simulator")}</span>
-  </div>
+  <QuickAccess />
 
   <div class="app-menu-root" role="menubar" aria-label={t("Menu główne")}>
     {#each MENUS() as menu, i (menu.id)}

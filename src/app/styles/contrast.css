@@ -1,0 +1,70 @@
+/*
+ * Settings of the operating system: a contrast theme of Windows, more contrast on macOS, less motion.
+ * In a contrast theme the system paints every background. What only a background told gets a frame here,
+ * and drawings, where the colour is the value, keep their own colours together with their own paper.
+ */
+@media (forced-colors: active) {
+  :is([aria-selected="true"], [aria-pressed="true"], [aria-checked="true"], .active, .selected, .chosen):not(svg, svg *) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .tia-btn:not(:disabled),
+  .icon-btn:not(:disabled) {
+    border: 1px solid ButtonText;
+  }
+  /* The symbols on the buttons of the instructions stand on the paper of the system. */
+  .ins-bar {
+    --text: ButtonText;
+  }
+  /* A line that is there but not seen would be drawn. */
+  .nav-item,
+  .fav-item {
+    border-left-color: Canvas;
+  }
+  [role="tab"]:not([aria-selected="true"]) {
+    border-bottom-color: Canvas;
+  }
+  .tia-badge,
+  .banner,
+  .toast-message,
+  .ctx-menu,
+  [role="menu"],
+  [role="dialog"],
+  [role="alertdialog"] {
+    border: 1px solid CanvasText;
+  }
+  .editor-canvas,
+  .lad-paper .canvas,
+  .wf-bit,
+  .rail,
+  .status-dot,
+  .tab-dot,
+  .fav-dirty,
+  .dirty-dot,
+  svg:not(.icon) {
+    forced-color-adjust: none;
+  }
+  .editor-canvas,
+  .lad-paper .canvas {
+    background: var(--bg-card);
+    color: var(--text);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --border: var(--cds-border-strong-01);
+    --border-subtle: var(--cds-border-strong-01);
+    --text-muted: var(--cds-text-primary);
+    --text-faint: var(--cds-text-primary);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

@@ -3,7 +3,7 @@
  * asked before an action throws them away. Each source registers itself, so the
  * store can protect the draft of a view without importing that view.
  */
-const IDS = ["program", "watchTables", "tags", "modbusMap", "allocation"] as const;
+const IDS = ["program", "watchTables", "tags", "modbusMap", "allocation", "blocks"] as const;
 export type UnsavedId = (typeof IDS)[number];
 
 export interface UnsavedSource {
@@ -11,6 +11,8 @@ export interface UnsavedSource {
   isDirty: () => boolean;
   /** Takes the current value after an action has replaced it. */
   reload?: () => void;
+  /** Puts the edits into the project; false when that failed. */
+  save?: () => Promise<boolean>;
 }
 
 class Unsaved {
@@ -61,6 +63,11 @@ class Unsaved {
     this.resolve = null;
     this.question = null;
     resolve(discard);
+  }
+
+  /** For „Save project”: a source without a way of its own is saved elsewhere. */
+  async save(id: UnsavedId): Promise<boolean> {
+    return (await this.sources.get(id)?.save?.()) ?? true;
   }
 
   reload(id: UnsavedId) {

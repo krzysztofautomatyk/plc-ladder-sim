@@ -325,11 +325,6 @@
     margin: 0 10px 10px;
     background: var(--bg-card);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    box-shadow: var(--shadow-sm);
-    transition:
-      border-color 0.12s ease,
-      box-shadow 0.12s ease;
   }
   .net.lazy {
     content-visibility: auto;
@@ -375,11 +370,9 @@
     width: 5px;
     flex-shrink: 0;
     background: var(--wire);
-    border-radius: 1px;
   }
   .rail.hot {
     background: var(--wire-hot);
-    box-shadow: 0 0 8px color-mix(in srgb, var(--wire-hot) 50%, transparent);
   }
   .flow {
     flex: 1;
@@ -392,7 +385,7 @@
     width: 100%;
     padding: 0 16px;
     text-align: center;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--text-muted);
   }
 
@@ -426,7 +419,6 @@
   }
   .gap.hot::before {
     background: var(--wire-hot);
-    box-shadow: 0 0 4px color-mix(in srgb, var(--wire-hot) 45%, transparent);
   }
   .mark {
     position: absolute;
@@ -436,7 +428,6 @@
     height: 10px;
     box-sizing: border-box;
     border: 2px solid var(--green);
-    border-radius: 2px;
     background: var(--bg-card);
     z-index: 21;
     pointer-events: none;
@@ -463,7 +454,6 @@
     position: relative;
     display: flex;
     align-items: flex-start;
-    border-radius: 4px;
   }
   .par-row.target {
     background: var(--accent-soft);
@@ -508,7 +498,6 @@
   .par-row.out::after,
   .coil-row.feed::before {
     background: var(--wire-hot);
-    box-shadow: 0 0 4px color-mix(in srgb, var(--wire-hot) 45%, transparent);
   }
   .bus-grip {
     position: absolute;
@@ -516,7 +505,6 @@
     bottom: 26px;
     width: 10px;
     z-index: 4;
-    border-radius: 4px;
     cursor: grab;
   }
   .bus-grip.left {

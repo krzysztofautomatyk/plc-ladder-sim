@@ -87,7 +87,7 @@ export class PlcState {
   /** What the last proposal replaced. */
   projectBefore = $state.raw<ProjectParts | null>(null);
   cycleMs = $state(20);
-  view = $state<AppView>("ladder");
+  view = $state<AppView>("none");
   symbols = $state<PlcSymbol[]>([]);
   modbus = $state<ModbusStatus>({
     enabled: false,

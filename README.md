@@ -44,7 +44,7 @@ v1 builds are **unsigned** (expect Gatekeeper / SmartScreen prompts). Details: [
 
 - **Project-centric workspace** — multiple independent projects with stable `ProjectId`, favorites, drag & drop, one-click switching, versioned `.plcproj` v2 with v1 migration, atomic save/backup recovery and Auto Save ([details](./docs/PROJECT_CENTRIC_IDE.md))
 - **Main entry point calling real PLC programs** — `Main → Transport`, `Operator`, `Auxiliary`; missing/duplicate/cyclic calls are detected before RUN ([details](./docs/PROJECT_CENTRIC_IDE.md))
-- **Premium Light / Dark / System UI** — compact toolbar, Project Navigator, editor tabs, docked/floating Watch/Force panel, status bar ([screenshots](./docs/screenshots/) · [quality report](./docs/QUALITY_REPORT.md))
+- **Premium Light / Dark / System UI** — quick icons with configurable shortcuts, Project Navigator, editor tabs, docked/floating Watch/Force panel, status bar ([screenshots](./docs/screenshots/) · [quality report](./docs/QUALITY_REPORT.md))
 - **Graphical LAD editor** — rungs, drag-and-drop, multi-coil stack, address dialog (I/Q/M/R, `R1.x`)
 - **Bit logic** — NO / NC contacts, rising / falling edge, coil, negated coil, **SET / RESET**
 - **Parallel OR branches** on rungs
@@ -115,7 +115,7 @@ NO and NC are **separate** packages. New instruction = new folder + one registry
 
 ## Demo program
 
-On start the app opens [**Water_Tank_Dual_Pump**](./docs/WATER_TANK_PUMP_STATION.md). The **Demo** button on the toolbar loads **Demo_Start_Stop**:
+On start the app opens [**Water_Tank_Dual_Pump**](./docs/WATER_TANK_PUMP_STATION.md). The **Demo** icon (magic wand) at the top loads **Demo_Start_Stop**:
 
 1. **(I0 OR Q0) AND NOT I1 → Q0** — seal-in via OR branches  
 2. **Q0 → TON 2000 ms → Q1**  

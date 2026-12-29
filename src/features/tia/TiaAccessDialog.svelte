@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Is the user in the group that TIA Portal asks for? Adds them and restarts Windows. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
   import Icon from "../../shared/components/Icon.svelte";
@@ -31,13 +32,13 @@
     {:else if access}
       <ul>
         <li class:good={access.group_exists}>
-          <Icon name={access.group_exists ? "check" : "x"} size={15} /> {t("Grupa „Siemens TIA Openness” istnieje w Windows")}
+          <Icon name={access.group_exists ? "check" : "x"} size={16} /> {t("Grupa „Siemens TIA Openness” istnieje w Windows")}
         </li>
         <li class:good={access.member}>
-          <Icon name={access.member ? "check" : "x"} size={15} /> {t("Konto")} <strong>{access.user}</strong> {t("należy do grupy")}
+          <Icon name={access.member ? "check" : "x"} size={16} /> {t("Konto")} <strong>{access.user}</strong> {t("należy do grupy")}
         </li>
         <li class:good={access.active}>
-          <Icon name={access.active ? "check" : "x"} size={15} /> {t("Windows uwzględnia grupę w tej sesji")}
+          <Icon name={access.active ? "check" : "x"} size={16} /> {t("Windows uwzględnia grupę w tej sesji")}
         </li>
       </ul>
       {#if access.active}
@@ -63,19 +64,19 @@
   </div>
   {#snippet footer()}
     {#if access && !access.active && access.member}
-      <button type="button" class="tia-btn" onclick={close}>{t("Później")}</button>
-      <button type="button" class="tia-btn" disabled={busy} onclick={() => leave("sign_out")}>{t("Tylko wyloguj")}</button>
-      <button type="button" class="tia-btn tia-btn-primary" disabled={busy} onclick={() => leave("restart")}
-        >{t("Uruchom ponownie teraz")}</button
+      <Button onclick={close}>{t("Później")}</Button>
+      <Button disabled={busy} onclick={() => leave("sign_out")}>{t("Tylko wyloguj")}</Button>
+      <Button kind="primary" disabled={busy} onclick={() => leave("restart")}
+        >{t("Uruchom ponownie teraz")}</Button
       >
     {:else if access && !access.active && access.group_exists}
-      <button type="button" class="tia-btn" onclick={close}>{t("Nie teraz")}</button>
-      <button type="button" class="tia-btn tia-btn-primary" disabled={busy} onclick={() => tia.addAccess()}
-        >{t("Tak, dodaj mnie")}</button
+      <Button onclick={close}>{t("Nie teraz")}</Button>
+      <Button kind="primary" disabled={busy} onclick={() => tia.addAccess()}
+        >{t("Tak, dodaj mnie")}</Button
       >
     {:else}
-      <button type="button" class="tia-btn" disabled={busy} onclick={() => tia.checkAccess()}>{t("Sprawdź ponownie")}</button>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={close}>{t("Zamknij")}</button>
+      <Button disabled={busy} onclick={() => tia.checkAccess()}>{t("Sprawdź ponownie")}</Button>
+      <Button kind="primary" onclick={close}>{t("Zamknij")}</Button>
     {/if}
   {/snippet}
 </Dialog>
@@ -84,7 +85,7 @@
   .body {
     display: grid;
     gap: 12px;
-    font-size: 13px;
+    font-size: 14px;
   }
   .body p {
     margin: 0;
@@ -112,13 +113,11 @@
   }
   .ok {
     padding: 8px 10px;
-    border-radius: 6px;
     background: var(--green-soft);
     color: var(--green-text);
   }
   .notice {
     padding: 8px 10px;
-    border-radius: 6px;
     background: var(--amber-soft);
   }
   .spinner {

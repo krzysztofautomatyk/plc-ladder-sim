@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Project-centric navigator: favorites above the active project tree. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import Icon from "../../shared/components/Icon.svelte";
@@ -103,7 +104,7 @@
         });
       }}
     >
-      <Icon name="search" size={15} />
+      <Icon name="search" size={16} />
     </button>
   </aside>
 {:else}
@@ -114,7 +115,7 @@
       role="separator"
       aria-orientation="vertical"
       aria-label={t("Szerokość nawigatora")}
-      aria-valuenow={navLayout.width || 252}
+      aria-valuenow={navLayout.width || 272}
       tabindex="0"
       title={t("Przeciągnij, aby zmienić szerokość; dwa razy, aby rozszerzyć albo przywrócić")}
       onpointerdown={startResize}
@@ -123,7 +124,7 @@
         const step = e.key === "ArrowRight" ? 20 : e.key === "ArrowLeft" ? -20 : 0;
         if (!step) return;
         e.preventDefault();
-        navLayout.resize((rootEl?.offsetWidth ?? 252) + step, window.innerWidth);
+        navLayout.resize((rootEl?.offsetWidth ?? 272) + step, window.innerWidth);
       }}
     ></div>
     <div class="nav-header">
@@ -157,13 +158,13 @@
           aria-label={t("Hide Project Navigator")}
           onclick={() => (collapsed = true)}
         >
-          <Icon name="chevron-left" size={15} />
+          <Icon name="chevron-left" size={16} />
         </button>
       </div>
     </div>
 
     <div class="nav-search">
-      <Icon name="search" size={13} />
+      <Icon name="search" size={16} />
       <input
         type="search"
         placeholder={t("Search projects, programs, tables…")}
@@ -209,7 +210,7 @@
             title={t("Modbus Register Map — one per project")}
             onclick={() => plc.setView("regmap")}
           >
-            <span class="nav-ico"><Icon name="map" size={14} /></span>
+            <span class="nav-ico"><Icon name="map" size={16} /></span>
             <span class="nav-label">{t("Modbus Register Map")}</span>
           </button>
         </div>
@@ -224,7 +225,7 @@
             onclick={() => (tagsOpen = !tagsOpen)}
           >
             <span class="chev"><Icon name="chevron-down" size={12} /></span>
-            <Icon name="tag" size={14} />
+            <Icon name="tag" size={16} />
             <span>{t("PLC Tags")}</span>
             <span class="group-spacer"></span>
             <span class="nav-meta">{plc.symbols.length}</span>
@@ -238,7 +239,7 @@
                   class:active={plc.view === "tags"}
                   onclick={() => plc.setView("tags")}
                 >
-                  <span class="nav-ico"><Icon name="layers" size={13} /></span>
+                  <span class="nav-ico"><Icon name="layers" size={16} /></span>
                   <span class="nav-label">{t("Inputs / Outputs / Internal")}</span>
                 </button>
                 <button
@@ -246,7 +247,7 @@
                   class="nav-item sub"
                   onclick={() => plc.setView("tags")}
                 >
-                  <span class="nav-ico"><Icon name="tag" size={13} /></span>
+                  <span class="nav-ico"><Icon name="tag" size={16} /></span>
                   <span class="nav-label">{t("Tag Table")}</span>
                 </button>
               {/if}
@@ -264,7 +265,7 @@
               title={t("Transfer programu do TIA Portal i z powrotem")}
               onclick={() => plc.setView("tia")}
             >
-              <span class="nav-ico"><Icon name="swap" size={14} /></span>
+              <span class="nav-ico"><Icon name="swap" size={16} /></span>
               <span class="nav-label">TIA Portal</span>
               {#if tia.waiting.length}<span class="nav-meta">{tia.waiting.length}</span>{/if}
             </button>
@@ -276,7 +277,7 @@
             title={t("Live process image (I / Q / M / R / MR)")}
             onclick={() => plc.setView("memory")}
           >
-            <span class="nav-ico"><Icon name="cpu" size={14} /></span>
+            <span class="nav-ico"><Icon name="cpu" size={16} /></span>
             <span class="nav-label">{t("Process Image")}</span>
           </button>
           <button
@@ -286,18 +287,18 @@
             title={t("Memory allocation")}
             onclick={() => plc.setView("alloc")}
           >
-            <span class="nav-ico"><Icon name="memory" size={14} /></span>
+            <span class="nav-ico"><Icon name="memory" size={16} /></span>
             <span class="nav-label">{t("Memory Allocation")}</span>
           </button>
         </div>
       {:else}
         <div class="no-project">
-          <Icon name="folder-open" size={26} />
+          <Icon name="folder-open" size={24} />
           <strong>{t("No project open")}</strong>
           <p>{t("Select a favorite project or create a new project to start.")}</p>
-          <button type="button" class="tia-btn tia-btn-primary" onclick={() => askNewProject()}>
-            <Icon name="plus" size={14} /> {t("New project")}
-          </button>
+          <Button kind="primary" onclick={() => askNewProject()}>
+            <Icon name="plus" size={16} /> {t("New project")}
+          </Button>
         </div>
       {/if}
     </div>
@@ -330,11 +331,11 @@
     gap: 5px;
     padding: 28px 20px;
     color: var(--text-muted);
-    font-size: 11.5px;
+    font-size: 12px;
   }
   .no-project strong {
     color: var(--text-strong);
-    font-size: 13px;
+    font-size: 14px;
   }
   .no-project p {
     margin: 0 0 8px;

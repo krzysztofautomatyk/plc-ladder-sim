@@ -74,6 +74,8 @@ export interface S7Probe {
   col: number;
   /** `T3`, `S2C` or `S2V` in a sequence. */
   of: string;
+  /** Data type of the value, empty for a text. */
+  type: string;
 }
 
 export interface S7Way {

@@ -21,6 +21,8 @@
   import ProgramCallsDialog from "./ProgramCallsDialog.svelte";
   import SimulationDialog from "./SimulationDialog.svelte";
   import WhyPanel from "./WhyPanel.svelte";
+  import Button from "../../../shared/components/Button.svelte";
+  import Icon from "../../../shared/components/Icon.svelte";
   import ContextMenu from "../../../shared/components/ContextMenu.svelte";
   import type { MenuRequest } from "../../../shared/components/menu";
   import { isTyping } from "../../../shared/lib/keys";
@@ -200,6 +202,9 @@
           }}
         />
       {/each}
+      {#if mode === "edit"}
+        <div class="add-net"><Button onclick={() => ladder.addNetwork("below", null)}><Icon name="plus" size={16} /> {t("Dodaj nowy network")}</Button></div>
+      {/if}
       <div class="canvas-end">{t("— koniec programu {0} —", plc.program.name)}</div>
     {/if}
   </div>
@@ -227,6 +232,9 @@
 {/if}
 
 <style>
+  .add-net {
+    padding: 8px 12px;
+  }
   .editor-root {
     height: 100%;
     min-height: 0;
@@ -240,12 +248,11 @@
     z-index: 900;
     padding: 4px 9px;
     border: 1px solid var(--green);
-    border-radius: 6px;
     background: var(--bg-card);
     box-shadow: var(--shadow-md);
     color: var(--text-strong);
-    font-size: 11.5px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
     white-space: nowrap;
     pointer-events: none;
   }
@@ -264,7 +271,7 @@
     background: var(--amber-soft);
     border-bottom: 1px solid var(--amber);
     color: var(--text);
-    font-size: 11px;
+    font-size: 14px;
     flex-shrink: 0;
     overflow: hidden;
   }
@@ -278,7 +285,6 @@
     border-radius: 50%;
     background: var(--amber);
     flex-shrink: 0;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 22%, transparent);
   }
   .sim-help {
     color: var(--text-muted);
@@ -292,25 +298,13 @@
     overflow: auto;
     padding: 10px 12px 24px;
     background-color: var(--bg-editor);
-    background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
-    background-size: 16px 16px;
   }
   :global(.editor-canvas .cell.usage-flash) {
-    animation: usage-flash 0.9s ease-in-out 2;
-    border-radius: 4px;
-  }
-  @keyframes usage-flash {
-    0%,
-    100% {
-      box-shadow: 0 0 0 0 transparent;
-    }
-    50% {
-      box-shadow: 0 0 0 4px color-mix(in srgb, var(--amber) 75%, transparent);
-    }
+    box-shadow: 0 0 0 3px var(--amber);
   }
   .canvas-end {
     text-align: center;
-    font-size: 10.5px;
+    font-size: 12px;
     color: var(--text-faint);
     padding: 10px;
   }

@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Updates: what is new, download, install, and how often to ask. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
   import { updates, type UpdatePolicy } from "./updates.svelte";
@@ -56,24 +57,22 @@
 
   {#snippet footer()}
     {#if step === "available" || step === "ready"}
-      <button type="button" class="tia-btn" onclick={() => updates.skip()}>{t("Pomiń tę wersję")}</button>
-      <button type="button" class="tia-btn" onclick={() => updates.later()}>{t("Przypomnij jutro")}</button>
+      <Button onclick={() => updates.skip()}>{t("Pomiń tę wersję")}</Button>
+      <Button onclick={() => updates.later()}>{t("Przypomnij jutro")}</Button>
     {/if}
     {#if step === "available"}
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => void updates.download()}>{t("Pobierz")}</button>
+      <Button kind="primary" onclick={() => void updates.download()}>{t("Pobierz")}</Button>
     {:else if step === "ready"}
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => void updates.install()}
-        >{t("Zainstaluj i uruchom ponownie")}</button
+      <Button kind="primary" onclick={() => void updates.install()}
+        >{t("Zainstaluj i uruchom ponownie")}</Button
       >
     {:else}
-      <button
-        type="button"
-        class="tia-btn"
+      <Button
         disabled={step === "checking" || step === "downloading" || step === "installing"}
-        onclick={() => void updates.check(true)}>{t("Sprawdź teraz")}</button
+        onclick={() => void updates.check(true)}>{t("Sprawdź teraz")}</Button
       >
     {/if}
-    <button type="button" class="tia-btn" onclick={close}>{t("Zamknij")}</button>
+    <Button onclick={close}>{t("Zamknij")}</Button>
   {/snippet}
 </Dialog>
 
@@ -90,7 +89,7 @@
     max-height: 220px;
     overflow: auto;
     white-space: pre-wrap;
-    font-size: 12px;
+    font-size: 14px;
     background: var(--bg-card);
     padding: 8px 10px;
     user-select: text;

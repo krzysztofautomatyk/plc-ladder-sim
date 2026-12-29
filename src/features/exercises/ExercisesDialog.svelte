@@ -1,5 +1,6 @@
 <script lang="ts">
   /** All exercises, from the easiest, and which of them are done. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
   import Icon from "../../shared/components/Icon.svelte";
@@ -28,14 +29,14 @@
           {#if done}<span class="done"><Icon name="check" size={12} /> {t("zrobione")}</span>{/if}
           <p>{said(exercise.task)}</p>
         </div>
-        <button type="button" class="tia-btn" aria-label="{exercises.begun(exercise) ? t('Otwórz') : t('Zacznij')}: {said(exercise.title)}" onclick={() => open(exercise)}>
+        <Button aria-label="{exercises.begun(exercise) ? t('Otwórz') : t('Zacznij')}: {said(exercise.title)}" onclick={() => open(exercise)}>
           {exercises.begun(exercise) ? t("Otwórz") : t("Zacznij")}
-        </button>
+        </Button>
       </li>
     {/each}
   </ol>
   {#snippet footer()}
-    <button type="button" class="tia-btn" onclick={onClose}>{t("Zamknij")}</button>
+    <Button onclick={onClose}>{t("Zamknij")}</Button>
   {/snippet}
 </Dialog>
 
@@ -68,7 +69,7 @@
   .done {
     margin-left: 8px;
     color: var(--green-text);
-    font-size: 11.5px;
+    font-size: 14px;
     font-weight: 600;
   }
 </style>

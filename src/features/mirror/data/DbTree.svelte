@@ -1,5 +1,6 @@
 <script lang="ts">
   /** The members with everything inside them, and the way from each one to its parent. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
@@ -97,17 +98,17 @@
 
 <div class="bar" bind:clientHeight={bar}>
   <nav aria-label={t("Położenie w strukturze")}>
-    <button type="button" class="tia-btn" disabled={way.length < 2} title={t("Do rodzica (strzałka w lewo)")} onclick={() => void show(way.at(-2)!.key)}>
-      <Icon name="arrow-up" size={13} /> {t("Rodzic")}
-    </button>
+    <Button disabled={way.length < 2} title={t("Do rodzica (strzałka w lewo)")} onclick={() => void show(way.at(-2)!.key)}>
+      <Icon name="arrow-up" size={16} /> {t("Rodzic")}
+    </Button>
     <button type="button" class="step" onclick={() => (current = "")}>{title}</button>
     {#each way as n, i (n.key)}
       <span>›</span><button type="button" class="step" class:last={i === way.length - 1} onclick={() => void show(n.key)}>{n.name}</button>
     {/each}
   </nav>
   <input type="search" placeholder={t("Szukaj w rozwiniętych…")} aria-label={t("Szukaj zmiennej")} bind:value={search} />
-  <button type="button" class="tia-btn" onclick={expand}>{t("Rozwiń poziom")}</button>
-  <button type="button" class="tia-btn" disabled={!open.size} onclick={() => open.clear()}>{t("Zwiń wszystko")}</button>
+  <Button onclick={expand}>{t("Rozwiń poziom")}</Button>
+  <Button disabled={!open.size} onclick={() => open.clear()}>{t("Zwiń wszystko")}</Button>
 </div>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="tia-table-wrap" style:--head-top="{38 + bar}px" bind:this={table} tabindex="0" role="region" aria-label={t("Zmienne")} onkeydown={key}>
@@ -167,7 +168,7 @@
     padding: 8px 16px;
     background: var(--bg-card);
     border-bottom: 1px solid var(--border-subtle);
-    font-size: 12px;
+    font-size: 14px;
   }
   nav {
     flex: 1;
@@ -199,7 +200,7 @@
     text-decoration: underline;
   }
   .last {
-    font-weight: 700;
+    font-weight: 600;
   }
   .name {
     position: relative;
@@ -231,7 +232,7 @@
     text-align: center;
   }
   .section td {
-    font-weight: 700;
+    font-weight: 600;
     background: var(--bg-card-2);
   }
   .current td {

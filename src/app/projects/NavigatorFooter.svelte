@@ -3,6 +3,7 @@
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
+  import { shell } from "../shell/shell.svelte";
 
   let { onhide }: { onhide: () => void } = $props();
 
@@ -28,7 +29,7 @@
     aria-label={t("Workspace settings")}
     onclick={() => (settingsOpen = !settingsOpen)}
   >
-    <Icon name="settings" size={15} />
+    <Icon name="settings" size={16} />
   </button>
   <button
     type="button"
@@ -40,7 +41,7 @@
       plc.message = t("Refreshed live state");
     }}
   >
-    <Icon name="refresh" size={15} />
+    <Icon name="refresh" size={16} />
   </button>
   <span class="nav-footer-spacer"></span>
   <button
@@ -50,7 +51,7 @@
     aria-label={t("Hide Project Navigator")}
     onclick={onhide}
   >
-    <Icon name="sidebar" size={15} />
+    <Icon name="sidebar" size={16} />
   </button>
 
   {#if settingsOpen}
@@ -63,7 +64,7 @@
           aria-checked={plc.theme === mode}
           onclick={() => plc.setTheme(mode)}
         >
-          <Icon name={mode === "system" ? "monitor" : mode === "light" ? "sun" : "moon"} size={14} />
+          <Icon name={mode === "system" ? "monitor" : mode === "light" ? "sun" : "moon"} size={16} />
           <span>{mode === "system" ? t("System theme") : mode === "light" ? t("Light theme") : t("Dark theme")}</span>
           {#if plc.theme === mode}<span class="check-mark">✓</span>{/if}
         </button>
@@ -75,9 +76,21 @@
         aria-checked={plc.autoSaveEnabled}
         onclick={() => (plc.autoSaveEnabled = !plc.autoSaveEnabled)}
       >
-        <Icon name="save" size={14} />
+        <Icon name="save" size={16} />
         <span>{t("Auto Save")}</span>
         {#if plc.autoSaveEnabled}<span class="check-mark">✓</span>{/if}
+      </button>
+      <div class="menu-sep"></div>
+      <button
+        type="button"
+        role="menuitem"
+        onclick={() => {
+          settingsOpen = false;
+          shell.shortcutsOpen = true;
+        }}
+      >
+        <Icon name="keyboard" size={16} />
+        <span>{t("Skróty klawiszowe…")}</span>
       </button>
     </div>
   {/if}

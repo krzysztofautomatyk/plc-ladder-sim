@@ -1,5 +1,6 @@
 <script lang="ts">
   /** All inputs and outputs with their modules, for the screen and for Excel. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { api } from "../../../shared/ipc/api";
@@ -57,7 +58,7 @@
   <div class="tia-actions">
     <label><input type="checkbox" bind:checked={missing} /> {t("tylko bez modułu")}</label>
     <input type="search" placeholder={t("Filtruj…")} aria-label={t("Filtruj listę")} bind:value={search} />
-    <button type="button" class="tia-btn tia-btn-primary" disabled={!shown.length} onclick={save}><Icon name="download" size={13} /> {t("Zapisz do Excela…")}</button>
+    <Button kind="primary" disabled={!shown.length} onclick={save}><Icon name="download" size={16} /> {t("Zapisz do Excela…")}</Button>
   </div>
 </div>
 </div>
@@ -125,6 +126,12 @@
   .address {
     font-family: var(--font-mono);
     color: var(--accent-text);
+  }
+  /* Without a module there is nothing to open, but the address is still to be read. */
+  .address:disabled {
+    opacity: 1;
+    color: inherit;
+    cursor: default;
   }
   .lost td {
     color: var(--amber-text);

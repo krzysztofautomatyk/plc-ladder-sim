@@ -152,18 +152,15 @@
     max-height: 100%;
     background: var(--bg-card);
     color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    box-shadow: var(--shadow-lg);
     overflow: hidden;
     outline: none;
-    font-size: 12.5px;
+    font-size: 14px;
   }
   header {
     display: flex;
     align-items: flex-start;
     gap: 12px;
-    padding: 14px 12px 4px 18px;
+    padding: 16px 8px 4px 16px;
     flex-shrink: 0;
   }
   .titles {
@@ -172,9 +169,9 @@
   }
   h2 {
     margin: 0;
-    font-size: 15px;
-    font-weight: 700;
-    line-height: 1.35;
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1.4;
     color: var(--text-strong);
   }
   .titles p {
@@ -186,10 +183,10 @@
     flex-shrink: 0;
     display: inline-grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
+    margin-top: -8px;
     border: 0;
-    border-radius: 7px;
     background: transparent;
     color: var(--text-muted);
     cursor: pointer;
@@ -202,7 +199,7 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    padding: 10px 18px 18px;
+    padding: 8px 16px 32px;
     min-height: 0;
     overflow: auto;
     line-height: 1.45;
@@ -210,14 +207,35 @@
   .body :global(p) {
     margin: 0;
   }
+  /* Carbon: the answers fill the lower edge of the window. */
   footer {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     justify-content: flex-end;
-    gap: 8px;
-    padding: 11px 18px;
-    border-top: 1px solid var(--border-subtle);
-    background: var(--bg-card-2);
+    gap: 1px;
+    min-height: 48px;
     flex-shrink: 0;
+  }
+  footer > :global(:not(.tia-btn)) {
+    align-self: center;
+    margin-right: auto;
+    padding: 0 16px;
+  }
+  footer > :global(.tia-btn) {
+    min-width: 140px;
+    padding: 0 32px 0 16px;
+    justify-content: flex-start;
+    border-color: transparent;
+  }
+  footer > :global(.tia-btn:not(.tia-btn-primary, .tia-btn-danger):not(:disabled)) {
+    background: var(--cds-button-secondary);
+    color: var(--cds-text-on-color);
+  }
+  footer > :global(.tia-btn:not(.tia-btn-primary, .tia-btn-danger):hover:not(:disabled)) {
+    background: var(--cds-button-secondary-hover);
+  }
+  footer > :global(.tia-btn:focus-visible) {
+    outline-color: var(--cds-focus);
+    box-shadow: inset 0 0 0 3px var(--cds-focus-inset);
   }
 </style>

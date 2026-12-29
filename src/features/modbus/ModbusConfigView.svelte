@@ -4,6 +4,8 @@
    * Mapping types: Direct · Bit→Register · Register→Bit
    * Write protect: per-rule flag + global Strict / Silent Drop mode.
    */
+  import Button from "../../shared/components/Button.svelte";
+  import Icon from "../../shared/components/Icon.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
@@ -197,20 +199,19 @@
       </p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
-      <button
-        type="button"
-        class="tia-btn tia-btn-primary"
+      <Button
+        kind="primary"
         title={t("Live register table of the current project's saved Modbus map")}
-        onclick={() => plc.setView("regmap")}>{t("Mapa rejestrów")}</button
+        onclick={() => plc.setView("regmap")}>{t("Mapa rejestrów")}</Button
       >
     </div>
   </div>
 
   <div style="padding:12px;display:grid;gap:12px;max-width:1200px">
     <section
-      style="border:1px solid var(--tia-border);background:var(--bg-card);padding:12px;border-radius:8px"
+      style="border:1px solid var(--tia-border);background:var(--bg-card);padding:12px"
     >
-      <h3 style="margin:0 0 10px;font-size:13px;color:var(--accent-text)">{t("Connection")}</h3>
+      <h3 style="margin:0 0 10px;font-size:14px;color:var(--text-strong)">{t("Connection")}</h3>
       <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
         <label>
           {t("Port")}
@@ -223,7 +224,7 @@
             oninput={(n) => (draft.port = n)}
           />
         </label>
-        <button type="button" class="tia-btn" onclick={applyPort}>{t("Apply port")}</button>
+        <Button onclick={applyPort}>{t("Apply port")}</Button>
         <div class="tia-sep" style="width:1px;height:24px;background:var(--tia-border)"></div>
         <label title={t("Modbus is read-only until this is enabled explicitly.")}>
           <input
@@ -246,13 +247,13 @@
         </label>
         {#if plc.modbus.running}
           <span class="tia-badge modbus-on">{t("LISTENING :{0}", plc.modbus.port)}</span>
-          <button type="button" class="tia-btn tia-btn-stop" onclick={() => plc.stopModbus()}
-            >{t("Disable Modbus")}</button
+          <Button kind="stop" onclick={() => plc.stopModbus()}
+            >{t("Disable Modbus")}</Button
           >
         {:else}
           <span class="tia-badge modbus-off">{t("STOPPED")}</span>
-          <button type="button" class="tia-btn tia-btn-run" onclick={() => plc.startModbus()}
-            >{t("Enable Modbus")}</button
+          <Button kind="run" onclick={() => plc.startModbus()}
+            >{t("Enable Modbus")}</Button
           >
         {/if}
       </div>
@@ -261,11 +262,11 @@
           {t("Error: {0}", plc.modbus.last_error)}
         </p>
       {/if}
-      <p style="margin:10px 0 0;font-size:11px;color:var(--tia-muted)">
+      <p style="margin:10px 0 0;font-size:12px;color:var(--tia-muted)">
         {t("Bind: {0} · local SCADA only by default · writes {1} · M/MR only via explicit rules (never identity fallback) · Unit ID any.", plc.modbus.bind || "127.0.0.1", plc.modbus.write_enabled ? t("enabled") : t("read-only"))}
       </p>
       {#if draft.writeMode === "silent_drop"}
-        <p style="margin:8px 0 0;font-size:11px;color:var(--tia-fault)">
+        <p style="margin:8px 0 0;font-size:12px;color:var(--tia-fault)">
           {t("Warning: Silent drop ACKs protected writes without changing PLC memory — SCADA may show success while the process image is unchanged.")}
         </p>
       {/if}
@@ -274,7 +275,7 @@
     <section>
       <div class="tia-page-header" style="border:1px solid var(--tia-border);border-bottom:none">
         <div>
-          <h1 style="font-size:13px">{t("Address map (translation matrix)")}</h1>
+          <h1 style="font-size:14px">{t("Address map (translation matrix)")}</h1>
           <p>
             {t("Enabled rows are compiled into an O(1) index. Overlapping Modbus addresses are rejected on save.")}
           </p>
@@ -284,24 +285,20 @@
             <input type="checkbox" bind:checked={draft.identity} />
             {t("Identity fallback (unmapped → same index; never M/MR)")}
           </label>
-          <button
-            type="button"
-            class="tia-btn"
+          <Button
             title={t("Kopiuj całą konfigurację reguł do JSON")}
             onclick={handleCopyMatrixConfig}
           >
-            {copySuccess ? t("✓ Skopiowano JSON!") : t("📋 Kopiuj konfigurację (JSON)")}
-          </button>
-          <button
-            type="button"
-            class="tia-btn"
+            {#if !copySuccess}<Icon name="copy" />{/if} {copySuccess ? t("✓ Skopiowano JSON!") : t("Kopiuj konfigurację (JSON)")}
+          </Button>
+          <Button
             title={t("Tabela rejestrów zapisanej mapy, dla SCADA lub Excela")}
             onclick={() =>
               downloadText("mapa-modbus.csv", registerCsv(registerRows(plc.modbusMap, plc.symbols)))}
-            >{t("⬇ CSV")}</button
+            ><Icon name="download" /> {t("CSV")}</Button
           >
-          <button type="button" class="tia-btn" onclick={addEntry}>{t("+ Rule")}</button>
-          <button type="button" class="tia-btn tia-btn-primary" onclick={saveMap}>{t("Save map")}</button>
+          <Button onclick={addEntry}>{t("+ Rule")}</Button>
+          <Button kind="primary" onclick={saveMap}>{t("Save map")}</Button>
         </div>
       </div>
 
@@ -427,11 +424,11 @@
                 <td><input bind:value={e.symbol_name} placeholder={t("optional")} style="min-width:80px" /></td>
                 <td><input bind:value={e.comment} style="min-width:120px" /></td>
                 <td>
-                  <button type="button" class="tia-btn" onclick={() => removeEntry(e.id)}>×</button>
+                  <Button onclick={() => removeEntry(e.id)}>×</Button>
                 </td>
               </tr>
               <tr class="hint-row">
-                <td colspan="12" style="font-size:10px;color:var(--tia-muted);padding:2px 8px 8px">
+                <td colspan="12" style="font-size:12px;color:var(--tia-muted);padding:2px 8px 8px">
                   {coverageHint(e)}
                   {#if e.is_write_protected}
                     {t("· write-protected ({0})", draft.writeMode === "silent_drop" ? t("silent drop") : t("strict"))}

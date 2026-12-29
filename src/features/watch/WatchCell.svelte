@@ -1,6 +1,8 @@
 <script lang="ts">
   /** One variable of a watch table: address, name, value and what may be done with it. */
   import { t } from "../../shared/i18n/index.svelte";
+  import { formatted } from "../../shared/lib/valueFormat";
+  import { formats } from "../../shared/stores/formats.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import type { ParsedVar } from "../../shared/ladder/address/addressFormat";
   import type { WatchColor, WatchItem, WatchSection, WatchTable } from "../../shared/types";
@@ -77,6 +79,11 @@
   {/if}
 {/snippet}
 
+{#snippet number(value: number, address: string)}
+  {@const ask = (e: MouseEvent) => formats.offer(e, String(value), "Word", address, item.format ?? "dec", (format) => plc.setWatchItemFormat(table.id, section.id, item.id, format ?? "dec"))}
+  <button type="button" class="wf-num" title={t("Kliknij, aby zmienić format: dziesiętnie, szesnastkowo, binarnie")} onclick={ask} oncontextmenu={ask}>{formatted(String(value), "Word", item.format)}</button>
+{/snippet}
+
 <div
   class="wf-cell"
   class:invalid={!parsed}
@@ -97,14 +104,14 @@
       <span class="wf-value">
         {#if access === "ro"}
           {#if word}
-            <strong class="wf-num">{String(val)}</strong>
+            {@render number(Number(val), parsed.display)}
           {:else}
             <span class="wf-bit ro" class:on={Boolean(val)}
               >{val ? "1" : "0"}</span
             >
           {/if}
         {:else if word}
-          <strong class="wf-num">{String(val)}</strong>
+          {@render number(Number(val), parsed.display)}
           {#if canForce(parsed)}
             <button
               type="button"
@@ -204,16 +211,16 @@
   }
   .wf-addr {
     font-family: var(--font-mono);
-    font-weight: 800;
+    font-weight: 600;
     color: var(--tia-blue-dark);
-    font-size: 11px;
+    font-size: 14px;
     flex-shrink: 0;
   }
   .wf-tag {
     font-family: var(--font-mono);
-    font-weight: 700;
+    font-weight: 600;
     color: var(--purple);
-    font-size: 11px;
+    font-size: 14px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -222,8 +229,8 @@
     margin-left: auto;
     border: none;
     background: none;
-    color: var(--border);
-    font-size: 15px;
+    color: var(--text-muted);
+    font-size: 16px;
     line-height: 1;
     padding: 0 2px;
     flex-shrink: 0;
@@ -240,34 +247,35 @@
     max-width: 100%;
   }
   .wf-num {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-weight: 600;
+    cursor: pointer;
     font-family: var(--font-mono);
-    font-size: 15px;
+    font-size: 16px;
     color: var(--tia-text);
   }
   .wf-btn {
     border: 1px solid var(--tia-border);
     background: var(--bg-card);
-    border-radius: 2px;
-    font-size: 10px;
+    font-size: 12px;
     padding: 2px 6px;
   }
   .wf-btn:hover {
     border-color: var(--tia-blue-mid);
   }
   .wf-hand {
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1;
     cursor: default;
     user-select: none;
   }
   .wf-cell.readonly {
-    background: var(--bg-hover);
-    box-shadow: inset 0 0 0 1px transparent;
     cursor: not-allowed;
   }
   .wf-cell.readonly.colored {
     /* No border-style/width changes here: blinking colour must not resize the cell. */
-    filter: saturate(0.68) brightness(0.92);
     box-shadow: inset 0 0 0 1px var(--border-strong);
   }
   .wf-cell.work {
@@ -284,49 +292,26 @@
   }
   .wf-cell.work .wf-addr {
     order: 0;
-    font-size: 10px;
-    opacity: 0.72;
+    font-size: 14px;
   }
-  .wf-cell.readonly:not(.colored) .wf-addr,
-  .wf-cell.readonly:not(.colored) .wf-tag,
-  .wf-cell.readonly:not(.colored) .wf-desc,
-  .wf-cell.readonly:not(.colored) .wf-num,
-  .wf-cell.readonly:not(.colored) .wf-value {
-    color: var(--text-faint);
-  }
+  /* What the program writes: a dashed frame and no pointer, but a value as clear as any other. */
   .wf-cell.readonly .wf-bit {
-    background: var(--bg-card-2);
-    border: 1px dashed var(--border);
-    color: var(--text-faint);
+    border: 1px dashed var(--border-strong);
     cursor: not-allowed;
-    opacity: 0.85;
-  }
-  .wf-cell.readonly.colored .wf-bit {
-    background: var(--bg-hover);
-    border-color: currentColor;
-    color: inherit;
-    opacity: 0.7;
-  }
-  .wf-cell.readonly.colored .wf-addr,
-  .wf-cell.readonly.colored .wf-tag,
-  .wf-cell.readonly.colored .wf-desc,
-  .wf-cell.readonly.colored .wf-num {
-    opacity: 0.85;
   }
   .wf-bit {
     min-width: 34px;
     height: 24px;
     border: 1px solid var(--tia-border);
-    border-radius: 3px;
     background: var(--bg-card-2);
     font-family: var(--font-mono);
-    font-weight: 800;
-    font-size: 12px;
+    font-weight: 600;
+    font-size: 14px;
     color: var(--text-strong);
   }
   .wf-bit.on {
-    background: var(--tia-online);
-    border-color: #1e7a42;
+    background: var(--green-solid);
+    border-color: transparent;
     color: var(--accent-contrast);
   }
   .wf-bit.ro {
@@ -335,7 +320,7 @@
     justify-content: center;
   }
   .wf-desc {
-    font-size: 10px;
+    font-size: 12px;
     color: var(--tia-muted);
     line-height: 1.25;
     overflow: hidden;
@@ -346,7 +331,7 @@
     min-height: 12px;
   }
   .wf-invalid {
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 600;
   }
   .wf-order {
@@ -358,12 +343,11 @@
     border: 1px solid var(--tia-border-light);
     background: var(--bg-card);
     color: var(--tia-blue-dark);
-    border-radius: 2px;
     width: 18px;
     height: 18px;
     line-height: 1;
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     padding: 0;
     flex-shrink: 0;
   }

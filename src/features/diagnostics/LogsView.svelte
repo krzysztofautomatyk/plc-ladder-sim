@@ -7,6 +7,7 @@
    * (client connect / request / exception / disconnect) and bind errors surface,
    * so operators can diagnose connectivity without an attached console.
    */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { onMount } from "svelte";
   import { plc } from "../../shared/stores/plc.svelte";
@@ -72,9 +73,9 @@
       <label class="ctl"><input type="checkbox" bind:checked={auto} /> {t("Auto")}</label>
       <label class="ctl"><input type="checkbox" bind:checked={paused} /> {t("Freeze")}</label>
       <span class="tia-badge">{t("{0} lines", plc.logs.length)}</span>
-      <button type="button" class="tia-btn" onclick={refresh}>{t("Refresh")}</button>
-      <button type="button" class="tia-btn" onclick={copyAll}>{t("Copy")}</button>
-      <button type="button" class="tia-btn" onclick={clearLogs}>{t("Clear")}</button>
+      <Button onclick={refresh}>{t("Refresh")}</Button>
+      <Button onclick={copyAll}>{t("Copy")}</Button>
+      <Button onclick={clearLogs}>{t("Clear")}</Button>
     </div>
   </div>
 
@@ -127,10 +128,9 @@
     color: var(--tia-muted);
   }
   .tia-actions select {
-    font-size: 12px;
+    font-size: 14px;
     padding: 2px 4px;
     border: 1px solid var(--tia-border);
-    border-radius: 3px;
     background: var(--bg-card);
   }
   .logs-scroll {
@@ -146,7 +146,7 @@
   }
   .logs-table {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 14px;
   }
   .logs-table td {
     vertical-align: top;
@@ -179,24 +179,24 @@
     display: inline-block;
     min-width: 44px;
     padding: 0 4px;
-    border-radius: 3px;
-    font-weight: 700;
-    font-size: 10px;
+    font-weight: 600;
+    font-size: 14px;
     color: var(--accent-contrast);
   }
   .lvl-error {
-    background: var(--tia-fault);
+    background: var(--red-solid);
   }
   .lvl-warn {
-    background: var(--tia-warn);
+    background: var(--cds-support-warning);
+    color: black;
   }
   .lvl-info {
-    background: var(--tia-online);
+    background: var(--green-solid);
   }
   .lvl-debug {
     background: var(--tia-blue-mid);
   }
   .lvl-trace {
-    background: var(--tia-muted);
+    background: var(--cds-button-secondary);
   }
 </style>

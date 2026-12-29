@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Main entry point: ordered calls to real PLC programs (no call code). */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
@@ -55,22 +56,22 @@
 <div class="main-view">
   <header class="main-head">
     <div class="main-title">
-      <span class="entry-badge"><Icon name="play" size={11} /> {t("ENTRY POINT")}</span>
+      <span class="entry-badge"><Icon name="play" size={12} /> {t("ENTRY POINT")}</span>
       <h1>{t("Main")}</h1>
       <p>
         {t("Mandatory project entry point. Runs its called programs in order on every scan — add, remove and reorder real PLC programs below.")}
       </p>
     </div>
-    <button type="button" class="tia-btn tia-btn-primary" onclick={() => plc.addProgram()}>
-      <Icon name="plus" size={14} /> {t("New PLC program")}
-    </button>
+    <Button kind="primary" onclick={() => plc.addProgram()}>
+      <Icon name="plus" size={16} /> {t("New PLC program")}
+    </Button>
   </header>
 
   <div class="main-scroll">
     {#if graph.errors.length}
       <div class="graph-errors" role="alert">
         <div class="graph-errors-title">
-          <Icon name="warning" size={15} /> {t("Program call graph needs attention")}
+          <Icon name="warning" size={16} /> {t("Program call graph needs attention")}
         </div>
         <ul>
           {#each graph.errors as err}
@@ -100,14 +101,12 @@
               {/each}
             {/if}
           </select>
-          <button
-            type="button"
-            class="tia-btn"
+          <Button
             disabled={!targetId || available.length === 0}
             onclick={addCall}
           >
-            <Icon name="plus" size={14} /> {t("Add call")}
-          </button>
+            <Icon name="plus" size={16} /> {t("Add call")}
+          </Button>
         </div>
       </header>
 
@@ -132,7 +131,7 @@
                     title={t("Open {0}", unit.name)}
                     onclick={() => plc.selectProgram(unit.id)}
                   >
-                    <Icon name="layers" size={15} /> {unit.name}
+                    <Icon name="layers" size={16} /> {unit.name}
                   </button>
                   <span class="call-meta">
                     {t("{0} network{1}", unit.program.rungs.length, unit.program.rungs.length === 1 ? "" : "s")}
@@ -140,7 +139,7 @@
                   </span>
                 {:else}
                   <span class="call-name missing">
-                    <Icon name="warning" size={15} /> {t("Missing program “{0}”", target)}
+                    <Icon name="warning" size={16} /> {t("Missing program “{0}”", target)}
                   </span>
                   <span class="call-meta">{t("This call target no longer exists")}</span>
                 {/if}
@@ -157,7 +156,7 @@
                   disabled={index === 0}
                   onclick={() => plc.moveProgramCall(main.id, target, -1)}
                 >
-                  <Icon name="arrow-up" size={14} />
+                  <Icon name="arrow-up" size={16} />
                 </button>
                 <button
                   type="button"
@@ -167,7 +166,7 @@
                   disabled={index === main.calls.length - 1}
                   onclick={() => plc.moveProgramCall(main.id, target, 1)}
                 >
-                  <Icon name="arrow-down" size={14} />
+                  <Icon name="arrow-down" size={16} />
                 </button>
                 <button
                   type="button"
@@ -176,7 +175,7 @@
                   aria-label={t("Remove call {0}", unit?.name ?? target)}
                   onclick={() => plc.removeProgramCall(main.id, target)}
                 >
-                  <Icon name="x" size={14} />
+                  <Icon name="x" size={16} />
                 </button>
               </div>
             </li>
@@ -199,7 +198,7 @@
             class:graph-invalid={graph.invalid.has(unit.id)}
             onclick={() => plc.selectProgram(unit.id)}
           >
-            <span class="pc-ico"><Icon name="layers" size={18} /></span>
+            <span class="pc-ico"><Icon name="layers" size={20} /></span>
             <span class="pc-text">
               <strong>{unit.name}</strong>
               <small>{t("{0} networks · {1} calls", unit.program.rungs.length, unit.calls.length)}</small>
@@ -238,16 +237,14 @@
     border-radius: 999px;
     background: var(--green-soft);
     color: var(--green-text);
-    font-size: 9.5px;
-    font-weight: 800;
-    letter-spacing: 0.06em;
+    font-size: 12px;
+    font-weight: 600;
     margin-bottom: 6px;
   }
   .main-title h1 {
     margin: 0;
     font-size: 20px;
-    font-weight: 750;
-    letter-spacing: -0.025em;
+    font-weight: 600;
     color: var(--text-strong);
   }
   .main-title p {
@@ -270,7 +267,6 @@
   }
   .graph-errors {
     padding: 11px 14px;
-    border-radius: 9px;
     border: 1px solid color-mix(in srgb, var(--red) 45%, var(--border));
     background: var(--red-soft);
     color: var(--red-text);
@@ -279,20 +275,18 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-weight: 700;
+    font-weight: 600;
   }
   .graph-errors ul {
     margin: 6px 0 0;
     padding-left: 20px;
-    font-size: 11.5px;
+    font-size: 12px;
     line-height: 1.55;
   }
   .call-card,
   .project-programs {
     background: var(--bg-card);
     border: 1px solid var(--border);
-    border-radius: 10px;
-    box-shadow: var(--shadow-sm);
     overflow: hidden;
   }
   .call-card-head,
@@ -307,14 +301,14 @@
   }
   h2 {
     margin: 0;
-    font-size: 12.5px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
     color: var(--text-strong);
   }
   .call-card-head p,
   .project-programs header p {
     margin: 2px 0 0;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-muted);
   }
   .call-add {
@@ -333,11 +327,11 @@
     gap: 4px;
     padding: 26px 16px;
     color: var(--text-muted);
-    font-size: 11.5px;
+    font-size: 12px;
   }
   .calls-empty strong {
     color: var(--text-strong);
-    font-size: 13px;
+    font-size: 14px;
   }
   .calls-empty p {
     margin: 0;
@@ -356,7 +350,6 @@
     gap: 8px;
     padding: 7px 8px;
     border: 1px solid var(--border-subtle);
-    border-radius: 8px;
     background: var(--bg-card);
   }
   .call-row:hover {
@@ -371,17 +364,15 @@
     place-items: center;
     width: 22px;
     height: 22px;
-    border-radius: 6px;
     background: var(--accent-soft);
     color: var(--accent-text);
     font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
     flex-shrink: 0;
   }
   .call-drag {
     color: var(--text-faint);
-    letter-spacing: -2px;
     font-size: 12px;
     flex-shrink: 0;
   }
@@ -400,8 +391,8 @@
     background: transparent;
     padding: 0;
     color: var(--text-strong);
-    font-size: 12.5px;
-    font-weight: 650;
+    font-size: 14px;
+    font-weight: 600;
     text-align: left;
     align-self: flex-start;
   }
@@ -412,7 +403,7 @@
     color: var(--red-text);
   }
   .call-meta {
-    font-size: 10.5px;
+    font-size: 12px;
     color: var(--text-muted);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -420,7 +411,7 @@
   }
   .call-err {
     color: var(--red-text);
-    font-size: 10.5px;
+    font-size: 14px;
     font-weight: 600;
   }
   .call-actions {
@@ -437,7 +428,6 @@
     border: 1px solid transparent;
     background: transparent;
     color: var(--text-muted);
-    border-radius: 6px;
     padding: 0;
   }
   .icon-btn:hover:not(:disabled) {
@@ -467,7 +457,6 @@
     gap: 9px;
     padding: 10px;
     border: 1px solid var(--border);
-    border-radius: 9px;
     background: var(--bg-card);
     text-align: left;
     color: var(--text);
@@ -484,7 +473,6 @@
     place-items: center;
     width: 32px;
     height: 32px;
-    border-radius: 8px;
     background: var(--accent-soft);
     color: var(--accent-text);
     flex-shrink: 0;
@@ -497,22 +485,20 @@
     gap: 1px;
   }
   .pc-text strong {
-    font-size: 12px;
+    font-size: 14px;
     color: var(--text-strong);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .pc-text small {
-    font-size: 10.5px;
+    font-size: 12px;
     color: var(--text-muted);
   }
   .pc-state {
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 0.05em;
+    font-size: 12px;
+    font-weight: 600;
     padding: 2px 5px;
-    border-radius: 4px;
     color: var(--text-faint);
     background: var(--bg-card-2);
     border: 1px solid var(--border-subtle);

@@ -11,20 +11,21 @@
   import { ladder } from "../../features/ladder/lib/ladderEditing.svelte";
   import UpdateDialog from "../../features/updates/UpdateDialog.svelte";
   import { updates } from "../../features/updates/updates.svelte";
+  import ContextMenu from "../../shared/components/ContextMenu.svelte";
   import DialogHost from "../../shared/components/DialogHost.svelte";
   import Icon from "../../shared/components/Icon.svelte";
+  import { formats } from "../../shared/stores/formats.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { unsaved } from "../../shared/stores/unsaved.svelte";
   import AboutDialog from "../dialogs/AboutDialog.svelte";
   import NewProjectDialog from "../projects/NewProjectDialog.svelte";
+  import ShortcutsDialog from "../dialogs/ShortcutsDialog.svelte";
   import QuitDialog from "../dialogs/QuitDialog.svelte";
   import SavedFileNotice from "../dialogs/SavedFileNotice.svelte";
   import UnsavedChangesDialog from "../dialogs/UnsavedChangesDialog.svelte";
   import { quitApplication } from "../dialogs/closeGuard";
   import { newProject } from "../../features/projects/newProject.svelte";
   import { shell } from "./shell.svelte";
-
-  let toastDismissed = $state("");
 
   function take(e: Event, use: (file: File) => Promise<unknown>) {
     const input = e.currentTarget as HTMLInputElement;
@@ -39,10 +40,11 @@
   }
 </script>
 
-{#if plc.message && plc.message !== toastDismissed}
+{#if formats.menu}<ContextMenu {...formats.menu} onClose={() => (formats.menu = null)} />{/if}
+{#if plc.message}
   <div class="toast-message" role="status" title={plc.message}>
     <span>{plc.message}</span>
-    <button type="button" title={t("Dismiss message")} aria-label={t("Dismiss message")} onclick={() => (toastDismissed = plc.message)}>
+    <button type="button" title={t("Dismiss message")} aria-label={t("Dismiss message")} onclick={() => (plc.message = "")}>
       <Icon name="x" size={12} />
     </button>
   </div>
@@ -99,6 +101,10 @@
 
 {#if shell.aboutOpen}
   <AboutDialog onClose={() => (shell.aboutOpen = false)} />
+{/if}
+
+{#if shell.shortcutsOpen}
+  <ShortcutsDialog onClose={() => (shell.shortcutsOpen = false)} />
 {/if}
 
 {#if shell.quitOpen}

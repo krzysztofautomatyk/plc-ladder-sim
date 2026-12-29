@@ -1,43 +1,40 @@
 /** What stands in the menu bar and in the Import/Export menu. One function for each menu. */
+import { onTop } from "../../features/step7/desk/desk.svelte";
 import { exportAi } from "../../features/export/exportAi.svelte";
 import { ladder } from "../../features/ladder/lib/ladderEditing.svelte";
 import { openExample } from "../../features/sim7/example";
 import { updates } from "../../features/updates/updates.svelte";
 import type { IconName } from "../../shared/components/Icon.svelte";
 import type { MenuItem, MenuSection } from "../../shared/components/menu";
+import type { CommandId } from "../../shared/lib/keymap";
 import { language, perLanguage, t, type Language } from "../../shared/i18n/index.svelte";
-import { DELETE_KEY, QUIT_KEYS, REDO_KEYS, withMod, withModShift } from "../../shared/lib/keys";
+import { DELETE_KEY, QUIT_KEYS, withMod, withModShift } from "../../shared/lib/keys";
 import type { AppView, ThemeMode, WatchDock } from "../../shared/types";
+import { keymap } from "../../shared/stores/keymap.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
-import { askNewProject } from "../../features/projects/newProject.svelte";
-import { askDeleteProject, saveProjectAsNow, saveProjectNow } from "../../features/projects/projectActions";
+import { askDeleteProject } from "../../features/projects/projectActions";
 import { projectFiles } from "../../features/projects/projectFiles.svelte";
-import { editorHistory } from "./history.svelte";
+import { command } from "./commands";
 import { shell, type MenuId } from "./shell.svelte";
 
 const RECENT = 8;
 
 const open = (view: AppView, icon: IconName, label: string): MenuItem => ({ label, icon, run: () => plc.setView(view) });
 
-const newProject = (): MenuItem => ({ label: t("New Project"), icon: "file-plus", keys: withMod("N"), run: askNewProject });
+/** A command with its shortcut, as the user has set it. */
+function item(id: CommandId, title?: string): MenuItem {
+  const { name, icon, disabled, run } = command(id);
+  return { label: name, icon, disabled, run, title, keys: keymap.hint(id) };
+}
+
+const newProject = () => item("new");
 const newProgram = (): MenuItem => ({ label: t("New PLC Program"), icon: "plus", run: () => plc.addProgram() });
 const processImage = () => open("memory", "cpu", t("Process Image"));
 const allocation = () => open("alloc", "memory", t("Memory Allocation"));
-const registerMap = () => open("regmap", "map", t("Modbus Register Map"));
-const diagnostics = () => open("diagnostics", "activity", t("Diagnostics"));
-const openProject = (): MenuItem => ({
-  label: t("Open Project (.plcproj)…"),
-  icon: "folder-open",
-  keys: withMod("O"),
-  run: () => shell.openProjectFile(),
-});
-const saveAs = (): MenuItem => ({
-  label: t("Save Project As…"),
-  icon: "download",
-  keys: withModShift("S"),
-  disabled: plc.busy || plc.applying,
-  run: saveProjectAsNow,
-});
+const registerMap = () => item("map");
+const diagnostics = (): MenuItem => ({ ...item("diagnostics"), label: t("Diagnostics") });
+const openProject = (): MenuItem => ({ ...item("open"), label: t("Open Project (.plcproj)…") });
+const saveAs = () => item("saveAs");
 const forAi = (): MenuItem => ({
   label: t("Eksport dla AI (Markdown)…"),
   icon: "download",
@@ -77,7 +74,7 @@ function file(): MenuSection[] {
       items: [
         newProject(),
         openProject(),
-        { label: t("Save Project"), icon: "save", keys: withMod("S"), disabled: plc.busy || plc.applying, run: saveProjectNow },
+        item("save"),
         saveAs(),
       ],
     },
@@ -89,17 +86,34 @@ function file(): MenuSection[] {
   ];
 }
 
+/** The same commands for the elements of a LAD or FBD network of an S7 block. */
+function editStep7(): MenuSection[] {
+  const desk = plc.view === "mirror" ? onTop.desk : null;
+  const chosen = !!desk?.ids.size;
+  return [
+    { items: [item("undo"), item("redo")] },
+    {
+      items: [
+        { label: t("Cut"), icon: "x", keys: withMod("X"), disabled: !chosen, run: () => desk?.cutOut() },
+        { label: t("Copy"), icon: "copy", keys: withMod("C"), disabled: !chosen, run: () => desk?.copy() },
+        { label: t("Paste"), icon: "download", keys: withMod("V"), disabled: !desk?.canPaste || !desk.active, run: () => desk?.paste() },
+        { label: t("Duplicate"), icon: "layers", keys: withMod("D"), disabled: !chosen, run: () => desk?.duplicate() },
+        { label: t("Delete"), icon: "trash", keys: DELETE_KEY, disabled: !chosen, run: () => desk?.remove() },
+        { label: t("Select All"), icon: "grid", keys: withMod("A"), disabled: !desk?.active, run: () => desk?.chooseAll() },
+      ],
+    },
+  ];
+}
+
 function edit(): MenuSection[] {
+  if (plc.view === "mirror") return editStep7();
   const inEditor = plc.view === "ladder" && plc.activeProgram.kind !== "main";
   const chosen = inEditor && ladder.hasSelection;
   const canEdit = inEditor && !ladder.readOnly;
   const filled = inEditor && plc.program.rungs.length > 0;
   return [
     {
-      items: [
-        { label: t("Undo"), icon: "undo", keys: withMod("Z"), disabled: !editorHistory.canUndo, run: () => editorHistory.undo() },
-        { label: t("Redo"), icon: "redo", keys: REDO_KEYS, disabled: !editorHistory.canRedo, run: () => editorHistory.redo() },
-      ],
+      items: [item("undo"), item("redo")],
     },
     {
       items: [
@@ -117,22 +131,8 @@ function edit(): MenuSection[] {
     },
     {
       items: [
-        {
-          label: t("Search usage…"),
-          icon: "search",
-          keys: withMod("F"),
-          title: t("Szukaj użycia bitu, rejestru lub tagu w programie"),
-          disabled: !shell.hasProject,
-          run: () => (shell.usageSearchOpen = true),
-        },
-        {
-          label: t("Replace address…"),
-          icon: "swap",
-          keys: withModShift("F"),
-          title: t("Zamień adres w sieci, w programie albo w całym projekcie"),
-          disabled: !shell.hasProject || ladder.readOnly,
-          run: () => ladder.openDialog("replace"),
-        },
+        item("search", t("Szukaj użycia bitu, rejestru lub tagu w programie")),
+        item("replace", t("Zamień adres w sieci, w programie albo w całym projekcie")),
       ],
     },
     {
@@ -224,9 +224,11 @@ function project(): MenuSection[] {
 
 function tools(): MenuSection[] {
   return [
+    { items: [item("start"), item("stop")] },
     { items: [{ label: t("Reset I/O"), icon: "refresh", run: () => plc.resetMemory() }] },
     { items: [processImage(), allocation()] },
     { items: [diagnostics(), open("mcp", "bot", t("MCP AI"))] },
+    { items: [item("shortcuts")] },
   ];
 }
 
@@ -235,7 +237,7 @@ function comm(): MenuSection[] {
     {
       title: "Modbus TCP",
       items: [
-        { label: plc.modbus.running ? t("Stop Modbus TCP") : t("Start Modbus TCP"), icon: "cpu", run: () => shell.toggleModbus() },
+        { label: plc.modbus.running ? t("Stop Modbus TCP") : t("Start Modbus TCP"), icon: "network", keys: keymap.hint("modbus"), run: () => shell.toggleModbus() },
         open("modbus", "settings", t("Modbus TCP Settings & Rules…")),
         registerMap(),
       ],
@@ -243,7 +245,7 @@ function comm(): MenuSection[] {
     {
       title: "MCP AI",
       items: [
-        { label: shell.mcpRunning ? t("Stop MCP AI Server") : t("Start MCP AI Server"), icon: "bot", run: () => shell.toggleMcp() },
+        { label: shell.mcpRunning ? t("Stop MCP AI Server") : t("Start MCP AI Server"), icon: "bot", keys: keymap.hint("mcp"), run: () => shell.toggleMcp() },
         open("mcp", "settings", t("MCP AI Settings…")),
       ],
     },
@@ -264,7 +266,7 @@ function help(): MenuSection[] {
     { items: [open("math", "sparkles", t("Math & Instruction Help")), diagnostics()] },
     {
       items: [
-        { label: t("About PLC Ladder Simulator"), icon: "info", run: () => (shell.aboutOpen = true) },
+        { label: t("About PLC Ladder Simulator"), icon: "info", keys: keymap.hint("help"), run: () => (shell.aboutOpen = true) },
         { label: t("Sprawdź aktualizacje…"), icon: "download", run: () => updates.show(true) },
       ],
     },

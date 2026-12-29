@@ -27,7 +27,7 @@ const MOST = 400;
 const m = (name: string, type: string): MirrorMember => ({ name, type });
 
 /** What the types of the system have inside. */
-const SYSTEM: Record<string, MirrorMember[]> = {
+export const SYSTEM: Record<string, MirrorMember[]> = {
   IEC_TIMER: [m("PT", "Time"), m("ET", "Time"), m("IN", "Bool"), m("Q", "Bool")],
   IEC_COUNTER: [m("CU", "Bool"), m("CD", "Bool"), m("R", "Bool"), m("LD", "Bool"), m("QU", "Bool"), m("QD", "Bool"), m("PV", "Int"), m("CV", "Int")],
   DTL: [

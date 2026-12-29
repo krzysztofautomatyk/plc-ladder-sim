@@ -8,7 +8,9 @@
   import { TABLES } from "./data/tables";
   import type { MirrorItem } from "../../shared/types/mirror";
 
-  import NewBlockDialog from "./blocks/NewBlockDialog.svelte";
+  import { drag, type Load } from "../step7/desk/drag.svelte";
+  import { sessions } from "../step7/session/sessions.svelte";
+  import NewBlockDialog from "../step7/NewBlockDialog.svelte";
   let making = $state(false);
   let { search = "" }: { search?: string } = $props();
   let open = $state<Record<string, boolean>>({ top: true, plc: true, "plc/blocks": true });
@@ -91,6 +93,18 @@
   const ICONS: Record<string, IconName> = { OB: "file", FB: "layers", FC: "layers", DB: "table", UDT: "grid" };
   const icon = (item: MirrorItem): IconName =>
     item.error || item.protected ? "lock" : (ICONS[kindOf(item)] ?? (item.kind === "watch" ? "eye" : (PANEL_PARTS.find((p) => p.kinds.includes(item.kind))?.icon ?? "table")));
+  /** A block goes into a network as a call, a data block as an operand. */
+  function loadOf(item: MirrorItem): Load | null {
+    if (item.kind !== "block" && item.kind !== "system") return null;
+    if (item.class === "FB" || item.class === "FC") return { kind: "block", id: item.id };
+    return item.class?.endsWith("DB") ? { kind: "operand", text: `"${item.name}"` } : null;
+  }
+  function press(e: PointerEvent, item: MirrorItem) {
+    const load = loadOf(item);
+    if (!load) return;
+    if (load.kind === "block") void mirror.load(item.id);
+    drag.press(e, load, item.name);
+  }
   const active = (key: string) => plc.view === "mirror" && mirror.active === key;
 </script>
 
@@ -98,17 +112,18 @@
   <button type="button" class="nav-item" aria-expanded={isOpen(key)} onclick={() => toggle(key)}>
     <span class="indent" style:width="{depth * 14}px"></span>
     <span class="chev" class:shut={!isOpen(key)}><Icon name="chevron-down" size={12} /></span>
-    <span class="nav-ico"><Icon name={ico === "folder" && isOpen(key) ? "folder-open" : ico} size={14} /></span>
+    <span class="nav-ico"><Icon name={ico === "folder" && isOpen(key) ? "folder-open" : ico} size={16} /></span>
     <span class="nav-label">{label}</span>
     <span class="nav-meta">{meta}</span>
   </button>
 {/snippet}
 
-{#snippet leaf(key: string, label: string, depth: number, ico: IconName, meta: string, kind: string, title: string, run: () => void)}
-  <button type="button" class="nav-item leaf" class:active={active(key)} {title} onclick={run}>
+{#snippet leaf(key: string, label: string, depth: number, ico: IconName, meta: string, kind: string, title: string, run: () => void, item?: MirrorItem)}
+  <button type="button" class="nav-item leaf" class:active={active(key)} {title} onpointerdown={(e) => item && press(e, item)} onclick={() => !drag.justNow && run()}>
     <span class="indent" style:width="{depth * 14 + 12}px"></span>
-    <span class="nav-ico {kind}"><Icon name={ico} size={14} /></span>
+    <span class="nav-ico {kind}"><Icon name={ico} size={16} /></span>
     <span class="nav-label">{label}</span>
+    {#if item && sessions.isDirty(item.id)}<span class="dirty" role="img" title={t("Niezapisane zmiany")} aria-label={t("Niezapisane zmiany")}>●</span>{/if}
     <span class="nav-meta">{meta}</span>
   </button>
 {/snippet}
@@ -129,6 +144,7 @@
       `kind-${kind}`,
       item.error ? `${labelOf(item)}: ${reasonOf(item)}` : labelOf(item),
       () => mirror.openItem(item),
+      item,
     )}
   {/each}
 {/snippet}
@@ -191,7 +207,7 @@
 
 <style>
   .tree {
-    padding: 0 6px;
+    padding: 0;
     display: grid;
     gap: 1px;
   }
@@ -205,10 +221,13 @@
   .indent {
     flex-shrink: 0;
   }
+  .dirty {
+    color: var(--accent-text);
+    font-size: 12px;
+  }
   .chev {
     display: inline-flex;
     color: var(--text-muted);
-    transition: transform 0.12s ease;
   }
   .chev.shut {
     transform: rotate(-90deg);

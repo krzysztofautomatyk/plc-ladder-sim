@@ -1,5 +1,6 @@
 <script lang="ts">
   /** A whole project of TIA Portal: devices, networks and all blocks, to look at here. */
+  import Button from "../../shared/components/Button.svelte";
   import { localeTag, t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
@@ -48,14 +49,14 @@
 
 {#if mirror.index?.path}
   <section class="card">
-    <h2><Icon name="refresh" size={15} /> {t("Odśwież „{0}”", mirror.index.name)}</h2>
+    <h2><Icon name="refresh" size={16} /> {t("Odśwież „{0}”", mirror.index.name)}</h2>
     <p>{t("Pobiorę tylko bloki zmienione od ostatniego importu ({0}). Reszta zostaje.", new Date(mirror.index.readAt).toLocaleString(localeTag()))}</p>
     <label class="check"><input type="checkbox" bind:checked={hardware} disabled={busy} /> <span>{t("Odczytaj też urządzenia i sieci")}</span></label>
     <label class="check"><input type="checkbox" bind:checked={panelsAgain} disabled={busy} /> <span>{t("Odczytaj też panele HMI, około 3 minuty na panel")}</span></label>
     <div class="row">
-      <button type="button" class="tia-btn tia-btn-primary" disabled={busy} onclick={() => void refreshImport(hardware, panelsAgain)}>
-        <Icon name="refresh" size={14} /> {t("Odśwież zmienione")}
-      </button>
+      <Button kind="primary" disabled={busy} onclick={() => void refreshImport(hardware, panelsAgain)}>
+        <Icon name="refresh" size={16} /> {t("Odśwież zmienione")}
+      </Button>
     </div>
   </section>
 {/if}
@@ -74,9 +75,9 @@
     </label>
   {/if}
   <div class="row">
-    <button type="button" class="tia-btn" class:tia-btn-primary={!sessions.length && !file} disabled={busy} onclick={pick}>
-      <Icon name="folder-open" size={14} /> {t("Wybierz projekt z dysku…")}
-    </button>
+    <Button kind={!sessions.length && !file ? "primary" : undefined} disabled={busy} onclick={pick}>
+      <Icon name="folder-open" size={16} /> {t("Wybierz projekt z dysku…")}
+    </Button>
     <span class="muted">{t("TIA Portal otworzy go w tle, bez okna.")}</span>
   </div>
   {#if projectFiles.tia.length}
@@ -85,9 +86,9 @@
       {#each projectFiles.tia.slice(0, 6) as r (r.path)}
         <span>
           <button type="button" class="file" disabled={busy || !r.found} title={r.path} onclick={() => use(r.path)}>
-            <Icon name="clock" size={13} /> <b>{r.name}</b> <small>{r.found ? r.path : t("nie ma już tego pliku")}</small>
+            <Icon name="clock" size={16} /> <b>{r.name}</b> <small>{r.found ? r.path : t("nie ma już tego pliku")}</small>
           </button>
-          <button type="button" class="tia-btn" aria-label={t("Usuń {0} z listy", r.name)} onclick={() => void projectFiles.forget(r.path)}>×</button>
+          <Button aria-label={t("Usuń {0} z listy", r.name)} onclick={() => void projectFiles.forget(r.path)}>×</Button>
         </span>
       {/each}
     </div>
@@ -111,13 +112,13 @@
   </label>
   <div class="row">
     {#if siemens}
-      <button type="button" class="tia-btn tia-btn-primary big" disabled={busy || !ready} onclick={() => run(false)}>
-        <Icon name="download" size={14} /> {t("Importuj do „{0}”", plc.projectName)}
-      </button>
+      <Button kind="primary" class="big" disabled={busy || !ready} onclick={() => run(false)}>
+        <Icon name="download" size={16} /> {t("Importuj do „{0}”", plc.projectName)}
+      </Button>
     {/if}
-    <button type="button" class="tia-btn" class:tia-btn-primary={!siemens} class:big={!siemens} disabled={busy || !ready} onclick={() => run(true)}>
-      <Icon name="file-plus" size={14} /> {t("Importuj jako nowy projekt")}
-    </button>
+    <Button class={[{ big: !siemens }]} kind={!siemens ? "primary" : undefined} disabled={busy || !ready} onclick={() => run(true)}>
+      <Icon name="file-plus" size={16} /> {t("Importuj jako nowy projekt")}
+    </Button>
   </div>
 </section>
 
@@ -139,7 +140,6 @@
     min-width: 0;
     padding: 6px 10px;
     border: 1px solid var(--tia-border);
-    border-radius: 6px;
     background: var(--bg-card);
     color: inherit;
     font: inherit;

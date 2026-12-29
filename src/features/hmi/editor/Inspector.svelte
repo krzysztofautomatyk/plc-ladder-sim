@@ -1,5 +1,6 @@
 <script lang="ts">
   /** What is chosen on the screen, field by field. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { s7 } from "../../sim7/s7.svelte";
@@ -75,14 +76,12 @@
         {#if symbol}
           {@const n = usedBy(editor.hmi, symbol.id)}
           <div class="buttons">
-            <button type="button" class="tia-btn" title={t("Zmienia wszystkie elementy z tym symbolem")} onclick={() => onsymbol(symbol.id)}><Icon name="edit" size={12} /> {t("Edytuj symbol{0}", n > 1 ? t(" (zmieni {0} elementów)", n) : "")}</button>
-            {#if n > 1}<button
-                type="button"
-                class="tia-btn"
+            <Button title={t("Zmienia wszystkie elementy z tym symbolem")} onclick={() => onsymbol(symbol.id)}><Icon name="edit" size={12} /> {t("Edytuj symbol{0}", n > 1 ? t(" (zmieni {0} elementów)", n) : "")}</Button>
+            {#if n > 1}<Button
                 onclick={() => {
                   const own = editor.ownSymbol(item);
                   if (own) onsymbol(own.id);
-                }}>{t("Zmień tylko ten")}</button
+                }}>{t("Zmień tylko ten")}</Button
               >{/if}
           </div>
         {/if}
@@ -117,7 +116,7 @@
     {:else if item.kind === "signals"}
       <section>
         <h4>{t("Sygnały ({0})", item.signals?.length ?? 0)}</h4>
-        {#if item.proposed}<p>{t("To propozycja. Sprawdź ją i zatwierdź; przesunięcie albo inna zmiana też ją zatwierdza.")}</p><div class="buttons"><button type="button" class="tia-btn tia-btn-primary" onclick={() => editor.approve(new Set([item.id]))}>{t("Zatwierdź grupę")}</button></div>{/if}
+        {#if item.proposed}<p>{t("To propozycja. Sprawdź ją i zatwierdź; przesunięcie albo inna zmiana też ją zatwierdza.")}</p><div class="buttons"><Button kind="primary" onclick={() => editor.approve(new Set([item.id]))}>{t("Zatwierdź grupę")}</Button></div>{/if}
         <label class="wide">{t("Podpis")}<input type="text" value={item.label ?? ""} onchange={(e) => set({ label: e.currentTarget.value })} /></label>
         <div class="grid">{@render num(t("Kolumny"), columnsOf(item), (n) => set({ columns: n ? Math.min(64, Math.max(1, Math.round(n))) : undefined }))}</div>
         <ul class="signals">
@@ -125,7 +124,7 @@
             {@const s = signs.signal(m.to)}
             <li>
               <span title={s?.comment}>{plain(m.to)} <small>{s?.address ?? t("nie ma go w programie")}{sureOf(s, m) ? t(" · safety: {0}", SURE()[sureOf(s, m)]) : ""}</small></span>
-              <button type="button" class="tia-btn" aria-label={t("Usuń {0} z grupy", plain(m.to))} title={t("Wraca do „Bez miejsca”")} onclick={() => ((item.signals?.length ?? 0) > 1 ? set({ signals: item.signals?.filter((x) => keyOf(x.to) !== keyOf(m.to)) }) : editor.remove())}>×</button>
+              <Button aria-label={t("Usuń {0} z grupy", plain(m.to))} title={t("Wraca do „Bez miejsca”")} onclick={() => ((item.signals?.length ?? 0) > 1 ? set({ signals: item.signals?.filter((x) => keyOf(x.to) !== keyOf(m.to)) }) : editor.remove())}>×</Button>
             </li>
           {/each}
         </ul>
@@ -180,16 +179,14 @@
           </select>
         </label>
         <div class="buttons">
-          <button type="button" class="tia-btn" disabled={!sets.one(item.action.to)} onclick={() => signs.openSet(item.action?.to ?? "")}><Icon name="edit" size={12} /> {t("Zmienne zestawu…")}</button>
-          <button
-            type="button"
-            class="tia-btn"
+          <Button disabled={!sets.one(item.action.to)} onclick={() => signs.openSet(item.action?.to ?? "")}><Icon name="edit" size={12} /> {t("Zmienne zestawu…")}</Button>
+          <Button
             onclick={() => {
               const to = sets.create(item.label || t("Nowy zestaw"));
               if (!to) return;
               action({ to });
               signs.openSet(to);
-            }}><Icon name="plus" size={12} /> {t("Nowy zestaw")}</button
+            }}><Icon name="plus" size={12} /> {t("Nowy zestaw")}</Button
           >
         </div>
       {:else if item.action && item.action.do !== "launch"}
@@ -206,7 +203,7 @@
     {/if}
   {:else if editor.chosen.size > 1}
     <h3>{t("Zaznaczone: {0}", editor.chosen.size)}</h3>
-    <div class="buttons">{#each SIDES as [side, label] (side)}<button type="button" class="tia-btn" onclick={() => editor.align(side)}>{label}</button>{/each}</div>
+    <div class="buttons">{#each SIDES as [side, label] (side)}<Button onclick={() => editor.align(side)}>{label}</Button>{/each}</div>
   {:else if editor.screen}
     {@const s = editor.screen}
     <h3>{t("Ekran")} <code>{s.id}</code></h3>
@@ -220,10 +217,10 @@
   {/if}
   {#if editor.chosen.size}
     <div class="buttons foot">
-      <button type="button" class="tia-btn" onclick={() => editor.duplicate()}><Icon name="copy" size={12} /> {t("Powiel")}</button>
-      <button type="button" class="tia-btn" onclick={() => editor.order(true)}>{t("Na wierzch")}</button>
-      <button type="button" class="tia-btn" onclick={() => editor.order(false)}>{t("Pod spód")}</button>
-      <button type="button" class="tia-btn" onclick={() => editor.remove()}><Icon name="trash" size={12} /> {t("Usuń")}</button>
+      <Button onclick={() => editor.duplicate()}><Icon name="copy" size={12} /> {t("Powiel")}</Button>
+      <Button onclick={() => editor.order(true)}>{t("Na wierzch")}</Button>
+      <Button onclick={() => editor.order(false)}>{t("Pod spód")}</Button>
+      <Button onclick={() => editor.remove()}><Icon name="trash" size={12} /> {t("Usuń")}</Button>
     </div>
   {/if}
 </aside>
@@ -235,20 +232,20 @@
     overflow-y: auto;
     border-left: 1px solid var(--border);
     background: var(--bg-panel);
-    font-size: 12px;
+    font-size: 14px;
   }
   h3 {
     margin: 0 0 8px;
-    font-size: 13px;
+    font-size: 14px;
   }
   h3 code {
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 400;
   }
   h4 {
     margin: 0 0 6px;
-    font-size: 12px;
+    font-size: 14px;
   }
   section {
     display: grid;
@@ -329,7 +326,7 @@
   p {
     margin: 8px 0 0;
     color: var(--text-muted);
-    font-size: 11.5px;
+    font-size: 12px;
     line-height: 1.45;
   }
 </style>

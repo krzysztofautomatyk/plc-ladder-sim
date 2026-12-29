@@ -4,6 +4,7 @@
    * The names beside the lanes also show the values under the cursor and how
    * long a level lasted, so no legend or floating box is needed.
    */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { onMount } from "svelte";
   import Icon from "../../shared/components/Icon.svelte";
@@ -137,12 +138,12 @@
         <button type="button" class:active={seconds === s} aria-pressed={seconds === s} onclick={() => (seconds = s)}>{s} s</button>
       {/each}
     </div>
-    <button type="button" class="tia-btn" disabled={!samples.ms.length} onclick={() => (frozen === null ? freeze() : run())}>
+    <Button disabled={!samples.ms.length} onclick={() => (frozen === null ? freeze() : run())}>
       {frozen === null ? t("Zatrzymaj") : t("Na żywo")}
-    </button>
-    <button type="button" class="tia-btn" aria-expanded={picking} onclick={() => (picking = !picking)}>
+    </Button>
+    <Button aria-expanded={picking} onclick={() => (picking = !picking)}>
       {t("Sygnały ({0})", trend.signals.length)}
-    </button>
+    </Button>
   </div>
 
   {#if picking}
@@ -267,7 +268,7 @@
     border-bottom: 1px solid var(--border);
     background: var(--bg-card);
     color: var(--text);
-    font-size: 12px;
+    font-size: 14px;
   }
   .bar {
     display: flex;
@@ -277,7 +278,6 @@
   .spans {
     display: inline-flex;
     border: 1px solid var(--border);
-    border-radius: 6px;
     overflow: hidden;
   }
   .spans button {
@@ -285,7 +285,7 @@
     border: 0;
     background: transparent;
     color: var(--text-muted);
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     cursor: pointer;
   }
@@ -301,7 +301,6 @@
     max-height: 120px;
     overflow: auto;
     border: 1px solid var(--border-subtle);
-    border-radius: 6px;
     flex-shrink: 0;
   }
   .picks label {
@@ -311,7 +310,7 @@
   }
   code {
     font-family: var(--font-mono);
-    font-weight: 700;
+    font-weight: 600;
   }
   p {
     margin: 0;
@@ -348,7 +347,7 @@
     white-space: nowrap;
   }
   .who {
-    font-size: 11px;
+    font-size: 14px;
   }
   .now {
     font-variant-numeric: tabular-nums;
@@ -359,7 +358,7 @@
   .now small {
     margin-left: 4px;
     color: var(--text-muted);
-    font-size: 10.5px;
+    font-size: 12px;
   }
   .off {
     position: absolute;
@@ -371,7 +370,6 @@
     height: 18px;
     padding: 0;
     border: 0;
-    border-radius: 4px;
     background: var(--bg-card);
     color: var(--text-muted);
     opacity: 0;
@@ -383,7 +381,7 @@
   }
   .when {
     padding-top: 3px;
-    font-size: 11px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
   }
@@ -405,7 +403,7 @@
   }
   text {
     fill: var(--text-muted);
-    font-size: 10.5px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
   .line {

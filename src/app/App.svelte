@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The application shell: menu bar, toolbar, navigator, editor tabs, Watch/Force panel and status bar.
+   * The application shell: menu bar with the quick icons, navigator, editor tabs, Watch/Force panel and status bar.
    * It only puts the parts together; each of them is in `shell/`.
    */
   import { onMount, untrack } from "svelte";
@@ -26,10 +26,9 @@
   import MenuBar from "./shell/MenuBar.svelte";
   import { shell } from "./shell/shell.svelte";
   import ShellDialogs from "./shell/ShellDialogs.svelte";
-  import { onShortcut } from "./shell/shortcuts";
+  import { keepFromBrowser, onShortcut } from "./shell/shortcuts";
   import StatusBar from "./shell/StatusBar.svelte";
   import { editorTabs } from "./shell/tabs.svelte";
-  import Toolbar from "./shell/Toolbar.svelte";
   import ViewHost from "./shell/ViewHost.svelte";
   import WatchDock from "./shell/WatchDock.svelte";
   import Welcome from "./shell/Welcome.svelte";
@@ -95,13 +94,12 @@
   }
 </script>
 
-<svelte:window onbeforeunload={onBeforeUnload} oncontextmenu={onContextMenu} onkeydown={onShortcut} />
+<svelte:window onbeforeunload={onBeforeUnload} oncontextmenu={onContextMenu} onkeydowncapture={keepFromBrowser} onkeydown={onShortcut} />
 
 <!-- Another language builds the window anew, also texts that a component reads only once. -->
 {#key language.current}
   <div class="app-shell">
     <MenuBar />
-    <Toolbar />
 
     <div class="app-workspace">
       <ProjectNavigator onOpenProgramCalls={(id) => (shell.callsOf = id)} />

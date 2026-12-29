@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Says where an export went, and shows it in the file manager. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { api } from "../../shared/ipc/api";
   import { savedFile } from "../../shared/stores/savedFile.svelte";
@@ -19,7 +20,7 @@
         </strong>
         <span title={savedFile.file.path}>{savedFile.title ? savedFile.file.path : savedFile.file.name}</span>
       </div>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={show}>{t("Pokaż w folderze")}</button>
+      <Button kind="primary" onclick={show}>{t("Pokaż w folderze")}</Button>
     {:else}
       <div><strong>{t("Nie zapisano pliku")}</strong><span>{savedFile.error}</span></div>
     {/if}
@@ -41,8 +42,8 @@
     background: var(--bg-card);
     border: 1px solid var(--tia-online);
     border-left-width: 5px;
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
-    font-size: 12px;
+    box-shadow: var(--shadow-lg);
+    font-size: 14px;
   }
   .bad {
     border-color: var(--tia-fault);
@@ -61,7 +62,7 @@
   .close {
     border: none;
     background: none;
-    font-size: 18px;
+    font-size: 20px;
     cursor: pointer;
   }
 </style>

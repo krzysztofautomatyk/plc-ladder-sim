@@ -1,5 +1,6 @@
 <script lang="ts">
   /** The colours of one watch table. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import type { WatchColor, WatchTable } from "../../shared/types";
@@ -9,7 +10,7 @@
 
 <details class="wf-palette">
 <summary>
-  {t("🎨 Kolory tabeli ({0}) — osobna paleta tej tabeli (tło + kolor czcionki)", colors.length)}
+  {t("Kolory tabeli ({0}) — osobna paleta tej tabeli (tło + kolor czcionki)", colors.length)}
 </summary>
 <div class="wf-palette-grid">
   {#each colors as color (color.id)}
@@ -60,10 +61,9 @@
       </div>
     </div>
   {/each}
-  <button
-    type="button"
-    class="tia-btn wf-color-add"
-    onclick={() => plc.addWatchColor(table.id)}>{t("+ Dodaj kolor")}</button
+  <Button
+    class="wf-color-add"
+    onclick={() => plc.addWatchColor(table.id)}>{t("+ Dodaj kolor")}</Button
   >
 </div>
 </details>
@@ -73,14 +73,13 @@
     margin: 8px 12px 0;
     border: 1px solid var(--tia-border);
     background: var(--bg-card-2);
-    border-radius: 2px;
     flex-shrink: 0;
-    font-size: 12px;
+    font-size: 14px;
   }
   .wf-palette > summary {
     cursor: pointer;
     padding: 6px 10px;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--tia-blue-dark);
     user-select: none;
   }
@@ -95,12 +94,11 @@
   .wf-color-card {
     width: 180px;
     border: 1px solid var(--border-strong);
-    border-radius: 3px;
     padding: 5px 6px;
     display: flex;
     flex-direction: column;
     gap: 4px;
-    box-shadow: 0 1px 2px var(--shadow-md);
+    box-shadow: var(--shadow-md);
   }
   .wf-color-top {
     display: flex;
@@ -110,8 +108,8 @@
   .wf-color-name {
     flex: 1;
     min-width: 0;
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
     border-color: transparent;
     background: var(--bg-card);
     color: var(--text);
@@ -121,11 +119,10 @@
     border: none;
     background: var(--border);
     color: inherit;
-    border-radius: 2px;
     width: 18px;
     height: 18px;
     line-height: 1;
-    font-weight: 700;
+    font-weight: 600;
     padding: 0;
     flex-shrink: 0;
   }
@@ -133,10 +130,9 @@
     background: var(--bg-overlay);
   }
   .wf-color-sample {
-    font-weight: 800;
-    font-size: 12px;
+    font-weight: 600;
+    font-size: 14px;
     padding: 2px 4px;
-    border-radius: 2px;
     background: var(--bg-card-2);
   }
   .wf-color-pickers {
@@ -148,7 +144,7 @@
     display: flex;
     align-items: center;
     gap: 3px;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 600;
   }
   .wf-color-pickers input[type="color"] {
@@ -159,7 +155,7 @@
     background: var(--bg-card);
     cursor: pointer;
   }
-  .wf-color-add {
+  .wf-palette-grid :global(.wf-color-add) {
     align-self: center;
   }
 </style>

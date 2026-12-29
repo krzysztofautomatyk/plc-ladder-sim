@@ -120,14 +120,13 @@
     z-index: 200;
     max-width: 260px;
     padding: 5px 9px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     text-align: left;
     white-space: normal;
     color: var(--red-text);
     background: var(--bg-card);
     border: 1px solid var(--red);
-    border-radius: 6px;
     box-shadow: var(--shadow-lg);
     pointer-events: none;
   }

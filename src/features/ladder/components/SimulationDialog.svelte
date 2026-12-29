@@ -3,6 +3,7 @@
    * Simulation popup for a ladder block: shows every operated address with its
    * live value and lets the user force/release it without editing the program.
    */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
   import NumberInput from "../../../shared/components/NumberInput.svelte";
@@ -123,11 +124,11 @@
 
   {#snippet footer()}
     {#if forces.length > 0}
-      <button type="button" class="tia-btn" onclick={() => void plc.releaseAllForces()}
-        >{t("Zwolnij wszystkie ({0})", forces.length)}</button
+      <Button onclick={() => void plc.releaseAllForces()}
+        >{t("Zwolnij wszystkie ({0})", forces.length)}</Button
       >
     {/if}
-    <button type="button" class="tia-btn tia-btn-primary" onclick={onClose}>{t("Zamknij")}</button>
+    <Button kind="primary" onclick={onClose}>{t("Zamknij")}</Button>
   {/snippet}
 </Dialog>
 
@@ -144,7 +145,6 @@
     justify-content: space-between;
     padding: 7px 9px;
     border: 1px solid var(--border);
-    border-radius: 6px;
     background: var(--bg-card-2);
   }
   .sim-row.forced {
@@ -159,33 +159,32 @@
     min-width: 0;
   }
   .sim-lbl {
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     color: var(--text-muted);
     min-width: 42px;
   }
   .sim-addr {
     font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 800;
+    font-size: 14px;
+    font-weight: 600;
     color: var(--accent-text);
   }
   .sim-sym {
-    font-size: 11px;
+    font-size: 14px;
     color: var(--text);
   }
   .sim-live {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-muted);
   }
   .sim-flag {
-    font-size: 10px;
-    font-weight: 800;
+    font-size: 14px;
+    font-weight: 600;
     color: var(--amber-text);
     background: var(--amber-soft);
     border: 1px solid var(--amber);
-    border-radius: 4px;
     padding: 0 5px;
   }
   .sim-edit {
@@ -199,31 +198,29 @@
     padding: 2px 6px;
     text-align: right;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: 14px;
   }
   .sim-bit {
     min-width: 46px;
     min-height: 28px;
     border: 1px solid var(--border-strong);
-    border-radius: 4px;
     background: var(--bg-card);
     color: var(--text);
     font-family: var(--font-mono);
-    font-weight: 800;
+    font-weight: 600;
     cursor: pointer;
   }
   .sim-bit.on {
-    background: var(--green);
+    background: var(--green-solid);
     border-color: var(--green);
     color: var(--accent-contrast);
   }
   .sim-btn {
     border: 1px solid var(--border-strong);
-    border-radius: 4px;
     background: var(--bg-card);
     color: var(--text);
     padding: 4px 9px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
@@ -239,7 +236,7 @@
   }
   .sim-note {
     margin: 2px 0 0;
-    font-size: 10.5px;
+    font-size: 12px;
     color: var(--text-muted);
     line-height: 1.4;
   }

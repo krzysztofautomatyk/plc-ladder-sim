@@ -1,20 +1,21 @@
 /* Responsive: narrower desktop windows */
-@media (max-width: 1560px) {
-  .tb-btn .tb-label.optional {
-    display: none;
-  }
-}
 @media (max-width: 1240px) {
-  /* The toolbar and the menu show the same. */
+  /* The memory allocation shows the same. */
   .status-item.spare,
   .status-item .status-label {
     display: none;
   }
-  .app-toolbar .tb-btn:not(.run, .stop, .on, .off) .tb-label {
-    display: none;
+  .app-menu-btn {
+    padding-inline: 8px;
   }
 }
 @media (max-width: 1180px) {
+  .nav-title,
+  .fav-item,
+  .nav-group-row,
+  .nav-item {
+    font-size: 12px;
+  }
   .nav-panel {
     width: 220px;
   }

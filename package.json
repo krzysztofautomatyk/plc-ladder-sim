@@ -24,12 +24,18 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "licenses": "node scripts/licenses.mjs",
+    "carbon": "node scripts/carbon.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "test:e2e": "npm run build && node scripts/e2e.mjs"
   },
   "dependencies": {
+    "@carbon/colors": "^11.64.0",
+    "@carbon/icons": "^11.94.0",
+    "@carbon/themes": "^11.88.0",
+    "@ibm/plex-mono": "^2.5.0",
+    "@ibm/plex-sans": "^2.0.0",
     "@tauri-apps/api": "^2.13.0"
   },
   "devDependencies": {
@@ -44,5 +50,15 @@
     "typescript": "^5.7.3",
     "vite": "^8.2.0",
     "vitest": "^4.1.12"
+  },
+  "allowScripts": {
+    "@carbon/colors": false,
+    "@carbon/grid": false,
+    "@carbon/icons": false,
+    "@carbon/layout": false,
+    "@carbon/themes": false,
+    "@carbon/type": false,
+    "@ibm/plex-mono": false,
+    "@ibm/plex-sans": false
   }
 }

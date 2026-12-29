@@ -17,6 +17,8 @@
 
 <script lang="ts">
   /** Asks for one line of text. */
+  import Field from "./Field.svelte";
+  import Button from "./Button.svelte";
   import { t } from "../i18n/index.svelte";
   import { untrack } from "svelte";
   import { onlyAllowed } from "../lib/onlyAllowed";
@@ -37,7 +39,6 @@
     onAnswer,
   }: PromptRequest & { onAnswer: (text: string | null) => void } = $props();
 
-  const uid = $props.id();
   // The draft belongs to the person who types, not to later values.
   let draft = $state(untrack(() => value));
   let touched = $state(false);
@@ -60,10 +61,10 @@
 </script>
 
 <Dialog {title} {subtitle} width={420} onClose={() => onAnswer(null)} onSubmit={submit}>
-  <div class="field">
-    <label for="{uid}-in">{label}</label>
+  <Field {label} hint={hint || range} error={note || ""}>
+    {#snippet children(id, describedby)}
     <input
-      id="{uid}-in"
+      {id}
       type="text"
       inputmode={number ? "numeric" : undefined}
       use:onlyAllowed={{ ...rule, refused: () => (refused = range) }}
@@ -74,43 +75,16 @@
       autocomplete="off"
       spellcheck="false"
       aria-invalid={!!note}
-      aria-describedby="{uid}-note"
+      aria-describedby={describedby}
       oninput={() => {
         touched = true;
         refused = "";
       }}
     />
-    <span id="{uid}-note" class:error={!!note}>{note || hint || range}</span>
-  </div>
+    {/snippet}
+  </Field>
   {#snippet footer()}
-    <button type="button" class="tia-btn" onclick={() => onAnswer(null)}>{t("Anuluj")}</button>
-    <button type="submit" class="tia-btn tia-btn-primary" disabled={!text || !!error}>{confirmLabel}</button>
+    <Button onclick={() => onAnswer(null)}>{t("Anuluj")}</Button>
+    <Button type="submit" kind="primary" disabled={!text || !!error}>{confirmLabel}</Button>
   {/snippet}
 </Dialog>
-
-<style>
-  .field {
-    display: grid;
-    gap: 5px;
-  }
-  label {
-    font-weight: 600;
-  }
-  input {
-    min-height: 34px;
-    font-size: 13px;
-  }
-  input[aria-invalid="true"] {
-    border-color: var(--red);
-  }
-  span {
-    font-size: 12px;
-    color: var(--text-muted);
-  }
-  span:empty {
-    display: none;
-  }
-  .error {
-    color: var(--red-text);
-  }
-</style>

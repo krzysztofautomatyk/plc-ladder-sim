@@ -3,6 +3,8 @@
    * Live SCADA register map of the active project. Water Tank keeps its
    * hand-written HR 100…150 table; every other project shows the saved map.
    */
+  import Button from "../../shared/components/Button.svelte";
+  import Icon from "../../shared/components/Icon.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { dialogs } from "../../shared/stores/dialogs.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
@@ -139,26 +141,24 @@
       {/if}
     </div>
     <div class="actions">
-      <button
-        type="button"
-        class="tia-btn"
-        class:copied={copySuccess}
+      <Button
+        class={[{ copied: copySuccess }]}
         title={t("Kopiuj pełną konfigurację mapy rejestrów wraz z opisami i typami danych do JSON")}
         onclick={handleCopyConfig}
       >
-        {copySuccess ? t("✓ Skopiowano JSON!") : t("📋 Kopiuj konfigurację (JSON)")}
-      </button>
+        {#if !copySuccess}<Icon name="copy" />{/if} {copySuccess ? t("✓ Skopiowano JSON!") : t("Kopiuj konfigurację (JSON)")}
+      </Button>
       {#if isWaterTank}
-        <button type="button" class="tia-btn tia-btn-primary" onclick={() => plc.applyWaterTankMap()}>
+        <Button kind="primary" onclick={() => plc.applyWaterTankMap()}>
           {t("Zastosuj mapę + włącz zapis")}
-        </button>
+        </Button>
       {/if}
-      <button type="button" class="tia-btn" onclick={() => plc.setView("modbus")}>
+      <Button onclick={() => plc.setView("modbus")}>
         {t("Edytor reguł")}
-      </button>
-      <button type="button" class="tia-btn" onclick={() => plc.setView("ladder")}>
+      </Button>
+      <Button onclick={() => plc.setView("ladder")}>
         {t("← LAD")}
-      </button>
+      </Button>
     </div>
   </header>
 
@@ -251,7 +251,7 @@
     height: 100%;
     overflow: auto;
     padding: 12px 16px 32px;
-    background: var(--bg-card-2);
+    background: var(--bg-card);
   }
   .hdr {
     display: flex;
@@ -263,8 +263,9 @@
   }
   h1 {
     margin: 0 0 4px;
-    font-size: 16px;
-    color: var(--accent-text);
+    font-size: 20px;
+    font-weight: 400;
+    color: var(--text-strong);
   }
   .hdr p {
     margin: 0;
@@ -282,7 +283,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 14px;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-muted);
     margin-bottom: 10px;
     align-items: center;
@@ -290,13 +291,12 @@
   .live-btn {
     border: 1px solid var(--border);
     background: var(--accent-soft);
-    border-radius: 3px;
     padding: 1px 8px;
     cursor: pointer;
     font-variant-numeric: tabular-nums;
   }
   .live-btn:hover {
-    border-color: #0078a8;
+    border-color: var(--cds-border-interactive);
   }
   .live {
     white-space: nowrap;
@@ -306,7 +306,6 @@
     display: inline-block;
     width: 10px;
     height: 10px;
-    border-radius: 2px;
     margin-right: 4px;
     vertical-align: middle;
   }
@@ -314,19 +313,17 @@
     background: var(--accent);
   }
   .sw.ro {
-    background: #9aa3ab;
+    background: var(--border-strong);
   }
   .table-wrap {
     background: var(--bg-card);
     border: 1px solid var(--border);
-    border-radius: 4px;
     overflow: clip;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   }
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 12px;
+    font-size: 14px;
   }
   /* Fixed columns: live values change without moving the layout. */
   .reg-table {
@@ -359,12 +356,11 @@
   }
   th {
     text-align: left;
-    background: var(--bg-card-2);
-    border-bottom: 1px solid var(--border);
+    background: var(--cds-layer-accent-01);
     padding: 7px 8px;
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--accent-text);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-strong);
     position: sticky;
     top: 0;
     z-index: 1;
@@ -378,15 +374,15 @@
     background: var(--bg-card-2);
   }
   tr.reserved td {
-    color: #9aa3ab;
+    color: var(--text-faint);
     font-style: italic;
   }
   tr.pack td {
     background: var(--bg-card-2);
   }
   .hr {
-    font-family: Consolas, monospace;
-    font-weight: 800;
+    font-family: var(--font-mono);
+    font-weight: 600;
     color: var(--accent-text);
     white-space: nowrap;
   }
@@ -394,37 +390,37 @@
     border: none;
     background: transparent;
     font: inherit;
-    font-weight: 800;
+    font-weight: 600;
     color: var(--accent-text);
     cursor: pointer;
     padding: 0;
   }
   .sym {
-    font-family: Consolas, monospace;
-    font-weight: 700;
+    font-family: var(--font-mono);
+    font-weight: 600;
     color: var(--purple);
   }
   .plc {
-    font-family: Consolas, monospace;
-    font-size: 11px;
+    font-family: var(--font-mono);
+    font-size: 14px;
   }
   .live strong {
     display: inline-block;
     min-width: 4ch;
     text-align: right;
-    font-family: Consolas, monospace;
-    font-size: 13px;
+    font-family: var(--font-mono);
+    font-size: 14px;
     color: var(--green-text);
     font-variant-numeric: tabular-nums;
   }
   .hex {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-muted);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
   .mono {
-    font-family: Consolas, monospace;
+    font-family: var(--font-mono);
   }
   .desc {
     color: var(--text);
@@ -432,10 +428,9 @@
   }
   .badge {
     display: inline-block;
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     padding: 1px 6px;
-    border-radius: 2px;
     background: var(--bg-card-2);
     color: var(--text-muted);
   }

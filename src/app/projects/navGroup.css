@@ -2,13 +2,12 @@
 .nav-panel .group-add-fab {
   position: absolute;
   right: 12px;
-  margin-top: -25px;
+  margin-top: -28px;
   display: inline-grid;
   place-items: center;
-  width: 21px;
-  height: 21px;
+  width: 24px;
+  height: 24px;
   border: none;
-  border-radius: 5px;
   background: transparent;
   color: var(--text-muted);
   padding: 0;
@@ -27,8 +26,8 @@
   display: none;
 }
 .nav-panel .group-add-fab:hover {
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  background: var(--bg-active);
+  color: var(--text-strong);
 }
 .nav-panel .nav-group {
   position: relative;

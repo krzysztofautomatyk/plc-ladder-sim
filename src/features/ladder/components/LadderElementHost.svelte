@@ -258,7 +258,6 @@
     width: 88px;
     height: 80px;
     flex-shrink: 0;
-    border-radius: 4px;
     cursor: default;
   }
   .cell.fb {
@@ -321,11 +320,10 @@
     height: 18px;
     padding: 0;
     border: 1px solid var(--amber);
-    border-radius: 3px;
     background: var(--amber);
-    color: #1a1a1a;
-    font-size: 10px;
-    font-weight: 900;
+    color: black;
+    font-size: 12px;
+    font-weight: 600;
     line-height: 1;
     cursor: pointer;
   }
@@ -340,10 +338,10 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: var(--red);
-    color: #fff;
-    font-size: 11px;
-    font-weight: 900;
+    background: var(--red-solid);
+    color: var(--cds-text-on-color);
+    font-size: 12px;
+    font-weight: 600;
     line-height: 16px;
     text-align: center;
     cursor: help;
@@ -366,7 +364,6 @@
   }
   .thru.hot {
     background: var(--wire-hot);
-    box-shadow: 0 0 4px color-mix(in srgb, var(--wire-hot) 45%, transparent);
   }
 
   .glyph {
@@ -389,29 +386,28 @@
     transform: translateX(-50%);
     box-sizing: border-box;
     max-width: 100%;
-    padding: 0 4px;
+    padding: 0 2px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    letter-spacing: 0;
     font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     line-height: 14px;
     color: var(--text-strong);
     z-index: 3;
   }
   .label.sym {
     top: 2px;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.02em;
+    font-size: 12px;
+    font-weight: 600;
   }
   .label.top {
     top: 15px;
   }
   button.label {
     border: 0;
-    border-radius: 3px;
     background: transparent;
     cursor: text;
   }
@@ -428,8 +424,8 @@
   }
   .label.bot {
     top: 64px;
-    font-size: 9.5px;
-    font-weight: 500;
+    font-size: 12px;
+    font-weight: 400;
     color: var(--text-muted);
   }
   .label.hot {
@@ -437,10 +433,7 @@
   }
   .cell.energized .label.top {
     color: var(--green-text);
-    font-weight: 800;
-  }
-  .cell.energized.coil .glyph {
-    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--wire-hot) 55%, transparent));
+    font-weight: 600;
   }
 
   /* Drag & drop: left third = before, right third = after, middle = in parallel. */
@@ -477,7 +470,6 @@
     height: 9px;
     margin-left: -5px;
     border: 2px solid var(--green);
-    border-radius: 2px;
     box-sizing: border-box;
     background: var(--bg-card);
   }
@@ -487,7 +479,6 @@
     inset: 46px -70% 5px;
     border: 3px solid var(--green);
     border-top: 0;
-    border-radius: 0 0 4px 4px;
   }
   .zone.beside.over::after {
     background: var(--green);

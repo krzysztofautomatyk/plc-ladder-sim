@@ -31,7 +31,7 @@
     onclick={() => (open = !open)}
   >
     <span class="chev"><Icon name="chevron-down" size={12} /></span>
-    <Icon name="folder-open" size={14} />
+    <Icon name="folder-open" size={16} />
     <span>{t("PLC Programs")}</span>
     <span class="group-spacer"></span>
   </button>
@@ -46,7 +46,7 @@
       plc.addProgram();
     }}
   >
-    <Icon name="plus" size={13} />
+    <Icon name="plus" size={16} />
   </button>
   {#if open}
     <div class="nav-items">
@@ -65,7 +65,7 @@
           oncontextmenu={(e) => onmenu(e, unit.id)}
         >
           <span class="nav-ico">
-            <Icon name={unit.kind === "main" ? "file" : "layers"} size={14} />
+            <Icon name={unit.kind === "main" ? "file" : "layers"} size={16} />
           </span>
           <span class="nav-label">{unit.name}</span>
           {#if unit.kind === "main"}
@@ -74,7 +74,7 @@
             <span class="dirty-dot" title={t("Unsaved edits")}></span>
           {/if}
           {#if invalid}
-            <span class="nav-warn" title={graphErrors[0]}><Icon name="warning" size={13} /></span>
+            <span class="nav-warn" title={graphErrors[0]}><Icon name="warning" size={16} /></span>
           {/if}
         </button>
       {/each}

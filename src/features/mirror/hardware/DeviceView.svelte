@@ -168,7 +168,7 @@
 <style>
   h2 {
     margin: 16px 0 8px;
-    font-size: 13px;
+    font-size: 14px;
   }
   h2:first-child {
     margin-top: 0;
@@ -186,7 +186,7 @@
   .aim td {
     background: var(--s7-mark) !important;
     color: var(--s7-mark-text);
-    font-weight: 700;
+    font-weight: 600;
   }
   .aim .link {
     color: inherit;
@@ -204,9 +204,8 @@
     margin: 12px 16px;
     padding: 10px 14px;
     border: 1px solid var(--border);
-    border-radius: 8px;
     background: var(--bg-card);
-    font-size: 12px;
+    font-size: 14px;
   }
   .pad {
     padding: 0 16px;
@@ -233,7 +232,7 @@
   }
   h3 {
     margin: 8px 0 4px;
-    font-size: 12px;
+    font-size: 14px;
   }
   .note,
   .none {

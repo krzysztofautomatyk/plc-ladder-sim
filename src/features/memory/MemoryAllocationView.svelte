@@ -6,6 +6,7 @@
    * shown live. 16- and 32-bit data registers share one R pool (each 32-bit
    * register uses two words). Validated + persisted via the backend.
    */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
@@ -93,11 +94,11 @@
       <p>{t("Size each address space; the range updates live. 16/32-bit registers share the R pool.")}</p>
     </div>
     <div class="tia-actions">
-      <button type="button" class="tia-btn" onclick={reset}>{t("Reset to default")}</button>
-      <button type="button" class="tia-btn" onclick={revert} disabled={!dirty}>{t("Revert")}</button>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={save} disabled={anyError || !dirty}>
+      <Button onclick={reset}>{t("Reset to default")}</Button>
+      <Button onclick={revert} disabled={!dirty}>{t("Revert")}</Button>
+      <Button kind="primary" onclick={save} disabled={anyError || !dirty}>
         {t("Save")}
-      </button>
+      </Button>
     </div>
   </div>
 
@@ -225,7 +226,7 @@
     }
   }
   .alloc-table {
-    font-size: 12px;
+    font-size: 14px;
   }
   .alloc-table td,
   .alloc-table th {
@@ -247,7 +248,6 @@
     text-align: right;
     font-family: var(--font-mono);
     border: 1px solid var(--tia-border);
-    border-radius: 3px;
     padding: 2px 4px;
     background: var(--bg-card);
   }
@@ -265,27 +265,24 @@
     min-width: 22px;
     padding: 0 4px;
     margin-right: 4px;
-    border-radius: 3px;
     background: var(--accent);
     color: var(--accent-contrast);
     font-family: var(--font-mono);
-    font-weight: 700;
+    font-weight: 600;
     text-align: center;
   }
   .badge-int {
     margin-left: 6px;
     padding: 0 5px;
-    border-radius: 8px;
     background: var(--bg-card-2);
     border: 1px solid var(--tia-border-light);
     color: var(--tia-muted);
-    font-size: 10px;
+    font-size: 12px;
   }
   .pool {
     margin-top: 12px;
     padding: 10px 12px;
     border: 1px solid var(--tia-border-light);
-    border-radius: 4px;
     background: var(--bg-card-2);
   }
   .pool.err {
@@ -295,13 +292,12 @@
   .pool-head {
     display: flex;
     justify-content: space-between;
-    font-size: 12px;
+    font-size: 14px;
     margin-bottom: 6px;
   }
   .bar {
     height: 8px;
     background: var(--border-subtle);
-    border-radius: 4px;
     overflow: hidden;
   }
   .fill {
@@ -313,24 +309,23 @@
   }
   .pool-msg {
     margin-top: 6px;
-    font-size: 11px;
+    font-size: 14px;
     color: var(--tia-fault);
   }
   .save-msg {
     margin-top: 10px;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--tia-muted);
   }
   .alloc-help {
     border: 1px solid var(--tia-border-light);
-    border-radius: 4px;
     background: var(--bg-card-2);
     padding: 10px 12px;
     font-size: 12px;
   }
   .alloc-help h2 {
     margin: 0 0 6px;
-    font-size: 13px;
+    font-size: 14px;
     color: var(--tia-blue-dark);
   }
   .alloc-help dl {

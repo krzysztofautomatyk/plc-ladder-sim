@@ -3,6 +3,7 @@
    * What keeps an element off, below the diagram and live: the network stays in
    * view, so an input can be switched while the answer changes.
    */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
@@ -78,7 +79,7 @@
         ><Icon name="chevron-left" size={16} /></button
       >
     {/if}
-    <span class="mark" class:ok={answer.works}><Icon name={answer.works ? "check" : "warning"} size={14} /></span>
+    <span class="mark" class:ok={answer.works}><Icon name={answer.works ? "check" : "warning"} size={16} /></span>
     <h3>{answer.title}</h3>
     <span class="where">{answer.where}</span>
     <button type="button" class="ico end" title={t("Zamknij (Esc)")} aria-label={t("Zamknij")} onclick={() => ladder.closeWhy()}
@@ -91,8 +92,8 @@
       <p class="note">
         <span>{note.text}</span>
         {#if note.action}
-          <button type="button" class="tia-btn" onclick={() => act(note)}
-            >{note.action === "load" ? t("Wgraj zmiany") : t("Zwolnij wymuszenie")}</button
+          <Button onclick={() => act(note)}
+            >{note.action === "load" ? t("Wgraj zmiany") : t("Zwolnij wymuszenie")}</Button
           >
         {/if}
         {@render links(note.places ?? [])}
@@ -114,7 +115,7 @@
     border-top: 1px solid var(--border-strong);
     background: var(--bg-card);
     color: var(--text);
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.45;
   }
   header {
@@ -125,13 +126,13 @@
   }
   h3 {
     margin: 0;
-    font-size: 13px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
     color: var(--text-strong);
   }
   .where {
     color: var(--text-muted);
-    font-size: 11.5px;
+    font-size: 12px;
   }
   .mark {
     display: inline-grid;
@@ -146,7 +147,6 @@
     width: 26px;
     height: 26px;
     border: 0;
-    border-radius: 6px;
     background: transparent;
     color: var(--text-muted);
     cursor: pointer;
@@ -180,7 +180,6 @@
     align-items: center;
     gap: 4px 10px;
     padding: 5px 10px;
-    border-radius: 6px;
     background: var(--amber-soft);
     color: var(--amber-text);
     font-weight: 600;
@@ -210,7 +209,7 @@
     background: none;
     color: var(--text-strong);
     font: inherit;
-    font-weight: 700;
+    font-weight: 600;
     cursor: pointer;
   }
   .what:hover {
@@ -245,7 +244,7 @@
     min-width: 0;
   }
   .no {
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--text-muted);
   }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
   /** A new project of TIA Portal with the program that is open here. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { untrack } from "svelte";
   import Icon from "../../shared/components/Icon.svelte";
@@ -80,9 +81,9 @@
       <span>{t("Po utworzeniu otwórz projekt w TIA Portal i ustaw okna obok siebie")}</span>
     </label>
     <div class="row">
-      <button type="submit" class="tia-btn tia-btn-primary big" disabled={!ready}>
-        <Icon name="file-plus" size={14} /> {t("Utwórz projekt")}
-      </button>
+      <Button type="submit" kind="primary" class="big" disabled={!ready}>
+        <Icon name="file-plus" size={16} /> {t("Utwórz projekt")}
+      </Button>
       <span class="muted">{t("Trwa 1–2 minuty. Postęp zobaczysz poniżej.")}</span>
     </div>
   </form>
@@ -107,7 +108,7 @@
   .grid input,
   .grid select {
     min-height: 34px;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 400;
   }
   .wide {

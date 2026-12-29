@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
 </script>
@@ -9,8 +10,8 @@
       <h1>{t("Mathematical operations")}</h1>
       <p>{t("IEC-style blocks available in the ladder palette (drag into a network).")}</p>
     </div>
-    <button type="button" class="tia-btn tia-btn-primary" onclick={() => plc.setView("ladder")}
-      >{t("Open ladder editor")}</button
+    <Button kind="primary" onclick={() => plc.setView("ladder")}
+      >{t("Open ladder editor")}</Button
     >
   </div>
 

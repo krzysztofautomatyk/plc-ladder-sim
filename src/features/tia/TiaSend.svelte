@@ -1,5 +1,6 @@
 <script lang="ts">
   /** From here to TIA Portal: first the plan, then the consent, then the transfer. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
@@ -46,15 +47,15 @@
     {#if tia.noCopy}
       <div class="notice">
         <span>{t("Starego bloku nie da się skopiować, bo ma błędy. Nowy program może go zastąpić, ale stary przepadnie.")}</span>
-        <button type="button" class="tia-btn" disabled={busy} onclick={sendWithoutCopy}>{t("Zastąp bez kopii")}</button>
+        <Button disabled={busy} onclick={sendWithoutCopy}>{t("Zastąp bez kopii")}</Button>
       </div>
     {/if}
     {#if !tia.preview}
       <p>{t("Najpierw sprawdzę, co jest w TIA Portal, i pokażę dokładnie, co się zmieni. To jeszcze nic nie zapisuje.")}</p>
       <div class="row">
-        <button type="button" class="tia-btn tia-btn-primary big" disabled={busy} onclick={plan}>
-          <Icon name="search" size={14} /> {t("Pokaż plan zmian")}
-        </button>
+        <Button kind="primary" class="big" disabled={busy} onclick={plan}>
+          <Icon name="search" size={16} /> {t("Pokaż plan zmian")}
+        </Button>
       </div>
     {:else}
       <TiaFindings list={tia.preview.findings} />
@@ -78,7 +79,7 @@
       <p class="muted">{t("Bez zmian zostanie: {0}.", kept)}</p>
       {#if !tia.preview.ready}
         <p class="fault-banner">{t("Usuń błędy z listy i pokaż plan jeszcze raz.")}</p>
-        <div class="row"><button type="button" class="tia-btn" disabled={busy} onclick={plan}>{t("Pokaż plan ponownie")}</button></div>
+        <div class="row"><Button disabled={busy} onclick={plan}>{t("Pokaż plan ponownie")}</Button></div>
       {:else if !changes.length}
         <p class="good-note">{t("W TIA Portal jest już dokładnie ten program. Nie ma nic do przeniesienia.")}</p>
       {:else}
@@ -99,9 +100,9 @@
           <span>{t("Po zakończeniu ustaw TIA Portal obok aplikacji")}</span>
         </label>
         <div class="row">
-          <button type="button" class="tia-btn tia-btn-primary big" disabled={!canSend} onclick={() => send()}>
-            <Icon name="upload" size={14} /> {t("Przenieś do TIA Portal")}
-          </button>
+          <Button kind="primary" class="big" disabled={!canSend} onclick={() => send()}>
+            <Icon name="upload" size={16} /> {t("Przenieś do TIA Portal")}
+          </Button>
         </div>
       {/if}
     {/if}

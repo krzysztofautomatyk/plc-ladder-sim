@@ -1,10 +1,10 @@
 <script lang="ts">
   /** The pages for the printer. They stand beside the application, which is hidden on paper. */
   import { localeTag, t } from "../../../shared/i18n/index.svelte";
-  import CodeText from "../blocks/CodeText.svelte";
-  import GraphSvg from "../blocks/GraphSvg.svelte";
+  import CodeText from "../../step7/text/CodeText.svelte";
+  import GraphSvg from "../../step7/ladfbd/GraphSvg.svelte";
   import { labelOf, mirror } from "../mirror.svelte";
-  import SequenceView from "../blocks/SequenceView.svelte";
+  import SequenceView from "../../step7/sequence/SequenceView.svelte";
   import type { MirrorItem, MirrorMember } from "../../../shared/types/mirror";
 
   let { items, face }: { items: MirrorItem[]; face: boolean } = $props();
@@ -46,7 +46,7 @@
           <div class="net" class:long={net.text !== undefined}>
             <h2>{t("Network {0}: {1}", i + 1, mirror.tr(net.title))}</h2>
             {#if net.comment}<p class="comment">{mirror.tr(net.comment)}</p>{/if}
-            {#if net.graph}<GraphSvg graph={net.graph} ladder={net.language.endsWith("LAD")} network={i + 1} />{:else}<CodeText text={net.text ?? ""} network={i + 1} />{/if}
+            {#if net.graph}<GraphSvg scale={1} graph={net.graph} ladder={net.language.endsWith("LAD")} network={i + 1} />{:else}<CodeText text={net.text ?? ""} network={i + 1} />{/if}
           </div>
         {/if}
       {/each}

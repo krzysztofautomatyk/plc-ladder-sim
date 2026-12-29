@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Ready networks: choose one, give it addresses, see it, insert it. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { untrack } from "svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
@@ -73,14 +74,12 @@
       {#each plc.templates as t (t.id)}{@render item(t)}{:else}
         <p class="muted">{t("Zaznacz sieć w programie i zapisz ją, a będzie tu w każdym projekcie.")}</p>
       {/each}
-      <button
-        type="button"
-        class="tia-btn"
+      <Button
         disabled={ladder.sourceNetworks().length === 0}
         onclick={async () => {
           const made = await saveAsTemplate();
           if (made) choose(made);
-        }}>{t("Zapisz wybraną sieć…")}</button
+        }}>{t("Zapisz wybraną sieć…")}</Button
       >
     </nav>
 
@@ -127,20 +126,19 @@
         {/each}
       </div>
       {#if plc.templates.some((t) => t.id === chosen.id)}
-        <button
-          type="button"
-          class="tia-btn remove"
+        <Button
+          class="remove"
           onclick={async () => {
             if (await deleteTemplate(chosen)) choose(READY_NETWORKS[0]!);
-          }}>{t("Usuń z listy…")}</button
+          }}>{t("Usuń z listy…")}</Button
         >
       {/if}
     </div>
   </div>
 
   {#snippet footer()}
-    <button type="button" class="tia-btn" onclick={onClose}>{t("Anuluj")}</button>
-    <button type="submit" class="tia-btn tia-btn-primary" disabled={tried && wrong}>{t("Wstaw")}</button>
+    <Button onclick={onClose}>{t("Anuluj")}</Button>
+    <Button type="submit" kind="primary" disabled={tried && wrong}>{t("Wstaw")}</Button>
   {/snippet}
 </Dialog>
 
@@ -159,10 +157,9 @@
   .item {
     padding: 7px 10px;
     border: 0;
-    border-radius: 7px;
     background: transparent;
     color: var(--text);
-    font-size: 12.5px;
+    font-size: 14px;
     text-align: left;
     cursor: pointer;
   }
@@ -172,17 +169,17 @@
   .item[aria-pressed="true"] {
     background: var(--accent-soft);
     color: var(--accent-text);
-    font-weight: 700;
+    font-weight: 600;
   }
   .cap {
     margin: 10px 10px 2px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--text-muted);
   }
   nav p {
     padding: 0 10px 8px;
-    font-size: 11.5px;
+    font-size: 14px;
   }
   .main {
     display: flex;
@@ -209,7 +206,7 @@
   small {
     display: block;
     margin-top: 3px;
-    font-size: 11.5px;
+    font-size: 12px;
   }
   small:empty {
     display: none;
@@ -226,7 +223,7 @@
     overflow: auto;
     zoom: 0.8;
   }
-  .remove {
+  .main :global(.remove) {
     align-self: flex-start;
   }
 </style>

@@ -3,6 +3,8 @@
    * About the app: version and build, system, links of the project, what the app is
    * not, and the licences of everything in it.
    */
+  import Tabs from "../../shared/components/Tabs.svelte";
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { onMount } from "svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
@@ -86,14 +88,13 @@
     {#if info?.debug}<span class="tia-badge warn">{t("DEBUG")}</span>{/if}
   </div>
 
-    <div class="tabs" role="tablist">
-      <button type="button" role="tab" data-autofocus aria-selected={tab === "about"} onclick={() => (tab = "about")}
-        >{t("Informacje")}</button
-      >
-      <button type="button" role="tab" aria-selected={tab === "licences"} onclick={showLicences}
-        >{t("Licencje bibliotek")}</button
-      >
-    </div>
+    <Tabs
+      tabs={[{ id: "about", label: t("Informacje") }, { id: "licences", label: t("Licencje bibliotek") }]}
+      value={tab}
+      label={t("Informacje")}
+      autofocus
+      onselect={(id) => (id === "about" ? (tab = id) : showLicences())}
+    />
 
     <div class="body">
       {#if tab === "about"}
@@ -115,7 +116,7 @@
         </dl>
         <div class="links">
           {#each LINKS as link (link.id)}
-            <button type="button" class="tia-btn" onclick={() => follow(link.id)}>{link.label} ↗</button>
+            <Button onclick={() => follow(link.id)}>{link.label} ↗</Button>
           {/each}
         </div>
         <p class="warning">
@@ -158,10 +159,10 @@
     </div>
 
   {#snippet footer()}
-    <button type="button" class="tia-btn" title={t("Bez ścieżek i danych osobowych")} onclick={copy}
-      >{copied ? t("✓ Skopiowano") : t("Kopiuj dane do zgłoszenia")}</button
+    <Button title={t("Bez ścieżek i danych osobowych")} onclick={copy}
+      >{copied ? t("✓ Skopiowano") : t("Kopiuj dane do zgłoszenia")}</Button
     >
-    <button type="button" class="tia-btn tia-btn-primary" onclick={onClose}>{t("Zamknij")}</button>
+    <Button kind="primary" onclick={onClose}>{t("Zamknij")}</Button>
   {/snippet}
 </Dialog>
 
@@ -177,22 +178,6 @@
   dd,
   ul {
     margin: 0;
-  }
-  .tabs {
-    display: flex;
-    border-bottom: 1px solid var(--border);
-  }
-  .tabs button {
-    border: none;
-    background: none;
-    padding: 9px 16px;
-    cursor: pointer;
-    border-bottom: 3px solid transparent;
-  }
-  .tabs [aria-selected="true"] {
-    font-weight: 700;
-    border-bottom-color: var(--tia-blue-dark);
-    background: var(--bg-card-2);
   }
   .body {
     display: grid;
@@ -237,7 +222,7 @@
     width: 100%;
     text-align: left;
     border: none;
-    border-bottom: 1px solid #dde3e7;
+    border-bottom: 1px solid var(--border);
     background: none;
     padding: 6px 4px;
     cursor: pointer;
@@ -260,6 +245,6 @@
     max-height: 220px;
     overflow: auto;
     white-space: pre-wrap;
-    font-size: 11px;
+    font-size: 14px;
   }
 </style>

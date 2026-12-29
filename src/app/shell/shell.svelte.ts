@@ -9,6 +9,9 @@ export type MenuId = "file" | "edit" | "view" | "project" | "tools" | "comm" | "
 class Shell {
   menu = $state<MenuId | null>(null);
   aboutOpen = $state(false);
+  shortcutsOpen = $state(false);
+  /** The Import / Export menu under its icon. */
+  transferOpen = $state(false);
   quitOpen = $state(false);
   usageSearchOpen = $state(false);
   exercisesOpen = $state(false);

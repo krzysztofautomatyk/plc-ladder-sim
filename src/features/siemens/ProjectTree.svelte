@@ -175,7 +175,7 @@
 {#snippet folder(key: string, label: string, depth: number, icon: "folder" | "tag" | "cpu", meta = "")}
   <span class="indent" style:width="{depth * 14}px"></span>
   <span class="chev" class:shut={!isOpen(key)}><Icon name="chevron-down" size={12} /></span>
-  <span class="nav-ico"><Icon name={icon === "folder" && isOpen(key) ? "folder-open" : icon} size={14} /></span>
+  <span class="nav-ico"><Icon name={icon === "folder" && isOpen(key) ? "folder-open" : icon} size={16} /></span>
   <span class="nav-label">{label}</span>
   {#if meta}<span class="nav-meta">{meta}</span>{/if}
 {/snippet}
@@ -201,7 +201,7 @@
     ondragend={() => ((dragged = ""), (over = null))}
   >
     <span class="indent" style:width="{depth * 14 + 12}px"></span>
-    <span class="nav-ico kind-{b.kind}"><Icon name={b.kind === "OB" ? "file" : b.kind === "FC" ? "layers" : "table"} size={14} /></span>
+    <span class="nav-ico kind-{b.kind}"><Icon name={b.kind === "OB" ? "file" : b.kind === "FC" ? "layers" : "table"} size={16} /></span>
     <span class="nav-label">{b.name}</span>
     {#if isActive(b) && b.kind !== "DB" && plc.programDirty}<span class="dirty-dot" title={t("Niezapisane zmiany")}></span>{/if}
     <span class="nav-meta">{b.kind}{b.number}</span>
@@ -251,7 +251,7 @@
       {@render folder("blocks", t("Program blocks"), 0, "folder")}
     </button>
     <button type="button" class="icon-btn" title={t("Dodaj blok albo grupę")} aria-label={t("Dodaj blok albo grupę")} onclick={(e) => groupMenu(e, "")}>
-      <Icon name="plus" size={13} />
+      <Icon name="plus" size={16} />
     </button>
   </div>
   {#if isOpen("blocks")}
@@ -270,7 +270,7 @@
       {@render folder("tags", t("PLC tags"), 0, "tag")}
     </button>
     <button type="button" class="icon-btn" title={t("Dodaj tabelę tagów")} aria-label={t("Dodaj tabelę tagów")} onclick={newTable}>
-      <Icon name="plus" size={13} />
+      <Icon name="plus" size={16} />
     </button>
   </div>
   {#if isOpen("tags")}
@@ -285,7 +285,7 @@
         }}
       >
         <span class="indent" style:width="26px"></span>
-        <span class="nav-ico"><Icon name={table === null ? "eye" : "table"} size={14} /></span>
+        <span class="nav-ico"><Icon name={table === null ? "eye" : "table"} size={16} /></span>
         <span class="nav-label">{table === null ? t("Show all tags") : table || DEFAULT_TABLE()}</span>
         <span class="nav-meta">{table === null ? plc.symbols.filter(isPlcTag).length : inTable(table)}</span>
       </button>
@@ -299,7 +299,7 @@
 <style>
   .tree {
     grid-template-columns: minmax(0, 1fr);
-    padding: 0 6px;
+    padding: 0;
     display: grid;
     gap: 1px;
   }
@@ -327,7 +327,6 @@
   .chev {
     display: inline-flex;
     color: var(--text-muted);
-    transition: transform 0.12s ease;
   }
   .chev.shut {
     transform: rotate(-90deg);

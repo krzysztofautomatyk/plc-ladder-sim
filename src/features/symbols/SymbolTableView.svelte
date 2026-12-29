@@ -2,6 +2,7 @@
   /**
    * PLC tags table — TIA-style symbol table for bits & registers.
    */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
@@ -59,8 +60,8 @@
       <p>{t("Named bits and registers: I / Q / M / R / MR / IW (canonical R = holding; MW alias accepted in ladder).")}</p>
     </div>
     <div class="tia-actions">
-      <button type="button" class="tia-btn" onclick={addRow}>{t("+ Tag")}</button>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => draft.save()}>{t("Save table")}</button>
+      <Button onclick={addRow}>{t("+ Tag")}</Button>
+      <Button kind="primary" onclick={() => draft.save()}>{t("Save table")}</Button>
     </div>
   </div>
 
@@ -74,16 +75,16 @@
   {/if}
 
   <div class="tia-table-wrap">
-    <table class="tia-table">
+    <table class="tia-table tags">
       <thead>
         <tr>
-          <th style="width:14%">{t("Label ≤10")}</th>
-          <th style="width:12%">{t("Data type")}</th>
-          <th style="width:12%">{t("Area")}</th>
-          <th style="width:10%">{t("Address")}</th>
-          <th style="width:12%">{t("Display")}</th>
-          <th>{t("Comment")}</th>
-          <th style="width:60px"></th>
+          <th>{t("Label ≤10")}</th>
+          <th>{t("Data type")}</th>
+          <th>{t("Area")}</th>
+          <th>{t("Address")}</th>
+          <th>{t("Display")}</th>
+          <th style="width:50%">{t("Comment")}</th>
+          <th></th>
         </tr>
       </thead>
       <tbody>
@@ -94,7 +95,7 @@
                 bind:value={r.name}
                 maxlength="10"
                 title={t("Short label max 10 characters")}
-                style="font-family:var(--font-mono);font-weight:700"
+                style="font-family:var(--font-mono);font-weight:600;min-width:112px"
               />
             </td>
             <td>
@@ -113,6 +114,7 @@
             </td>
             <td>
               <select
+                style="min-width:104px"
                 value={r.area}
                 onchange={(e) => onAreaChange(r, e.currentTarget.value as MemArea)}
               >
@@ -138,7 +140,7 @@
               <input bind:value={r.comment} placeholder={t("Full description…")} title={t("Full description")} />
             </td>
             <td>
-              <button type="button" class="tia-btn" onclick={() => removeRow(r.id)}>×</button>
+              <Button onclick={() => removeRow(r.id)}>×</Button>
             </td>
           </tr>
         {/each}
@@ -146,3 +148,9 @@
     </table>
   </div>
 </div>
+
+<style>
+  .tags :is(td, th) {
+    padding-inline: 6px;
+  }
+</style>

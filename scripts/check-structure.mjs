@@ -14,7 +14,7 @@ import path from "node:path";
 export const LIMIT = 600;
 
 /** Which other areas a feature may use. Add an edge here only on purpose. */
-const IMPORTED_PROJECT = ["mirror", "sim7", "hmi", "tia", "export"]; // five views of one project of TIA Portal
+const IMPORTED_PROJECT = ["mirror", "step7", "sim7", "hmi", "tia", "export"]; // views of one project of TIA Portal
 export const FEATURE_EDGES = {
   diagnostics: ["audit"],
   export: IMPORTED_PROJECT,
@@ -25,9 +25,20 @@ export const FEATURE_EDGES = {
   projects: ["memory", "modbus", "symbols"],
   siemens: ["symbols"],
   sim7: IMPORTED_PROJECT,
+  step7: IMPORTED_PROJECT,
   tia: [...IMPORTED_PROJECT, "projects"],
   watch: ["ladder"],
 };
+
+/**
+ * Every kind of PLC is a path of its own: none may use code of another one, whatever FEATURE_EDGES says.
+ * What they have in common is in `shared`; `app` puts them side by side. A new kind of PLC is a new line here.
+ */
+export const PATHS = {
+  ladder: ["ladder", "siemens", "watch"],
+  step7: ["step7", "mirror", "sim7", "hmi", "tia"],
+};
+export const pathOf = (area) => Object.keys(PATHS).find((name) => PATHS[name].includes(area));
 
 const SOURCE = /\.(ts|svelte|css|rs|mjs|cs)$/;
 const IMPORT = /(?:from\s+|import\s*\(?\s*|vi\.mock\(\s*)"(\.[^"]+)"/g;
@@ -101,6 +112,7 @@ export function problems() {
   }
   for (const { file, from, to } of edges()) {
     if (from === "app" || from === "main.ts") continue;
+    if (pathOf(from) && pathOf(to) && pathOf(from) !== pathOf(to)) list.push(`${file}: the path "${pathOf(from)}" must not use the path "${pathOf(to)}"`);
     if (from === "shared") list.push(`${file}: shared code must not import "${to}"`);
     else if (!FEATURE_EDGES[from]?.includes(to)) list.push(`${file}: the "${from}" feature must not import "${to}"`);
   }

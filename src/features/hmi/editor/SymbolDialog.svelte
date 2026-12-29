@@ -1,5 +1,7 @@
 <script lang="ts">
   /** A symbol: its drawing, the layers in it, and which of them react to what. */
+  import Button from "../../../shared/components/Button.svelte";
+  import FileButton from "../../../shared/components/FileButton.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { untrack } from "svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
@@ -76,15 +78,15 @@
     <div class="left">
       <div class="picture"><svg viewBox="-4 -4 {draft.w + 8} {draft.h + 8}"><Art svg={draft.svg} w={draft.w} h={draft.h} {looks} /></svg></div>
       <div class="buttons">
-        <label class="tia-btn">{t("Wczytaj plik SVG…")}<input type="file" accept=".svg,image/svg+xml" onchange={file} /></label>
-        <button type="button" class="tia-btn" title={t("Do poprawienia na przykład w Inkscape")} onclick={saveFile}>{t("Zapisz SVG…")}</button>
-        <button type="button" class="tia-btn" class:active={source !== null} onclick={() => (source = source === null ? draft.svg.replace(/></g, ">\n<") : null)}>{t("Kod SVG")}</button>
+        <FileButton accept=".svg,image/svg+xml" onchange={file}>{t("Wczytaj plik SVG…")}</FileButton>
+        <Button title={t("Do poprawienia na przykład w Inkscape")} onclick={saveFile}>{t("Zapisz SVG…")}</Button>
+        <Button active={source !== null} onclick={() => (source = source === null ? draft.svg.replace(/></g, ">\n<") : null)}>{t("Kod SVG")}</Button>
       </div>
       {#if wrong}<p class="wrong" role="alert">{wrong}</p>{/if}
       {#if dropped.length}<p class="note">{t("Pominięto to, czego symbol nie może mieć: {0}.", dropped.join(", "))}</p>{/if}
       {#if source !== null}
         <textarea aria-label={t("Kod SVG")} spellcheck="false" bind:value={source}></textarea>
-        <button type="button" class="tia-btn" onclick={() => take(source ?? "", false)}>{t("Zastosuj kod")}</button>
+        <Button onclick={() => take(source ?? "", false)}>{t("Zastosuj kod")}</Button>
       {/if}
       <h4>{t("Warstwy")}</h4>
       <div class="layers" role="listbox" aria-label={t("Warstwy rysunku")}>
@@ -111,9 +113,9 @@
     </div>
   </div>
   {#snippet footer()}
-    {#if own && (builtIn || !used)}<button type="button" class="tia-btn" onclick={() => (editor.removeSymbol(draft.id), onClose())}>{builtIn ? t("Przywróć wbudowany") : t("Usuń symbol")}</button>{/if}
-    <button type="button" class="tia-btn" onclick={onClose}>{t("Anuluj")}</button>
-    <button type="button" class="tia-btn tia-btn-primary" onclick={save}>{t("Zapisz symbol")}</button>
+    {#if own && (builtIn || !used)}<Button onclick={() => (editor.removeSymbol(draft.id), onClose())}>{builtIn ? t("Przywróć wbudowany") : t("Usuń symbol")}</Button>{/if}
+    <Button onclick={onClose}>{t("Anuluj")}</Button>
+    <Button kind="primary" onclick={save}>{t("Zapisz symbol")}</Button>
   {/snippet}
 </Dialog>
 
@@ -123,7 +125,7 @@
     grid-template-columns: 1fr 1fr;
     gap: 18px;
     max-height: 66vh;
-    font-size: 12px;
+    font-size: 14px;
   }
   .left,
   .right {
@@ -149,7 +151,6 @@
   }
   .picture {
     border: 1px solid var(--border);
-    border-radius: 6px;
     background: #eef1f4;
   }
   .picture svg {
@@ -163,23 +164,19 @@
     gap: 6px;
     margin: 8px 0;
   }
-  .buttons input {
-    display: none;
-  }
   textarea {
     width: 100%;
     height: 160px;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 14px;
   }
   h4 {
     margin: 10px 0 4px;
-    font-size: 12px;
+    font-size: 14px;
   }
   .layers {
     display: grid;
     border: 1px solid var(--border);
-    border-radius: 6px;
     overflow: hidden;
   }
   .layers button {
@@ -189,7 +186,7 @@
     border: 0;
     background: var(--bg-card);
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 12px;
     text-align: left;
     cursor: pointer;
   }
@@ -210,7 +207,7 @@
   .note {
     margin: 0;
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.45;
   }
   .wrong {

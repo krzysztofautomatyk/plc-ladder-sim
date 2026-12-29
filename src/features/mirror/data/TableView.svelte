@@ -1,5 +1,6 @@
 <script lang="ts">
   /** A table that TIA Portal has made for this import. */
+  import Button from "../../../shared/components/Button.svelte";
   import { localeTag, t } from "../../../shared/i18n/index.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { api } from "../../../shared/ipc/api";
@@ -86,9 +87,9 @@
       {#if table?.base}<label><input type="checkbox" bind:checked={changed} /> {t("tylko różnice")}</label>{/if}
       <input type="search" placeholder={t("Filtruj…")} aria-label={t("Filtruj tabelę")} bind:value={search} />
       {#if compares && table}
-        <button type="button" class="tia-btn" title={t("Następne odczyty będą porównywane z tym stanem")} onclick={accept}><Icon name="check" size={13} /> {table.base ? t("Ustaw odbiór od nowa") : t("Ustaw jako odbiór")}</button>
+        <Button title={t("Następne odczyty będą porównywane z tym stanem")} onclick={accept}><Icon name="check" size={16} /> {table.base ? t("Ustaw odbiór od nowa") : t("Ustaw jako odbiór")}</Button>
       {/if}
-      <button type="button" class="tia-btn tia-btn-primary" disabled={!shown.length} onclick={save}><Icon name="download" size={13} /> {t("Zapisz do Excela…")}</button>
+      <Button kind="primary" disabled={!shown.length} onclick={save}><Icon name="download" size={16} /> {t("Zapisz do Excela…")}</Button>
     </div>
   </div>
 </div>

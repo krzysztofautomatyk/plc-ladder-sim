@@ -1,5 +1,6 @@
 <script lang="ts">
   /** The simulated CPU: watch list, events, forced variables and what it leaves out. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { mirror } from "../mirror/mirror.svelte";
@@ -33,9 +34,9 @@
   </div>
   {#if s}
     <div class="tia-actions">
-      <button type="button" class="tia-btn" onclick={() => void s7.control("save")}><Icon name="save" size={13} /> {t("Zapamiętaj stan")}</button>
-      <button type="button" class="tia-btn" disabled={!s.saved} onclick={() => void s7.control("restore")}><Icon name="undo" size={13} /> {t("Wróć do zapamiętanego")}</button>
-      <button type="button" class="tia-btn" title={t("Zmienne retentywne i wejścia zostają")} onclick={() => void s7.control("warm")}>{t("Restart ciepły")}</button>
+      <Button onclick={() => void s7.control("save")}><Icon name="save" size={16} /> {t("Zapamiętaj stan")}</Button>
+      <Button disabled={!s.saved} onclick={() => void s7.control("restore")}><Icon name="undo" size={16} /> {t("Wróć do zapamiętanego")}</Button>
+      <Button title={t("Zmienne retentywne i wejścia zostają")} onclick={() => void s7.control("warm")}>{t("Restart ciepły")}</Button>
     </div>
   {/if}
 </div>
@@ -47,9 +48,9 @@
     <h2>{t("Obserwowane zmienne")}</h2>
     <form onsubmit={add}>
       <input type="text" placeholder={t("\"DB\".zmienna, \"Tag\" albo %I0.0")} aria-label={t("Zmienna do obserwowania")} bind:value={wanted} />
-      <button type="submit" class="tia-btn" disabled={!wanted.trim()}><Icon name="plus" size={13} /> {t("Dodaj")}</button>
+      <Button type="submit" disabled={!wanted.trim()}><Icon name="plus" size={16} /> {t("Dodaj")}</Button>
       {#if mirror.selected && !mirror.selected.startsWith("#") && !s7.list.includes(mirror.selected)}
-        <button type="button" class="tia-btn" onclick={() => void s7.add(mirror.selected)}>{t("Dodaj zaznaczoną: {0}", mirror.selected)}</button>
+        <Button onclick={() => void s7.add(mirror.selected)}>{t("Dodaj zaznaczoną: {0}", mirror.selected)}</Button>
       {/if}
     </form>
     {#if s7.list.length}
@@ -62,7 +63,7 @@
               <td>{s7.value(name)?.type ?? t("nieznana")}</td>
               <td><SimValue {name} /></td>
               <td><Curve points={s7.curves[name] ?? []} /></td>
-              <td><button type="button" class="tia-btn" aria-label={t("Usuń {0}", name)} onclick={() => s7.remove(name)}>×</button></td>
+              <td><Button aria-label={t("Usuń {0}", name)} onclick={() => s7.remove(name)}>×</Button></td>
             </tr>
           {/each}
         </tbody>
@@ -72,11 +73,11 @@
 
   {#if s.forces.length}
     <section>
-      <h2>{t("Wymuszone")} <button type="button" class="tia-btn" onclick={() => void s7.releaseAll()}>{t("Zwolnij wszystkie")}</button></h2>
+      <h2>{t("Wymuszone")} <Button onclick={() => void s7.releaseAll()}>{t("Zwolnij wszystkie")}</Button></h2>
       <table class="tia-table">
         <tbody>
           {#each s.forces as [name, value] (name)}
-            <tr><td><code>{name}</code></td><td><code>{value}</code></td><td><button type="button" class="tia-btn" onclick={() => void s7.force(name, null)}>{t("Zwolnij")}</button></td></tr>
+            <tr><td><code>{name}</code></td><td><code>{value}</code></td><td><Button onclick={() => void s7.force(name, null)}>{t("Zwolnij")}</Button></td></tr>
           {/each}
         </tbody>
       </table>
@@ -131,14 +132,14 @@
 <style>
   section {
     padding: 4px 16px 12px;
-    font-size: 12.5px;
+    font-size: 14px;
   }
   h2 {
     display: flex;
     gap: 10px;
     align-items: center;
     margin: 12px 0 8px;
-    font-size: 13.5px;
+    font-size: 14px;
   }
   form {
     display: flex;
@@ -175,7 +176,6 @@
     margin: 6px 0;
     padding: 6px 10px;
     border: 1px solid var(--border);
-    border-radius: 6px;
     background: var(--bg-card);
   }
   summary {

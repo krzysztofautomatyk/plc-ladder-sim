@@ -3,6 +3,7 @@
    * Edit → Search usage: find where a bit, word or tag is used in any PLC
    * program and jump straight to that network (and highlight the element).
    */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
@@ -58,7 +59,7 @@
       <label class="usage-field">
         <span>{t("Adres lub nazwa tagu")}</span>
         <div class="usage-input-wrap">
-          <Icon name="search" size={14} />
+          <Icon name="search" size={16} />
           <input
             data-autofocus
             type="search"
@@ -126,7 +127,7 @@
 
   {#snippet footer()}
     <span class="usage-footer-hint">{t("Enter = pierwsze trafienie · Esc = zamknij")}</span>
-    <button type="button" class="tia-btn" onclick={onClose}>{t("Zamknij")}</button>
+    <Button onclick={onClose}>{t("Zamknij")}</Button>
   {/snippet}
 </Dialog>
 
@@ -141,7 +142,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--text-muted);
   }
@@ -151,10 +152,9 @@
     gap: 8px;
     padding: 0 10px;
     border: 1.5px solid var(--accent);
-    border-radius: 8px;
     background: var(--bg-input);
     color: var(--text-muted);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+    box-shadow: 0 0 0 1px var(--accent);
   }
   .usage-input-wrap input {
     flex: 1;
@@ -164,17 +164,17 @@
     background: transparent;
     padding: 9px 0;
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: 14px;
     color: var(--text-strong);
   }
   .usage-hint {
     margin: 0;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.45;
     color: var(--text-muted);
   }
   .usage-count {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--accent-text);
   }
@@ -194,7 +194,6 @@
     width: 100%;
     padding: 7px 8px;
     border: 1px solid var(--border-subtle);
-    border-radius: 8px;
     background: var(--bg-card);
     color: var(--text);
     text-align: left;
@@ -209,12 +208,11 @@
     flex-shrink: 0;
     min-width: 62px;
     padding: 2px 6px;
-    border-radius: 5px;
     background: var(--bg-active);
     color: var(--accent-text);
     font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 800;
+    font-size: 14px;
+    font-weight: 600;
     text-align: center;
   }
   .usage-main {
@@ -229,30 +227,28 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    font-size: 11.5px;
+    font-size: 14px;
   }
   .usage-top strong {
     color: var(--text-strong);
   }
   .usage-net {
     padding: 1px 5px;
-    border-radius: 4px;
     background: var(--accent-soft);
     color: var(--accent-text);
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
   }
   .usage-off {
     padding: 1px 5px;
-    border-radius: 4px;
     background: var(--amber-soft);
     color: var(--amber-text);
-    font-size: 9.5px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
   }
   .usage-comment {
     display: block;
-    font-size: 10.5px;
+    font-size: 12px;
     color: var(--text-muted);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -260,7 +256,7 @@
   }
   .usage-meta {
     display: block;
-    font-size: 10px;
+    font-size: 12px;
     color: var(--text-faint);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -269,8 +265,8 @@
   .usage-go {
     flex-shrink: 0;
     align-self: center;
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
     color: var(--accent-text);
     white-space: nowrap;
   }
@@ -278,7 +274,7 @@
     margin: 0;
     padding: 16px 10px;
     text-align: center;
-    font-size: 11.5px;
+    font-size: 12px;
     line-height: 1.5;
     color: var(--text-muted);
   }
@@ -287,12 +283,11 @@
     color: var(--accent-text);
     background: var(--accent-soft);
     padding: 1px 4px;
-    border-radius: 3px;
   }
   .usage-footer-hint {
     margin-right: auto;
     align-self: center;
-    font-size: 10px;
+    font-size: 12px;
     color: var(--text-muted);
   }
 </style>

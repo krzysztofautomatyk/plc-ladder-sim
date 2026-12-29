@@ -1,83 +1,44 @@
-/** Keys that work in the whole window. The keys of the ladder are in `features/ladder/lib/shortcuts.ts`. */
-import { ladder } from "../../features/ladder/lib/ladderEditing.svelte";
-import { mirror } from "../../features/mirror/mirror.svelte";
-import { OF_SCENE, scene } from "../../features/sim7/scene.svelte";
-import { isBrowserKey, isMod, OS } from "../../shared/lib/keys";
-import { plc } from "../../shared/stores/plc.svelte";
-import { askNewProject } from "../../features/projects/newProject.svelte";
-import { saveProjectAsNow, saveProjectNow } from "../../features/projects/projectActions";
-import { editorHistory } from "./history.svelte";
+/**
+ * Keys that work in the whole window. Which key runs what is in `shared/lib/keymap.ts` and can be changed by the user.
+ * The keys of the ladder are in `features/ladder/lib/shortcuts.ts`.
+ */
+import type { CommandId } from "../../shared/lib/keymap";
+import { isBrowserKey, isMod, isTyping, OS } from "../../shared/lib/keys";
+import { keymap } from "../../shared/stores/keymap.svelte";
+import { command } from "./commands";
 import { shell } from "./shell.svelte";
-import { editorTabs } from "./tabs.svelte";
+
+/** In a text field these belong to the text. */
+const OF_TEXT: CommandId[] = ["undo", "redo"];
+
+/** First of all, also in a dialog: the desktop window keeps these from the web view; see isBrowserKey. */
+export function keepFromBrowser(e: KeyboardEvent) {
+  if (import.meta.env.PROD && isBrowserKey(e)) e.preventDefault();
+}
 
 export function onShortcut(e: KeyboardEvent) {
   if (e.key === "Escape") {
     shell.menu = null;
     return;
   }
-  const target = e.target as HTMLElement | null;
-  const typing =
-    !!target &&
-    (target.tagName === "INPUT" ||
-      target.tagName === "TEXTAREA" ||
-      target.tagName === "SELECT" ||
-      target.isContentEditable);
-  const mod = isMod(e);
-  // The desktop window keeps these from the web view; see isBrowserKey.
-  if (import.meta.env.PROD && isBrowserKey(e)) e.preventDefault();
   // On a Mac ⌘Q belongs to the application menu, on Windows Alt+F4 to the system.
-  if (OS === "linux" && mod && e.key.toLowerCase() === "q") {
+  if (OS === "linux" && isMod(e) && e.key.toLowerCase() === "q") {
     e.preventDefault();
     shell.menu = null;
     shell.quitOpen = true;
     return;
   }
-  if (mod && e.shiftKey && e.key.toLowerCase() === "t") {
-    e.preventDefault();
-    editorTabs.reopenLast();
-    return;
-  }
-  if (mod && e.key.toLowerCase() === "s") {
-    e.preventDefault();
-    shell.menu = null;
-    if (e.shiftKey) void saveProjectAsNow();
-    else void saveProjectNow();
-    return;
-  }
-  if (mod && e.key.toLowerCase() === "f" && !e.shiftKey) {
-    if (plc.activeProjectId !== null) {
-      e.preventDefault();
-      shell.menu = null;
-      if (plc.view === "mirror" && mirror.index) mirror.searching = true;
-      else shell.usageSearchOpen = true;
-    }
-    return;
-  }
-  if (mod && e.shiftKey && e.key.toLowerCase() === "f") {
-    if (plc.activeProjectId === null) return;
-    e.preventDefault();
-    shell.menu = null;
-    ladder.openDialog("replace");
-    return;
-  }
-  if (typing) return;
-  if (mod && e.key.toLowerCase() === "n") {
-    e.preventDefault();
-    shell.menu = null;
-    askNewProject();
-  } else if (mod && e.key.toLowerCase() === "o") {
-    e.preventDefault();
-    shell.menu = null;
-    shell.openProjectFile();
-  } else if (mod && e.key.toLowerCase() === "z") {
-    e.preventDefault();
-    // The pages of the simulation have a history of their own.
-    const own = plc.view === "mirror" && OF_SCENE.includes(mirror.active);
-    if (e.shiftKey) void (own ? scene.redo() : editorHistory.redo());
-    else void (own ? scene.undo() : editorHistory.undo());
-  } else if (mod && OS !== "mac" && e.key.toLowerCase() === "y") {
-    e.preventDefault();
-    if (plc.view === "mirror" && OF_SCENE.includes(mirror.active)) void scene.redo();
-    else editorHistory.redo();
-  }
+  const id = keymap.pressed(e);
+  if (!id) return;
+  const typing = isTyping(e.target);
+  if (typing && OF_TEXT.includes(id)) return;
+  e.preventDefault();
+  // A key that is held down must not start and stop the PLC again and again.
+  if (e.repeat && !OF_TEXT.includes(id)) return;
+  // As a click on the icon does it: the value that is being typed counts.
+  if (typing) (e.target as HTMLElement).blur();
+  const { disabled, run } = command(id);
+  if (disabled) return;
+  shell.menu = null;
+  void run();
 }

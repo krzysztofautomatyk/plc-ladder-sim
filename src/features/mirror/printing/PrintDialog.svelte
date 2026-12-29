@@ -1,5 +1,6 @@
 <script lang="ts">
   /** What to print, and the pages for it. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { tick } from "svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
@@ -68,8 +69,8 @@
       </p>
     </div>
     {#snippet footer()}
-      <button type="button" class="tia-btn" onclick={close}>{t("Anuluj")}</button>
-      <button type="button" class="tia-btn tia-btn-primary" disabled={running || !chosen.length} onclick={run}>{t("Drukuj…")}</button>
+      <Button onclick={close}>{t("Anuluj")}</Button>
+      <Button kind="primary" disabled={running || !chosen.length} onclick={run}>{t("Drukuj…")}</Button>
     {/snippet}
   </Dialog>
 {/if}
@@ -79,7 +80,7 @@
   .body {
     display: grid;
     gap: 9px;
-    font-size: 12.5px;
+    font-size: 14px;
   }
   hr {
     width: 100%;

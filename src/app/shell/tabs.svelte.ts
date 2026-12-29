@@ -1,11 +1,12 @@
 /** The open editor tabs: which there are, which one is shown, and opening and closing them. */
 import { untrack } from "svelte";
 import { mirror } from "../../features/mirror/mirror.svelte";
+import { sessions } from "../../features/step7/session/sessions.svelte";
 import { siemens } from "../../features/siemens/siemens.svelte";
 import type { IconName } from "../../shared/components/Icon.svelte";
 import type { MenuSection } from "../../shared/components/menu";
 import { perLanguage, t } from "../../shared/i18n/index.svelte";
-import { withModShift } from "../../shared/lib/keys";
+import { keymap } from "../../shared/stores/keymap.svelte";
 import type { AppView } from "../../shared/types";
 import { plc } from "../../shared/stores/plc.svelte";
 import { tabOrder } from "./tabOrder.svelte";
@@ -41,38 +42,53 @@ function blockLabel(id: string, name: string): string {
 }
 
 class EditorTabs {
-  private closed = $state<string[]>([]);
+  /** Programs, Watch tables and the map stand here once they were opened. A project begins with none. */
+  private opened = $state<string[]>([]);
+  private project = "";
   private lastClosed: TabItem[] = [];
+  get canReopen() {
+    return this.lastClosed.length > 0;
+  }
 
   /** Called once while the shell is being created. */
   follow() {
-    $effect.pre(() => tabOrder.open(plc.activeProjectId ?? ""));
-    // Selecting a program or a Watch table from the navigator re-opens its tab.
-    $effect(() => {
-      const shown = [`prog:${plc.activeProgramId}`, `watch:${plc.selectedWatchTableId ?? ""}`];
-      untrack(() => {
-        if (shown.some((key) => this.closed.includes(key))) this.closed = this.closed.filter((key) => !shown.includes(key));
-      });
+    $effect.pre(() => {
+      const project = plc.activeProjectId ?? "";
+      tabOrder.open(project);
+      if (project !== this.project) this.opened = [];
+      this.project = project;
     });
+    $effect(() => {
+      const key = this.shown;
+      untrack(() => this.reopen(key));
+    });
+  }
+
+  /** The key of what the window shows now, if it is one of those that stay open. */
+  private get shown(): string {
+    if (plc.view === "ladder") return `prog:${plc.activeProgramId}`;
+    if (plc.view === "watch") return `watch:${plc.selectedWatchTableId ?? ""}`;
+    return plc.view === "regmap" ? "map" : "";
   }
 
   readonly list = $derived.by<TabItem[]>(() => {
     const list: TabItem[] = [];
     const main = plc.mainProgram;
-    if (!this.closed.includes(`prog:${main.id}`)) {
+    const open = (key: string) => key === this.shown || this.opened.includes(key);
+    if (open(`prog:${main.id}`)) {
       list.push({
         key: `prog:${main.id}`,
         kind: "program",
         id: main.id,
         label: blockLabel(main.id, "Main"),
         icon: "file",
-        closable: false,
+        closable: true,
       });
     }
     for (const unit of plc.programs) {
       if (unit.kind !== "program") continue;
       const key = `prog:${unit.id}`;
-      if (this.closed.includes(key)) continue;
+      if (!open(key)) continue;
       list.push({
         key,
         kind: "program",
@@ -85,7 +101,7 @@ class EditorTabs {
     }
     for (const table of plc.watchTables) {
       const key = `watch:${table.id}`;
-      if (this.closed.includes(key)) continue;
+      if (!open(key)) continue;
       list.push({
         key,
         kind: "watch",
@@ -95,7 +111,7 @@ class EditorTabs {
         closable: true,
       });
     }
-    if (!this.closed.includes("map")) {
+    if (open("map")) {
       list.push({
         key: "map",
         kind: "map",
@@ -106,10 +122,10 @@ class EditorTabs {
       });
     }
     for (const page of mirror.tabs) {
-      list.push({ key: `mirror:${page.key}`, kind: "mirror", id: page.key, label: page.label, icon: "swap", closable: true });
+      list.push({ key: `mirror:${page.key}`, kind: "mirror", id: page.key, label: page.label, icon: "swap", closable: true, dirty: page.key.startsWith("item:") && sessions.isDirty(Number(page.key.slice(5))) });
     }
     const extra = EXTRA_TABS()[plc.view];
-    if (extra && !this.closed.includes(extra.id)) {
+    if (extra) {
       list.push({
         key: extra.id,
         kind: "view",
@@ -149,7 +165,7 @@ class EditorTabs {
           { label: t("Zamknij wszystkie"), disabled: !free(this.list).length, run: () => this.shut(free(this.list)) },
         ],
       },
-      { items: [{ label: t("Otwórz ostatnio zamkniętą"), keys: withModShift("T"), disabled: !this.lastClosed.length, run: () => this.reopenLast() }] },
+      { items: [{ label: t("Otwórz ostatnio zamkniętą"), keys: keymap.hint("reopenTab"), disabled: !this.canReopen, run: () => this.reopenLast() }] },
     ];
   }
 
@@ -162,14 +178,12 @@ class EditorTabs {
   }
 
   reopen(key: string) {
-    if (this.closed.includes(key)) this.closed = this.closed.filter((k) => k !== key);
+    if (key && !this.opened.includes(key)) this.opened = [...this.opened, key];
   }
 
   activate(tab: TabItem) {
-    this.reopen(tab.key);
     if (tab.kind === "program") {
       plc.selectProgram(tab.id);
-      if (tab.id === plc.mainProgram.id) plc.setView("ladder");
     } else if (tab.kind === "watch") {
       plc.selectedWatchTableId = tab.id;
       plc.setView("watch");
@@ -186,25 +200,15 @@ class EditorTabs {
     e?.stopPropagation();
     if (!tab.closable) return;
     this.lastClosed = [...this.lastClosed.filter((x) => x.key !== tab.key).slice(-19), tab];
-    if (tab.kind === "mirror") return mirror.close(tab.id);
-    this.closed = [...this.closed, tab.key];
-    if (this.isActive(tab)) {
-      if (tab.kind === "program") {
-        const next = plc.programs.find(
-          (p) => p.kind === "program" && p.id !== tab.id && !this.closed.includes(`prog:${p.id}`),
-        );
-        if (next) plc.selectProgram(next.id);
-        else {
-          plc.activeProgramId = plc.mainProgram.id;
-          plc.setView("ladder");
-        }
-      } else {
-        plc.setView("ladder");
-        if (tab.kind === "watch" && plc.watchDock === "hidden") {
-          plc.setWatchDock("docked", true);
-        }
-      }
-    }
+    const at = this.list.findIndex((x) => x.key === tab.key);
+    const next = this.list[at + 1] ?? this.list[at - 1];
+    const active = this.isActive(tab);
+    this.opened = this.opened.filter((key) => key !== tab.key);
+    if (tab.kind === "mirror") mirror.close(tab.id);
+    if (!active) return;
+    if (next) this.activate(next);
+    else plc.setView("none");
+    if (tab.kind === "watch" && plc.watchDock === "hidden") plc.setWatchDock("docked", true);
   }
 
   add() {

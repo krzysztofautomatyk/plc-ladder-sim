@@ -1,5 +1,7 @@
 /** Watch tables and the panel that shows them. */
 
+import type { ValueFormat } from "../lib/valueFormat";
+
 export type WatchDock = "docked" | "floating" | "hidden";
 
 export type WatchColumns = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
@@ -36,6 +38,8 @@ export interface WatchItem {
   colorWhen?: WatchColorCondition;
   /** Read/write bit behaviour: click toggles, or press-and-hold writes 1/0. */
   writeMode?: WatchWriteMode;
+  /** How a register is shown; decimal without it. */
+  format?: ValueFormat;
 }
 
 export interface WatchSection {

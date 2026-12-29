@@ -1,5 +1,8 @@
 <script lang="ts">
   /** PLC tags with the columns of TIA Portal. Every change counts at once. */
+  import Button from "../../shared/components/Button.svelte";
+  import { formats } from "../../shared/stores/formats.svelte";
+  import FormatText from "../../shared/components/FormatText.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { uid } from "../../shared/samples/demoProgram";
@@ -64,7 +67,7 @@
       <p>{t("Wejścia, wyjścia i markery. Zmienne z wartością początkową dodaj w bloku danych (DB).")}</p>
     </div>
     <div class="tia-actions">
-      <button type="button" class="tia-btn tia-btn-primary" onclick={add}><Icon name="plus" size={13} /> {t("Dodaj tag")}</button>
+      <Button kind="primary" onclick={add}><Icon name="plus" size={16} /> {t("Dodaj tag")}</Button>
     </div>
   </div>
   <div class="tia-table-wrap">
@@ -105,7 +108,7 @@
               {/if}
             </td>
             <td><ValueCell mono value={placeText(tag)} label={t("{0}: adres", tag.name)} accept={(t) => move(tag, t)} /></td>
-            <td><code class:live={running}>{valueText(readMemoryValue(plc.memory, { area: tag.area, index: tag.index }), tag.data_type)}</code></td>
+            <td><code class:live={running}><FormatText name={formats.place(tag)} label={tag.name} type={tag.data_type} value={valueText(readMemoryValue(plc.memory, { area: tag.area, index: tag.index }), tag.data_type)} /></code></td>
             <AccessCells
                   name={tag.name}
                   of={tag}
@@ -115,7 +118,7 @@
                   }}
                 />
             <td><ValueCell value={tag.comment} label={t("{0}: komentarz", tag.name)} accept={(t) => siemens.change(tag, { comment: t })} /></td>
-            <td><button type="button" class="tia-btn" aria-label={t("Usuń {0}", tag.name)} title={t("Usuń tag")} onclick={() => tell(siemens.removeTags([tag]))}>×</button></td>
+            <td><Button aria-label={t("Usuń {0}", tag.name)} title={t("Usuń tag")} onclick={() => tell(siemens.removeTags([tag]))}>×</Button></td>
           </tr>
         {:else}
           <tr><td colspan="10" class="empty">{t("Ta tabela nie ma jeszcze tagów. Kliknij „Dodaj tag”.")}</td></tr>
@@ -141,7 +144,7 @@
   }
   .live {
     color: var(--green-text);
-    font-weight: 700;
+    font-weight: 600;
   }
   .empty {
     padding: 12px;

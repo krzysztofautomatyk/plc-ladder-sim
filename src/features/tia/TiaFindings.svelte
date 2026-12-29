@@ -31,6 +31,5 @@
     max-height: 260px;
     overflow: auto;
     border: 1px solid var(--tia-border);
-    border-radius: 6px;
   }
 </style>

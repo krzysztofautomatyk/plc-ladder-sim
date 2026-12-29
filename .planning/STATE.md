@@ -167,6 +167,9 @@ Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 | 261227-szy | Szybsze programowanie w LAD: Watch z drabinki, tagi w trakcie pisania, zamiana adresu, gotowe sieci, kopie, „Dlaczego nie działa?” i wykres | 2026-12-27 | f97cd15 | [261227-szy-szybkie-programowanie-lad](./quick/261227-szy-szybkie-programowanie-lad/) |
 | 261228-aim | AI przez MCP czyta projekt S7, testuje na kopii i z osobnym dostępem steruje symulacją; eksport programu dla AI | 2026-12-28 | feat/ai-full-access | [261228-aim-pelny-dostep-ai](./quick/261228-aim-pelny-dostep-ai/) |
 | 261229-ulp | Etapy 1, 2, 3, 5 i 6 planu ulepszeń: menu, zapisy, timery, dwa języki, podział dużych plików, TP/CTUD/REAL, przykład S7, ćwiczenia, mapa struktury | 2026-12-29 | — | [261229-ulp-ulepszenia-i-struktura](./quick/261229-ulp-ulepszenia-i-struktura/) |
+| 261229-crb | Wygląd według IBM Carbon: motywy Gray 10 i Gray 100, ikony, IBM Plex, wspólne klasy | 2026-12-29 | — | [261229-crb-ibm-carbon](./quick/261229-crb-ibm-carbon/) |
+| 261229-qak | Szybkie ikony zamiast logo i paska, skróty dla trzech systemów, czytelność | 2026-12-29 | — | [261229-qak-szybkie-ikony-i-skroty](./quick/261229-qak-szybkie-ikony-i-skroty/) |
+| 261229-s7e | Edytory bloków Siemens jak w TIA Portal na osobnej ścieżce, wartości dec/hex/bin, nic nie otwiera się samo | 2026-12-29 | — | [261229-s7e-edytor-siemens](./quick/261229-s7e-edytor-siemens/) |
 
 ### Roadmap Evolution
 

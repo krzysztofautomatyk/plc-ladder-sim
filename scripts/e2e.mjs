@@ -11,6 +11,9 @@ import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { hardToReadInProject } from "./e2e-contrast.mjs";
+import { checkShortcuts } from "./e2e-shortcuts.mjs";
+import { checkFormats, checkStep7 } from "./e2e-step7.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const PORT = Number(process.env.E2E_PORT ?? 4180);
@@ -123,7 +126,7 @@ try {
     "Transport project lists Main + Transport + Operator + Auxiliary",
   );
   check(
-    (await page.locator(".wf-tab").allTextContents()).some((t) => t.includes("Line — Full")),
+    (await page.locator('.wf-tabs [role="tab"]').allTextContents()).some((t) => t.includes("Line — Full")),
     "Transport project has its own Watch/Force table",
   );
 
@@ -191,7 +194,7 @@ try {
   await navProgram("Main").click();
   await page.locator(".graph-errors", { hasText: "Cyclic call" }).waitFor();
   check(true, "Main view displays the call graph error");
-  await page.locator(".tb-btn", { hasText: "Start PLC" }).click();
+  await page.locator("[data-command=start]").click();
   await page.locator(".toast-message", { hasText: /Cyclic call|Program not loaded/ }).waitFor();
   check(
     (await page.locator(".statusbar").innerText()).includes("PLC: STOP"),
@@ -260,7 +263,7 @@ try {
   // Hide/restore and undock/dock.
   await page.locator('button[title="Hide Watch / Force panel"]').click();
   await page.waitForFunction(() => !document.querySelector(".watch-dock"));
-  await page.locator(".tb-btn", { hasText: "Watch / Force" }).click();
+  await page.locator("[data-command=watch]").click();
   await page.locator(".watch-dock").waitFor();
   check(true, "Watch/Force panel can be hidden and restored from the toolbar");
   await page.locator('button[title="Undock Watch / Force (floating)"]').click();
@@ -272,6 +275,7 @@ try {
   // ── Ladder editor: select, drag, clipboard, inline edit, errors ──────────
   await page.locator(".fav-item", { hasText: "Demo Start Stop" }).click();
   await page.locator(".nav-project-heading strong", { hasText: "Demo Start Stop" }).waitFor();
+  check((await page.locator(".nothing").count()) === 1, "a project opens with no program open");
   await navProgram("Demo_Start_Stop").click();
   const cell = (id) => page.locator(`.editor-canvas [data-element-id="${id}"]`);
   const cellsOf = (n) =>
@@ -469,6 +473,7 @@ try {
   await dialog("Kopie z kolejnymi adresami").waitFor();
   await page.keyboard.press("Enter");
   await noDialog();
+  await nets.nth(2).filter({ hasText: "Q8" }).scrollIntoViewIfNeeded({ timeout: 5000 });
   check((await netCount()) === before + 1 && /I8.*Q8/.test(await netText(2)), `a copy goes to the next addresses (${await netText(2)})`);
 
   await page.keyboard.press("ControlOrMeta+Shift+f");
@@ -513,6 +518,14 @@ try {
   check(lightBg !== darkBg, "Dark theme changes rendered background tokens");
   await setTheme("Light Theme");
   check((await bg()) === lightBg, "Light theme restores light background tokens");
+
+  // ── Every text of every page of the project can be read ──────────────────
+  for (const theme of ["Dark Theme", "Light Theme"]) {
+    await setTheme(theme);
+    const bad = await hardToReadInProject(page);
+    check(!bad.length, `${theme}: every text has enough contrast and size ${bad.slice(0, 5).join(" | ")}`.trim());
+  }
+
   await setTheme("System Theme");
   const savedTheme = await page.evaluate(
     () => JSON.parse(localStorage.getItem("plc-sim-workspace") ?? "{}").theme,
@@ -527,17 +540,19 @@ try {
     for (const label of ["File", "Edit", "View", "Project", "Tools", "Communication", "Help"]) {
       await menuButton(label).click();
       const [button, menu] = [await menuButton(label).boundingBox(), await drop.boundingBox()];
-      check(Math.abs(menu.x - button.x) <= 1, `${label} opens under its button at ${width} px`);
+      // At the right edge it moves in as far as it has to.
+      const x = Math.min(button.x, width - menu.width - 6);
+      check(Math.abs(menu.x - x) <= 1 && menu.x + menu.width >= button.x + button.width, `${label} opens under its button at ${width} px`);
       check(menu.y >= button.y + button.height && menu.y + menu.height <= 700, `${label} fits into the window at ${width} px`);
       await page.keyboard.press("Escape");
       await drop.waitFor({ state: "detached" });
     }
     const overlap = await page.evaluate(() => {
       const boxes = [...document.querySelectorAll(".statusbar .status-item")].filter((e) => e.offsetWidth).map((e) => e.getBoundingClientRect());
-      const bar = document.querySelector(".app-toolbar");
+      const bar = document.querySelector(".app-menubar");
       return boxes.some((b, i) => i && b.left < boxes[i - 1].right - 1) || boxes.at(-1).right > innerWidth || bar.scrollWidth > bar.clientWidth;
     });
-    check(!overlap, `status bar and toolbar fit at ${width} px`);
+    check(!overlap, `status bar and menu bar fit at ${width} px`);
   }
   await menuButton("File").click();
   await menuButton("Tools").hover();
@@ -546,6 +561,9 @@ try {
   check((await drop.getAttribute("aria-label")) === "Communication", "the right arrow goes to the next menu");
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1440, height: 900 });
+  await checkShortcuts(page, check);
+  await checkFormats(page, check);
+  await checkStep7(page, check);
 
   // ── Result ───────────────────────────────────────────────────────────────
   if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);

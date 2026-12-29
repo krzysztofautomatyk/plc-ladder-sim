@@ -26,7 +26,6 @@
   svg {
     display: block;
     background: var(--bg-card-2);
-    border-radius: 3px;
   }
   path {
     fill: none;

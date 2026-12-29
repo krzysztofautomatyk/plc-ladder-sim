@@ -2,6 +2,7 @@
   /** The state of the PLC, the servers and the project at the bottom of the window. */
   import { onMount } from "svelte";
   import Icon from "../../shared/components/Icon.svelte";
+  import NumberInput from "../../shared/components/NumberInput.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { projectFiles } from "../../features/projects/projectFiles.svelte";
@@ -27,8 +28,18 @@
       {t("PLC: {0}", runState.toUpperCase())}
     </span>
   </span>
-  <span class="status-item spare" title={t("Scan cycle time")}>
-    <Icon name="clock" size={12} /> {t("Cycle Time:")} <strong class="mono">{t("{0} ms", plc.cycleMs)}</strong>
+  <span class="status-item" title={t("Scan cycle time (5–100 ms)")}>
+    <Icon name="clock" size={12} /> <span class="status-label">{t("Cycle Time:")}</span>
+    <NumberInput
+      class="cycle-input"
+      min={5}
+      max={100}
+      step={5}
+      value={plc.cycleMs}
+      label={t("Cycle time in milliseconds")}
+      onchange={(n) => void plc.setCycle(n)}
+    />
+    {t("ms")}
   </span>
   <span class="status-item shrinks" title={plc.program.name}>
     <Icon name="layers" size={12} /> <span class="status-label">{t("Active Program:")}</span> <strong>{plc.program.name}</strong>

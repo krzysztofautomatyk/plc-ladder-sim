@@ -46,7 +46,7 @@ describe("resolveStrokes", () => {
     });
     expect(s.strokeOut).toBe(COL_GREEN);
     expect(s.strokeBody).toBe(COL_GREEN);
-    expect(s.fillCoil).toContain("rgba(22, 163, 74");
+    expect(s.fillCoil).toContain("var(--wire-hot) 22%");
   });
 
   it("never paints a contact blue just because its bit is ON", () => {

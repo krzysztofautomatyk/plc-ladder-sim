@@ -47,7 +47,7 @@
         aria-label={t("Undock Watch / Force")}
         onclick={() => plc.setWatchDock("floating")}
       >
-        <Icon name="undock" size={14} />
+        <Icon name="undock" size={16} />
       </button>
       <button
         type="button"
@@ -56,7 +56,7 @@
         aria-label={t("Hide Watch / Force panel")}
         onclick={() => plc.setWatchDock("hidden")}
       >
-        <Icon name="x" size={14} />
+        <Icon name="x" size={16} />
       </button>
     </div>
     <div class="watch-dock-body">
@@ -87,7 +87,7 @@
         aria-label={t("Dock Watch / Force")}
         onclick={() => plc.setWatchDock("docked")}
       >
-        <Icon name="dock" size={14} />
+        <Icon name="dock" size={16} />
       </button>
       <button
         type="button"
@@ -96,7 +96,7 @@
         aria-label={t("Hide Watch / Force panel")}
         onclick={() => plc.setWatchDock("hidden")}
       >
-        <Icon name="x" size={14} />
+        <Icon name="x" size={16} />
       </button>
     </div>
     <div class="watch-float-body">

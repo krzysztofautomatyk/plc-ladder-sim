@@ -147,12 +147,12 @@
     min-height: 24px;
   }
   .wf-sec-head.work .wf-sec-title {
-    font-size: 11px;
+    font-size: 14px;
   }
   .wf-sec-title {
-    font-weight: 700;
+    font-weight: 600;
     color: var(--tia-blue-dark);
-    font-size: 12px;
+    font-size: 14px;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -176,7 +176,7 @@
     flex: 1 1 110px;
     max-width: 340px;
     min-width: 0;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--tia-blue-dark);
     border-color: transparent;
     background: transparent;
@@ -186,7 +186,7 @@
     border-color: var(--tia-blue-mid);
   }
   .wf-sec-count {
-    font-size: 10px;
+    font-size: 12px;
     color: var(--tia-muted);
   }
   .wf-mini {
@@ -194,9 +194,8 @@
     border: 1px solid var(--tia-border-light);
     background: var(--bg-card);
     color: var(--tia-muted);
-    border-radius: 2px;
     padding: 2px 7px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .wf-mini:hover {
     border-color: var(--tia-fault);
@@ -211,12 +210,11 @@
     border: 1px solid var(--tia-border-light);
     background: var(--bg-card);
     color: var(--tia-blue-dark);
-    border-radius: 2px;
     width: 18px;
     height: 18px;
     line-height: 1;
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     padding: 0;
     flex-shrink: 0;
   }
@@ -236,8 +234,7 @@
     margin-left: 0;
     min-width: 24px;
     padding: 1px 6px;
-    font-weight: 800;
-    letter-spacing: 0.05em;
+    font-weight: 600;
   }
   .wf-sec-menu {
     position: absolute;
@@ -248,7 +245,6 @@
     padding: 4px;
     background: var(--bg-card);
     border: 1px solid var(--border);
-    border-radius: 7px;
     box-shadow: var(--shadow-lg);
     display: flex;
     flex-direction: column;
@@ -259,13 +255,12 @@
     color: var(--text);
     text-align: left;
     padding: 5px 8px;
-    border-radius: 5px;
-    font-size: 11px;
+    font-size: 12px;
     white-space: nowrap;
   }
   .wf-sec-menu button:hover:not(:disabled) {
     background: var(--accent);
-    color: #fff;
+    color: var(--cds-text-on-color);
   }
   .wf-sec-menu-sep {
     height: 1px;

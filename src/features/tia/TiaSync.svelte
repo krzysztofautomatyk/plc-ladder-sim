@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Both ways: shows what is different, asks where both sides have changed. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
@@ -47,9 +48,9 @@
         {t("Porównam „{0}” z programem {1} blok po bloku. Zobaczysz różnice i sam zdecydujesz, która wersja zostaje. To jeszcze nic nie zmienia.", plc.projectName, tia.cpu)}
       </p>
       <div class="row">
-        <button type="button" class="tia-btn tia-btn-primary big" disabled={busy} onclick={() => tia.compare(plc.tiaProject())}>
-          <Icon name="swap" size={14} /> {t("Porównaj")}
-        </button>
+        <Button kind="primary" class="big" disabled={busy} onclick={() => tia.compare(plc.tiaProject())}>
+          <Icon name="swap" size={16} /> {t("Porównaj")}
+        </Button>
       </div>
     {:else}
       <div class="numbers">
@@ -62,8 +63,8 @@
       {#if tia.differences.uncompiled}
         <p class="notice">
           {t("Program w TIA Portal nie jest skompilowany, więc nie widzę go w całości.")}
-          <button type="button" class="tia-btn" disabled={busy} onclick={() => tia.compare(plc.tiaProject(), true)}
-            >{t("Skompiluj w TIA Portal i porównaj ponownie")}</button
+          <Button disabled={busy} onclick={() => tia.compare(plc.tiaProject(), true)}
+            >{t("Skompiluj w TIA Portal i porównaj ponownie")}</Button
           >
         </p>
       {:else if !different.length}
@@ -72,8 +73,8 @@
         {#if changed.length > 1}
           <div class="row">
             <span>{t("We wszystkich różnych zostaw:")}</span>
-            <button type="button" class="tia-btn" disabled={busy} onclick={() => tia.chooseAll("here")}>{t("wersję z aplikacji")}</button>
-            <button type="button" class="tia-btn" disabled={busy} onclick={() => tia.chooseAll("tia")}>{t("wersję z TIA Portal")}</button>
+            <Button disabled={busy} onclick={() => tia.chooseAll("here")}>{t("wersję z aplikacji")}</Button>
+            <Button disabled={busy} onclick={() => tia.chooseAll("tia")}>{t("wersję z TIA Portal")}</Button>
           </div>
         {/if}
         <div class="scroll">
@@ -118,9 +119,9 @@
           <span>{t("Po zakończeniu ustaw TIA Portal obok aplikacji")}</span>
         </label>
         <div class="row">
-          <button type="button" class="tia-btn tia-btn-primary big" disabled={!canSync} onclick={synchronize}>
-            <Icon name="swap" size={14} /> {t("Synchronizuj")}
-          </button>
+          <Button kind="primary" class="big" disabled={!canSync} onclick={synchronize}>
+            <Icon name="swap" size={16} /> {t("Synchronizuj")}
+          </Button>
           {#if tia.undecided.length}
             <span class="muted">{t("Wybierz wersję: {0}", tia.undecided.map((r) => r.name).join(", "))}</span>
           {/if}
@@ -138,7 +139,6 @@
   }
   .numbers span {
     padding: 6px 12px;
-    border-radius: 6px;
     background: var(--bg-card);
     border: 1px solid var(--tia-border);
   }
@@ -151,7 +151,6 @@
   .pick {
     display: inline-flex;
     border: 1px solid var(--tia-border);
-    border-radius: 6px;
     overflow: hidden;
   }
   .pick button {
@@ -167,7 +166,7 @@
   }
   .pick button.on {
     background: var(--accent);
-    color: #fff;
+    color: var(--cds-text-on-color);
     font-weight: 600;
   }
 </style>

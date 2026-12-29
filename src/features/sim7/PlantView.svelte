@@ -1,5 +1,7 @@
 <script lang="ts">
   /** The plant around the simulated CPU: tracks with their carriers, drives and what is linked. */
+  import Button from "../../shared/components/Button.svelte";
+  import FileButton from "../../shared/components/FileButton.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { api } from "../../shared/ipc/api";
@@ -65,14 +67,14 @@
     <p>{t("Napędy, czujniki i wózki, które odpowiadają programowi.")} {#if plan}<b>{plan.name}</b>: {count(plan)}.{/if}</p>
   </div>
   <div class="tia-actions">
-    <label class="tia-btn"><Icon name="folder-open" size={13} /> {t("Wczytaj opis…")}<input type="file" accept=".json" onchange={read} /></label>
+    <FileButton accept=".json" onchange={read}><Icon name="folder-open" size={16} /> {t("Wczytaj opis…")}</FileButton>
     {#if plan}
-      {#if s7.on && plan.start?.length}<button type="button" class="tia-btn tia-btn-primary" disabled={s7.status?.state === "fault"} onclick={() => void s7.launch()}><Icon name="play" size={13} /> {t("Rozruch linii")}</button>{/if}
-      <button type="button" class="tia-btn" onclick={() => (editing = JSON.stringify(plan, null, 2))}><Icon name="edit" size={13} /> {t("Edytuj opis")}</button>
-      <button type="button" class="tia-btn" onclick={save}><Icon name="download" size={13} /> {t("Zapisz do pliku…")}</button>
-      <button type="button" class="tia-btn" onclick={() => void s7.setPlan(null)}>{t("Usuń")}</button>
+      {#if s7.on && plan.start?.length}<Button kind="primary" disabled={s7.status?.state === "fault"} onclick={() => void s7.launch()}><Icon name="play" size={16} /> {t("Rozruch linii")}</Button>{/if}
+      <Button onclick={() => (editing = JSON.stringify(plan, null, 2))}><Icon name="edit" size={16} /> {t("Edytuj opis")}</Button>
+      <Button onclick={save}><Icon name="download" size={16} /> {t("Zapisz do pliku…")}</Button>
+      <Button onclick={() => void s7.setPlan(null)}>{t("Usuń")}</Button>
     {:else}
-      <button type="button" class="tia-btn" onclick={() => (editing = JSON.stringify({ name: "Instalacja", spacing: 1, links: [], drives: [], pulses: [], tracks: [], carriers: [] }, null, 2))}><Icon name="plus" size={13} /> {t("Nowy opis")}</button>
+      <Button onclick={() => (editing = JSON.stringify({ name: "Instalacja", spacing: 1, links: [], drives: [], pulses: [], tracks: [], carriers: [] }, null, 2))}><Icon name="plus" size={16} /> {t("Nowy opis")}</Button>
     {/if}
   </div>
 </div>
@@ -83,8 +85,8 @@
   <section>
     <textarea aria-label={t("Opis instalacji")} spellcheck="false" bind:value={editing}></textarea>
     <p>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => void take(editing ?? "")}>{t("Zastosuj")}</button>
-      <button type="button" class="tia-btn" onclick={() => ((editing = null), (wrong = ""))}>{t("Anuluj")}</button>
+      <Button kind="primary" onclick={() => void take(editing ?? "")}>{t("Zastosuj")}</Button>
+      <Button onclick={() => ((editing = null), (wrong = ""))}>{t("Anuluj")}</Button>
     </p>
   </section>
 {:else if !plan}
@@ -115,7 +117,7 @@
               <td>{m ? `${m.metres.toFixed(2)} m/s` : ""}</td>
               <td><code>{m ? m.control.toString(16).toUpperCase().padStart(4, "0") : ""}</code></td>
               <td><code>{m ? m.status.toString(16).toUpperCase().padStart(4, "0") : ""}</code></td>
-              <td>{#if m}<button type="button" class="tia-btn" onclick={() => void s7.trip(i, m.state !== "fault")}>{m.state === "fault" ? t("Usuń przyczynę") : t("Wywołaj usterkę")}</button>{/if}</td>
+              <td>{#if m}<Button onclick={() => void s7.trip(i, m.state !== "fault")}>{m.state === "fault" ? t("Usuń przyczynę") : t("Wywołaj usterkę")}</Button>{/if}</td>
             </tr>
           {/each}
         </tbody>
@@ -149,26 +151,20 @@
 <style>
   section {
     padding: 4px 16px 12px;
-    font-size: 12.5px;
+    font-size: 14px;
   }
   h2 {
     display: flex;
     gap: 12px;
     align-items: center;
     margin: 12px 0 8px;
-    font-size: 13.5px;
-  }
-  label input {
-    display: none;
-  }
-  label {
-    cursor: pointer;
+    font-size: 14px;
   }
   textarea {
     width: 100%;
     height: 60vh;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: 14px;
   }
   .none {
     margin: 4px 16px;
@@ -178,10 +174,9 @@
     margin: 8px 16px;
     padding: 8px 12px;
     border: 1px solid var(--amber);
-    border-radius: 6px;
     background: var(--amber-soft);
     color: var(--amber-text);
-    font-size: 12.5px;
+    font-size: 14px;
   }
   .run td {
     background: var(--green-soft);
@@ -193,7 +188,6 @@
     display: inline-block;
     width: 80px;
     height: 7px;
-    border-radius: 4px;
     background: var(--bg-hover);
     overflow: hidden;
   }
@@ -207,7 +201,7 @@
     grid-template-columns: 190px minmax(300px, 1fr) 160px;
     gap: 10px;
     align-items: center;
-    font-size: 11.5px;
+    font-size: 14px;
   }
   .track span {
     font-weight: 600;

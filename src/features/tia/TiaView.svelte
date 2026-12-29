@@ -4,6 +4,7 @@
    * one, or bring both sides together. Engineering projects only; nothing here reaches
    * a real PLC.
    */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { onMount } from "svelte";
   import { askNewProject } from "../projects/newProject.svelte";
@@ -116,16 +117,16 @@
     </div>
     <div class="tia-actions">
       {#if tia.mode !== "home"}
-        <button type="button" class="tia-btn" disabled={busy} onclick={() => tia.open("home")}>
-          <Icon name="chevron-left" size={13} /> {t("Wróć")}
-        </button>
+        <Button disabled={busy} onclick={() => tia.open("home")}>
+          <Icon name="chevron-left" size={16} /> {t("Wróć")}
+        </Button>
       {/if}
-      <button type="button" class="tia-btn" disabled={busy} onclick={() => tia.refresh()}>
-        <Icon name="refresh" size={13} /> {t("Odśwież")}
-      </button>
-      <button type="button" class="tia-btn" disabled={busy} onclick={() => tia.checkAccess()}>
-        <Icon name={tia.access?.active ? "check" : "lock"} size={13} /> {t("Sprawdź dostęp")}
-      </button>
+      <Button disabled={busy} onclick={() => tia.refresh()}>
+        <Icon name="refresh" size={16} /> {t("Odśwież")}
+      </Button>
+      <Button disabled={busy} onclick={() => tia.checkAccess()}>
+        <Icon name={tia.access?.active ? "check" : "lock"} size={16} /> {t("Sprawdź dostęp")}
+      </Button>
     </div>
   </div>
 
@@ -140,8 +141,8 @@
             {t("Konto {0} nie ma dostępu do TIA Portal, więc transfer się nie uda.", tia.access?.user)}
           {/if}
         </span>
-        <button type="button" class="tia-btn tia-btn-primary" disabled={busy} onclick={() => tia.checkAccess()}
-          >{t("Napraw dostęp")}</button
+        <Button kind="primary" disabled={busy} onclick={() => tia.checkAccess()}
+          >{t("Napraw dostęp")}</Button
         >
       </div>
     {/if}
@@ -151,20 +152,19 @@
 
     {#each tia.waiting as request (request.id)}
       <section class="card asked">
-        <h2><Icon name="bot" size={15} /> {t("{0} prosi o transfer: {1}", request.client, request.title)}</h2>
+        <h2><Icon name="bot" size={16} /> {t("{0} prosi o transfer: {1}", request.client, request.title)}</h2>
         <p>
           {t("{0} · CPU", request.direction === "to_tia" ? t("Z aplikacji do TIA Portal") : t("Z TIA Portal do aplikacji"))}
           <strong>{request.target.cpu}</strong>
         </p>
         <p class="summary">{request.summary}</p>
         <div class="row">
-          <button
-            type="button"
-            class="tia-btn tia-btn-primary"
+          <Button
+            kind="primary"
             disabled={busy || (!siemens && request.direction === "to_tia")}
-            onclick={() => review(request)}>{t("Sprawdź")}</button
+            onclick={() => review(request)}>{t("Sprawdź")}</Button
           >
-          <button type="button" class="tia-btn" disabled={busy} onclick={() => reject(request)}>{t("Odrzuć")}</button>
+          <Button disabled={busy} onclick={() => reject(request)}>{t("Odrzuć")}</Button>
           {#if answering?.id === request.id}<span class="muted">{t("Poniżej widzisz, co ta prośba zmieni.")}</span>{/if}
         </div>
       </section>
@@ -173,15 +173,15 @@
     {#if tia.mode === "home"}
       <div class="facts">
         <span class:good={installed.length > 0}>
-          <Icon name={installed.length ? "check" : "info"} size={13} />
+          <Icon name={installed.length ? "check" : "info"} size={16} />
           {installed.length ? t("TIA Portal {0}", installed.map((i) => `V${i.version}`).join(", ")) : t("Nie znaleziono TIA Portal")}
         </span>
         <span class:good={tia.access?.active}>
-          <Icon name={tia.access?.active ? "check" : "info"} size={13} />
+          <Icon name={tia.access?.active ? "check" : "info"} size={16} />
           {tia.access?.active ? t("Dostęp jest") : t("Dostęp niesprawdzony")}
         </span>
         <span class:good={siemens}>
-          <Icon name={siemens ? "check" : "info"} size={13} />
+          <Icon name={siemens ? "check" : "info"} size={16} />
           {t("Otwarty projekt: {0}{1}", plc.projectName, siemens ? "" : t(" (PLC Sim)"))}
         </span>
       </div>
@@ -194,7 +194,7 @@
             disabled={busy || (!siemens && mode !== "fetch" && mode !== "whole")}
             onclick={() => tia.open(mode as Way)}
           >
-            <span class="icon"><Icon name={way.icon} size={22} /></span>
+            <span class="icon"><Icon name={way.icon} size={24} /></span>
             <strong>{way.title}</strong>
             <span>{way.text}</span>
           </button>
@@ -209,11 +209,11 @@
           </p>
         </div>
         <div class="row">
-          <button type="button" class="tia-btn tia-btn-primary" disabled={busy || plc.busy} onclick={openStation}
-            >{t("Otwórz przepompownię")}</button
+          <Button kind="primary" disabled={busy || plc.busy} onclick={openStation}
+            >{t("Otwórz przepompownię")}</Button
           >
           {#if !siemens}
-            <button type="button" class="tia-btn" onclick={askNewProject}>{t("Nowy projekt…")}</button>
+            <Button onclick={askNewProject}>{t("Nowy projekt…")}</Button>
           {/if}
         </div>
       </section>
@@ -246,13 +246,12 @@
     display: grid;
     gap: 14px;
     max-width: 1040px;
-    font-size: 12.5px;
+    font-size: 14px;
   }
   /* The parts of the flow share one look. */
   .tia-flow :global(.card) {
     border: 1px solid var(--tia-border);
     background: var(--bg-card-2);
-    border-radius: 10px;
     padding: 14px;
     display: grid;
     gap: 12px;
@@ -276,8 +275,8 @@
     height: 22px;
     border-radius: 50%;
     background: var(--accent);
-    color: #fff;
-    font-size: 12px;
+    color: var(--cds-text-on-color);
+    font-size: 14px;
   }
   .tia-flow :global(.row) {
     display: flex;
@@ -291,7 +290,7 @@
   .tia-flow :global(.big) {
     min-height: 36px;
     padding-inline: 18px;
-    font-size: 13px;
+    font-size: 14px;
   }
   .tia-flow :global(.check) {
     display: flex;
@@ -306,7 +305,6 @@
     max-height: 340px;
     overflow: auto;
     border: 1px solid var(--tia-border);
-    border-radius: 6px;
   }
   .tia-flow :global(.notice) {
     display: flex;
@@ -315,13 +313,11 @@
     align-items: center;
     padding: 10px 12px;
     border: 1px solid var(--amber);
-    border-radius: 8px;
     background: var(--amber-soft);
   }
   .tia-flow :global(.good-note) {
     padding: 10px 12px;
     border: 1px solid var(--green);
-    border-radius: 8px;
     background: var(--green-soft);
     color: var(--green-text);
   }
@@ -374,7 +370,7 @@
   }
   .question {
     margin: 4px 0 0;
-    font-size: 18px;
+    font-size: 20px;
   }
   .ways {
     display: grid;
@@ -389,20 +385,16 @@
     text-align: left;
     padding: 18px;
     border: 1px solid var(--tia-border);
-    border-radius: 12px;
     background: var(--bg-card);
     color: inherit;
     font: inherit;
     cursor: pointer;
-    transition:
-      border-color 0.12s ease,
-      background 0.12s ease;
   }
   .way .icon {
     grid-row: 1 / 3;
   }
   .way strong {
-    font-size: 15px;
+    font-size: 16px;
   }
   .way > span:last-child {
     color: var(--text-muted);
@@ -421,7 +413,6 @@
     place-items: center;
     width: 46px;
     height: 46px;
-    border-radius: 12px;
     background: var(--accent-soft);
     color: var(--accent-text);
   }

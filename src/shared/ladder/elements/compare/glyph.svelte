@@ -41,8 +41,8 @@
   subtitle={type === "word" ? "" : NUM_NAMES[type]}
   online={online}
   rows={[
-    { k: "IN1", v: a.addr, val: a.val, live: true, field: "a" },
-    { k: "IN2", v: b.addr, val: b.val, live: true, field: "b" },
+    { k: "IN1", v: a.addr, val: a.val, live: true, field: "a", at: element.a, type },
+    { k: "IN2", v: b.addr, val: b.val, live: true, field: "b", at: element.b, type },
   ]}
   hot={active}
 />

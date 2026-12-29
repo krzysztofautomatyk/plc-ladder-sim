@@ -1,8 +1,11 @@
 <script lang="ts">
   /** The visualization of the project: watched and used, or changed. */
+  import Tabs from "../../shared/components/Tabs.svelte";
+  import Button from "../../shared/components/Button.svelte";
+  import FileButton from "../../shared/components/FileButton.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
-  import { withMod } from "../../shared/lib/keys";
+  import { keymap } from "../../shared/stores/keymap.svelte";
   import { dialogs } from "../../shared/stores/dialogs.svelte";
   import { mirror } from "../mirror/mirror.svelte";
   import { s7 } from "../sim7/s7.svelte";
@@ -76,12 +79,12 @@
     [json, wrong] = [null, ""];
   }
   function key(e: KeyboardEvent) {
-    if (!(e.metaKey || e.ctrlKey) || !editing || e.defaultPrevented) return;
+    if (!editing || e.defaultPrevented) return;
     // A field has a history of its own.
     if ((e.target as Element).matches("input, textarea, select")) return;
-    const k = e.key.toLowerCase();
-    if (k === "z" && !e.shiftKey) void scene.undo();
-    else if (k === "y" || (k === "z" && e.shiftKey)) void scene.redo();
+    const pressed = keymap.pressed(e);
+    if (pressed === "undo") void scene.undo();
+    else if (pressed === "redo") void scene.redo();
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -95,28 +98,27 @@
 <div class="page" onkeydown={key}>
   <div class="bar" role="toolbar" aria-label={t("Wizualizacja")}>
     <div class="mode">
-      <button type="button" class="tia-btn" class:active={!editing} aria-pressed={!editing} onclick={() => (editor.editing = false)}><Icon name="play" size={12} /> {t("Podgląd")}</button>
-      <button type="button" class="tia-btn" class:active={editing} aria-pressed={editing} disabled={!!editor.error} onclick={() => (editor.editing = true)}><Icon name="edit" size={12} /> {t("Edycja")}</button>
+      <Button active={!editing} aria-pressed={!editing} onclick={() => (editor.editing = false)}><Icon name="play" size={12} /> {t("Podgląd")}</Button>
+      <Button active={editing} aria-pressed={editing} disabled={!!editor.error} onclick={() => (editor.editing = true)}><Icon name="edit" size={12} /> {t("Edycja")}</Button>
     </div>
-    <div class="screens" role="tablist" aria-label={t("Ekrany")}>
-      {#each editor.screens as s (s.id)}<button type="button" role="tab" aria-selected={editor.screen?.id === s.id} class:active={editor.screen?.id === s.id} onclick={() => editor.open(s.id)}>{s.name || s.id}</button>{/each}
+    <div class="screens"><Tabs tabs={editor.screens.map((s) => ({ id: s.id, label: s.name || s.id }))} value={editor.screen?.id} label={t("Ekrany")} onselect={(id) => editor.open(id)}>
       {#if editing}
         <button type="button" title={t("Dodaj ekran")} aria-label={t("Dodaj ekran")} disabled={editor.screens.length >= 20} onclick={() => void addScreen()}><Icon name="plus" size={12} /></button>
         {#if editor.screen}<button type="button" title={t("Usuń ten ekran")} aria-label={t("Usuń ten ekran")} onclick={() => void removeScreen()}><Icon name="trash" size={12} /></button>{/if}
       {/if}
-    </div>
+    </Tabs></div>
     <span class="gap"></span>
-    {#if !editing && s7.on && s7.plan?.start?.length}<button type="button" class="tia-btn tia-btn-primary" disabled={s7.status?.state === "fault"} onclick={() => void s7.launch()}><Icon name="play" size={12} /> {t("Rozruch linii")}</button>{/if}
-    <button type="button" class="tia-btn" title={t("Cofnij ({0})", withMod('Z'))} aria-label={t("Cofnij")} disabled={!scene.canUndo} onclick={() => void scene.undo()}><Icon name="undo" size={13} /></button>
-    <button type="button" class="tia-btn" title={t("Ponów")} aria-label={t("Ponów")} disabled={!scene.canRedo} onclick={() => void scene.redo()}><Icon name="redo" size={13} /></button>
+    {#if !editing && s7.on && s7.plan?.start?.length}<Button kind="primary" disabled={s7.status?.state === "fault"} onclick={() => void s7.launch()}><Icon name="play" size={12} /> {t("Rozruch linii")}</Button>{/if}
+    <Button title={t("Cofnij ({0})", keymap.hint("undo"))} aria-label={t("Cofnij")} disabled={!scene.canUndo} onclick={() => void scene.undo()}><Icon name="undo" size={16} /></Button>
+    <Button title={t("Ponów")} aria-label={t("Ponów")} disabled={!scene.canRedo} onclick={() => void scene.redo()}><Icon name="redo" size={16} /></Button>
     <select aria-label={t("Powiększenie")} bind:value={editor.zoom}>
       <option value={0}>{t("Dopasuj")}</option>
       {#each ZOOMS as z (z)}<option value={z}>{z * 100}%</option>{/each}
       {#if editor.zoom && !ZOOMS.includes(editor.zoom)}<option value={editor.zoom}>{Math.round(editor.zoom * 100)}%</option>{/if}
     </select>
-    <button type="button" class="tia-btn" title={t("Sygnały i wizualizacja jako plik")} onclick={() => void exportScene()}><Icon name="download" size={13} /> {t("Eksportuj…")}</button>
-    <label class="tia-btn"><Icon name="folder-open" size={13} /> {t("Importuj…")}<input type="file" accept=".json" onchange={importScene} /></label>
-    {#if editing}<button type="button" class="tia-btn" title={t("Cała wizualizacja jako tekst")} onclick={() => (json = json === null ? JSON.stringify(editor.hmi, null, 2) : null)}>{t("JSON")}</button>{/if}
+    <Button title={t("Sygnały i wizualizacja jako plik")} onclick={() => void exportScene()}><Icon name="download" size={16} /> {t("Eksportuj…")}</Button>
+    <FileButton accept=".json" onchange={importScene}><Icon name="folder-open" size={16} /> {t("Importuj…")}</FileButton>
+    {#if editing}<Button title={t("Cała wizualizacja jako tekst")} onclick={() => (json = json === null ? JSON.stringify(editor.hmi, null, 2) : null)}>{t("JSON")}</Button>{/if}
   </div>
   {#if signs.all.length && !editor.error}<Layers />{/if}
   {#if signs.error}<p class="wrong" role="alert">{t("Nie wczytano listy sygnałów: {0}", signs.error)}</p>{/if}
@@ -129,7 +131,7 @@
     <div class="json">
       <textarea aria-label={t("Wizualizacja jako JSON")} spellcheck="false" bind:value={json}></textarea>
       {#if wrong}<p class="wrong" role="alert">{wrong}</p>{/if}
-      <div><button type="button" class="tia-btn tia-btn-primary" onclick={apply}>{t("Zastosuj")}</button> <button type="button" class="tia-btn" onclick={() => ([json, wrong] = [null, ""])}>{t("Anuluj")}</button></div>
+      <div><Button kind="primary" onclick={apply}>{t("Zastosuj")}</Button> <Button onclick={() => ([json, wrong] = [null, ""])}>{t("Anuluj")}</Button></div>
     </div>
   {:else if editor.screen}
     <div class="work">
@@ -140,7 +142,7 @@
           <button type="button" onclick={() => editor.add({ kind: "text", text: t("Tekst"), size: 16, ...middle() }, "tekst")}><b>T</b> {t("Tekst")}</button>
           <button type="button" onclick={() => editor.add({ kind: "value", value: "", size: 16, ...middle() }, "wartosc")}><b>0,0</b> {t("Wartość zmiennej")}</button>
           <button type="button" onclick={() => editor.add({ kind: "track", track: s7.plan?.tracks?.[0]?.name ?? "", points: [[0, 0], [300, 0]], ...middle() }, "tor")}><b>━</b> {t("Tor z wózkami")}</button>
-          <button type="button" title={t("Przycisk, który jednym kliknięciem wpisuje wiele wartości")} onclick={setButton}><Icon name="check" size={13} /> {t("Przycisk „Ustaw zmienne”")}</button>
+          <button type="button" title={t("Przycisk, który jednym kliknięciem wpisuje wiele wartości")} onclick={setButton}><Icon name="check" size={16} /> {t("Przycisk „Ustaw zmienne”")}</button>
           <h4>{t("Symbole")}</h4>
           <input type="search" placeholder={t("Szukaj symbolu…")} aria-label={t("Szukaj symbolu")} bind:value={search} />
           {#each groupedSymbols(editor.symbols.values(), search) as g (g.title)}
@@ -164,7 +166,7 @@
         <aside class="set" aria-label={t("Zestaw zmiennych")}>
           <div class="title">
             <h3>{sets.one(signs.set)?.name || t("Zestaw zmiennych")}</h3>
-            <button type="button" class="tia-btn" aria-label={t("Zamknij zestaw zmiennych")} title={t("Zamknij")} onclick={() => (signs.set = "")}>×</button>
+            <Button aria-label={t("Zamknij zestaw zmiennych")} title={t("Zamknij")} onclick={() => (signs.set = "")}>×</Button>
           </div>
           {#key signs.set}<SetView id={signs.set} {editing} onvariable={(name) => signs.choose(name)} />{/key}
         </aside>
@@ -181,9 +183,9 @@
       <blockquote>{t("Przeanalizuj otwarty projekt S7, przygotuj sygnały startowe i prostą wizualizację całej linii, a potem sprawdź, czy linia rusza.")}</blockquote>
       <p>{t("Wszystko, co przygotuje, zmienisz później tutaj. Możesz też zacząć od pustego ekranu albo wczytać plik od kolegi.")}</p>
       <div>
-        <button type="button" class="tia-btn tia-btn-primary" onclick={start}><Icon name="plus" size={13} /> {t("Pusty ekran")}</button>
-        {#if signs.used.length}<button type="button" class="tia-btn" disabled={signs.mapping} onclick={() => void signs.map()}>{signs.mapping ? t("Rozmieszczanie…") : t("Mapa wszystkich sygnałów ({0})", signs.used.length)}</button>{/if}
-        <label class="tia-btn"><Icon name="folder-open" size={13} /> {t("Wczytaj plik…")}<input type="file" accept=".json" onchange={importScene} /></label>
+        <Button kind="primary" onclick={start}><Icon name="plus" size={16} /> {t("Pusty ekran")}</Button>
+        {#if signs.used.length}<Button disabled={signs.mapping} onclick={() => void signs.map()}>{signs.mapping ? t("Rozmieszczanie…") : t("Mapa wszystkich sygnałów ({0})", signs.used.length)}</Button>{/if}
+        <FileButton accept=".json" onchange={importScene}><Icon name="folder-open" size={16} /> {t("Wczytaj plik…")}</FileButton>
       </div>
     </div>
   {/if}
@@ -204,7 +206,7 @@
     padding: 6px 12px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-card);
-    font-size: 12px;
+    font-size: 14px;
   }
   .mode {
     display: flex;
@@ -224,15 +226,8 @@
     font-size: 12px;
     cursor: pointer;
   }
-  .screens button.active {
-    border-color: var(--accent);
-    font-weight: 600;
-  }
   .gap {
     flex: 1;
-  }
-  label input[type="file"] {
-    display: none;
   }
   .hint {
     margin: 0;
@@ -244,7 +239,7 @@
   .wrong {
     margin: 8px 16px;
     color: var(--red-text);
-    font-size: 12.5px;
+    font-size: 14px;
   }
   .work {
     display: flex;
@@ -257,7 +252,7 @@
     border-top: 1px solid var(--border);
     background: var(--bg-card-2);
     color: var(--text-muted);
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
   }
   .set {
@@ -266,7 +261,7 @@
     overflow-y: auto;
     border-left: 1px solid var(--border);
     background: var(--bg-panel);
-    font-size: 12px;
+    font-size: 14px;
   }
   .title {
     display: flex;
@@ -276,7 +271,7 @@
   }
   .title h3 {
     margin: 0 0 4px;
-    font-size: 13.5px;
+    font-size: 14px;
     overflow-wrap: anywhere;
   }
   .palette {
@@ -288,11 +283,11 @@
     overflow-y: auto;
     border-right: 1px solid var(--border);
     background: var(--bg-panel);
-    font-size: 11.5px;
+    font-size: 14px;
   }
   .palette h4 {
     margin: 4px 0 2px;
-    font-size: 12px;
+    font-size: 14px;
   }
   .palette button {
     display: flex;
@@ -300,9 +295,8 @@
     align-items: center;
     padding: 5px 7px;
     border: 1px solid var(--border);
-    border-radius: 6px;
     background: var(--bg-card);
-    font-size: 11.5px;
+    font-size: 12px;
     text-align: left;
     cursor: pointer;
   }
@@ -335,7 +329,7 @@
     gap: 3px;
     justify-items: center;
     padding: 6px 3px 4px;
-    font-size: 10.5px;
+    font-size: 12px;
     text-align: center;
   }
   .symbols svg {
@@ -354,7 +348,7 @@
   }
   .json textarea {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 14px;
   }
   .problems {
     border: 0;
@@ -363,13 +357,13 @@
     padding: 5px 16px;
     background: var(--amber-soft);
     color: var(--amber-text);
-    font-size: 12px;
+    font-size: 14px;
   }
   .empty {
     max-width: 640px;
     margin: 40px auto;
     padding: 0 16px;
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.55;
   }
   .empty h2 {

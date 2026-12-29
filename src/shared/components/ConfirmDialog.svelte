@@ -13,6 +13,7 @@
 
 <script lang="ts">
   /** A question with two answers. The safe one has the focus. */
+  import Button from "./Button.svelte";
   import { t } from "../i18n/index.svelte";
   import Dialog from "./Dialog.svelte";
 
@@ -37,14 +38,11 @@
     </ul>
   {/if}
   {#snippet footer()}
-    <button type="button" class="tia-btn" data-autofocus onclick={() => onAnswer(false)}
-      >{cancelLabel}</button
+    <Button data-autofocus onclick={() => onAnswer(false)}
+      >{cancelLabel}</Button
     >
-    <button
-      type="button"
-      class="tia-btn tia-btn-primary"
-      class:danger
-      onclick={() => onAnswer(true)}>{confirmLabel}</button
+    <Button kind={danger ? "danger" : "primary"}
+      onclick={() => onAnswer(true)}>{confirmLabel}</Button
     >
   {/snippet}
 </Dialog>
@@ -53,10 +51,5 @@
   ul {
     margin: -6px 0 0;
     padding-left: 20px;
-  }
-  .danger {
-    background: var(--red);
-    border-color: var(--red);
-    color: #fff;
   }
 </style>

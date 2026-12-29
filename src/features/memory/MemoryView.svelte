@@ -4,6 +4,7 @@
    * Row counts follow Memory allocation; values come from the reactive snapshot
    * (compact UI image covers the first COMPACT_* cells — see backend memory.rs).
    */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
@@ -91,19 +92,17 @@
       </p>
     </div>
     <div class="tia-actions">
-      <button
-        type="button"
-        class="tia-btn"
-        class:active={onlyUsed}
+      <Button
+        active={onlyUsed}
         aria-pressed={onlyUsed}
         title={t("Pokaż tylko adresy użyte w programie drabinkowym")}
         onclick={() => (onlyUsed = !onlyUsed)}
       >
         {onlyUsed ? t("Show all allocated") : t("Only used in program")}
-      </button>
-      <button type="button" class="tia-btn" onclick={() => plc.setView("alloc")}>{t("Memory allocation")}</button>
-      <button type="button" class="tia-btn" onclick={() => plc.setView("tags")}>{t("PLC tags")}</button>
-      <button type="button" class="tia-btn" onclick={() => plc.resetMemory()}>{t("Reset I/O")}</button>
+      </Button>
+      <Button onclick={() => plc.setView("alloc")}>{t("Memory allocation")}</Button>
+      <Button onclick={() => plc.setView("tags")}>{t("PLC tags")}</Button>
+      <Button onclick={() => plc.resetMemory()}>{t("Reset I/O")}</Button>
     </div>
   </div>
 
@@ -338,19 +337,14 @@
     flex: 1;
     overflow: auto;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
     gap: 12px;
     padding: 10px;
     align-items: start;
   }
-  @media (max-width: 900px) {
-    .mem-body {
-      grid-template-columns: 1fr;
-    }
-  }
   .sec-title {
-    font-size: 12px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
     color: var(--tia-blue-dark);
     padding: 4px 2px;
   }
@@ -380,11 +374,10 @@
     width: 44px;
     padding: 2px 0;
     border: 1px solid var(--tia-border);
-    border-radius: 3px;
     background: var(--bg-card-2);
     font-family: var(--font-mono);
     font-size: inherit;
-    font-weight: 700;
+    font-weight: 600;
     cursor: default;
     text-align: center;
   }
@@ -392,7 +385,7 @@
     cursor: pointer;
   }
   .bit.on {
-    background: var(--green);
+    background: var(--green-solid);
     color: var(--accent-contrast);
     border-color: var(--tia-online);
   }
@@ -401,23 +394,17 @@
     text-align: right;
     font-family: var(--font-mono);
     border: 1px solid var(--tia-border);
-    border-radius: 3px;
     padding: 1px 4px;
     background: var(--bg-card);
   }
   .bank-note {
     margin: 6px 2px 0;
-    font-size: 10px;
+    font-size: 12px;
     color: var(--tia-muted);
   }
   .empty-row {
     text-align: center;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--tia-muted);
-  }
-  .tia-btn.active {
-    background: var(--accent);
-    border-color: var(--accent-hover);
-    color: var(--accent-contrast);
   }
 </style>

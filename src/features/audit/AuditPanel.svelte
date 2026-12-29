@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "../../shared/components/Button.svelte";
   import { localeTag, t } from "../../shared/i18n/index.svelte";
   import { downloadText } from "../../shared/lib/downloadText";
   import { onMount } from "svelte";
@@ -63,9 +64,9 @@
       <p>{t("Operator, system and Modbus client actions in a SHA-256 hash chain.")}</p>
     </div>
     <div class="tia-actions">
-      <button type="button" class="tia-btn" disabled={loading} onclick={refresh}>{t("Refresh")}</button>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={exportReport}
-        >{t("Export report")}</button
+      <Button disabled={loading} onclick={refresh}>{t("Refresh")}</Button>
+      <Button kind="primary" onclick={exportReport}
+        >{t("Export report")}</Button
       >
       {#each badges as badge (badge.text)}
         <span class={["tia-badge", badge.kind]}>{badge.text}</span>
@@ -104,13 +105,13 @@
         {#each entries as e}
           <tr>
             <td>{e.sequence}</td>
-            <td style="font-family:var(--font-mono);font-size:11px"
+            <td style="font-family:var(--font-mono);font-size:12px"
               >{new Date(e.timestamp).toLocaleString(localeTag())}</td
             >
             <td>{e.actor}</td>
             <td><strong style="color:var(--tia-blue)">{e.action}</strong></td>
             <td>{e.detail}</td>
-            <td style="font-family:var(--font-mono);font-size:10px" title={e.entry_hash}
+            <td style="font-family:var(--font-mono);font-size:12px" title={e.entry_hash}
               >{e.entry_hash.slice(0, 12)}…</td
             >
           </tr>

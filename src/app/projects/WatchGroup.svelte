@@ -29,7 +29,7 @@
     onclick={() => (open = !open)}
   >
     <span class="chev"><Icon name="chevron-down" size={12} /></span>
-    <Icon name="eye" size={14} />
+    <Icon name="eye" size={16} />
     <span class="group-name">{t("Watch / Force Tables ({0})", plc.watchTables.length)}</span>
     <span class="group-spacer"></span>
     <span class="fab-room"></span>
@@ -42,10 +42,10 @@
     aria-label={t("New Watch / Force table")}
     onclick={() => {
       plc.addWatchTable();
-      if (plc.view === "watch") plc.setView("ladder");
+      if (plc.view === "watch") plc.setView("none");
     }}
   >
-    <Icon name="plus" size={13} />
+    <Icon name="plus" size={16} />
   </button>
   {#if open}
     <div class="nav-items">
@@ -60,7 +60,7 @@
           onclick={() => openWatch(table.id)}
           oncontextmenu={(e) => onmenu(e, table.id)}
         >
-          <span class="nav-ico"><Icon name="table" size={14} /></span>
+          <span class="nav-ico"><Icon name="table" size={16} /></span>
           <span class="nav-label">{table.name || t("(unnamed table)")}</span>
         </button>
       {/each}

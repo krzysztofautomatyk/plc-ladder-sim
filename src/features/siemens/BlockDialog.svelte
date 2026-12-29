@@ -6,6 +6,8 @@
 
 <script lang="ts">
   /** A new block, or name, number and folder of one that is there: as in TIA Portal. */
+  import Field from "../../shared/components/Field.svelte";
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { untrack } from "svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
@@ -55,15 +57,16 @@
         {#each KINDS as k (k.id)}
           <label class:chosen={kind === k.id}>
             <input type="radio" name="{uid}-kind" value={k.id} bind:group={kind} />
-            <Icon name={k.icon} size={18} />
+            <Icon name={k.icon} size={20} />
             <span><strong>{k.title}</strong><small>{k.text}</small></span>
           </label>
         {/each}
       </div>
     {/if}
-    <label class="field">
-      {t("Nazwa")}
+    <Field label={t("Nazwa")}>
+      {#snippet children(id)}
       <input
+        {id}
         data-autofocus
         value={name}
         maxlength="60"
@@ -74,8 +77,9 @@
           error = "";
         }}
       />
-    </label>
-    <div class="field">
+      {/snippet}
+    </Field>
+    <div class="number-field">
       {t("Numer")}
       <span class="number">
         <label><input type="radio" name="{uid}-number" checked={!manual} disabled={!!old} onchange={() => (manual = false)} /> {t("automatyczny")}</label>
@@ -95,18 +99,19 @@
         />
       </span>
     </div>
-    <label class="field">
-      {t("Grupa")}
-      <select bind:value={group}>
+    <Field label={t("Grupa")}>
+      {#snippet children(id)}
+      <select {id} bind:value={group}>
         <option value="">{t("Program blocks")}</option>
         {#each siemens.groups as g (g)}<option value={g}>{g.replaceAll("/", " / ")}</option>{/each}
       </select>
-    </label>
+      {/snippet}
+    </Field>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </div>
   {#snippet footer()}
-    <button type="button" class="tia-btn" onclick={onClose}>{t("Anuluj")}</button>
-    <button type="submit" class="tia-btn tia-btn-primary">{old ? t("Zapisz") : t("Dodaj")}</button>
+    <Button onclick={onClose}>{t("Anuluj")}</Button>
+    <Button type="submit" kind="primary">{old ? t("Zapisz") : t("Dodaj")}</Button>
   {/snippet}
 </Dialog>
 
@@ -114,7 +119,7 @@
   .body {
     display: grid;
     gap: 14px;
-    font-size: 12.5px;
+    font-size: 14px;
   }
   .kinds {
     display: grid;
@@ -127,7 +132,6 @@
     align-items: center;
     padding: 10px;
     border: 1px solid var(--border);
-    border-radius: 8px;
     cursor: pointer;
   }
   .kinds label.chosen {
@@ -147,16 +151,10 @@
   small {
     color: var(--text-muted);
   }
-  .field {
+  .number-field {
     display: grid;
     gap: 5px;
     font-weight: 600;
-  }
-  .field > input,
-  .field > select {
-    min-height: 34px;
-    font-size: 13px;
-    font-weight: 400;
   }
   .number {
     display: flex;
@@ -172,7 +170,7 @@
   .prefix {
     margin-left: auto;
     font-family: var(--font-mono);
-    font-weight: 700;
+    font-weight: 600;
   }
   .digits {
     width: 80px;

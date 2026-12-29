@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Beside the drawing: one signal or drive with all that is known about it, else the search. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { api } from "../../../shared/ipc/api";
@@ -46,7 +47,7 @@
 <aside aria-label={t("Sygnały na rysunku")}>
   <div class="find">
     <input type="search" placeholder={t("Nazwa, adres, komentarz…")} aria-label={t("Znajdź sygnał")} bind:value={search} />
-    <button type="button" class="tia-btn" aria-label={t("Zamknij panel sygnałów")} title={t("Zamknij")} onclick={() => ((signs.panel = false), (signs.chosen = ""), (signs.drive = ""), (signs.picked = null))}>×</button>
+    <Button aria-label={t("Zamknij panel sygnałów")} title={t("Zamknij")} onclick={() => ((signs.panel = false), (signs.chosen = ""), (signs.drive = ""), (signs.picked = null))}>×</Button>
   </div>
   {#if search.trim()}
     <ul class="found">
@@ -79,9 +80,9 @@
         {#if !spot}<p>{t("Potwierdzić można sygnał, który ma miejsce na rysunku.")}</p>
         {:else if spot.mark.confirmed}
           <p><small>{t("Zapis: {0}", spot.mark.confirmed)}</small></p>
-          {#if sure === "stale"}<button type="button" class="tia-btn" onclick={() => void signs.confirm(signal, true)}>{t("Potwierdź dla {0}", signal.address)}</button>{/if}
-          <button type="button" class="tia-btn" onclick={() => void signs.confirm(signal, false)}>{t("Cofnij potwierdzenie")}</button>
-        {:else if sure !== "config"}<button type="button" class="tia-btn" title={t("Zapisuje w projekcie datę i adres, a w dzienniku wpis")} onclick={() => void signs.confirm(signal, true)}>{t("Potwierdzam: to sygnał safety")}</button>{/if}
+          {#if sure === "stale"}<Button onclick={() => void signs.confirm(signal, true)}>{t("Potwierdź dla {0}", signal.address)}</Button>{/if}
+          <Button onclick={() => void signs.confirm(signal, false)}>{t("Cofnij potwierdzenie")}</Button>
+        {:else if sure !== "config"}<Button title={t("Zapisuje w projekcie datę i adres, a w dzienniku wpis")} onclick={() => void signs.confirm(signal, true)}>{t("Potwierdzam: to sygnał safety")}</Button>{/if}
       </section>
     {/if}
 
@@ -110,7 +111,7 @@
             <li><button type="button" class="link" disabled={!item} onclick={() => mirror.openPlace({ item: u.item, network: u.network }, name)}>{t("{0}, sieć {1}", item ? labelOf(item) : t("blok {0}", u.item), u.network)}</button> <small>{ACCESS[u.access]}</small></li>
           {:else}<li>{t("Program nie używa tego sygnału wprost.")}</li>{/each}
         </ul>
-        {#if uses.length > 8}<button type="button" class="tia-btn" onclick={() => (allUses = !allUses)}>{allUses ? t("Pokaż mniej") : t("Pokaż wszystkie")}</button>{/if}
+        {#if uses.length > 8}<Button onclick={() => (allUses = !allUses)}>{allUses ? t("Pokaż mniej") : t("Pokaż wszystkie")}</Button>{/if}
       {/if}
     </section>
   {:else if signs.drive}
@@ -155,7 +156,7 @@
     overflow-y: auto;
     border-left: 1px solid var(--border);
     background: var(--bg-panel);
-    font-size: 12px;
+    font-size: 14px;
   }
   .find {
     display: flex;
@@ -168,12 +169,12 @@
   }
   h3 {
     margin: 0 0 4px;
-    font-size: 13.5px;
+    font-size: 14px;
     overflow-wrap: anywhere;
   }
   h4 {
     margin: 0 0 4px;
-    font-size: 12px;
+    font-size: 14px;
   }
   section {
     margin-top: 10px;
@@ -231,7 +232,7 @@
     display: block;
     width: 20px;
     height: 20px;
-    fill: #fff;
+    fill: var(--cds-text-on-color);
     stroke: #1f2937;
     stroke-width: 1.1;
   }

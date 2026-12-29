@@ -136,11 +136,21 @@ impl Low<'_, '_> {
         })
     }
 
-    fn met(&mut self, body: &[S]) -> u32 {
-        // The last probe that was made is the one of the coil.
-        let _ = body;
-        let coil = self.code.probes.iter().rev().find(|(_, p)| p.pin == "met");
-        coil.map_or(0, |(reg, _)| *reg)
+    /// A condition and the register that its coil writes to. Without a coil it is `bare`.
+    fn judged(&mut self, of: &str, bare: bool, make: impl FnOnce(&mut Self)) -> (Vec<S>, u32) {
+        let coils = |s: &Self| {
+            let all = s.code.probes.iter().filter(|(_, p)| p.pin == "met");
+            all.map(|(reg, _)| *reg).collect::<Vec<u32>>()
+        };
+        let seen = coils(self).len();
+        let body = self.condition(of, |s| {
+            make(s);
+            if coils(s).len() == seen {
+                let reg = s.condition_reg();
+                s.out.push(S::Reg(reg, E::Const(V::B(bare))));
+            }
+        });
+        (body, coils(self).last().copied().unwrap_or_default())
     }
 
     pub fn sequence(&mut self, sequence: &Sequence, _body: &Body) {
@@ -178,8 +188,7 @@ impl Low<'_, '_> {
             for (kind, graph) in &step.conditions {
                 let safe = kind.starts_with("Super");
                 let of = format!("S{}{}", step.number, if safe { "V" } else { "C" });
-                let body = self.condition(&of, |s| s.graph(graph));
-                let reg = self.met(&body);
+                let (body, reg) = self.judged(&of, !safe, |s| s.graph(graph));
                 if safe {
                     (out.supervision, out.supervised) = (body, reg);
                 } else {
@@ -207,14 +216,12 @@ impl Low<'_, '_> {
         }
         let mut ways = Vec::new();
         for (t, key, from, to) in found {
-            let condition = self.condition(&key, |s| match &t.graph {
-                Some(graph) if !graph.parts.is_empty() => s.graph(graph),
-                _ => {
-                    let reg = s.condition_reg();
-                    s.out.push(S::Reg(reg, E::Const(V::B(true))));
+            let (condition, met) = match &t.graph {
+                Some(graph) if !graph.parts.is_empty() => {
+                    self.judged(&key, false, |s| s.graph(graph))
                 }
-            });
-            let met = self.met(&condition);
+                _ => self.judged(&key, true, |_| {}),
+            };
             let s = self.b.program.types.structure(self.code.inst);
             let own = s.and_then(|s| s.field(&t.name));
             let shown = own
@@ -258,7 +265,6 @@ impl Low<'_, '_> {
         text: &str,
         names: &[(u32, String)],
     ) -> Result<Action, String> {
-        let interlock = head.contains("(C)");
         let words: Vec<&str> = head
             .split_whitespace()
             .filter(|w| !w.contains("(C)"))
@@ -269,7 +275,11 @@ impl Low<'_, '_> {
         } else {
             ""
         };
-        let does = match kind.to_ascii_uppercase().as_str() {
+        let kind = kind.to_ascii_uppercase();
+        // `NC`, `SC`, `RC`, `DC`, `LC` are the old names of the same with the interlock.
+        let old = matches!(kind.as_str(), "NC" | "SC" | "RC" | "DC" | "LC");
+        let interlock = old || head.contains("(C)");
+        let does = match kind.as_str() {
             "N" | "NC" => Does::Hold,
             "S" | "SC" => Does::Set,
             "R" | "RC" => Does::Reset,
@@ -293,7 +303,7 @@ impl Low<'_, '_> {
         };
         let mut out = Action {
             does,
-            event: event.to_string(),
+            event: event.to_ascii_uppercase(),
             interlock,
             on: vec![],
             off: vec![],

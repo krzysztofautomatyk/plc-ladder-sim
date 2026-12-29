@@ -46,17 +46,17 @@
     text-align: left;
     background: var(--bg-card-2);
     border-bottom: 1px solid var(--border);
-    font-weight: 700;
+    font-weight: 600;
     color: var(--accent-text);
   }
   td {
     vertical-align: top;
   }
   .mono {
-    font-family: Consolas, monospace;
+    font-family: var(--font-mono);
   }
   .bin {
-    font-size: 11px;
+    font-size: 14px;
     margin-bottom: 6px;
     color: var(--text);
   }
@@ -67,12 +67,12 @@
     background: var(--bg-card);
   }
   .bit-table th {
-    font-size: 10px;
+    font-size: 14px;
     padding: 4px 8px;
   }
   .bit-table td {
     padding: 3px 8px;
-    font-size: 11px;
+    font-size: 14px;
     border-bottom: 1px solid var(--border-subtle);
   }
   .bit-table tr.on td {
@@ -82,9 +82,8 @@
     display: inline-block;
     min-width: 18px;
     text-align: center;
-    font-family: Consolas, monospace;
-    font-weight: 800;
-    border-radius: 2px;
+    font-family: var(--font-mono);
+    font-weight: 600;
     background: var(--bg-card-2);
     padding: 0 4px;
   }

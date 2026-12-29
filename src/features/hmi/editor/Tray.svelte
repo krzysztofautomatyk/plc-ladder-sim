@@ -70,12 +70,12 @@
   }
   h4 {
     margin: 4px 0 2px;
-    font-size: 12px;
+    font-size: 14px;
   }
   p {
     margin: 0;
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.4;
   }
   input {
@@ -106,9 +106,8 @@
     padding: 3px 6px;
     overflow: hidden;
     border: 1px solid var(--border);
-    border-radius: 5px;
     background: var(--bg-card);
-    font-size: 11px;
+    font-size: 12px;
     text-align: left;
     text-overflow: ellipsis;
     cursor: grab;
@@ -125,10 +124,9 @@
     position: fixed;
     z-index: 50;
     padding: 3px 8px;
-    border-radius: 5px;
     background: var(--accent);
-    color: #fff;
-    font-size: 11.5px;
+    color: var(--cds-text-on-color);
+    font-size: 14px;
     pointer-events: none;
   }
 </style>

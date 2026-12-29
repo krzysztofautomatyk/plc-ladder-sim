@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Edit ordered program calls of one program unit (cycle/bad-call validation live). */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
@@ -76,7 +77,7 @@
       </div>
       {#if errors.length}
         <div class="call-errors" role="alert">
-          <div class="err-title"><Icon name="warning" size={14} /> {t("Błędne wywołania")}</div>
+          <div class="err-title"><Icon name="warning" size={16} /> {t("Błędne wywołania")}</div>
           <ul>
             {#each errors as err}
               <li>{inPolish(err)}</li>
@@ -86,14 +87,14 @@
       {/if}
   {#snippet footer()}
     <span class="calls-count">{t("Wywołania: {0}", unit?.calls.length ?? 0)}</span>
-    <button type="button" class="tia-btn tia-btn-primary" onclick={onClose}>{t("Gotowe")}</button>
+    <Button kind="primary" onclick={onClose}>{t("Gotowe")}</Button>
   {/snippet}
 </Dialog>
 
 <style>
   .calls-hint {
     margin: 0;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--text-muted);
     line-height: 1.45;
   }
@@ -111,7 +112,6 @@
     gap: 9px;
     padding: 7px 9px;
     border: 1px solid var(--border-subtle);
-    border-radius: 8px;
     background: var(--bg-card);
     text-align: left;
     color: var(--text);
@@ -129,18 +129,17 @@
     width: 20px;
     height: 20px;
     border: 1px solid var(--border-strong);
-    border-radius: 5px;
     background: var(--bg-input);
     font-family: var(--font-mono);
-    font-size: 10.5px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
     color: var(--accent-text);
     flex-shrink: 0;
   }
   .call-pick.selected .pick-check {
     border-color: var(--accent);
     background: var(--accent);
-    color: #fff;
+    color: var(--cds-text-on-color);
   }
   .pick-body {
     flex: 1;
@@ -150,18 +149,17 @@
     gap: 1px;
   }
   .pick-body strong {
-    font-size: 12px;
+    font-size: 14px;
     color: var(--text-strong);
   }
   .pick-body small {
-    font-size: 10.5px;
+    font-size: 12px;
     color: var(--text-muted);
   }
   .pick-badge {
-    font-size: 9.5px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     padding: 1px 5px;
-    border-radius: 4px;
   }
   .pick-badge.error {
     background: var(--red-soft);
@@ -169,17 +167,16 @@
   }
   .call-errors {
     padding: 9px 11px;
-    border-radius: 8px;
     border: 1px solid color-mix(in srgb, var(--red) 45%, var(--border));
     background: var(--red-soft);
     color: var(--red-text);
-    font-size: 11.5px;
+    font-size: 12px;
   }
   .err-title {
     display: flex;
     align-items: center;
     gap: 5px;
-    font-weight: 700;
+    font-weight: 600;
   }
   .call-errors ul {
     margin: 4px 0 0;
@@ -187,7 +184,7 @@
   }
   .calls-count {
     margin-right: auto;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-muted);
     align-self: center;
   }

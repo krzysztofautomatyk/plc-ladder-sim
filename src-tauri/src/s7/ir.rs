@@ -305,8 +305,13 @@ pub struct Probe {
     pub col: u32,
     /// The condition in a sequence: `T3` or `S2C`.
     pub of: String,
-    #[serde(skip)]
+    /// The type tells the window how many bits a number has.
+    #[serde(rename = "type", serialize_with = "type_name")]
     pub elem: Option<Elem>,
+}
+
+fn type_name<S: serde::Serializer>(elem: &Option<Elem>, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_str(elem.map_or("", |e| e.name()))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

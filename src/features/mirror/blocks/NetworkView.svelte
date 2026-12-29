@@ -28,7 +28,7 @@
   {@const node = d.nodes.find((n) => n.subnet === subnet) ?? d.nodes[0]}
   <button type="button" class="device kind-{d.kind}" title="{titleOf(d)} · {KINDS()[d.kind].name}" onclick={() => mirror.openDevice(d.name)}>
     <span class="ico" class:drawn={pictures.of(d.picture)}>
-      {#if pictures.of(d.picture)}<DevicePicture model={d.picture} size={50} />{:else}<Icon name={KINDS()[d.kind].icon} size={17} />{/if}
+      {#if pictures.of(d.picture)}<DevicePicture model={d.picture} size={50} />{:else}<Icon name={KINDS()[d.kind].icon} size={16} />{/if}
     </span>
     <strong>{d.name}</strong>
     <span class="model">[{d.model}]</span>
@@ -77,7 +77,7 @@
   }
   h2 {
     margin: 0 0 10px;
-    font-size: 13.5px;
+    font-size: 14px;
     display: flex;
     gap: 10px;
     align-items: center;
@@ -89,7 +89,6 @@
   .line {
     width: 34px;
     height: 4px;
-    border-radius: 2px;
     background: var(--net);
   }
   .devices {
@@ -112,7 +111,6 @@
     color: inherit;
     background: var(--bg-card);
     border: 1px solid var(--border);
-    border-radius: 7px;
     cursor: pointer;
   }
   .device::before {
@@ -144,7 +142,6 @@
     place-items: center;
     width: 30px;
     height: 30px;
-    border-radius: 6px;
     background: var(--bg-hover);
     color: var(--text-muted);
   }
@@ -170,11 +167,11 @@
   }
   .model {
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: 12px;
   }
   code {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 14px;
     min-height: 14px;
   }
   .none {

@@ -1,5 +1,6 @@
 <script lang="ts">
   /** What looks wrong in the imported program. A hint for a person, not a verdict. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { api } from "../../shared/ipc/api";
@@ -62,7 +63,7 @@
     <p>{t("To podpowiedzi do sprawdzenia, a nie błędy. Adresowania pośredniego (wskaźników) raport nie widzi.")}</p>
   </div>
   <div class="tia-actions">
-    <button type="button" class="tia-btn tia-btn-primary" disabled={!found} onclick={save}><Icon name="download" size={13} /> {t("Zapisz do Excela…")}</button>
+    <Button kind="primary" disabled={!found} onclick={save}><Icon name="download" size={16} /> {t("Zapisz do Excela…")}</Button>
   </div>
 </div>
 <div class="list">
@@ -96,11 +97,10 @@
     padding: 14px 16px;
     display: grid;
     gap: 10px;
-    font-size: 12.5px;
+    font-size: 14px;
   }
   section {
     border: 1px solid var(--border);
-    border-radius: 8px;
     background: var(--bg-card);
   }
   .head {

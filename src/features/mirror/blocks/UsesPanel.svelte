@@ -1,5 +1,6 @@
 <script lang="ts">
   /** All places of the marked variable, in the whole program. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { channelOf, moduleName, parseAddress } from "../hardware/io";
   import { kindOf, labelOf, mirror } from "../mirror.svelte";
@@ -32,16 +33,16 @@
       <code>{mirror.selected}</code>
       <span>{mirror.uses ? `${mirror.uses.length} ${mirror.uses.length === 1 ? t("miejsce") : t("miejsc")}${local ? t(" w tym bloku") : t(" w programie")}` : t("Szukanie…")}</span>
       {#if block && mirror.byName.has(block.toLowerCase())}
-        <button type="button" class="tia-btn" onclick={() => mirror.goTo(block)}>{t("Otwórz {0}", block)}</button>
+        <Button onclick={() => mirror.goTo(block)}>{t("Otwórz {0}", block)}</Button>
       {/if}
-      <button type="button" class="tia-btn" aria-label={t("Odznacz")} title={t("Odznacz (Esc)")} onclick={() => mirror.select("")}>×</button>
+      <Button aria-label={t("Odznacz")} title={t("Odznacz (Esc)")} onclick={() => mirror.select("")}>×</Button>
     </header>
     {#if tag}
       <p class="place">
         <b>{tag.address}</b> {tag.type}
         {#if module}
           {t("→ {0}, slot {1}, {2}, kanał {3}", module.device, module.slot, moduleName(module), channelOf(parseAddress(tag.address)!, module))}
-          <button type="button" class="tia-btn" onclick={() => mirror.openModule(tag.address)}>{t("Pokaż moduł")}</button>
+          <Button onclick={() => mirror.openModule(tag.address)}>{t("Pokaż moduł")}</Button>
         {/if}
         <span>{mirror.tr(tag.comment)}</span>
       </p>
@@ -88,7 +89,7 @@
     background: var(--bg-card);
     border-top: 2px solid var(--s7-mark);
     box-shadow: var(--shadow-md);
-    font-size: 12px;
+    font-size: 14px;
   }
   header {
     display: flex;
@@ -98,11 +99,10 @@
   }
   header code {
     padding: 2px 7px;
-    border-radius: 4px;
     background: var(--s7-mark);
     color: var(--s7-mark-text);
     font-family: var(--font-mono);
-    font-weight: 700;
+    font-weight: 600;
   }
   header span {
     flex: 1;
@@ -142,7 +142,7 @@
     background: var(--bg-card-2);
     color: inherit;
     font: inherit;
-    font-size: 11.5px;
+    font-size: 12px;
     cursor: pointer;
   }
   section button:hover {

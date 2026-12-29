@@ -11,6 +11,7 @@ import * as memory from "./memory";
 import * as modbus from "./modbus";
 import * as mcp from "./mcp";
 import * as siemens from "./siemens";
+import * as step7 from "./step7";
 import * as sim7 from "./sim7";
 import * as hmi from "./hmi";
 import * as tia from "./tia";
@@ -27,6 +28,7 @@ export const areas: Record<string, { english?: Book; polish?: Book }> = {
   modbus,
   mcp,
   siemens,
+  step7,
   sim7,
   hmi,
   tia,

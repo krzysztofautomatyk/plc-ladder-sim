@@ -120,7 +120,7 @@
   input {
     width: 100%;
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 14px;
   }
   .wrong input {
     border-color: var(--red);
@@ -128,7 +128,7 @@
   small {
     overflow: hidden;
     color: var(--text-muted);
-    font-size: 10.5px;
+    font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -148,7 +148,7 @@
     border: 0;
     background: none;
     color: var(--accent-text);
-    font-size: 10.5px;
+    font-size: 14px;
     text-overflow: ellipsis;
     white-space: nowrap;
     cursor: pointer;
@@ -164,9 +164,8 @@
     padding: 4px;
     overflow: auto;
     border: 1px solid var(--border-strong);
-    border-radius: 6px;
     background: var(--bg-card);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+    box-shadow: var(--shadow-lg);
     list-style: none;
   }
   li {
@@ -174,9 +173,8 @@
     gap: 8px;
     justify-content: space-between;
     padding: 3px 6px;
-    border-radius: 4px;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 14px;
     cursor: pointer;
   }
   li span {

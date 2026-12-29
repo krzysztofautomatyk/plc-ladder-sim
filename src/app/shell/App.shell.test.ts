@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe("the application shell", () => {
-  it("renders the premium menus, compact toolbar and project navigator", async () => {
+  it("renders the premium menus, the quick icons and project navigator", async () => {
     const { plc, render } = await shell();
     plc.projectName = "Transport 5 Stations";
     const doc = plc.buildProjectFile();
@@ -54,22 +54,25 @@ describe("the application shell", () => {
       expect(html).toContain(`>${menu}</button>`);
     }
     for (const tool of [
-      "New",
-      "Open",
-      "Save",
+      "New Project",
+      "Open project",
+      "Save Project",
+      "Undo",
+      "Redo",
       "Start PLC",
       "Stop PLC",
-      "Watch / Force",
-      "Modbus TCP:",
-      "MCP AI:",
-      "Modbus Map",
-      "Demo",
-      "Import/Export",
-      "Diagnostics",
-      "Help",
+      "Watch / Force panel",
+      "Serwer Modbus TCP",
+      "Serwer MCP AI",
+      "Modbus Register Map",
+      "Diagnostics — logs &amp; audit trail",
+      "Import / Export",
+      "Load Demo_Start_Stop template",
+      "Help &amp; About",
     ]) {
-      expect(html).toContain(tool);
+      expect(html).toContain(`aria-label="${tool}"`);
     }
+    expect(html).not.toContain("app-brand");
     expect(html).toContain("Project Navigator");
     expect(html).toContain("Favorite Projects");
     expect(html).toContain("Transport 5 Stations");
@@ -86,7 +89,9 @@ describe("the application shell", () => {
     expect(html).toContain("wf-view");
     expect(html).toContain("editor-tabs");
     expect(html).toContain("statusbar");
-    expect(html).toContain("editor-root");
+    // Nothing opens by itself.
+    expect(html).toContain("Nic nie jest otwarte.");
+    expect(html).not.toContain("editor-root");
     expect(html).toContain("Active Program:");
   });
 

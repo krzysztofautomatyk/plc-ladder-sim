@@ -1,5 +1,6 @@
 <script lang="ts">
   /** What is open of the imported project. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import BlockView from "./blocks/BlockView.svelte";
   import Icon from "../../shared/components/Icon.svelte";
@@ -28,7 +29,7 @@
   import { languageName } from "./texts";
   import { refreshImport } from "../tia/refresh";
   import { tia } from "../tia/tia.svelte";
-  import { withMod } from "../../shared/lib/keys";
+  import { keymap } from "../../shared/stores/keymap.svelte";
 
   const active = $derived(mirror.active);
   let paper = $state<HTMLElement>();
@@ -50,7 +51,7 @@
 <div class="lad-paper" bind:this={paper}>
   {#if mirror.index}
     <div class="tools">
-      <button type="button" class="find" onclick={() => (mirror.searching = true)}><Icon name="search" size={13} /> {t("Szukaj w całym projekcie…")} <kbd>{withMod("F")}</kbd></button>
+      <button type="button" class="find" onclick={() => (mirror.searching = true)}><Icon name="search" size={16} /> {t("Szukaj w całym projekcie…")} {#if keymap.hint("search")}<kbd>{keymap.hint("search")}</kbd>{/if}</button>
       {#if mirror.languages.length > 1}
         <label title={t("Język komentarzy i tytułów")}>
           {t("Komentarze")}
@@ -60,35 +61,35 @@
         </label>
       {/if}
       <label title={t("Na przykład %I12.3 przed nazwą tagu")}><input type="checkbox" bind:checked={mirror.addresses} /> {t("Adresy")}</label>
-      <button type="button" class="tia-btn" disabled={!!tia.busy || !mirror.index.path} title={t("Pobiera z TIA Portal tylko to, co się zmieniło")} onclick={() => void refreshImport(false, false)}><Icon name="refresh" size={13} /> {t("Odśwież zmienione")}</button>
-      <button type="button" class="tia-btn" onclick={() => (printing.asking = true)}><Icon name="printer" size={13} /> {t("Drukuj / PDF…")}</button>
+      <Button disabled={!!tia.busy || !mirror.index.path} title={t("Pobiera z TIA Portal tylko to, co się zmieniło")} onclick={() => void refreshImport(false, false)}><Icon name="refresh" size={16} /> {t("Odśwież zmienione")}</Button>
+      <Button onclick={() => (printing.asking = true)}><Icon name="printer" size={16} /> {t("Drukuj / PDF…")}</Button>
     </div>
   {/if}
   {#if mirror.index}<SimBar />{/if}
   {#if mirror.changes}
     {@const c = mirror.changes}
     <div class="done" role="status">
-      <Icon name="check" size={18} />
+      <Icon name="check" size={20} />
       <div>
         <strong>{t("Import odświeżony: {0} zmienionych, {1} nowych, {2} usuniętych", c.changed.length, c.added.length, c.removed.length)}</strong>
         {#if c.changed.length + c.added.length + c.removed.length}<span>{[...c.changed, ...c.added, ...c.removed.map((r) => t("usunięty {0}", r))].slice(0, 30).join(", ")}{c.changed.length + c.added.length + c.removed.length > 30 ? "…" : ""}</span>{/if}
       </div>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => void saveProjectNow()}>{t("Zapisz projekt…")}</button>
-      <button type="button" class="tia-btn" aria-label={t("Zamknij")} onclick={() => (mirror.changes = null)}>×</button>
+      <Button kind="primary" onclick={() => void saveProjectNow()}>{t("Zapisz projekt…")}</Button>
+      <Button aria-label={t("Zamknij")} onclick={() => (mirror.changes = null)}>×</Button>
     </div>
   {:else if mirror.fresh && mirror.index}
     <div class="done" role="status">
-      <Icon name="check" size={18} />
+      <Icon name="check" size={20} />
       <div>
         <strong>{t("Zaimportowano „{0}” do projektu „{1}”", mirror.index.name, plc.projectName)}</strong>
         <span>
           {t("{0} urządzeń, {1} bloków{2}. Wszystko jest w drzewie po lewej.", mirror.devices.length, blocks.length, refused ? t(", z czego {0} bez zawartości (kłódka w drzewie)", refused) : "")}
         </span>
       </div>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => void saveProjectNow()}>{t("Zapisz projekt…")}</button>
-      <button type="button" class="tia-btn" onclick={() => mirror.open({ key: "net", label: t("Devices & networks") })}>{t("Urządzenia")}</button>
-      <button type="button" class="tia-btn" onclick={() => mirror.open({ key: "topology", label: t("Topology") })}>{t("Topologia")}</button>
-      <button type="button" class="tia-btn" aria-label={t("Zamknij")} onclick={() => (mirror.fresh = false)}>×</button>
+      <Button kind="primary" onclick={() => void saveProjectNow()}>{t("Zapisz projekt…")}</Button>
+      <Button onclick={() => mirror.open({ key: "net", label: t("Devices & networks") })}>{t("Urządzenia")}</Button>
+      <Button onclick={() => mirror.open({ key: "topology", label: t("Topology") })}>{t("Topologia")}</Button>
+      <Button aria-label={t("Zamknij")} onclick={() => (mirror.fresh = false)}>×</Button>
     </div>
   {/if}
   {#if !mirror.index}
@@ -134,7 +135,7 @@
     padding: 6px 16px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-card-2);
-    font-size: 12px;
+    font-size: 14px;
   }
   .tools label {
     display: flex;
@@ -149,7 +150,6 @@
     min-width: 220px;
     padding: 5px 10px;
     border: 1px solid var(--border);
-    border-radius: 6px;
     background: var(--bg-card);
     color: var(--text-muted);
     font: inherit;
@@ -167,7 +167,7 @@
     background: var(--green-soft);
     border-bottom: 1px solid var(--green);
     color: var(--green-text);
-    font-size: 12.5px;
+    font-size: 14px;
   }
   .done div {
     flex: 1;
@@ -179,14 +179,14 @@
     padding: 12px 16px 24px;
     display: grid;
     gap: 10px;
-    font-size: 12.5px;
+    font-size: 14px;
   }
   .structure button {
     padding: 0;
     border: 0;
     background: none;
     font: inherit;
-    font-weight: 700;
+    font-weight: 600;
     cursor: pointer;
   }
   .none {

@@ -2,6 +2,7 @@
 import { t } from "../../i18n/index.svelte";
 import { formatAddress, parseVarString } from "../../ladder/address/addressFormat";
 import { uid } from "../../samples/demoProgram";
+import type { ValueFormat } from "../../lib/valueFormat";
 import type {
   WatchAccess,
   WatchColor,
@@ -189,6 +190,10 @@ export class WatchItems extends WatchLayout {
     writeMode: WatchWriteMode,
   ) {
     this.updateWatchItem(tableId, sectionId, itemId, (item) => ({ ...item, writeMode }));
+  }
+
+  setWatchItemFormat(tableId: string, sectionId: string, itemId: string, format: ValueFormat) {
+    this.updateWatchItem(tableId, sectionId, itemId, ({ format: _, ...item }) => (format === "dec" ? item : { ...item, format }));
   }
 
   protected colorsOf(table: WatchTable): WatchColor[] {

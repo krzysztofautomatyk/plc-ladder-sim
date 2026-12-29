@@ -76,11 +76,11 @@ fn a_scene_is_changed_entry_by_entry() {
     assert_ne!(two.revision(), three.revision());
 }
 
-/// The file is written by the editors of the window (`src/features/mirror/edited.test.ts`).
+/// The file is written by the editors of the window (`src/features/step7/model/edited.test.ts`).
 #[test]
 fn what_the_editors_make_is_built_and_runs() {
     let blocks: serde_json::Map<String, Value> = serde_json::from_str(include_str!(
-        "../../../../src/features/mirror/blocks/edited.blocks.json"
+        "../../../../src/features/step7/model/edited.blocks.json"
     ))
     .unwrap();
     let mut made = Made::new().db("D", "back Bool");

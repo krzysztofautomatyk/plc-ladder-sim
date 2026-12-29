@@ -1,5 +1,8 @@
 <script lang="ts">
   /** A data block with the columns of TIA Portal. Every change counts at once. */
+  import Button from "../../shared/components/Button.svelte";
+  import { formats } from "../../shared/stores/formats.svelte";
+  import FormatText from "../../shared/components/FormatText.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import type { PlcSymbol, SiemensTag } from "../../shared/types";
@@ -131,17 +134,15 @@
       {#if !block.instance}
         <div class="tia-actions">
           {#if !standard}
-            <button type="button" class="tia-btn" onclick={() => (changing = true)}><Icon name="edit" size={13} /> {t("Nazwa, numer, grupa")}</button>
+            <Button onclick={() => (changing = true)}><Icon name="edit" size={16} /> {t("Nazwa, numer, grupa")}</Button>
           {/if}
-          <button
-            type="button"
-            class="tia-btn"
+          <Button
             disabled={!members.some((m) => m.tag)}
             title={t("Wartości początkowe stają się aktualnymi, jak po wgraniu bloku")}
-            onclick={() => siemens.initialize(block.name)}><Icon name="refresh" size={13} /> {t("Wpisz wartości początkowe")}</button
+            onclick={() => siemens.initialize(block.name)}><Icon name="refresh" size={16} /> {t("Wpisz wartości początkowe")}</Button
           >
-          <button type="button" class="tia-btn tia-btn-primary" onclick={() => tell(siemens.addMember(block.name))}
-            ><Icon name="plus" size={13} /> {t("Dodaj zmienną")}</button
+          <Button kind="primary" onclick={() => tell(siemens.addMember(block.name))}
+            ><Icon name="plus" size={16} /> {t("Dodaj zmienną")}</Button
           >
         </div>
       {/if}
@@ -212,7 +213,7 @@
                   {/if}
                 </td>
                 <td>
-                  {#if m.tag}<code class:live={running}>{now(m.tag)}</code>
+                  {#if m.tag}<code class:live={running}><FormatText name={formats.place(m.tag)} label={m.tag.name} type={m.tag.data_type} value={now(m.tag)} /></code>
                   {:else}<span class="muted" title={t("Symulator nie liczy typu {0}", type)}>—</span>{/if}
                 </td>
                 <td class="tick">
@@ -233,7 +234,7 @@
                     }}
                   />
                 </td>
-                <td><button type="button" class="tia-btn" aria-label={t("Usuń {0}", m.name)} title={t("Usuń zmienną")} onclick={() => remove(m)}>×</button></td>
+                <td><Button aria-label={t("Usuń {0}", m.name)} title={t("Usuń zmienną")} onclick={() => remove(m)}>×</Button></td>
               </tr>
             {/each}
             {#each foreign as f (f.name)}
@@ -278,7 +279,7 @@
   }
   .live {
     color: var(--green-text);
-    font-weight: 700;
+    font-weight: 600;
   }
   .type {
     max-width: 190px;

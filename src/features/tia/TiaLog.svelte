@@ -1,5 +1,6 @@
 <script lang="ts">
   /** What is being done now, and everything that was done, with the time. */
+  import Button from "../../shared/components/Button.svelte";
   import { localeTag, t } from "../../shared/i18n/index.svelte";
   import { tick } from "svelte";
   import Icon from "../../shared/components/Icon.svelte";
@@ -27,12 +28,12 @@
 {#if tia.log.length}
   <section class="card">
     <div class="head">
-      <h2><Icon name="terminal" size={14} /> {t("Przebieg")}</h2>
-      <button type="button" class="tia-btn" onclick={copy}>{copied ? t("✓ Skopiowano") : t("Kopiuj")}</button>
-      <button type="button" class="tia-btn" onclick={() => downloadText("tia-portal-log.txt", tia.logText())}
-        >{t("Zapisz log")}</button
+      <h2><Icon name="terminal" size={16} /> {t("Przebieg")}</h2>
+      <Button onclick={copy}>{copied ? t("✓ Skopiowano") : t("Kopiuj")}</Button>
+      <Button onclick={() => downloadText("tia-portal-log.txt", tia.logText())}
+        >{t("Zapisz log")}</Button
       >
-      <button type="button" class="tia-btn" disabled={!!tia.busy} onclick={() => (tia.log = [])}>{t("Wyczyść")}</button>
+      <Button disabled={!!tia.busy} onclick={() => (tia.log = [])}>{t("Wyczyść")}</Button>
     </div>
     <ol bind:this={list}>
       {#each tia.log as line, i}
@@ -63,10 +64,9 @@
     max-height: 300px;
     overflow: auto;
     border: 1px solid var(--tia-border);
-    border-radius: 6px;
     background: var(--bg-app);
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 14px;
     line-height: 1.7;
     user-select: text;
   }
@@ -81,7 +81,7 @@
   }
   .title {
     margin-top: 6px;
-    font-weight: 700;
+    font-weight: 600;
   }
   .step {
     color: var(--text-muted);

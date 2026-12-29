@@ -10,8 +10,10 @@ import { dialogs } from "../../shared/stores/dialogs.svelte";
 import { symbolDraft } from "../symbols/symbolDraft.svelte";
 import { modbusDraft, normalizeEntry } from "../modbus/modbusDraft.svelte";
 import { allocationDraft } from "../memory/allocationDraft.svelte";
+import { unsaved } from "../../shared/stores/unsaved.svelte";
 
 async function commitDrafts(): Promise<boolean> {
+  if (!(await unsaved.save("blocks"))) return false;
   if (symbolDraft.isDirty()) {
     const error = await symbolDraft.save();
     if (error) {

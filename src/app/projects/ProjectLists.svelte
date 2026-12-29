@@ -41,8 +41,8 @@
 </script>
 
 <button type="button" class="nav-section-title fold" aria-expanded={listsOpen} title={listsOpen ? t("Zwiń listę projektów") : t("Pokaż listę projektów")} onclick={() => navLayout.set({ lists: !listsOpen })}>
-  <span class="chev" class:shut={!listsOpen}><Icon name="chevron-down" size={11} /></span>
-  <Icon name="star-filled" size={11} />
+  <span class="chev" class:shut={!listsOpen}><Icon name="chevron-down" size={12} /></span>
+  <Icon name="star-filled" size={12} />
   {#if listsOpen}{t("Favorite Projects")}{#if favoriteProjects.length}<span class="count">({favoriteProjects.length})</span>{/if}
   {:else}{t("All projects")} <span class="count">({favoriteProjects.length + otherProjects.length})</span>{/if}
 </button>
@@ -79,7 +79,7 @@
           dragOver = null;
         }}
       >
-        <span class="fav-star"><Icon name="star-filled" size={13} /></span>
+        <span class="fav-star"><Icon name="star-filled" size={16} /></span>
         <span class="fav-name">{project.name}</span>
         {#if project.controller === "siemens"}<span class="nav-meta" title={t("Projekt Siemens S7")}>S7</span>{/if}
         {#if active && (plc.programDirty || plc.watchDirty)}
@@ -103,7 +103,7 @@
           onclick={() => void plc.openProject(pid)}
           oncontextmenu={(e) => onmenu(e, pid)}
         >
-          <span class="fav-star unfilled"><Icon name="star" size={13} /></span>
+          <span class="fav-star unfilled"><Icon name="star" size={16} /></span>
           <span class="fav-name">{project.name}</span>
         {#if project.controller === "siemens"}<span class="nav-meta" title={t("Projekt Siemens S7")}>S7</span>{/if}
         </button>

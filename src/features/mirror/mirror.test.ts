@@ -58,7 +58,7 @@ vi.mock("../../shared/ipc/api", async (original) => {
 });
 
 import { plc } from "../../shared/stores/plc.svelte";
-import { pieces } from "./blocks/codeText";
+import { pieces } from "../step7/text/codeText";
 import { addressText, deviceFacts, titleOf, topology } from "./hardware/hardware";
 import { areasOf } from "./hardware/pictures.svelte";
 import { intoCall, outOfCall, touches } from "./blocks/operands";
@@ -123,9 +123,9 @@ describe("an imported project", () => {
     mirror.take("a".repeat(32), INDEX);
   });
 
-  it("opens at OB1 and stays with its project", async () => {
+  it("opens no program by itself and stays with its project", async () => {
     expect(plc.view).toBe("mirror");
-    expect(mirror.tabs.map((t) => t.label)).toEqual(["Main [OB1]"]);
+    expect(mirror.tabs.map((t) => t.label)).toEqual(["Devices & networks"]);
     expect(mirror.id).toBe("a".repeat(32));
     expect(JSON.stringify(plc.buildProjectFile())).toContain(`"${MIRROR}":"${"a".repeat(32)}"`);
     // Another project has none.
@@ -142,12 +142,13 @@ describe("an imported project", () => {
     expect(loads.item).toHaveBeenCalledTimes(1);
     expect(mirror.item(1)?.body?.title).toBe("T");
     mirror.close("item:2");
-    expect(mirror.active).toBe("item:1");
-    mirror.close("item:1");
-    expect(plc.view).toBe("ladder");
+    expect(mirror.active).toBe("net");
+    mirror.close("net");
+    expect(plc.view).toBe("none");
   });
 
   it("goes back and forward like a browser", () => {
+    mirror.goTo("Main");
     mirror.goTo("Silnik");
     mirror.open({ key: "net", label: "Devices & networks" });
     mirror.travel(true);

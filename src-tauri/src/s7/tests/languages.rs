@@ -130,6 +130,88 @@ low:  NOP   0
 }
 
 #[test]
+fn a_call_in_stl_has_its_parameters_below_blank_lines_and_comments() {
+    let text = "call \"Add\"\n\n// the first one\n   a := 4 // four\n\n   b := \"D\".\"x//y\"\n   c := \"D\".sum\n\nset\n= \"D\".q";
+    let mut cpu = Made::new()
+        .db("D", "x//y Int:=3; sum Int; q Bool")
+        .code(
+            "FC",
+            "Add",
+            &[("Input", "a Int; b Int"), ("Output", "c Int")],
+            json!([{"language": "SCL", "text": "#c := #a + #b;"}]),
+        )
+        .code(
+            "OB",
+            "Main",
+            &[],
+            json!([{"language": "STL", "text": text}]),
+        )
+        .cpu();
+    scans(&mut cpu, 1);
+    assert_eq!(get(&cpu, "\"D\".sum"), "7");
+    assert_eq!(get(&cpu, "\"D\".q"), "TRUE");
+}
+
+/// A transition whose coil is gone does not use the answer of the one before it, and the old
+/// names of the actions ask the interlock.
+#[test]
+fn a_condition_without_a_coil_is_its_own() {
+    let way = |n: u32, name: &str, parts: Value| json!({"number": n, "name": name, "language": "FBD", "graph": {"parts": parts, "wires": []}});
+    let coil = |name: &str, on: &str| json!([part(9, name, json!({"in": on}), json!({}))]);
+    let lone = json!([part(
+        9,
+        "A",
+        json!({"in1": "\"D\".go", "in2": "\"D\".go"}),
+        json!({})
+    )]);
+    let step = |n: u32, name: &str, init: bool, actions: Value| {
+        json!({"number": n, "name": name, "init": init, "actions": actions, "conditions": [
+            ["Interlock", {"parts": coil("IlCoil", "\"D\".free"), "wires": []}]]})
+    };
+    let face = json!([
+        section("Output", "S_NO Int"),
+        section(
+            "Static",
+            "T_1 G7_TransitionPlus; T_2 G7_TransitionPlus; S_1 G7_StepPlus; S_2 G7_StepPlus"
+        )
+    ]);
+    let mut cpu = Made::new()
+        .db("D", "go Bool:=1; free Bool; a Bool; no Int")
+        .item(json!({"kind": "block", "class": "FB", "name": "Seq", "language": "GRAPH", "body": {"sections": face, "networks": [{"language": "GRAPH"}],
+            "sequence": {
+                "steps": [step(1, "S_1", true, json!([])), step(2, "S_2", false, json!([["NC", "\"D\".a"]]))],
+                "transitions": [way(1, "T_1", coil("TrCoil", "\"D\".go")), way(2, "T_2", lone)],
+                "links": [["S1", "T1"], ["T1", "S2"], ["S2", "T2"], ["T2", "S1"]]}}}))
+        .instance("I", "Seq")
+        .main("\"I\"(S_NO => \"D\".no);")
+        .cpu();
+    scans(&mut cpu, 4);
+    assert_eq!(
+        get(&cpu, "\"D\".no"),
+        "2",
+        "the second transition says nothing"
+    );
+    assert_eq!(get(&cpu, "\"D\".a"), "FALSE", "the interlock is not there");
+    set(&mut cpu, "\"D\".free", "1");
+    scans(&mut cpu, 2);
+    assert_eq!(get(&cpu, "\"D\".a"), "TRUE");
+}
+
+/// A timer or a counter alone in a data block, as the editor makes it in an OB.
+#[test]
+fn a_timer_has_a_data_block_of_its_own() {
+    let mut cpu = Made::new()
+        .db("D", "in Bool:=1; q Bool; up Bool; full Bool")
+        .instance("IEC_Timer_0_DB", "TON_TIME")
+        .instance("IEC_Counter_0_DB", "CTU_INT")
+        .main("\"IEC_Timer_0_DB\".TON(IN := \"D\".in, PT := T#20MS, Q => \"D\".q); \"IEC_Counter_0_DB\".CTU(CU := \"D\".in, R := FALSE, PV := 1, Q => \"D\".full);")
+        .cpu();
+    scans(&mut cpu, 6);
+    assert_eq!(get(&cpu, "\"D\".q"), "TRUE");
+    assert_eq!(get(&cpu, "\"D\".full"), "TRUE");
+}
+
+#[test]
 fn a_sequence_goes_from_step_to_step() {
     let way = |n: u32, name: &str| {
         json!({"number": n, "name": name, "language": "FBD", "graph": {

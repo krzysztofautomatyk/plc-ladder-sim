@@ -32,8 +32,8 @@
   subtitle={`${NUM_NAMES[element.from]}→${NUM_NAMES[element.to]}`}
   online={online}
   rows={[
-    { k: "IN", v: src.addr, val: src.val, live: true, field: "source" },
-    { k: "OUT", v: dst.addr, val: dst.val, live: true, field: "dest" },
+    { k: "IN", v: src.addr, val: src.val, live: true, field: "source", at: element.source, type: element.from },
+    { k: "OUT", v: dst.addr, val: dst.val, live: true, field: "dest", at: element.dest, type: element.to },
   ]}
   hot={active}
 />

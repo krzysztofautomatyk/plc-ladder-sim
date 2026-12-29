@@ -1,5 +1,6 @@
 <script lang="ts">
   /** What TIA Portal can read out of the imported project, write into files, or compare. */
+  import Button from "../../shared/components/Button.svelte";
   import { localeTag, t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { tia } from "./tia.svelte";
@@ -92,7 +93,7 @@
   <section>
     <h2>{t("Odczytaj do importu")}</h2>
     {@render choices(READ, read)}
-    <button type="button" class="tia-btn tia-btn-primary" disabled={busy || !chosen(read).length} onclick={() => run(chosen(read))}><Icon name="download" size={13} /> {t("Odczytaj zaznaczone")}</button>
+    <Button kind="primary" disabled={busy || !chosen(read).length} onclick={() => run(chosen(read))}><Icon name="download" size={16} /> {t("Odczytaj zaznaczone")}</Button>
   </section>
   <section>
     <h2>{t("Zapisz do plików")}</h2>
@@ -106,7 +107,7 @@
         </select>
       </label>
     {/if}
-    <button type="button" class="tia-btn tia-btn-primary" disabled={busy || !chosen(write).length} onclick={() => run(chosen(write))}><Icon name="save" size={13} /> {t("Wybierz folder i zapisz…")}</button>
+    <Button kind="primary" disabled={busy || !chosen(write).length} onclick={() => run(chosen(write))}><Icon name="save" size={16} /> {t("Wybierz folder i zapisz…")}</Button>
   </section>
   <section>
     <h2>{t("Porównaj ze sterownikiem")}</h2>
@@ -118,10 +119,10 @@
           {#each ways as w, i (i)}<option value={i}>{t("{0} przez {1} ({2}, {3}{4})", w.cpu, w.pc, w.mode, w.target, w.addresses.length ? `, ${w.addresses.join(", ")}` : "")}</option>{/each}
         </select>
       </label>
-      <button type="button" class="tia-btn tia-btn-primary" disabled={busy} onclick={compare}><Icon name="swap" size={13} /> {t("Połącz i porównaj")}</button>
+      <Button kind="primary" disabled={busy} onclick={compare}><Icon name="swap" size={16} /> {t("Połącz i porównaj")}</Button>
     {:else}
       {#if ways}<p>{t("TIA Portal nie widzi żadnej karty sieciowej do tego sterownika.")}</p>{/if}
-      <button type="button" class="tia-btn" disabled={busy} onclick={find}><Icon name="search" size={13} /> {t("Znajdź karty sieciowe")}</button>
+      <Button disabled={busy} onclick={find}><Icon name="search" size={16} /> {t("Znajdź karty sieciowe")}</Button>
     {/if}
   </section>
   <section>
@@ -132,8 +133,8 @@
         : t("Najpierw otwórz ten projekt w TIA Portal.")}
     </p>
     <div class="row">
-      <button type="button" class="tia-btn" disabled={busy || !open} onclick={() => void tia.take(origin, "texts")}><Icon name="upload" size={13} /> {t("Przetłumaczone teksty (Excel)…")}</button>
-      <button type="button" class="tia-btn" disabled={busy || !open} onclick={() => void tia.take(origin, "aml")}><Icon name="upload" size={13} /> {t("Urządzenia z EPLAN (AML)…")}</button>
+      <Button disabled={busy || !open} onclick={() => void tia.take(origin, "texts")}><Icon name="upload" size={16} /> {t("Przetłumaczone teksty (Excel)…")}</Button>
+      <Button disabled={busy || !open} onclick={() => void tia.take(origin, "aml")}><Icon name="upload" size={16} /> {t("Urządzenia z EPLAN (AML)…")}</Button>
     </div>
   </section>
   <TiaLog />
@@ -145,7 +146,7 @@
     gap: 12px;
     max-width: 980px;
     padding: 14px 16px 24px;
-    font-size: 12.5px;
+    font-size: 14px;
   }
   section {
     display: grid;
@@ -153,7 +154,6 @@
     justify-items: start;
     padding: 12px 14px;
     border: 1px solid var(--border);
-    border-radius: 8px;
     background: var(--bg-card);
   }
   h2,
@@ -161,7 +161,7 @@
     margin: 0;
   }
   h2 {
-    font-size: 13.5px;
+    font-size: 14px;
   }
   label {
     display: flex;
@@ -194,7 +194,6 @@
     min-width: 170px;
     padding: 9px 12px;
     border: 1px solid var(--border);
-    border-radius: 7px;
     background: var(--bg-card-2);
     color: inherit;
     font: inherit;
@@ -207,7 +206,6 @@
   .fault {
     padding: 10px 14px;
     border: 1px solid var(--red);
-    border-radius: 8px;
     color: var(--red-text);
   }
 </style>

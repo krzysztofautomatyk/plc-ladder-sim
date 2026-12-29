@@ -1,5 +1,6 @@
 <script lang="ts">
   /** From TIA Portal to here: a new project, or the program of the open one. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { dialogs } from "../../shared/stores/dialogs.svelte";
@@ -44,9 +45,9 @@
     {#if !tia.imported}
       <p>{t("Pobiorę bloki, tagi i komentarze. Projekt w TIA Portal się nie zmieni.")}</p>
       <div class="row">
-        <button type="button" class="tia-btn tia-btn-primary big" disabled={busy} onclick={() => tia.read()}>
-          <Icon name="download" size={14} /> {t("Pobierz program")}
-        </button>
+        <Button kind="primary" class="big" disabled={busy} onclick={() => tia.read()}>
+          <Icon name="download" size={16} /> {t("Pobierz program")}
+        </Button>
       </div>
     {:else}
       {@const found = tia.imported}
@@ -60,8 +61,8 @@
       {#if found.uncompiled}
         <p class="notice">
           {t("Program w TIA Portal nie jest skompilowany, a TIA Portal wydaje tylko skompilowane bloki.")}
-          <button type="button" class="tia-btn" disabled={busy} onclick={() => tia.read(true)}
-            >{t("Skompiluj w TIA Portal i pobierz ponownie")}</button
+          <Button disabled={busy} onclick={() => tia.read(true)}
+            >{t("Skompiluj w TIA Portal i pobierz ponownie")}</Button
           >
         </p>
       {/if}
@@ -70,12 +71,12 @@
         <span>{t("Ustaw TIA Portal obok aplikacji")}</span>
       </label>
       <div class="row">
-        <button type="button" class="tia-btn tia-btn-primary big" disabled={busy} onclick={() => take(false)}>
-          <Icon name="file-plus" size={14} /> {t("Otwórz jako nowy projekt")}
-        </button>
+        <Button kind="primary" class="big" disabled={busy} onclick={() => take(false)}>
+          <Icon name="file-plus" size={16} /> {t("Otwórz jako nowy projekt")}
+        </Button>
         {#if siemens}
-          <button type="button" class="tia-btn" disabled={busy} onclick={() => take(true)}
-            >{t("Zastąp program w „{0}”", plc.projectName)}</button
+          <Button disabled={busy} onclick={() => take(true)}
+            >{t("Zastąp program w „{0}”", plc.projectName)}</Button
           >
         {/if}
       </div>
@@ -91,7 +92,6 @@
   }
   .numbers span {
     padding: 6px 12px;
-    border-radius: 6px;
     background: var(--bg-card);
     border: 1px solid var(--tia-border);
   }

@@ -33,8 +33,8 @@
   subtitle={type === "word" ? "" : NUM_NAMES[type]}
   online={online}
   rows={[
-    { k: "IN", v: src.addr, val: src.val, live: true, field: "source" },
-    { k: "OUT", v: dst.addr, val: dst.val, live: true, field: "dest" },
+    { k: "IN", v: src.addr, val: src.val, live: true, field: "source", at: element.source, type },
+    { k: "OUT", v: dst.addr, val: dst.val, live: true, field: "dest", at: element.dest, type },
   ]}
   hot={active}
 />

@@ -3,6 +3,8 @@
    * MCP server for AI clients: start and stop, clients with their tokens, files
    * for the client, a test of the connection and the latest calls.
    */
+  import Button from "../../shared/components/Button.svelte";
+  import Icon from "../../shared/components/Icon.svelte";
   import { localeTag, t } from "../../shared/i18n/index.svelte";
   import NumberInput from "../../shared/components/NumberInput.svelte";
   import { onlyAllowed } from "../../shared/lib/onlyAllowed";
@@ -115,8 +117,8 @@
     {/if}
     {#if plc.projectBefore}
       <p class="mcp-row">
-        <button type="button" class="tia-btn" disabled={plc.applying} onclick={() => plc.restoreProject()}
-          >{t("↩ Przywróć projekt sprzed ostatniej propozycji")}</button
+        <Button disabled={plc.applying} onclick={() => plc.restoreProject()}
+          >{t("↩ Przywróć projekt sprzed ostatniej propozycji")}</Button
         >
         <span class="mcp-note">{t("Program, tagi i mapa Modbus. Wartości w pamięci nie wracają.")}</span>
       </p>
@@ -138,26 +140,23 @@
               oninput={(n) => (port = n)}
             />
           </label>
-          <button
-            type="button"
-            class="tia-btn"
+          <Button
             disabled={locked || port === null || port === status.port}
             onclick={async () => {
               if (port !== null && (await mcp.setPort(port))) port = null;
-            }}>{t("Zmień port")}</button
+            }}>{t("Zmień port")}</Button
           >
           {#if status.running}
             <span class="tia-badge run">{t("DZIAŁA :{0}", status.port)}</span>
-            <button type="button" class="tia-btn tia-btn-stop" disabled={mcp.busy} onclick={mcp.stop}
-              >{t("Zatrzymaj serwer")}</button
+            <Button kind="stop" disabled={mcp.busy} onclick={mcp.stop}
+              >{t("Zatrzymaj serwer")}</Button
             >
           {:else}
             <span class="tia-badge stop">{t("WYŁĄCZONY")}</span>
-            <button
-              type="button"
-              class="tia-btn tia-btn-run"
+            <Button
+              kind="run"
               disabled={mcp.busy || status.clients.length === 0}
-              onclick={mcp.start}>{t("Uruchom serwer")}</button
+              onclick={mcp.start}>{t("Uruchom serwer")}</Button
             >
           {/if}
           <code>{status.url}</code>
@@ -185,28 +184,22 @@
         <div class="mcp-token" role="status">
           <strong>{t("Klient „{0}” jest gotowy.", created.id)}</strong> {t("Token pokazuje się tylko teraz. Pobierz instrukcję albo skopiuj polecenie, zanim zamkniesz ten panel.")}
           <div class="mcp-row">
-            <button type="button" class="tia-btn tia-btn-primary" onclick={() => saveInstruction(created)}
-              >{t("⬇ Pobierz instrukcję (Claude, Codex)")}</button
+            <Button kind="primary" onclick={() => saveInstruction(created)}
+              ><Icon name="download" /> {t("Pobierz instrukcję (Claude, Codex)")}</Button
             >
-            <button
-              type="button"
-              class="tia-btn"
+            <Button
               onclick={() => downloadText("plc-sim.mcp.json", mcpJson(created))}
-              >{t("⬇ Pobierz plik .mcp.json")}</button
+              ><Icon name="download" /> {t("Pobierz plik .mcp.json")}</Button
             >
-            <button
-              type="button"
-              class="tia-btn"
+            <Button
               onclick={() => copy("command", claudeCommand(created))}
-              >{copied === "command" ? t("✓ Skopiowano") : t("Kopiuj polecenie dla Claude Code")}</button
+              >{copied === "command" ? t("✓ Skopiowano") : t("Kopiuj polecenie dla Claude Code")}</Button
             >
-            <button
-              type="button"
-              class="tia-btn"
+            <Button
               onclick={() => copy("token", created.token ?? "")}
-              >{copied === "token" ? t("✓ Skopiowano") : t("Kopiuj token")}</button
+              >{copied === "token" ? t("✓ Skopiowano") : t("Kopiuj token")}</Button
             >
-            <button type="button" class="tia-btn" onclick={() => (mcp.created = null)}>{t("Zamknij")}</button>
+            <Button onclick={() => (mcp.created = null)}>{t("Zamknij")}</Button>
           </div>
           <code class="mcp-command">{claudeCommand(created)}</code>
           <span class="mcp-note">
@@ -232,32 +225,27 @@
                 </td>
                 <td>
                   <div class="mcp-row">
-                    <button
-                      type="button"
-                      class="tia-btn"
+                    <Button
                       title={t("Bez tokenu, jeśli jego panel jest już zamknięty")}
                       onclick={() =>
                         saveInstruction(
                           access(client, mcp.created?.id === client.id ? mcp.created.token : null),
-                        )}>{t("⬇ Instrukcja")}</button
+                        )}><Icon name="download" /> {t("Instrukcja")}</Button
                     >
                     {#if removing === client.id}
-                      <button
-                        type="button"
-                        class="tia-btn tia-btn-stop"
+                      <Button
+                        kind="stop"
                         disabled={locked}
                         onclick={async () => {
                           removing = null;
                           await mcp.remove(client.id);
-                        }}>{t("Usuń dostęp")}</button
+                        }}>{t("Usuń dostęp")}</Button
                       >
-                      <button type="button" class="tia-btn" onclick={() => (removing = null)}>{t("Anuluj")}</button>
+                      <Button onclick={() => (removing = null)}>{t("Anuluj")}</Button>
                     {:else}
-                      <button
-                        type="button"
-                        class="tia-btn"
+                      <Button
                         disabled={locked}
-                        onclick={() => (removing = client.id)}>{t("Usuń")}</button
+                        onclick={() => (removing = client.id)}>{t("Usuń")}</Button
                       >
                     {/if}
                   </div>
@@ -310,7 +298,7 @@
                 <option value={365}>{t("1 rok")}</option>
               </select>
             </label>
-            <button type="submit" class="tia-btn tia-btn-primary" disabled={!canAdd}>{t("+ Dodaj klienta")}</button>
+            <Button type="submit" kind="primary" disabled={!canAdd}>{t("+ Dodaj klienta")}</Button>
           </div>
           {#if role === "engineer"}
             <p class="mcp-note">
@@ -345,8 +333,8 @@
     <section class="mcp-card">
       <h3>{t("3. Diagnostyka")}</h3>
       <div class="mcp-row">
-        <button type="button" class="tia-btn tia-btn-primary" disabled={mcp.busy || !status} onclick={() => mcp.test()}
-          >{t("Testuj połączenie")}</button
+        <Button kind="primary" disabled={mcp.busy || !status} onclick={() => mcp.test()}
+          >{t("Testuj połączenie")}</Button
         >
         <span class="mcp-note">
           {created
@@ -419,20 +407,19 @@
     display: grid;
     gap: 12px;
     max-width: 1000px;
-    font-size: 12px;
+    font-size: 14px;
   }
   .mcp-card {
     border: 1px solid var(--tia-border);
     background: var(--bg-card-2);
     padding: 12px;
-    border-radius: 2px;
     display: grid;
     gap: 8px;
     min-width: 0;
   }
   .mcp-card h3 {
     margin: 0;
-    font-size: 13px;
+    font-size: 14px;
     color: var(--tia-blue-dark);
   }
   .mcp-row {

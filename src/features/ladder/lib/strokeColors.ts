@@ -42,7 +42,7 @@ export function resolveStrokes(opts: {
       : active
         ? COL_GREEN
         : COL_OFF,
-    fillCoil: energized && isCoil ? "rgba(22, 163, 74, 0.22)" : "none",
+    fillCoil: energized && isCoil ? "color-mix(in srgb, var(--wire-hot) 22%, transparent)" : "none",
     sw: 2,
   };
 }

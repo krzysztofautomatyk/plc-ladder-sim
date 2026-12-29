@@ -1,5 +1,7 @@
 <script lang="ts">
   /** One address in place of another, with every place shown before the change. */
+  import Field from "../../../shared/components/Field.svelte";
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { untrack } from "svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
@@ -71,10 +73,10 @@
 </script>
 
 {#snippet field(key: "from" | "to", label: string)}
-  <div class="field">
-    <label for="{uid}-{key}">{label}</label>
+  <Field {label} error={refused[key]} hint={meaning(key === "from" ? from : to) || t("Adres albo nazwa tagu")}>
+    {#snippet children(id, describedby)}
     <ValueInput
-      id="{uid}-{key}"
+      {id}
       bind:value={
         () => (key === "from" ? from : to),
         (v) => {
@@ -88,14 +90,12 @@
       autofocus={key === (first ? "to" : "from")}
       usual={key === "to" ? usual : []}
       invalid={!!refused[key]}
-      describedBy="{uid}-{key}-note"
+      describedBy={describedby}
       onblur={() => (refused[key] = "")}
       onRefuse={(text) => (refused[key] = t("Nie ma takiego adresu ani tagu: „{0}”.", text))}
     />
-    <small id="{uid}-{key}-note" class:error={!!refused[key]}>
-      {refused[key] || meaning(key === "from" ? from : to) || t("Adres albo nazwa tagu")}
-    </small>
-  </div>
+    {/snippet}
+  </Field>
 {/snippet}
 
 <Dialog title={t("Zamień adres")} width={620} {onClose} onSubmit={apply}>
@@ -140,10 +140,10 @@
   {/if}
 
   {#snippet footer()}
-    <button type="button" class="tia-btn" onclick={onClose}>{t("Anuluj")}</button>
-    <button type="submit" class="tia-btn tia-btn-primary" disabled={!plan || !!plan.error}>
+    <Button onclick={onClose}>{t("Anuluj")}</Button>
+    <Button type="submit" kind="primary" disabled={!plan || !!plan.error}>
       {t("Zamień{0}", count ? ` (${count})` : "")}
-    </button>
+    </Button>
   {/snippet}
 </Dialog>
 
@@ -153,17 +153,10 @@
     grid-template-columns: 1fr 1fr;
     gap: 14px;
   }
-  .field label,
   legend {
     display: block;
     margin-bottom: 5px;
     font-weight: 600;
-  }
-  small {
-    display: block;
-    margin-top: 4px;
-    font-size: 11.5px;
-    color: var(--text-muted);
   }
   fieldset {
     display: flex;
@@ -196,7 +189,6 @@
     overflow: auto;
     list-style: none;
     border: 1px solid var(--border);
-    border-radius: 8px;
   }
   li {
     display: grid;
@@ -215,7 +207,7 @@
   }
   code {
     font-family: var(--font-mono);
-    font-weight: 700;
+    font-weight: 600;
     color: var(--accent-text);
   }
   .bad code {

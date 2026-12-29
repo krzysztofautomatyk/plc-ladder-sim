@@ -2,6 +2,7 @@
 import { t } from "../../../shared/i18n/index.svelte";
 import type { MenuSection } from "../../../shared/components/menu";
 import { DELETE_KEY, withAlt, withMod, withModShift } from "../../../shared/lib/keys";
+import { keymap } from "../../../shared/stores/keymap.svelte";
 import { plc } from "../../../shared/stores/plc.svelte";
 import { fieldsOf, TYPE_NAMES, typeFamily } from "../../../shared/ladder/elementFields";
 import { ladder } from "./ladderEditing.svelte";
@@ -33,7 +34,7 @@ function watchItems(id?: string): MenuSection {
 function reuseItems(): MenuSection {
   return {
     items: [
-      { label: t("Zamień adres…"), keys: withModShift("F"), run: () => ladder.openDialog("replace") },
+      { label: t("Zamień adres…"), keys: keymap.hint("replace"), run: () => ladder.openDialog("replace") },
       { label: t("Kopie z kolejnymi adresami…"), keys: withModShift("D"), run: () => ladder.openDialog("copies") },
     ],
   };

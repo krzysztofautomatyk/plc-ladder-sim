@@ -7,7 +7,7 @@ export const english: Record<string, string> = {
   "Mapa rejestrów": "Register map",
   "Kopiuj całą konfigurację reguł do JSON": "Copy the whole configuration of rules to JSON",
   "✓ Skopiowano JSON!": "✓ JSON copied!",
-  "📋 Kopiuj konfigurację (JSON)": "📋 Copy configuration (JSON)",
+  "Kopiuj konfigurację (JSON)": "Copy configuration (JSON)",
   "Tabela rejestrów zapisanej mapy, dla SCADA lub Excela": "Register table of the saved map, for SCADA or Excel",
   "Stan": "State",
   "Znaczenie": "Meaning",

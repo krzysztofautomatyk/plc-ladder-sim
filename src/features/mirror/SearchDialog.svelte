@@ -1,5 +1,6 @@
 <script lang="ts">
   /** One field for the whole import: blocks, networks, variables, comments, addresses, devices. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
   import Icon, { type IconName } from "../../shared/components/Icon.svelte";
@@ -110,7 +111,7 @@
       {#each rows as row, i (i)}
         {#if row.kind !== rows[i - 1]?.kind}<p class="kind">{KINDS[row.kind]?.title ?? row.kind}</p>{/if}
         <button type="button" id="hit-{i}" role="option" aria-selected={i === at} class:at={i === at} onclick={() => run(row)}>
-          <Icon name={KINDS[row.kind]?.icon ?? "file"} size={13} />
+          <Icon name={KINDS[row.kind]?.icon ?? "file"} size={16} />
           <strong>{row.text}</strong>
           <span>{row.more}</span>
           <small>{row.where}</small>
@@ -122,7 +123,7 @@
   </div>
   {#snippet footer()}
     <span class="none">{t("↑ ↓ wybór · Enter otwiera")}</span>
-    <button type="button" class="tia-btn" onclick={onClose}>{t("Zamknij")}</button>
+    <Button onclick={onClose}>{t("Zamknij")}</Button>
   {/snippet}
 </Dialog>
 
@@ -130,7 +131,7 @@
   .body {
     display: grid;
     gap: 10px;
-    font-size: 12.5px;
+    font-size: 14px;
   }
   input {
     width: 100%;
@@ -143,7 +144,7 @@
   }
   .kind {
     margin: 10px 0 4px;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-muted);
   }
   .hits button {
@@ -154,7 +155,6 @@
     width: 100%;
     padding: 5px 8px;
     border: 0;
-    border-radius: 5px;
     background: none;
     color: inherit;
     font: inherit;

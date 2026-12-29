@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Something of a panel: a screen, its tags, alarms, a text list or a connection. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { api } from "../../shared/ipc/api";
@@ -87,17 +88,17 @@
 {:else}
   <div class="tia-page-header">
     <div>
-      <h1><Icon name="monitor" size={15} /> {head.name}</h1>
+      <h1><Icon name="monitor" size={16} /> {head.name}</h1>
       <p>{TITLES[head.kind] ?? head.kind} · {panel?.device}{body?.screen ? ` · ${body.screen.width} × ${body.screen.height}` : ""}{body?.screen?.template ? t(" · szablon {0}", body.screen.template) : ""}</p>
     </div>
     <div class="tia-actions">
       {#if body?.screen}
-        <button type="button" class="tia-btn" aria-label={t("Pomniejsz")} onclick={() => (chosenZoom = Math.max(0.2, zoom - 0.1))}>−</button>
-        <button type="button" class="tia-btn" aria-label={t("Powiększ")} onclick={() => (chosenZoom = Math.min(2, zoom + 0.1))}>+</button>
+        <Button aria-label={t("Pomniejsz")} onclick={() => (chosenZoom = Math.max(0.2, zoom - 0.1))}>−</Button>
+        <Button aria-label={t("Powiększ")} onclick={() => (chosenZoom = Math.min(2, zoom + 0.1))}>+</Button>
       {:else if body?.tags}<input type="search" placeholder={t("Filtruj…")} aria-label={t("Filtruj")} bind:value={search} />{/if}
-      <button type="button" class="tia-btn" title={t("W TIA Portal: HMI alarms → Export. Openness nie udostępnia alarmów panelu.")} onclick={addAlarms}>
-        <Icon name="upload" size={13} /> {t("Wczytaj alarmy z Excela…")}
-      </button>
+      <Button title={t("W TIA Portal: HMI alarms → Export. Openness nie udostępnia alarmów panelu.")} onclick={addAlarms}>
+        <Icon name="upload" size={16} /> {t("Wczytaj alarmy z Excela…")}
+      </Button>
     </div>
   </div>
   {#if head.error}<p class="empty">{head.error}</p>
@@ -180,7 +181,7 @@
     grid-template-columns: minmax(0, 1fr) 270px;
     gap: 14px;
     padding: 14px 16px;
-    font-size: 12.5px;
+    font-size: 12px;
   }
   .canvas {
     min-width: 0;
@@ -189,7 +190,6 @@
   svg {
     box-sizing: content-box;
     border: 10px solid #3a4248;
-    border-radius: 8px;
     font-family: Arial, sans-serif;
   }
   .live {
@@ -206,7 +206,6 @@
     top: 50px;
     padding: 12px;
     border: 1px solid var(--border);
-    border-radius: 8px;
     background: var(--bg-card);
     overflow-wrap: anywhere;
   }

@@ -70,7 +70,7 @@ export class WatchLayout extends Rungs {
   /** Dock the panel on the right, undock it as a floating window, or hide it. */
   setWatchDock(dock: WatchDock, quiet = false) {
     this.watchDock = dock;
-    if (dock !== "hidden" && this.view === "watch") this.view = "ladder";
+    if (dock !== "hidden" && this.view === "watch") this.view = "none";
     this.splitView = dock === "docked" || dock === "floating";
     if (!quiet) {
       this.message =
@@ -112,7 +112,7 @@ export class WatchLayout extends Rungs {
 
   toggleSplitView() {
     this.splitView = !this.splitView;
-    if (this.splitView && this.view === "watch") this.view = "ladder";
+    if (this.splitView && this.view === "watch") this.view = "none";
     this.message = this.splitView
       ? t("Podzielono okno: program PLC po lewej, Watch / Force po prawej")
       : t("Widok pełnoekranowy");
@@ -121,7 +121,7 @@ export class WatchLayout extends Rungs {
   setSplitView(split: boolean) {
     if (this.splitView === split) return;
     this.splitView = split;
-    if (split && this.view === "watch") this.view = "ladder";
+    if (split && this.view === "watch") this.view = "none";
   }
 
   setSplitRatio(ratio: number) {

@@ -1,5 +1,6 @@
 <script lang="ts">
   /** The bar above the networks: program, mode, version and zoom. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
   import { ladder } from "../lib/ladderEditing.svelte";
@@ -35,30 +36,28 @@
 
 <div class="editor-toolbar">
   <div class="block-title">
-    <span class="prog-ico"><Icon name="layers" size={14} /></span>
+    <span class="prog-ico"><Icon name="layers" size={16} /></span>
     <span class="prog-name">{plc.program.name}</span>
     <span class="lang">LAD</span>
     <span class="hint">{t("Sieci: {0}", plc.program.rungs.length)}</span>
   </div>
   <!-- Buttons that come and go stay left, so that the rest does not move. -->
   {#if issueText}
-    <button
-      type="button"
-      class="tia-btn issues"
+    <Button
+      class="issues"
       title={issueText}
       aria-label={issueText}
       onclick={() => ladder.showNextIssue()}
     >
-      <Icon name="warning" size={14} /> {t("Błędy: {0}", ladder.issues.length)}
-    </button>
+      <Icon name="warning" size={16} /> {t("Błędy: {0}", ladder.issues.length)}
+    </Button>
   {/if}
   {#if plc.forces.length > 0}
-    <button
-      type="button"
-      class="tia-btn force-release"
+    <Button
+      class="force-release"
       title={t("Zwolnij wszystkie aktywne wymuszenia procesowe")}
       onclick={() => void plc.releaseAllForces()}
-      >{t("⏏ Zwolnij wymuszenia ({0})", plc.forces.length)}</button
+      >{t("⏏ Zwolnij wymuszenia ({0})", plc.forces.length)}</Button
     >
   {/if}
   <div class="mode-switch" role="group" aria-label={t("Tryb programu")}>
@@ -67,14 +66,14 @@
       class:active={mode === "edit"}
       aria-pressed={mode === "edit"}
       title={t("Edycja programu")}
-      onclick={() => setMode("edit")}>{t("✎ Edycja")}</button
+      onclick={() => setMode("edit")}><Icon name="edit" size={12} /> {t("Edycja")}</button
     >
     <button
       type="button"
       class:active={mode === "simulation"}
       aria-pressed={mode === "simulation"}
       title={t("Symulacja: program tylko do odczytu; klikaj cewki, bity i bloki, aby wymuszać wartości")}
-      onclick={() => setMode("simulation")}>{t("▶ Symulacja")}</button
+      onclick={() => setMode("simulation")}><Icon name="play" size={12} /> {t("Symulacja")}</button
     >
   </div>
   <label class="ver-wrap" title={t("Wersja programu")}>
@@ -94,19 +93,17 @@
     <button type="button" class="zoom-val" title={t("Powiększenie 100%")} aria-label={t("Powiększenie 100%")} onclick={() => (zoomPct = 100)}>{zoomPct}%</button>
     <button type="button" class="zoom-btn" title={t("Powiększ")} aria-label={t("Powiększ")} disabled={zoomPct >= 200} onclick={() => zoomBy(10)}>+</button>
   </div>
-  <button
-    type="button"
-    class="tia-btn"
-    class:tia-btn-primary={!!ladder.why}
+  <Button
+    kind={!!ladder.why ? "primary" : undefined}
     title={t("Pokazuje, co blokuje zaznaczoną cewkę lub inny element (klawisz ?)")}
     aria-pressed={!!ladder.why}
     onclick={() => (ladder.why ? ladder.closeWhy() : ladder.askWhy())}
   >
-    <Icon name="help" size={14} /> {t("Dlaczego?")}
-  </button>
-  <button type="button" class="tia-btn" onclick={() => oncalls()} title={t("Programy wywoływane przez ten program")}>
-    <Icon name="layers" size={14} /> {t("Wywołania{0}", plc.activeProgram.calls.length ? ` (${plc.activeProgram.calls.length})` : "")}
-  </button>
+    <Icon name="help" size={16} /> {t("Dlaczego?")}
+  </Button>
+  <Button onclick={() => oncalls()} title={t("Programy wywoływane przez ten program")}>
+    <Icon name="layers" size={16} /> {t("Wywołania{0}", plc.activeProgram.calls.length ? ` (${plc.activeProgram.calls.length})` : "")}
+  </Button>
 </div>
 
 <style>
@@ -125,7 +122,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 12.5px;
+    font-size: 14px;
     min-width: 0;
     margin-right: auto;
   }
@@ -134,34 +131,31 @@
     place-items: center;
     width: 22px;
     height: 22px;
-    border-radius: 6px;
     background: var(--accent-soft);
     color: var(--accent-text);
     flex-shrink: 0;
   }
   .prog-name {
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-strong);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .lang {
-    font-size: 9.5px;
-    font-weight: 800;
-    letter-spacing: 0.04em;
+    font-size: 12px;
+    font-weight: 600;
     color: var(--accent-text);
     border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
     background: var(--accent-soft);
     padding: 1px 5px;
-    border-radius: 4px;
     flex-shrink: 0;
   }
   .ver-wrap {
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    font-size: 10px;
+    font-size: 12px;
     color: var(--text-faint);
     flex-shrink: 0;
   }
@@ -170,11 +164,11 @@
     min-height: 26px;
     padding: 2px 5px;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: 14px;
     text-align: center;
   }
   .hint {
-    font-size: 10.5px;
+    font-size: 12px;
     color: var(--text-muted);
     white-space: nowrap;
   }
@@ -183,7 +177,6 @@
     align-items: center;
     height: 26px;
     border: 1px solid var(--border);
-    border-radius: 6px;
     background: var(--bg-card);
     overflow: hidden;
     flex-shrink: 0;
@@ -194,8 +187,8 @@
     color: var(--text-muted);
     height: 100%;
     padding: 0 9px;
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
   }
@@ -207,20 +200,16 @@
     background: var(--bg-hover);
   }
   .mode-switch button.active {
-    background: var(--accent);
-    color: var(--accent-contrast);
+    background: var(--cds-layer-selected-inverse);
+    color: var(--cds-text-inverse);
   }
-  .mode-switch button.active:hover {
-    background: var(--accent-hover);
-    color: var(--accent-contrast);
-  }
-  .issues {
+  .editor-toolbar :global(.issues) {
     color: var(--red-text);
     border-color: var(--red);
     background: var(--red-soft);
     white-space: nowrap;
   }
-  .force-release {
+  .editor-toolbar :global(.force-release) {
     color: var(--amber-text);
     border-color: var(--amber);
     background: var(--amber-soft);
@@ -231,7 +220,6 @@
     align-items: center;
     height: 26px;
     border: 1px solid var(--border);
-    border-radius: 6px;
     background: var(--bg-card);
     overflow: hidden;
     flex-shrink: 0;
@@ -243,7 +231,7 @@
     color: var(--text);
     height: 100%;
     padding: 0 7px;
-    font-size: 11px;
+    font-size: 12px;
     font-family: var(--font-mono);
     font-weight: 600;
   }

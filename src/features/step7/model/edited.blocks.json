@@ -1,0 +1,3069 @@
+{
+ "Boxes": {
+  "title": "",
+  "comment": "",
+  "facts": {
+   "MemoryLayout": "Optimized"
+  },
+  "sections": [
+   {
+    "name": "Input",
+    "members": []
+   },
+   {
+    "name": "Output",
+    "members": []
+   },
+   {
+    "name": "InOut",
+    "members": []
+   },
+   {
+    "name": "Static",
+    "members": [
+     {
+      "name": "a",
+      "type": "Bool"
+     },
+     {
+      "name": "b",
+      "type": "Bool"
+     },
+     {
+      "name": "q",
+      "type": "Bool"
+     },
+     {
+      "name": "edge",
+      "type": "Bool"
+     },
+     {
+      "name": "i",
+      "type": "Int"
+     },
+     {
+      "name": "j",
+      "type": "Int"
+     },
+     {
+      "name": "k",
+      "type": "Int"
+     },
+     {
+      "name": "l",
+      "type": "DInt"
+     },
+     {
+      "name": "r",
+      "type": "Real"
+     },
+     {
+      "name": "w",
+      "type": "Word"
+     },
+     {
+      "name": "t",
+      "type": "Time"
+     },
+     {
+      "name": "tim",
+      "type": "TON_TIME"
+     },
+     {
+      "name": "my_TON",
+      "type": "TON_TIME"
+     },
+     {
+      "name": "my_TOF",
+      "type": "TOF_TIME"
+     },
+     {
+      "name": "my_TP",
+      "type": "TP_TIME"
+     },
+     {
+      "name": "my_TONR",
+      "type": "TONR_TIME"
+     },
+     {
+      "name": "my_CTU",
+      "type": "CTU_INT"
+     },
+     {
+      "name": "my_CTD",
+      "type": "CTD_INT"
+     },
+     {
+      "name": "my_CTUD",
+      "type": "CTUD_INT"
+     }
+    ]
+   },
+   {
+    "name": "Temp",
+    "members": []
+   },
+   {
+    "name": "Constant",
+    "members": []
+   }
+  ],
+  "networks": [
+   {
+    "title": "Styk zwierny",
+    "comment": "",
+    "language": "LAD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Contact",
+       "open": [
+        "out"
+       ],
+       "reads": {
+        "operand": "#a"
+       }
+      },
+      {
+       "id": 22,
+       "name": "Coil",
+       "open": [
+        "out"
+       ],
+       "reads": {
+        "operand": "#q"
+       }
+      }
+     ],
+     "wires": [
+      [
+       0,
+       "",
+       21,
+       "in"
+      ],
+      [
+       21,
+       "out",
+       22,
+       "in"
+      ]
+     ]
+    }
+   },
+   {
+    "title": "Styk rozwierny",
+    "comment": "",
+    "language": "LAD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Contact",
+       "negated": [
+        "operand"
+       ],
+       "open": [
+        "out"
+       ],
+       "reads": {
+        "operand": "#a"
+       }
+      },
+      {
+       "id": 22,
+       "name": "Coil",
+       "open": [
+        "out"
+       ],
+       "reads": {
+        "operand": "#q"
+       }
+      }
+     ],
+     "wires": [
+      [
+       0,
+       "",
+       21,
+       "in"
+      ],
+      [
+       21,
+       "out",
+       22,
+       "in"
+      ]
+     ]
+    }
+   },
+   {
+    "title": "NOT",
+    "comment": "",
+    "language": "LAD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Not",
+       "open": [
+        "out"
+       ]
+      },
+      {
+       "id": 22,
+       "name": "Coil",
+       "open": [
+        "out"
+       ],
+       "reads": {
+        "operand": "#q"
+       }
+      }
+     ],
+     "wires": [
+      [
+       0,
+       "",
+       21,
+       "in"
+      ],
+      [
+       21,
+       "out",
+       22,
+       "in"
+      ]
+     ]
+    }
+   },
+   {
+    "title": "& (AND)",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "A",
+       "card": 2,
+       "open": [],
+       "reads": {
+        "in1": "#a",
+        "in2": "#a"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": ">=1 (OR)",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "O",
+       "card": 2,
+       "open": [],
+       "reads": {
+        "in1": "#a",
+        "in2": "#a"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "X (XOR)",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "X",
+       "card": 2,
+       "open": [],
+       "reads": {
+        "in1": "#a",
+        "in2": "#a"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "Przypisanie ( )",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Coil",
+       "open": [],
+       "reads": {
+        "in": "#a",
+        "operand": "#q"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "Przypisanie z negacją (/)",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "NegCoil",
+       "open": [],
+       "reads": {
+        "in": "#a",
+        "operand": "#q"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "Ustaw (S)",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "SCoil",
+       "open": [],
+       "reads": {
+        "in": "#a",
+        "operand": "#q"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "Kasuj (R)",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "RCoil",
+       "open": [],
+       "reads": {
+        "in": "#a",
+        "operand": "#q"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "SR",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Sr",
+       "open": [],
+       "reads": {
+        "s": "#a",
+        "r1": "#a",
+        "operand": "#q"
+       },
+       "writes": {
+        "q": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "RS",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Rs",
+       "open": [],
+       "reads": {
+        "r": "#a",
+        "s1": "#a",
+        "operand": "#q"
+       },
+       "writes": {
+        "q": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "Styk zbocza narastającego |P|",
+    "comment": "",
+    "language": "LAD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "PContact",
+       "open": [
+        "out"
+       ],
+       "reads": {
+        "operand": "#a",
+        "bit": "#edge"
+       }
+      },
+      {
+       "id": 22,
+       "name": "Coil",
+       "open": [
+        "out"
+       ],
+       "reads": {
+        "operand": "#q"
+       }
+      }
+     ],
+     "wires": [
+      [
+       0,
+       "",
+       21,
+       "pre"
+      ],
+      [
+       21,
+       "out",
+       22,
+       "in"
+      ]
+     ]
+    }
+   },
+   {
+    "title": "Styk zbocza opadającego |N|",
+    "comment": "",
+    "language": "LAD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "NContact",
+       "open": [
+        "out"
+       ],
+       "reads": {
+        "operand": "#a",
+        "bit": "#edge"
+       }
+      },
+      {
+       "id": 22,
+       "name": "Coil",
+       "open": [
+        "out"
+       ],
+       "reads": {
+        "operand": "#q"
+       }
+      }
+     ],
+     "wires": [
+      [
+       0,
+       "",
+       21,
+       "pre"
+      ],
+      [
+       21,
+       "out",
+       22,
+       "in"
+      ]
+     ]
+    }
+   },
+   {
+    "title": "Cewka zbocza narastającego (P)",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "PCoil",
+       "open": [],
+       "reads": {
+        "in": "#a",
+        "operand": "#q",
+        "bit": "#edge"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "Cewka zbocza opadającego (N)",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "NCoil",
+       "open": [],
+       "reads": {
+        "in": "#a",
+        "operand": "#q",
+        "bit": "#edge"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "P_TRIG",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "PBox",
+       "open": [],
+       "reads": {
+        "in": "#a",
+        "bit": "#edge"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "N_TRIG",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "NBox",
+       "open": [],
+       "reads": {
+        "in": "#a",
+        "bit": "#edge"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "TON",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "TON",
+       "choices": [
+        [
+         "time_type",
+         "Time"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "IN": "#a",
+        "PT": "T#1s"
+       },
+       "writes": {
+        "Q": [
+         "#q"
+        ],
+        "ET": [
+         "#t"
+        ]
+       },
+       "instance": "#my_TON"
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "TOF",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "TOF",
+       "choices": [
+        [
+         "time_type",
+         "Time"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "IN": "#a",
+        "PT": "T#1s"
+       },
+       "writes": {
+        "Q": [
+         "#q"
+        ],
+        "ET": [
+         "#t"
+        ]
+       },
+       "instance": "#my_TOF"
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "TP",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "TP",
+       "choices": [
+        [
+         "time_type",
+         "Time"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "IN": "#a",
+        "PT": "T#1s"
+       },
+       "writes": {
+        "Q": [
+         "#q"
+        ],
+        "ET": [
+         "#t"
+        ]
+       },
+       "instance": "#my_TP"
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "TONR",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "TONR",
+       "choices": [
+        [
+         "time_type",
+         "Time"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "IN": "#a",
+        "R": "#a",
+        "PT": "T#1s"
+       },
+       "writes": {
+        "Q": [
+         "#q"
+        ],
+        "ET": [
+         "#t"
+        ]
+       },
+       "instance": "#my_TONR"
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "CTU",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "CTU",
+       "choices": [
+        [
+         "value_type",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "CU": "#a",
+        "R": "#a",
+        "PV": "#i"
+       },
+       "writes": {
+        "Q": [
+         "#q"
+        ],
+        "CV": [
+         "#j"
+        ]
+       },
+       "instance": "#my_CTU"
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "CTD",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "CTD",
+       "choices": [
+        [
+         "value_type",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "CD": "#a",
+        "LD": "#a",
+        "PV": "#i"
+       },
+       "writes": {
+        "Q": [
+         "#q"
+        ],
+        "CV": [
+         "#j"
+        ]
+       },
+       "instance": "#my_CTD"
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "CTUD",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "CTUD",
+       "choices": [
+        [
+         "value_type",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "CU": "#a",
+        "CD": "#a",
+        "R": "#a",
+        "LD": "#a",
+        "PV": "#i"
+       },
+       "writes": {
+        "QU": [
+         "#q"
+        ],
+        "QD": [
+         "#q"
+        ],
+        "CV": [
+         "#j"
+        ]
+       },
+       "instance": "#my_CTUD"
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "==",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Eq",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "pre": "#a",
+        "in1": "#i",
+        "in2": "#i"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "<>",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Ne",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "pre": "#a",
+        "in1": "#i",
+        "in2": "#i"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": ">=",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Ge",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "pre": "#a",
+        "in1": "#i",
+        "in2": "#i"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "<=",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Le",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "pre": "#a",
+        "in1": "#i",
+        "in2": "#i"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": ">",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Gt",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "pre": "#a",
+        "in1": "#i",
+        "in2": "#i"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "<",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Lt",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "pre": "#a",
+        "in1": "#i",
+        "in2": "#i"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "IN_RANGE",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "InRange",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "pre": "#a",
+        "min": "#i",
+        "in": "#i",
+        "max": "#i"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "OUT_RANGE",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "OutRange",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "pre": "#a",
+        "min": "#i",
+        "in": "#i",
+        "max": "#i"
+       },
+       "writes": {
+        "out": [
+         "#q"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "ADD",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Add",
+       "card": 2,
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in1": "#i",
+        "in2": "#i"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "SUB",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Sub",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in1": "#i",
+        "in2": "#i"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "MUL",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Mul",
+       "card": 2,
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in1": "#i",
+        "in2": "#i"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "DIV",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Div",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in1": "#i",
+        "in2": "#i"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "MOD",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Mod",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in1": "#i",
+        "in2": "#i"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "NEG",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Neg",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#i"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "ABS",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Abs",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#i"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "INC",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Inc",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "operand": "#i"
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "DEC",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Dec",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "operand": "#i"
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "MIN",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Min",
+       "card": 2,
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in1": "#i",
+        "in2": "#i"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "MAX",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Max",
+       "card": 2,
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in1": "#i",
+        "in2": "#i"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "LIMIT",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Limit",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "mn": "#i",
+        "in": "#i",
+        "mx": "#i"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "SQR",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Sqr",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#r"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "SQRT",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Sqrt",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#r"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "LN",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Ln",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#r"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "EXP",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Exp",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#r"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "SIN",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Sin",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#r"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "COS",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Cos",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#r"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "TAN",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Tan",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#r"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "MOVE",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Move",
+       "card": 1,
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#i"
+       },
+       "writes": {
+        "out1": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "SWAP",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Swap",
+       "choices": [
+        [
+         "SrcType",
+         "Word"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#w"
+       },
+       "writes": {
+        "out": [
+         "#w"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "CONV",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Convert",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ],
+        [
+         "DestType",
+         "DInt"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#i"
+       },
+       "writes": {
+        "out": [
+         "#l"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "ROUND",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Round",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ],
+        [
+         "DestType",
+         "DInt"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#l"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "TRUNC",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Trunc",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ],
+        [
+         "DestType",
+         "DInt"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#l"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "CEIL",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Ceil",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ],
+        [
+         "DestType",
+         "DInt"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#l"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "FLOOR",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Floor",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ],
+        [
+         "DestType",
+         "DInt"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#l"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "NORM_X",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Norm_X",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ],
+        [
+         "DestType",
+         "Real"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "min": "#i",
+        "value": "#i",
+        "max": "#i"
+       },
+       "writes": {
+        "out": [
+         "#r"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "SCALE_X",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Scale_X",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ],
+        [
+         "DestType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "min": "#i",
+        "value": "#r",
+        "max": "#i"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "JMP",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Jump",
+       "open": [],
+       "reads": {
+        "in": "#a",
+        "label": "END"
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "JMPN",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "JumpNot",
+       "open": [],
+       "reads": {
+        "in": "#a",
+        "label": "END"
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "AND",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "And",
+       "card": 2,
+       "choices": [
+        [
+         "SrcType",
+         "Word"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in1": "#w",
+        "in2": "#w"
+       },
+       "writes": {
+        "out": [
+         "#w"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "OR",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Or",
+       "card": 2,
+       "choices": [
+        [
+         "SrcType",
+         "Word"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in1": "#w",
+        "in2": "#w"
+       },
+       "writes": {
+        "out": [
+         "#w"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "XOR",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Xor",
+       "card": 2,
+       "choices": [
+        [
+         "SrcType",
+         "Word"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in1": "#w",
+        "in2": "#w"
+       },
+       "writes": {
+        "out": [
+         "#w"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "INV",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Inv",
+       "choices": [
+        [
+         "SrcType",
+         "Word"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#w"
+       },
+       "writes": {
+        "out": [
+         "#w"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "SEL",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Sel",
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "g": "#a",
+        "in0": "#i",
+        "in1": "#i"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "SHL",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Shl",
+       "choices": [
+        [
+         "SrcType",
+         "Word"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#w",
+        "n": "2"
+       },
+       "writes": {
+        "out": [
+         "#w"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "SHR",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Shr",
+       "choices": [
+        [
+         "SrcType",
+         "Word"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#w",
+        "n": "2"
+       },
+       "writes": {
+        "out": [
+         "#w"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "ROL",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Rol",
+       "choices": [
+        [
+         "SrcType",
+         "Word"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#w",
+        "n": "2"
+       },
+       "writes": {
+        "out": [
+         "#w"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "ROR",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Ror",
+       "choices": [
+        [
+         "SrcType",
+         "Word"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#w",
+        "n": "2"
+       },
+       "writes": {
+        "out": [
+         "#w"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [],
+     "wires": [],
+     "labels": [
+      "END"
+     ]
+    }
+   }
+  ]
+ },
+ "Drawn": {
+  "title": "",
+  "comment": "",
+  "facts": {
+   "MemoryLayout": "Optimized"
+  },
+  "sections": [
+   {
+    "name": "Input",
+    "members": []
+   },
+   {
+    "name": "Output",
+    "members": []
+   },
+   {
+    "name": "InOut",
+    "members": []
+   },
+   {
+    "name": "Static",
+    "members": [
+     {
+      "name": "a",
+      "type": "Bool"
+     },
+     {
+      "name": "b",
+      "type": "Bool"
+     },
+     {
+      "name": "q",
+      "type": "Bool"
+     },
+     {
+      "name": "edge",
+      "type": "Bool"
+     },
+     {
+      "name": "i",
+      "type": "Int"
+     },
+     {
+      "name": "j",
+      "type": "Int"
+     },
+     {
+      "name": "k",
+      "type": "Int"
+     },
+     {
+      "name": "l",
+      "type": "DInt"
+     },
+     {
+      "name": "r",
+      "type": "Real"
+     },
+     {
+      "name": "w",
+      "type": "Word"
+     },
+     {
+      "name": "t",
+      "type": "Time"
+     },
+     {
+      "name": "tim",
+      "type": "TON_TIME"
+     }
+    ]
+   },
+   {
+    "name": "Temp",
+    "members": []
+   },
+   {
+    "name": "Constant",
+    "members": []
+   }
+  ],
+  "networks": [
+   {
+    "title": "",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "A",
+       "card": 2,
+       "open": [],
+       "reads": {
+        "in1": "#a",
+        "in2": "#b"
+       },
+       "negated": [
+        "in2"
+       ]
+      },
+      {
+       "id": 22,
+       "name": "TON",
+       "choices": [
+        [
+         "time_type",
+         "Time"
+        ]
+       ],
+       "open": [
+        "ET"
+       ],
+       "reads": {
+        "PT": "T#100ms"
+       },
+       "instance": "#tim"
+      },
+      {
+       "id": 23,
+       "name": "Coil",
+       "open": [
+        "out"
+       ],
+       "reads": {
+        "operand": "#q"
+       }
+      }
+     ],
+     "wires": [
+      [
+       21,
+       "out",
+       22,
+       "IN"
+      ],
+      [
+       22,
+       "Q",
+       23,
+       "in"
+      ]
+     ]
+    }
+   },
+   {
+    "title": "",
+    "comment": "",
+    "language": "LAD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Contact",
+       "open": [],
+       "reads": {
+        "operand": "#a"
+       }
+      },
+      {
+       "id": 22,
+       "name": "Add",
+       "card": 2,
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "in1": "#i",
+        "in2": "5"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": [
+      [
+       0,
+       "",
+       21,
+       "in"
+      ],
+      [
+       21,
+       "out",
+       22,
+       "en"
+      ]
+     ]
+    }
+   }
+  ]
+ },
+ "Scl": {
+  "title": "",
+  "comment": "",
+  "facts": {
+   "MemoryLayout": "Optimized"
+  },
+  "sections": [
+   {
+    "name": "Input",
+    "members": []
+   },
+   {
+    "name": "Output",
+    "members": []
+   },
+   {
+    "name": "InOut",
+    "members": []
+   },
+   {
+    "name": "Static",
+    "members": [
+     {
+      "name": "a",
+      "type": "Bool"
+     },
+     {
+      "name": "b",
+      "type": "Bool"
+     },
+     {
+      "name": "q",
+      "type": "Bool"
+     },
+     {
+      "name": "edge",
+      "type": "Bool"
+     },
+     {
+      "name": "i",
+      "type": "Int"
+     },
+     {
+      "name": "j",
+      "type": "Int"
+     },
+     {
+      "name": "k",
+      "type": "Int"
+     },
+     {
+      "name": "l",
+      "type": "DInt"
+     },
+     {
+      "name": "r",
+      "type": "Real"
+     },
+     {
+      "name": "w",
+      "type": "Word"
+     },
+     {
+      "name": "t",
+      "type": "Time"
+     },
+     {
+      "name": "tim",
+      "type": "TON_TIME"
+     }
+    ]
+   },
+   {
+    "name": "Temp",
+    "members": []
+   },
+   {
+    "name": "Constant",
+    "members": []
+   }
+  ],
+  "networks": [
+   {
+    "title": "",
+    "comment": "",
+    "language": "SCL",
+    "text": "IF #a THEN\n    #j := #i * 2;\nEND_IF;"
+   }
+  ]
+ },
+ "Stl": {
+  "title": "",
+  "comment": "",
+  "facts": {
+   "MemoryLayout": "Optimized"
+  },
+  "sections": [
+   {
+    "name": "Input",
+    "members": []
+   },
+   {
+    "name": "Output",
+    "members": []
+   },
+   {
+    "name": "InOut",
+    "members": []
+   },
+   {
+    "name": "Static",
+    "members": [
+     {
+      "name": "a",
+      "type": "Bool"
+     },
+     {
+      "name": "b",
+      "type": "Bool"
+     },
+     {
+      "name": "q",
+      "type": "Bool"
+     },
+     {
+      "name": "edge",
+      "type": "Bool"
+     },
+     {
+      "name": "i",
+      "type": "Int"
+     },
+     {
+      "name": "j",
+      "type": "Int"
+     },
+     {
+      "name": "k",
+      "type": "Int"
+     },
+     {
+      "name": "l",
+      "type": "DInt"
+     },
+     {
+      "name": "r",
+      "type": "Real"
+     },
+     {
+      "name": "w",
+      "type": "Word"
+     },
+     {
+      "name": "t",
+      "type": "Time"
+     },
+     {
+      "name": "tim",
+      "type": "TON_TIME"
+     }
+    ]
+   },
+   {
+    "name": "Temp",
+    "members": []
+   },
+   {
+    "name": "Constant",
+    "members": []
+   }
+  ],
+  "networks": [
+   {
+    "title": "",
+    "comment": "",
+    "language": "STL",
+    "text": "      L     #i\n      L     3\n      +I\n      T     #j\n      A     #a\n      =     #q"
+   }
+  ]
+ },
+ "Seq": {
+  "title": "",
+  "comment": "",
+  "facts": {
+   "MemoryLayout": "Optimized"
+  },
+  "sections": [
+   {
+    "name": "Input",
+    "members": [
+     {
+      "name": "OFF_SQ",
+      "type": "Bool"
+     },
+     {
+      "name": "INIT_SQ",
+      "type": "Bool"
+     },
+     {
+      "name": "ACK_EF",
+      "type": "Bool"
+     },
+     {
+      "name": "S_PREV",
+      "type": "Bool"
+     },
+     {
+      "name": "S_NEXT",
+      "type": "Bool"
+     },
+     {
+      "name": "SW_AUTO",
+      "type": "Bool"
+     },
+     {
+      "name": "SW_TAP",
+      "type": "Bool"
+     },
+     {
+      "name": "SW_TOP",
+      "type": "Bool"
+     },
+     {
+      "name": "SW_MAN",
+      "type": "Bool"
+     },
+     {
+      "name": "S_SEL",
+      "type": "Int"
+     },
+     {
+      "name": "S_ON",
+      "type": "Bool"
+     },
+     {
+      "name": "S_OFF",
+      "type": "Bool"
+     },
+     {
+      "name": "T_PUSH",
+      "type": "Bool"
+     }
+    ]
+   },
+   {
+    "name": "Output",
+    "members": [
+     {
+      "name": "S_NO",
+      "type": "Int"
+     },
+     {
+      "name": "S_MORE",
+      "type": "Bool"
+     },
+     {
+      "name": "S_ACTIVE",
+      "type": "Bool"
+     },
+     {
+      "name": "ERR_FLT",
+      "type": "Bool"
+     },
+     {
+      "name": "AUTO_ON",
+      "type": "Bool"
+     },
+     {
+      "name": "TAP_ON",
+      "type": "Bool"
+     },
+     {
+      "name": "TOP_ON",
+      "type": "Bool"
+     },
+     {
+      "name": "MAN_ON",
+      "type": "Bool"
+     }
+    ]
+   },
+   {
+    "name": "InOut",
+    "members": []
+   },
+   {
+    "name": "Static",
+    "members": [
+     {
+      "name": "Trans1",
+      "type": "G7_TransitionPlus"
+     },
+     {
+      "name": "Step1",
+      "type": "G7_StepPlus"
+     },
+     {
+      "name": "a",
+      "type": "Bool"
+     },
+     {
+      "name": "b",
+      "type": "Bool"
+     },
+     {
+      "name": "q",
+      "type": "Bool"
+     },
+     {
+      "name": "edge",
+      "type": "Bool"
+     },
+     {
+      "name": "i",
+      "type": "Int"
+     },
+     {
+      "name": "j",
+      "type": "Int"
+     },
+     {
+      "name": "k",
+      "type": "Int"
+     },
+     {
+      "name": "l",
+      "type": "DInt"
+     },
+     {
+      "name": "r",
+      "type": "Real"
+     },
+     {
+      "name": "w",
+      "type": "Word"
+     },
+     {
+      "name": "t",
+      "type": "Time"
+     },
+     {
+      "name": "tim",
+      "type": "TON_TIME"
+     },
+     {
+      "name": "Trans2",
+      "type": "G7_TransitionPlus"
+     },
+     {
+      "name": "Step2",
+      "type": "G7_StepPlus"
+     }
+    ]
+   },
+   {
+    "name": "Temp",
+    "members": []
+   },
+   {
+    "name": "Constant",
+    "members": []
+   }
+  ],
+  "networks": [
+   {
+    "title": "",
+    "comment": "",
+    "language": "GRAPH"
+   }
+  ],
+  "sequence": {
+   "steps": [
+    {
+     "number": 1,
+     "name": "Step1",
+     "init": true,
+     "actions": [
+      [
+       "N",
+       "#a"
+      ]
+     ],
+     "conditions": [
+      [
+       "Supervision",
+       {
+        "parts": [
+         {
+          "id": 21,
+          "name": "SvCoil",
+          "open": [
+           "in"
+          ]
+         }
+        ],
+        "wires": []
+       }
+      ],
+      [
+       "Interlock",
+       {
+        "parts": [
+         {
+          "id": 21,
+          "name": "IlCoil",
+          "open": [
+           "in"
+          ]
+         }
+        ],
+        "wires": []
+       }
+      ]
+     ]
+    },
+    {
+     "number": 2,
+     "name": "Step2",
+     "init": false,
+     "actions": [
+      [
+       "N",
+       "#b"
+      ],
+      [
+       "S1 N",
+       "#i := #i + 1;"
+      ]
+     ],
+     "conditions": [
+      [
+       "Supervision",
+       {
+        "parts": [
+         {
+          "id": 21,
+          "name": "SvCoil",
+          "open": [
+           "in"
+          ]
+         }
+        ],
+        "wires": []
+       }
+      ],
+      [
+       "Interlock",
+       {
+        "parts": [
+         {
+          "id": 21,
+          "name": "IlCoil",
+          "open": [
+           "in"
+          ]
+         }
+        ],
+        "wires": []
+       }
+      ]
+     ]
+    }
+   ],
+   "transitions": [
+    {
+     "number": 1,
+     "name": "Trans1",
+     "language": "LAD",
+     "graph": {
+      "parts": [
+       {
+        "id": 21,
+        "name": "TrCoil",
+        "open": [],
+        "reads": {
+         "in": "#q"
+        }
+       }
+      ],
+      "wires": []
+     }
+    },
+    {
+     "number": 2,
+     "name": "Trans2",
+     "language": "LAD",
+     "graph": {
+      "parts": [
+       {
+        "id": 21,
+        "name": "TrCoil",
+        "open": [],
+        "reads": {
+         "in": "\"D\".back"
+        }
+       }
+      ],
+      "wires": []
+     }
+    }
+   ],
+   "links": [
+    [
+     "S1",
+     "T1"
+    ],
+    [
+     "S2",
+     "T2"
+    ],
+    [
+     "T1",
+     "S2"
+    ],
+    [
+     "T2",
+     "S1"
+    ]
+   ]
+  }
+ }
+}

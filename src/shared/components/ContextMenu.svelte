@@ -94,9 +94,9 @@
         title={item.title}
         onclick={() => choose(item)}
       >
-        {#if item.icon}<Icon name={item.icon} size={14} />{/if}
+        {#if item.icon}<Icon name={item.icon} size={16} />{/if}
         {item.label}
-        {#if item.checked}<span class="check-mark">✓</span>{/if}
+        {#if item.checked}<span class="check-mark"><Icon name="check" size={16} /></span>{/if}
         {#if item.keys}<span class="shortcut">{item.keys}</span>{/if}
       </button>
     {/each}
@@ -112,19 +112,18 @@
     box-sizing: border-box;
     outline: none;
   }
-  .menu button {
-    padding-block: 6px;
-  }
   .menu button:focus-visible {
-    background: var(--accent);
-    color: #fff;
-    outline: none;
+    background: var(--bg-hover);
+    color: var(--text-strong);
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
   }
-  .menu button:focus-visible .shortcut,
-  .menu button:focus-visible .check-mark {
-    color: #fff;
+  .menu .danger {
+    color: var(--cds-text-error);
   }
-  .danger {
-    color: var(--red-text);
+  .menu .danger:hover:not(:disabled),
+  .menu .danger:focus-visible {
+    background: var(--red-solid);
+    color: var(--cds-text-on-color);
   }
 </style>

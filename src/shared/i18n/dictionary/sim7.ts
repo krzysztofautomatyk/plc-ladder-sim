@@ -47,7 +47,6 @@ export const english: Record<string, string> = {
   "Co musi być włączone, żeby linia ruszyła, i czym się ją obsługuje. Zapisuje się w projekcie.": "What has to be on for the line to start, and what you operate it with. It is saved in the project.",
   "Wpisuje jeszcze raz wartości z listy „Muszą być od początku”": "Writes the values of the list “Must be on from the beginning” once more",
   "Przywróć początkowe": "Restore start values",
-  "Edycja": "Edit",
   "Cofnij": "Undo",
   "Ponów": "Redo",
   "Eksportuj…": "Export…",

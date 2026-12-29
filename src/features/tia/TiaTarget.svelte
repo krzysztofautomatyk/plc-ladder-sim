@@ -1,5 +1,6 @@
 <script lang="ts">
   /** The project and the CPU in TIA Portal that a transfer is about. */
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { tia } from "./tia.svelte";
@@ -14,9 +15,9 @@
   {#if tia.status && !sessions.length}
     <div class="empty">
       <p>{t("Nie widzę otwartego projektu. Otwórz projekt w TIA Portal, a potem kliknij „Szukaj ponownie”.")}</p>
-      <button type="button" class="tia-btn tia-btn-primary" disabled={busy} onclick={() => tia.refresh()}>
-        <Icon name="refresh" size={13} /> {t("Szukaj ponownie")}
-      </button>
+      <Button kind="primary" disabled={busy} onclick={() => tia.refresh()}>
+        <Icon name="refresh" size={16} /> {t("Szukaj ponownie")}
+      </Button>
     </div>
   {/if}
   {#each sessions as session (session.processId)}
@@ -28,10 +29,10 @@
         <span class="muted">{t("TIA Portal V{0} · {1}", session.version, session.project)}</span>
       </span>
       {#if active}
-        <button type="button" class="tia-btn" disabled={busy} onclick={() => tia.disconnect()}>{t("Zmień")}</button>
+        <Button disabled={busy} onclick={() => tia.disconnect()}>{t("Zmień")}</Button>
       {:else}
-        <button type="button" class="tia-btn tia-btn-primary" disabled={busy} onclick={() => tia.connect(session)}
-          >{t("Wybierz")}</button
+        <Button kind="primary" disabled={busy} onclick={() => tia.connect(session)}
+          >{t("Wybierz")}</Button
         >
       {/if}
     </div>
@@ -60,7 +61,6 @@
     align-items: center;
     padding: 10px 12px;
     border: 1px solid var(--tia-border);
-    border-radius: 8px;
     background: var(--bg-card);
   }
   .session.active {

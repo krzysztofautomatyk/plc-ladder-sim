@@ -1,5 +1,6 @@
 <script lang="ts">
   /** The GSD files that the devices of the project use. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { api } from "../../../shared/ipc/api";
@@ -31,7 +32,7 @@
     <p>{t("Opisy urządzeń innych producentów, których używa ten projekt. Są zapisane razem z importem.")}</p>
   </div>
   <div class="tia-actions">
-    <button type="button" class="tia-btn" disabled={!files?.length} onclick={save}><Icon name="download" size={13} /> {t("Zapisz pliki GSD…")}</button>
+    <Button disabled={!files?.length} onclick={save}><Icon name="download" size={16} /> {t("Zapisz pliki GSD…")}</Button>
   </div>
 </div>
 <div class="list">
@@ -65,16 +66,15 @@
     gap: 16px;
     padding: 12px 14px;
     border: 1px solid var(--border);
-    border-radius: 8px;
     background: var(--bg-card);
   }
   h2 {
     margin: 0;
-    font-size: 13.5px;
+    font-size: 14px;
   }
   p {
     margin: 4px 0 0;
-    font-size: 12px;
+    font-size: 14px;
   }
   .muted,
   .none {

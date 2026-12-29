@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Which contacts of the safety circuit stop which drives, tried out on a copy of the CPU. */
+  import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { s7 } from "../../sim7/s7.svelte";
   import type { S7Effect } from "../../../shared/types/s7";
@@ -49,7 +50,7 @@
   <h3>{t("Strefy i skutki")}</h3>
   {#if !signs.effects}
     <p>{t("Symulator otworzy po kolei każdy styk obwodu safety na kopii sterownika i sprawdzi, które napędy tracą moment. Praca linii się nie zmienia.")}</p>
-    <button type="button" class="tia-btn" disabled={!s7.on || signs.counting} onclick={() => void signs.countEffects()}>{signs.counting ? t("Liczenie…") : t("Policz skutki")}</button>
+    <Button disabled={!s7.on || signs.counting} onclick={() => void signs.countEffects()}>{signs.counting ? t("Liczenie…") : t("Policz skutki")}</Button>
     {#if !s7.on}<p>{t("Najpierw kliknij „Symuluj program”.")}</p>{/if}
   {:else}
     {#if signs.zones.length}
@@ -65,7 +66,7 @@
 
     <h4>{t("Ćwiczenie: przewidź, co stanie")}</h4>
     {#if !task}
-      <button type="button" class="tia-btn" disabled={!signs.effects.sources.length} onclick={ask}>{t("Zacznij")}</button>
+      <Button disabled={!signs.effects.sources.length} onclick={ask}>{t("Zacznij")}</Button>
     {:else}
       <p><b>{titleOf(task)}</b> {t("zmienia się na {0}. Które napędy tracą moment?", task.value)}</p>
       <div class="drives">
@@ -75,9 +76,9 @@
       </div>
       {#if result}
         <p role="status"><b>{result.missed.length || result.extra.length ? t("Trafione: {0} z {1}, niepotrzebnie zaznaczone: {2}.", result.hit.length, task.drives.length, result.extra.length) : task.drives.length ? t("Wszystko się zgadza.") : t("Zgadza się: żaden napęd nie traci momentu.")}</b></p>
-        <button type="button" class="tia-btn" onclick={ask}>{t("Następne")}</button>
-      {:else}<button type="button" class="tia-btn" onclick={check}>{t("Sprawdź")}</button>{/if}
-      <button type="button" class="tia-btn" onclick={() => ((task = null), (signs.picked = null))}>{t("Zakończ")}</button>
+        <Button onclick={ask}>{t("Następne")}</Button>
+      {:else}<Button onclick={check}>{t("Sprawdź")}</Button>{/if}
+      <Button onclick={() => ((task = null), (signs.picked = null))}>{t("Zakończ")}</Button>
     {/if}
   {/if}
 </section>

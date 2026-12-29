@@ -13,6 +13,7 @@
   import DiagnosticsView from "../../features/diagnostics/DiagnosticsView.svelte";
   import MemoryView from "../../features/memory/MemoryView.svelte";
   import MemoryAllocationView from "../../features/memory/MemoryAllocationView.svelte";
+  import NothingOpen from "./NothingOpen.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import type { Component } from "svelte";
   import type { AppView } from "../../shared/types";
@@ -29,7 +30,9 @@
   };
 </script>
 
-{#if v === "ladder"}
+{#if v === "none"}
+  <NothingOpen />
+{:else if v === "ladder"}
   {#if plc.activeProgram.kind === "main"}
     <MainProgramView />
   {:else}

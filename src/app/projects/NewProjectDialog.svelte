@@ -1,5 +1,7 @@
 <script lang="ts">
   /** Name and PLC of a new project. The PLC stays for the life of the project. */
+  import Field from "../../shared/components/Field.svelte";
+  import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
   import Icon, { type IconName } from "../../shared/components/Icon.svelte";
@@ -66,10 +68,10 @@
 </script>
 
 <Dialog title={t("Nowy projekt")} width={560} onClose={close} onSubmit={create}>
-  <div class="field">
-    <label for="{uid}-name">{t("Nazwa projektu")}</label>
+  <Field label={t("Nazwa projektu")} error={touched ? error : ""}>
+    {#snippet children(id, describedby)}
     <input
-      id="{uid}-name"
+      {id}
       type="text"
       data-autofocus
       maxlength="80"
@@ -78,10 +80,10 @@
       bind:value={name}
       oninput={() => (touched = true)}
       aria-invalid={touched && !!error}
-      aria-describedby="{uid}-error"
+      aria-describedby={describedby}
     />
-    <span id="{uid}-error" class="error">{touched ? error : ""}</span>
-  </div>
+    {/snippet}
+  </Field>
   <fieldset>
     <legend>{t("Sterownik")}</legend>
     {#each CONTROLLERS as c (c.id)}
@@ -119,29 +121,14 @@
     </fieldset>
   {/if}
   {#snippet footer()}
-    <button type="button" class="tia-btn" onclick={close}>{t("Anuluj")}</button>
-    <button type="submit" class="tia-btn tia-btn-primary" disabled={!!error}>{t("Utwórz projekt")}</button>
+    <Button onclick={close}>{t("Anuluj")}</Button>
+    <Button type="submit" kind="primary" disabled={!!error}>{t("Utwórz projekt")}</Button>
   {/snippet}
 </Dialog>
 
 <style>
-  .field {
-    display: grid;
-    gap: 5px;
-    margin-bottom: 14px;
-  }
-  .field label,
   legend {
     font-weight: 600;
-  }
-  .field input {
-    min-height: 34px;
-    font-size: 13px;
-  }
-  .error {
-    font-size: 12px;
-    color: var(--red-text);
-    min-height: 1.2em;
   }
   fieldset {
     border: 0;
@@ -160,7 +147,6 @@
     align-items: center;
     padding: 12px;
     border: 1px solid var(--border);
-    border-radius: 6px;
     background: var(--bg-card);
     cursor: pointer;
   }
@@ -178,10 +164,10 @@
   .about {
     display: grid;
     gap: 3px;
-    font-size: 12px;
+    font-size: 14px;
   }
   .about strong {
-    font-size: 13px;
+    font-size: 14px;
   }
   .about code {
     color: var(--text-muted);
@@ -193,7 +179,7 @@
     display: flex;
     gap: 10px;
     align-items: center;
-    font-size: 12.5px;
+    font-size: 14px;
     cursor: pointer;
   }
   fieldset p {

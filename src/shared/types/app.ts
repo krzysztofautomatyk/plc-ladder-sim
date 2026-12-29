@@ -21,6 +21,8 @@ export interface AppInfo {
 export type ProjectLink = "repository" | "releases" | "documentation" | "issues" | "security";
 
 export type AppView =
+  /** Nothing is open: the user picks from the tree. */
+  | "none"
   | "ladder"
   | "tags"
   | "modbus"

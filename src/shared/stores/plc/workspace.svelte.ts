@@ -43,7 +43,7 @@ export class Workspace extends Loading {
       this.message = t("Project not imported. {0}", parsed.error ?? t("invalid project file"));
       return false;
     }
-    if (!(await unsaved.confirmDiscard(["program", "tags", "modbusMap", "allocation", "watchTables"]))) {
+    if (!(await unsaved.confirmDiscard(["program", "tags", "modbusMap", "allocation", "watchTables", "blocks"]))) {
       return false;
     }
     const doc = parsed.project;
@@ -203,6 +203,8 @@ export class Workspace extends Loading {
     this.lastProjectId = this.projectId;
     this.historyEpoch += 1;
     unsaved.reload("allocation");
+    // Nothing opens by itself: the user picks a program from the tree.
+    this.view = "none";
     return [];
   }
 
@@ -345,10 +347,7 @@ export class Workspace extends Loading {
 
   /** Open another project from favorites/catalog without losing the current one. */
   async openProject(id: string): Promise<boolean> {
-    if (id === this.activeProjectId) {
-      this.setView("ladder");
-      return true;
-    }
+    if (id === this.activeProjectId) return true;
     if (this.busy) return false;
     const target = this.projects.find((p) => p.id === id);
     if (!target) {
@@ -365,7 +364,6 @@ export class Workspace extends Loading {
     }
     this.activeProjectId = target.id ?? this.projectId;
     this.lastProjectId = this.activeProjectId;
-    this.view = "ladder";
     this.message = this.withRestoreWarnings(t("Project opened · {0}", target.name));
     await this.persistWorkspace();
     return true;
@@ -424,7 +422,7 @@ export class Workspace extends Loading {
     }
     this.activeProjectId = null;
     this.lastProjectId = null;
-    this.setView("ladder");
+    this.setView("none");
     this.message = t("Project closed");
   }
 
@@ -513,7 +511,6 @@ export class Workspace extends Loading {
     }
     this.activeProjectId = newId;
     this.lastProjectId = newId;
-    this.view = "ladder";
     this.projectBefore = null;
     this.savedProjectAt = "";
     this.savedProjectPath = "";

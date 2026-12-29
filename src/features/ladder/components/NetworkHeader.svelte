@@ -103,11 +103,9 @@
     padding: 3px 6px;
     background: var(--bg-card-2);
     border-bottom: 1px solid var(--border-subtle);
-    border-radius: 7px 7px 0 0;
   }
   .hdr:last-child {
     border-bottom: 0;
-    border-radius: 7px;
   }
   .hdr.selected {
     background: var(--accent-soft);
@@ -119,10 +117,9 @@
     flex-shrink: 0;
     border: 0;
     padding: 3px 6px;
-    border-radius: 5px;
     background: transparent;
-    font-size: 11.5px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     color: var(--text-strong);
   }
   .ico {
@@ -131,7 +128,6 @@
     height: 22px;
     padding: 0;
     border: 0;
-    border-radius: 5px;
     background: transparent;
     color: var(--text-muted);
     font-size: 12px;
@@ -151,7 +147,7 @@
     min-width: 120px;
     border: 1px solid transparent;
     background: transparent;
-    font-size: 11.5px;
+    font-size: 12px;
     padding: 2px 6px;
     color: var(--text-muted);
   }
@@ -165,18 +161,17 @@
     color: var(--text);
   }
   .note {
-    font-size: 10.5px;
+    font-size: 12px;
     color: var(--text-muted);
   }
   .count {
     min-width: 16px;
     padding: 0 4px;
     box-sizing: border-box;
-    border-radius: 8px;
-    background: var(--red);
-    color: #fff;
-    font-size: 10.5px;
-    font-weight: 800;
+    background: var(--red-solid);
+    color: var(--cds-text-on-color);
+    font-size: 12px;
+    font-weight: 600;
     line-height: 16px;
     text-align: center;
   }

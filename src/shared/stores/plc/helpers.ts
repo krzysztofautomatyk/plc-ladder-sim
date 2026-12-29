@@ -79,9 +79,9 @@ export function syncSet(target: SvelteSet<string>, values: string[]): void {
   for (const v of values) target.add(v);
 }
 
-export function withScene(metadata: Record<string, string> | undefined, texts: string[]): Record<string, string> {
-  const rest = Object.fromEntries(Object.entries(metadata ?? {}).filter(([key]) => !SCENE.includes(key)));
-  SCENE.forEach((key, i) => {
+export function withScene(metadata: Record<string, string> | undefined, texts: string[], keys = SCENE): Record<string, string> {
+  const rest = Object.fromEntries(Object.entries(metadata ?? {}).filter(([key]) => !keys.includes(key)));
+  keys.forEach((key, i) => {
     if (texts[i]) rest[key] = texts[i];
   });
   return rest;
@@ -147,3 +147,5 @@ export function isCoilKind(kind: string): boolean {
 
 /** The plant around the simulated CPU and its visualization, in the metadata of the main program. */
 export const SCENE = ["s7:plant", "s7:hmi"];
+/** What has a history of its own: undo of the ladder leaves it as it is. The last two name the imported project and say how its values are shown. */
+export const APART = [...SCENE, "tia:mirror", "tia:formats"];
