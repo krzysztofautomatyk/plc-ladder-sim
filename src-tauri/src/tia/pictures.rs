@@ -92,7 +92,8 @@ impl Catalogue {
         for file in files {
             let archive = std::fs::File::open(&file).map(zip::ZipArchive::new);
             if let Ok(Ok(archive)) = archive {
-                let names = archive.file_names().filter(|n| n.ends_with(".xaml"));
+                let names = archive.file_names().flatten();
+                let names = names.filter(|n| n.ends_with(".xaml"));
                 all.extend(names.map(|n| {
                     let stem = n.trim_end_matches(".xaml");
                     (plain(stem), file.clone(), n.to_string())

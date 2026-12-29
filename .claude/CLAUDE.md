@@ -26,7 +26,7 @@ Obecny etap to utwardzenie istniejącej aplikacji, bez dodawania nowych funkcji.
 
 ## Languages
 
-- Rust (edition 2021, `rust-version = "1.88"`) - backend core: scan engine, bytecode compiler, process image, Modbus TCP slave, audit chain. Sources in `src-tauri/src/` and `src-tauri/src/plc/`. Crate `plc-ladder-sim` (lib `plc_ladder_sim_lib`) defined in `src-tauri/Cargo.toml`.
+- Rust (edition 2021, `rust-version = "1.92"`) - backend core: scan engine, bytecode compiler, process image, Modbus TCP slave, audit chain. Sources in `src-tauri/src/` and `src-tauri/src/plc/`. Crate `plc-ladder-sim` (lib `plc_ladder_sim_lib`) defined in `src-tauri/Cargo.toml`.
 - TypeScript (`typescript` 5.9.3 in lockfile) - frontend logic. Sources in `src/`, config `tsconfig.json` (`strict: true`, `checkJs: true`, `types: ["vite/client", "node"]`).
 - Svelte 5 (runes, `compilerOptions.runes: true`) - UI components in `src/` (entry `src/main.ts`, root `src/app/App.svelte`).
 - HTML/CSS - `index.html` (Vite entry), `src/app/app.css`.
@@ -38,14 +38,14 @@ Obecny etap to utwardzenie istniejącej aplikacji, bez dodawania nowych funkcji.
 - Desktop application via Tauri v2 (WebView host + Rust process). Frontend runs in the system WebView (WebKit on macOS/Linux, WebView2 on Windows).
 - Frontend-only dev mode in a browser at `http://localhost:1500` with mock backend (`npm run dev`).
 - Node.js: local toolchain observed v26.15.1; Checks run locally (`scripts/ci.ps1`); CI never runs on GitHub. `lts/*` is used in `.github/workflows/copilot-setup-steps.yml`. Docs require Node 20+ LTS (`docs/SETUP.md`).
-- Rust: local toolchain observed cargo/rustc 1.97.1. CI uses `dtolnay/rust-toolchain@stable`. Minimum declared `rust-version` is 1.88. No `rust-toolchain` pin file present.
+- Rust: local toolchain observed cargo/rustc 1.97.1. CI uses `dtolnay/rust-toolchain@stable`. Minimum declared `rust-version` is 1.92. No `rust-toolchain` pin file present.
 - npm - `package-lock.json` present (lockfileVersion 3). Install with `npm ci`.
 - Cargo - `src-tauri/Cargo.lock` present. Crate is in `src-tauri/`, not at repo root.
 - Lockfiles: present for both ecosystems.
 
 ## Frameworks
 
-- Tauri 2 (`tauri` 2.11.5 in `src-tauri/Cargo.lock`; `@tauri-apps/api` 2.11.1 and `@tauri-apps/cli` 2.11.4 in `package-lock.json`) - desktop shell, IPC commands, window management. Config: `src-tauri/tauri.conf.json` (identifier `com.plc-ladder-sim.pro`, window 1440x900, min 1024x700).
+- Tauri 2 (`tauri` 2.13.1 in `src-tauri/Cargo.lock`; `@tauri-apps/api` 2.13.0 and `@tauri-apps/cli` 2.13.1 in `package-lock.json`) - desktop shell, IPC commands, window management. Config: `src-tauri/tauri.conf.json` (identifier `com.plc-ladder-sim.pro`, window 1440x900, min 1024x700).
 - Svelte 5.56.6 with `@sveltejs/vite-plugin-svelte` ^5.0.3 - frontend UI. Config: `svelte.config.js` (`vitePreprocess`).
 - tokio 1.53.0 (`features = ["full"]`) - async runtime for the Modbus server and the scan task.
 - Vitest 4.1.10 - frontend unit tests, `src/**/*.{test,spec}.ts`, environment `node`. Config: `vitest.config.ts`. Coverage via `@vitest/coverage-v8` ^4.1.10 (scope: `src/features/ladder/lib/**`, `src/shared/lib/demoProgram.ts`).
@@ -100,7 +100,7 @@ Obecny etap to utwardzenie istniejącej aplikacji, bez dodawania nowych funkcji.
 
 ## Platform Requirements
 
-- Rust toolchain (rustup, >= 1.88 per `docs/SETUP.md`).
+- Rust toolchain (rustup, >= 1.92 per `docs/SETUP.md`).
 - Node.js 20+ LTS with npm.
 - Tauri system dependencies:
 - Default Modbus port `5020` on `127.0.0.1` (non-privileged; see `docs/MODBUS.md`).

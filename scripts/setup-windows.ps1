@@ -62,7 +62,7 @@ Write-Host "Programy potrzebne do pracy"
 Confirm-Tool "Git" { Get-Command git -ErrorAction SilentlyContinue } "Git.Git"
 Confirm-Tool "Node.js 22.12 lub nowszy" { (Get-Version node --version) -ge [version]"22.12" } "OpenJS.NodeJS.LTS"
 Confirm-Tool "Visual Studio Build Tools (C++)" { Test-BuildTools } "Microsoft.VisualStudio.2022.BuildTools" "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
-Confirm-Tool "Rust 1.88 lub nowszy" { (Get-Version rustc --version) -ge [version]"1.88" } "Rustlang.Rustup"
+Confirm-Tool "Rust 1.92 lub nowszy" { (Get-Version rustc --version) -ge [version]"1.92" } "Rustlang.Rustup"
 Confirm-Tool "WebView2" { Test-WebView } "Microsoft.EdgeWebView2Runtime"
 
 Write-Host "Potrzebne do testów i wydań"

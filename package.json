@@ -29,11 +29,11 @@
     "test:e2e": "npm run build && node scripts/e2e.mjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.2.0"
+    "@tauri-apps/api": "^2.13.0"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.2.0",
-    "@tauri-apps/cli": "^2.2.0",
+    "@tauri-apps/cli": "^2.13.1",
     "@tsconfig/svelte": "^5.0.4",
     "@types/node": "^26.1.2",
     "@vitest/coverage-v8": "^4.1.12",

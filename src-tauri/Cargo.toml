@@ -8,7 +8,7 @@ version = "1.11.0"
 description = "PLC Ladder Simulator Pro — desktop LAD editor/simulator with Modbus TCP slave"
 authors = ["PLC Ladder Simulator contributors"]
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.92"
 license = "MIT"
 repository = "https://github.com/krzysztofautomatyk/plc-ladder-sim"
 
@@ -38,8 +38,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
 tracing-appender = "0.2"
 flate2 = "1"
-# Packages of the hardware catalogue of TIA Portal. The updater brings the same version.
-zip = { version = "4", default-features = false, features = ["deflate"] }
+# Packages of the hardware catalogue of TIA Portal, and workbooks. The updater brings the same version.
+zip = { version = "9", default-features = false, features = ["deflate"] }
 base64 = "0.22"
 # The windows of the system for opening and saving files.
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
@@ -59,8 +59,8 @@ rmcp = { version = "=3.17.0", default-features = false, features = ["transport-s
 hyper = { version = "1", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 http-body-util = { version = "0.1" }
-# Signed updates from the GitHub releases. 2.10 matches the Tauri of the lock file.
-tauri-plugin-updater = "~2.10"
+# Signed updates from the GitHub releases. 2.14 matches the Tauri of the lock file.
+tauri-plugin-updater = "~2.14"
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
