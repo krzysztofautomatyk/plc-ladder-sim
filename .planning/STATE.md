@@ -171,6 +171,8 @@ Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 | 261229-qak | Szybkie ikony zamiast logo i paska, skróty dla trzech systemów, czytelność | 2026-12-29 | — | [261229-qak-szybkie-ikony-i-skroty](./quick/261229-qak-szybkie-ikony-i-skroty/) |
 | 261229-s7e | Edytory bloków Siemens jak w TIA Portal na osobnej ścieżce, wartości dec/hex/bin, nic nie otwiera się samo | 2026-12-29 | — | [261229-s7e-edytor-siemens](./quick/261229-s7e-edytor-siemens/) |
 | 261229-ghb | Projekty na GitHubie: publikacja, wersje, wysyłanie, pobieranie, łączenie zmian, historia, wizualna porównywarka gałęzi i wersji | 2026-12-29 | — | [261229-ghb-github](./quick/261229-ghb-github/) |
+| 261229-wad | Osiem wad z oceny technicznej: prędkość S7, typ słowa w eksporcie TIA, STL + L#, długie SCL, liczniki poniżej zera, jedna aplikacja, wersja projektu, licencje | 2026-12-29 | – | [261229-wad-osiem-wad](./quick/261229-wad-osiem-wad/) |
+| 261229-ocena-10 | Naprawy po ocenie ekspertów: Modbus, S7, ćwiczenia, okno, dziennik i awarie, zasady administratora, wydania, dokumenty | 2026-12-29 | – | [261229-ocena-10](./quick/261229-ocena-10/) |
 
 ### Roadmap Evolution
 

@@ -15,6 +15,8 @@ import { plc } from "../../shared/stores/plc.svelte";
 import { askDeleteProject } from "../../features/projects/projectActions";
 import { projectFiles } from "../../features/projects/projectFiles.svelte";
 import { command } from "./commands";
+import { zoom } from "../../shared/stores/zoom.svelte";
+import { saveDiagnostics } from "../../features/diagnostics/saveDiagnostics";
 import { shell, type MenuId } from "./shell.svelte";
 
 const RECENT = 8;
@@ -184,6 +186,7 @@ function view(): MenuSection[] {
         run: () => language.set(code),
       })),
     },
+    { title: t("Powiększenie: {0} %", zoom.percent), items: [item("larger"), item("smaller"), item("usual")] },
     {
       title: t("Watch / Force panel"),
       items: [
@@ -268,6 +271,7 @@ function help(): MenuSection[] {
     {
       items: [
         { label: t("About PLC Ladder Simulator"), icon: "info", keys: keymap.hint("help"), run: () => (shell.aboutOpen = true) },
+        { label: t("Zapisz diagnostykę…"), icon: "save", title: t("Dziennik, awarie i dane instalacji w jednym pliku ZIP; bez programów i bez nazwy użytkownika"), run: () => void saveDiagnostics() },
         { label: t("Sprawdź aktualizacje…"), icon: "download", run: () => updates.show(true) },
       ],
     },

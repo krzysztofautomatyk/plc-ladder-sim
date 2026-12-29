@@ -35,7 +35,7 @@ const STOP_LIMIT: Duration = Duration::from_secs(2);
 
 const TEST_LIMIT: Duration = Duration::from_secs(5);
 
-const MAX_VALID_DAYS: i64 = 3650;
+const MAX_VALID_DAYS: i64 = 366;
 
 #[derive(Debug, Serialize)]
 pub struct McpClient {
@@ -280,6 +280,7 @@ impl McpController {
     }
 
     fn try_launch(&self, inner: &mut Inner) -> Result<String, String> {
+        crate::policy::allow(|p| p.mcp)?;
         if let Some(reason) = &inner.broken {
             return Err(reason.clone());
         }

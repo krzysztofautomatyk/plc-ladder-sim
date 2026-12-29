@@ -29,6 +29,8 @@ pub fn body(text: &str, culture: &str) -> Result<Body, String> {
         "ArrayLimitUpperBound",
         "SecondaryType",
         "CyclicTime",
+        "PhaseOffset",
+        "PhaseShift",
     ] {
         let value = object.property(key);
         if !value.is_empty() {

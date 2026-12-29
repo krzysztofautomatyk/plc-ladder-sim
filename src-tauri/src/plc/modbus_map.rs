@@ -173,57 +173,85 @@ impl ResolvedReg {
     }
 }
 
-/// Runtime map with O(1) lookup after compile.
+/// One map as a whole: the rules and what was compiled from them.
+struct Rules {
+    entries: Vec<ModbusMapEntry>,
+    identity_fallback: bool,
+    write_protect_mode: WriteProtectMode,
+    bit_index: HashMap<(ModbusTable, u16), ResolvedBit>,
+    reg_index: HashMap<(ModbusTable, u16), ResolvedReg>,
+}
+
+/// Runtime map with O(1) lookup after compile. The rules are exchanged as a
+/// whole, so nobody meets the mode of one map with the addresses of another.
 pub struct ModbusMap {
-    entries: RwLock<Vec<ModbusMapEntry>>,
-    identity_fallback: RwLock<bool>,
-    write_protect_mode: RwLock<WriteProtectMode>,
-    bit_index: RwLock<HashMap<(ModbusTable, u16), ResolvedBit>>,
-    reg_index: RwLock<HashMap<(ModbusTable, u16), ResolvedReg>>,
+    rules: RwLock<Arc<Rules>>,
 }
 impl ModbusMap {
     pub fn new() -> Arc<Self> {
         let entries = default_map();
         let (bit_index, reg_index) = compile_indices(&entries).expect("default map is valid");
-        Arc::new(Self {
-            entries: RwLock::new(entries),
-            identity_fallback: RwLock::new(true),
-            write_protect_mode: RwLock::new(WriteProtectMode::Strict),
-            bit_index: RwLock::new(bit_index),
-            reg_index: RwLock::new(reg_index),
-        })
+        Arc::new(Self::with(Rules {
+            entries,
+            identity_fallback: true,
+            write_protect_mode: WriteProtectMode::Strict,
+            bit_index,
+            reg_index,
+        }))
+    }
+
+    fn with(rules: Rules) -> Self {
+        Self {
+            rules: RwLock::new(Arc::new(rules)),
+        }
+    }
+
+    fn rules(&self) -> Arc<Rules> {
+        Arc::clone(&self.rules.read())
+    }
+
+    /// The map as it is now. A request answers from one, so that a change of the
+    /// rules cannot fall between two of its addresses.
+    pub fn frozen(&self) -> Self {
+        Self {
+            rules: RwLock::new(self.rules()),
+        }
     }
 
     pub fn snapshot(&self) -> ModbusMapSnapshot {
+        let rules = self.rules();
         ModbusMapSnapshot {
-            entries: self.entries.read().clone(),
-            identity_fallback: *self.identity_fallback.read(),
-            write_protect_mode: *self.write_protect_mode.read(),
+            entries: rules.entries.clone(),
+            identity_fallback: rules.identity_fallback,
+            write_protect_mode: rules.write_protect_mode,
         }
     }
 
     pub fn write_protect_mode(&self) -> WriteProtectMode {
-        *self.write_protect_mode.read()
+        self.rules.read().write_protect_mode
     }
 
     /// Validate and install a new snapshot. On error the previous map is kept.
     pub fn set_all(&self, snap: ModbusMapSnapshot) -> Result<(), String> {
         validate_snapshot(&snap)?;
         let (bit_index, reg_index) = compile_indices(&snap.entries)?;
-        *self.entries.write() = snap.entries;
-        *self.identity_fallback.write() = snap.identity_fallback;
-        *self.write_protect_mode.write() = snap.write_protect_mode;
-        *self.bit_index.write() = bit_index;
-        *self.reg_index.write() = reg_index;
+        *self.rules.write() = Arc::new(Rules {
+            entries: snap.entries,
+            identity_fallback: snap.identity_fallback,
+            write_protect_mode: snap.write_protect_mode,
+            bit_index,
+            reg_index,
+        });
         Ok(())
     }
 
     /// Resolve a Modbus coil / discrete address.
     pub fn resolve_bit(&self, table: ModbusTable, modbus_addr: u16) -> Option<ResolvedBit> {
-        if let Some(r) = self.bit_index.read().get(&(table, modbus_addr)).copied() {
+        let rules = self.rules.read();
+        if let Some(r) = rules.bit_index.get(&(table, modbus_addr)).copied() {
             return Some(r);
         }
-        if *self.identity_fallback.read() {
+        if rules.identity_fallback {
             let area = match table {
                 ModbusTable::Coil => MemArea::Coil,
                 ModbusTable::Discrete => MemArea::Discrete,
@@ -240,10 +268,11 @@ impl ModbusMap {
 
     /// Resolve a Modbus holding / input register address.
     pub fn resolve_reg(&self, table: ModbusTable, modbus_addr: u16) -> Option<ResolvedReg> {
-        if let Some(r) = self.reg_index.read().get(&(table, modbus_addr)).copied() {
+        let rules = self.rules.read();
+        if let Some(r) = rules.reg_index.get(&(table, modbus_addr)).copied() {
             return Some(r);
         }
-        if *self.identity_fallback.read() {
+        if rules.identity_fallback {
             let area = match table {
                 ModbusTable::Holding => MemArea::Holding,
                 ModbusTable::InputReg => MemArea::InputReg,

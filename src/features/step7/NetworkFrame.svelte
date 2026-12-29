@@ -32,7 +32,7 @@
     const blank = text ? !net.text?.trim() : !net.graph?.parts.length;
     if (blank) return session.change(id, { ...emptyNet(language), title: net.title, comment: net.comment, ...(language === "STL" || language === "SCL" ? { graph: undefined } : { text: undefined }) });
     const done = language === "FBD" ? toFbd(net.graph!) : toLad(net.graph!);
-    if ("why" in done) return void (plc.message = t("Sieć zostaje w {0}. {1}", net.language, done.why));
+    if ("why" in done) return void (plc.problem = t("Sieć zostaje w {0}. {1}", net.language, done.why));
     session.change(id, { language, graph: done.graph });
   }
   const languages = $derived.by((): MenuItem[] => {

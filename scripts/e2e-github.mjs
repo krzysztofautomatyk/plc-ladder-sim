@@ -61,8 +61,10 @@ export async function checkGithub(page, check) {
     const [a, b] = [...row.querySelectorAll(".half")].map((half) => half.getBoundingClientRect());
     return Math.abs(a.top - b.top) < 1 && Math.abs(a.height - b.height) < 1 && Math.abs(a.width - b.width) < 1;
   }));
-  const whole = await page.evaluate(() => [...document.querySelectorAll('article.row[data-kind="changed"] .half')].slice(0, 2).every((half) => half.scrollWidth <= half.clientWidth + 1));
-  if (!whole) console.log(await page.evaluate(() => [...document.querySelectorAll("article.row .half")].map((half) => [half.parentElement.dataset.scale, half.clientWidth, half.scrollWidth])));
+  // The scale comes one frame after the row is drawn, so the check waits for it.
+  const whole = await page
+    .waitForFunction(() => [...document.querySelectorAll('article.row[data-kind="changed"] .half')].slice(0, 2).every((half) => half.scrollWidth <= half.clientWidth + 1), null, { timeout: 5000 })
+    .then(() => true, () => false);
   check(whole, "a network is made smaller until all of it fits");
   check(level, "both sides of a network stand level");
   if (process.env.E2E_SHOTS) {

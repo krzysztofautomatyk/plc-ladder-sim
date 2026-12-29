@@ -279,7 +279,7 @@ connections, `503` the app is closing.
 | Requests of one principal | 100 per second |
 | Request body | 256 KiB |
 | Headers, or an idle connection | 5 s |
-| Request after its headers | 10 s |
+| Request after its headers | 120 s, as TIA Portal needs a minute for a large project |
 | Life of a connection | 5 minutes |
 
 ## Audit log

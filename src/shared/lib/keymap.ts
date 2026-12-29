@@ -42,6 +42,9 @@ export const DEFAULTS = {
   replace: mod("F", true),
   reopenTab: mod("T", true),
   shortcuts: mod(","),
+  larger: { mac: ["Meta+=", "Shift+Meta++", "Meta++"], windows: ["Ctrl+=", "Ctrl+Shift++", "Ctrl++"], linux: ["Ctrl+=", "Ctrl+Shift++", "Ctrl++"] },
+  smaller: mod("-"),
+  usual: mod("0"),
 } satisfies Record<string, Record<Os, string[]>>;
 
 export type CommandId = keyof typeof DEFAULTS;

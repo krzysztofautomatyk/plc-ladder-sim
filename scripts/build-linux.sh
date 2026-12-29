@@ -20,7 +20,8 @@ mkdir -p "$work"
 git -C "$repo" -c safe.directory="$repo" archive HEAD | tar -x -C "$work"
 cd "$work"
 rm -rf release-assets
-TAURI_SIGNING_PRIVATE_KEY="$key" node scripts/release.mjs build
+# The commit was checked by the computer that starts this.
+TAURI_SIGNING_PRIVATE_KEY="$key" node scripts/release.mjs build --checked
 
 mkdir -p "$repo/release-assets"
 cp release-assets/* "$repo/release-assets/"

@@ -34,6 +34,8 @@ impl Cpu {
                 let input = on(self, 4);
                 let show = |cpu: &mut Self, t: i64| cpu.write(there(2), e, &V::I(t.min(span)));
                 self.set_bit(at, off(7), input);
+                self.set_bit(at, off(8), matches!(kind, System::Tof | System::Tonr));
+                self.set_bit(at, off(9), matches!(kind, System::Tp | System::Tonr));
                 match kind {
                     System::Ton => {
                         if !input {
@@ -337,6 +339,24 @@ impl Cpu {
     }
 
     /// `RESET_TIMER`: as if it had never run.
+    /// A running timer goes on when the program looks at it, and not only when it
+    /// is called: so says the help of STEP 7 for `Q` and `ET`.
+    pub(super) fn refresh_timer(&mut self, at: Ptr, prog: &Program) {
+        let Some(s) = prog.types.structure(at.ty) else {
+            return;
+        };
+        let on = |name: &str| s.field(name).is_some_and(|f| self.bit(at, f.off));
+        let kind = match (on("_K1"), on("_K2")) {
+            (false, false) => System::Ton,
+            (true, false) => System::Tof,
+            (false, true) => System::Tp,
+            (true, true) => System::Tonr,
+        };
+        if on("_RU") {
+            self.system(kind, at, prog);
+        }
+    }
+
     pub(super) fn reset_timer(&mut self, at: Ptr, prog: &Program) {
         let Some(s) = prog.types.structure(at.ty) else {
             return;

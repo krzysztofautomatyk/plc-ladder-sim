@@ -49,6 +49,8 @@ impl Updates {
         &self,
         app: &AppHandle<R>,
     ) -> Result<Option<UpdateInfo>, String> {
+        // Without it nothing is found, so nothing can be downloaded or installed either.
+        crate::policy::allow(|p| p.updates)?;
         // On Windows the installer ends this process from inside the plugin.
         let exiting = app.clone();
         let found = app

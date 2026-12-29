@@ -27,6 +27,12 @@ export function readCounterCv(mem: MemorySnapshot | null | undefined, counterInd
   return mem.holding_registers[COUNTER_HR_BASE + 2 * counterIndex] ?? 0;
 }
 
+/** CV as a number: a counter whose preset fits an INT also counts below zero, and its register has only the bits. */
+export function readCount(mem: MemorySnapshot | null | undefined, counterIndex: number, preset: number): number {
+  const bits = readCounterCv(mem, counterIndex);
+  return preset <= 32767 && bits > 32767 ? bits - 65536 : bits;
+}
+
 export function readCounterQ(mem: MemorySnapshot | null | undefined, counterIndex: number): boolean {
   if (!mem) return false;
   if (mem.counter_q && counterIndex < mem.counter_q.length) {

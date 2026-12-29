@@ -32,6 +32,21 @@ function texts(folder) {
     .filter((text) => text.length > 50);
 }
 
+/** Crates that carry the source of a library with terms of its own, which the crate does not name in its licence. */
+const INSIDE = {
+  "libgit2-sys": {
+    license: "MIT OR Apache-2.0, libgit2: GPL-2.0 WITH linking exception",
+    files: ["libgit2/COPYING", "libgit2/deps/llhttp/LICENSE-MIT", "libgit2/deps/pcre2/LICENCE.md"],
+  },
+  "libz-sys": { files: ["src/zlib/LICENSE"] },
+  ring: { files: ["third_party/fiat/LICENSE"] },
+};
+
+function inside(name, folder) {
+  // A file that is gone stops the script: then the terms have moved and have to be looked up.
+  return (INSIDE[name]?.files ?? []).map((file) => readFileSync(join(folder, file), "utf8").replaceAll("\r\n", "\n").trim());
+}
+
 function rustPackages() {
   const used = new Set();
   for (const name of TARGETS) {
@@ -52,10 +67,10 @@ function rustPackages() {
     .map((p) => ({
       name: p.name,
       version: p.version,
-      license: p.license ?? "see text",
+      license: INSIDE[p.name]?.license ?? p.license ?? "see text",
       url: p.repository ?? `https://crates.io/crates/${p.name}`,
       authors: p.authors,
-      texts: texts(dirname(p.manifest_path)),
+      texts: [...texts(dirname(p.manifest_path)), ...inside(p.name, dirname(p.manifest_path))],
     }));
 }
 

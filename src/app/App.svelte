@@ -17,6 +17,7 @@
   import { mcp } from "../shared/stores/mcp.svelte";
   import { plc } from "../shared/stores/plc.svelte";
   import { tia } from "../features/tia/tia.svelte";
+  import { zoom } from "../shared/stores/zoom.svelte";
   import { unsaved } from "../shared/stores/unsaved.svelte";
   import { onBeforeUnload, onCloseRequested, onContextMenu, reportUnsaved } from "./dialogs/closeGuard";
   import { autoSaveNow } from "../features/projects/projectActions";
@@ -32,13 +33,15 @@
   import { editorTabs } from "./shell/tabs.svelte";
   import ViewHost from "./shell/ViewHost.svelte";
   import WatchDock from "./shell/WatchDock.svelte";
+  import { tellStartNotices } from "./startNotices";
   import Welcome from "./shell/Welcome.svelte";
 
   const AUTO_SAVE_MS = 15_000;
 
   onMount(() => {
+    zoom.restore();
     void projectFiles.load();
-    void plc.init();
+    void plc.init().then(tellStartNotices);
     plc.watchAudit();
     plc.watchModbus();
     const stops = [mcp.watch(), tia.watch(), updates.start(), () => plc.destroy()];

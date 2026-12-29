@@ -97,7 +97,7 @@ class Sessions {
   private async send(draft: BlockDraft): Promise<EditedBlock | null> {
     const res = await api.tiaEdit(mirror.id, draft);
     if (res.ok && res.data) return res.data;
-    plc.message = said(res.error);
+    plc.problem = said(res.error);
     return null;
   }
 
@@ -122,7 +122,7 @@ class Sessions {
       if (!session.dirty) return true;
       const item = this.itemOf(session);
       if (!item) {
-        plc.message = said(`NO_BLOCK: ${session.name}`);
+        plc.problem = said(`NO_BLOCK: ${session.name}`);
         return false;
       }
       const { body } = session;
@@ -177,7 +177,7 @@ class Sessions {
   revert(item: MirrorItem): Promise<void> {
     return this.queue(async () => {
       const res = await api.tiaRevert(mirror.id, item.id);
-      if (!res.ok || !res.data) return void (plc.message = said(res.error));
+      if (!res.ok || !res.data) return void (plc.problem = said(res.error));
       this.discard(item);
       await this.take(res.data);
     });

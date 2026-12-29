@@ -5,8 +5,11 @@
   import Icon from "../../shared/components/Icon.svelte";
   import { askNewProject } from "../../features/projects/newProject.svelte";
   import { openExample } from "../../features/sim7/example";
+  import { exercises, EXERCISES, said } from "../../features/exercises/exercises.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { shell } from "./shell.svelte";
+
+  const next = $derived(EXERCISES.find((e) => !exercises.passed.includes(e.id)) ?? EXERCISES[0]!);
 </script>
 
 <div class="welcome">
@@ -16,10 +19,13 @@
     {t("No project is open. Choose a favorite project in the Project Navigator, open a")}
     <code>.plcproj</code> {t("file, or create a new project.")}
   </p>
-  <Button kind="primary" onclick={() => askNewProject()}>
-    <Icon name="file-plus" size={16} /> {t("New Project")}
+  <Button kind="primary" onclick={() => void exercises.open(next)}>
+    <Icon name="play" size={16} />
+    {exercises.passed.length ? t("Następne ćwiczenie: {0}", said(next.title)) : t("Zacznij od pierwszego ćwiczenia: {0}", said(next.title))}
   </Button>
+  <p class="how">{t("Zadanie, pusty program i przycisk, który sprawdza rozwiązanie. Zajmuje kilka minut.")}</p>
   <div class="learn">
+    <Button onclick={() => askNewProject()}><Icon name="file-plus" size={16} /> {t("New Project")}</Button>
     <Button onclick={() => plc.setView("github")}><Icon name="github" size={16} /> {t("Otwórz z GitHuba…")}</Button>
     <Button onclick={() => (shell.exercisesOpen = true)}><Icon name="check" size={16} /> {t("Ćwiczenia…")}</Button>
     <Button title={t("Nowy projekt z gotowym programem S7-1500, instalacją i wizualizacją")} onclick={() => void openExample()}>
@@ -64,6 +70,10 @@
     max-width: 480px;
     font-size: 14px;
     line-height: 1.5;
+  }
+  .welcome .how {
+    margin: 6px 0 16px;
+    font-size: 13px;
   }
   .learn {
     display: flex;

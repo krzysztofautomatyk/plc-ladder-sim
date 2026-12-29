@@ -13,7 +13,7 @@
   import { updates } from "../../features/updates/updates.svelte";
   import ContextMenu from "../../shared/components/ContextMenu.svelte";
   import DialogHost from "../../shared/components/DialogHost.svelte";
-  import Icon from "../../shared/components/Icon.svelte";
+  import { messages } from "../../shared/stores/messages.svelte";
   import { formats } from "../../shared/stores/formats.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { unsaved } from "../../shared/stores/unsaved.svelte";
@@ -25,6 +25,8 @@
   import UnsavedChangesDialog from "../dialogs/UnsavedChangesDialog.svelte";
   import { quitApplication } from "../dialogs/closeGuard";
   import { newProject } from "../../features/projects/newProject.svelte";
+  import MessageList from "./MessageList.svelte";
+  import MessageToast from "./MessageToast.svelte";
   import { shell } from "./shell.svelte";
 
   function take(e: Event, use: (file: File) => Promise<unknown>) {
@@ -41,14 +43,8 @@
 </script>
 
 {#if formats.menu}<ContextMenu {...formats.menu} onClose={() => (formats.menu = null)} />{/if}
-{#if plc.message}
-  <div class="toast-message" role="status" title={plc.message}>
-    <span>{plc.message}</span>
-    <button type="button" title={t("Dismiss message")} aria-label={t("Dismiss message")} onclick={() => (plc.message = "")}>
-      <Icon name="x" size={12} />
-    </button>
-  </div>
-{/if}
+<MessageToast />
+{#if messages.open}<MessageList />{/if}
 
 <input
   bind:this={shell.blockInput}

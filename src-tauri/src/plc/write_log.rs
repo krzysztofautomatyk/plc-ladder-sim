@@ -37,6 +37,8 @@ pub enum Kind {
     Protected,
     /// Refused: an address without a rule, or outside the PLC memory.
     Unmapped,
+    /// Refused: no values, or more than the protocol allows in one request.
+    Quantity,
     /// Refused: a write function that the server does not support.
     Unsupported,
     /// Values left out of an acknowledged request (Silent drop mode).
@@ -51,6 +53,7 @@ impl Kind {
             Self::WriteDisabled => Some("write_disabled"),
             Self::Protected => Some("protected"),
             Self::Unmapped => Some("unmapped"),
+            Self::Quantity => Some("quantity"),
             Self::Unsupported => Some("unsupported"),
             Self::SilentDrop => Some("silent_drop"),
         }

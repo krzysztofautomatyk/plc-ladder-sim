@@ -6,6 +6,7 @@ mod mapping;
 mod order;
 mod outputs;
 mod recorded;
+mod soak;
 mod water_tank;
 mod writes;
 

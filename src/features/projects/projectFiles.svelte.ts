@@ -38,7 +38,7 @@ class ProjectFiles {
   async open(path: string | null = null): Promise<boolean> {
     const res = await api.openProjectFile(path);
     if (!res.ok) {
-      plc.message = t("Nie udało się otworzyć pliku: {0}", res.error);
+      plc.problem = t("Nie udało się otworzyć pliku: {0}", res.error);
       await this.load();
       return false;
     }
@@ -56,9 +56,9 @@ class ProjectFiles {
     }
     const opened = await plc.importProjectJson(json, true);
     if (opened) {
-      plc.message = problem
-        ? t("Otwarto {0}, ale bez importu z TIA Portal: {1}. Import zostaje w pliku.", fileName(from), problem)
-        : t("Otwarto {0}", fileName(from));
+      const name = fileName(from);
+      if (problem) plc.problem = t("Otwarto {0}, ale bez importu z TIA Portal: {1}. Import zostaje w pliku.", name, problem);
+      else plc.message = t("Otwarto {0}", name);
     }
     await this.load();
     return opened;

@@ -66,7 +66,7 @@
     const reason = ladder.commitInline(text);
     if (!reason) return;
     ladder.cancelInline();
-    plc.message = t("Nie zmieniono wartości. {0}", reason);
+    plc.problem = t("Nie zmieniono wartości. {0}", reason);
   }
 </script>
 

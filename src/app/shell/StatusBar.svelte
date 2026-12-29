@@ -4,6 +4,7 @@
   import Icon from "../../shared/components/Icon.svelte";
   import NumberInput from "../../shared/components/NumberInput.svelte";
   import { t } from "../../shared/i18n/index.svelte";
+  import { messages } from "../../shared/stores/messages.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { github } from "../../features/github/github.svelte";
   import { projectFiles } from "../../features/projects/projectFiles.svelte";
@@ -74,18 +75,31 @@
       <Icon name="check" size={12} /> {savedLabel}
     {/if}
   </span>
+  <button
+    type="button"
+    class="status-item status-messages"
+    aria-expanded={messages.open}
+    title={t("Komunikaty tej sesji")}
+    aria-label={messages.unread ? t("Problemy: {0}", messages.unread) : t("Komunikaty")}
+    onclick={() => messages.toggle()}
+  >
+    <Icon name={messages.unread ? "warning" : "info"} size={12} />
+    {#if messages.unread}{messages.unread}{/if} <span class="status-label">{messages.unread ? t("Problemy") : t("Komunikaty")}</span>
+  </button>
   <span class="status-item clock">{clockText(clockNow)}</span>
 </footer>
 
 <style>
-  .status-link {
+  .status-link,
+  .status-messages {
     border: 0;
     background: none;
     font: inherit;
     color: inherit;
     cursor: pointer;
   }
-  .status-link:hover {
+  .status-link:hover,
+  .status-messages:hover {
     text-decoration: underline;
   }
 </style>

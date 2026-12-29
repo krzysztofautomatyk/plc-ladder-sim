@@ -14,7 +14,7 @@ import {
 export async function saveAsTemplate(): Promise<LadderTemplate | null> {
   const rungs = ladder.sourceNetworks();
   if (rungs.length === 0) {
-    plc.message = t("Najpierw zaznacz sieć do zapisania.");
+    plc.problem = t("Najpierw zaznacz sieć do zapisania.");
     return null;
   }
   const labels = ladder.labelsOf(rungs);
@@ -33,7 +33,7 @@ export async function saveAsTemplate(): Promise<LadderTemplate | null> {
   if (name === null) return null;
   const template = makeTemplate(newId("tpl"), name, rungs, labels, plc.symbols);
   const error = await plc.saveTemplates([...plc.templates, template]);
-  plc.message = error ? t("Nie zapisano gotowej sieci: {0}", error) : t("Zapisano gotową sieć: {0}", name);
+  plc.tell(error ? t("Nie zapisano gotowej sieci: {0}", error) : t("Zapisano gotową sieć: {0}", name), !!error);
   return error ? null : template;
 }
 
@@ -46,6 +46,6 @@ export async function deleteTemplate(template: LadderTemplate): Promise<boolean>
   });
   if (!yes) return false;
   const error = await plc.saveTemplates(plc.templates.filter((t) => t.id !== template.id));
-  plc.message = error ? t("Nie usunięto: {0}", error) : t("Usunięto gotową sieć: {0}", template.name);
+  plc.tell(error ? t("Nie usunięto: {0}", error) : t("Usunięto gotową sieć: {0}", template.name), !!error);
   return !error;
 }

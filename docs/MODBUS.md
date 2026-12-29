@@ -103,10 +103,20 @@ that ends in an exception leaves PLC memory unchanged:
 - **Silent drop** skips only the write-protected targets and writes the others. An
   unmapped or out-of-range address still rejects the whole request (`0x02`).
 
-This is not a snapshot against the scan: the scan can run between two writes of
-an accepted request.
+A request is also **one step between two scans**, for reads and writes alike. A
+value over several registers is therefore never half old and half new, neither for
+the client nor for the program, and all addresses of a request use the same map.
+Two requests are two steps: a scan can run between them.
 
-Reads always succeed for mapped (or identity-fallback) addresses.
+Reads always succeed for mapped (or identity-fallback) addresses. A request that
+runs past address 65535 gets `0x02`. A write of no values, or of more than 1968
+coils or 123 registers, gets `0x03`.
+
+### Clients
+
+The server takes 32 clients at the same time and closes the connection of one more
+at once (it is named in the **Logs** view). A client that sends nothing for
+15 minutes is disconnected, so that a lost network does not hold a place for good.
 
 ### Forcing Q after STOP or FAULT
 
@@ -190,6 +200,7 @@ have passed since its last entry with nothing to count.
 | `write_disabled` | **Allow SCADA writes** is off | exception `0x04` |
 | `protected` | the rule is write-protected, **Strict** mode | exception `0x02` |
 | `unmapped` | the address has no rule, or is outside the PLC memory | exception `0x02` |
+| `quantity` | it has no values, or more than one request may have | exception `0x03` |
 | `unsupported` | FC21, FC22 or FC23 | exception `0x01` |
 | `silent_drop` | the rule is write-protected, **Silent drop** mode | no exception |
 
@@ -200,8 +211,6 @@ both as a write and as `silent_drop`.
 **What is not recorded:**
 
 - reads;
-- a write request with no values, such as FC16 with quantity 0, while writes are
-  allowed;
 - other functions that the server does not support, such as diagnostics;
 - a [malformed frame](#malformed-frames), which the server cannot decode: the
   connection closes and the reason goes to the **Logs** view only.

@@ -57,7 +57,7 @@
   }
   async function saveFile() {
     const res = await api.saveTextFile(`${draft.id}.svg`, draft.svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" '));
-    if (!res.ok) plc.message = t("Nie zapisano: {0}", res.error);
+    if (!res.ok) plc.problem = t("Nie zapisano: {0}", res.error);
   }
   function save() {
     if (source !== null) {

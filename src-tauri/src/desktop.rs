@@ -73,7 +73,7 @@ pub fn open_link(link: ProjectLink) -> Result<(), String> {
 /// Shows a page in the browser. Only for an address that the application has made itself.
 pub fn open_page(address: &str) -> Result<(), String> {
     let mut command = if cfg!(windows) {
-        let mut command = Command::new("rundll32");
+        let mut command = Command::new(windows_program(r"System32\rundll32.exe"));
         command.args(["url.dll,FileProtocolHandler", address]);
         command
     } else {
@@ -86,6 +86,12 @@ pub fn open_page(address: &str) -> Result<(), String> {
         command
     };
     run(&mut command)
+}
+
+/// By its whole path: a bare name would first be looked for beside this application.
+fn windows_program(path: &str) -> PathBuf {
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    PathBuf::from(root).join(path)
 }
 
 fn run(command: &mut Command) -> Result<(), String> {
@@ -205,7 +211,7 @@ pub fn show_path(path: &Path) -> Result<(), String> {
 pub fn open_path(path: &Path) -> Result<(), String> {
     let mut command = if cfg!(windows) {
         // Not `cmd /c start`: that would read `&` in a name as a command.
-        Command::new("explorer")
+        Command::new(windows_program("explorer.exe"))
     } else if cfg!(target_os = "macos") {
         Command::new("open")
     } else {
@@ -225,7 +231,7 @@ pub fn show(last: &LastSaved) -> Result<(), String> {
 #[cfg(windows)]
 fn show_command(path: &Path) -> Command {
     use std::os::windows::process::CommandExt;
-    let mut command = Command::new("explorer");
+    let mut command = Command::new(windows_program("explorer.exe"));
     // Explorer wants the quotes around the path only. A file name has none.
     command.raw_arg(format!("/select,\"{}\"", path.display()));
     command

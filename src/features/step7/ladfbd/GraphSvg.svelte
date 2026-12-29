@@ -160,7 +160,7 @@
   /* As TIA Portal shows a program that runs. */
   .wire.hot {
     stroke: var(--wire-hot);
-    stroke-width: 2.2;
+    stroke-width: 2.8;
   }
   .wire.cold {
     stroke: var(--accent);

@@ -36,7 +36,7 @@ export class Services extends Values {
     if (!res.ok || !res.data || this.modbus !== before) return;
     const problem = res.data.last_error;
     if (problem && problem !== before.last_error) {
-      this.message = t("Modbus: {0}", problem);
+      this.problem = t("Modbus: {0}", problem);
     } else if (!problem && this.message === `Modbus: ${before.last_error}`) {
       this.message = t("Modbus: accepting connections again");
     }
@@ -64,7 +64,7 @@ export class Services extends Values {
       this.message = t("PLC tags saved ({0})", this.symbols.length);
       return null;
     }
-    this.message = res.error ?? t("save symbols failed");
+    this.problem = res.error ?? t("save symbols failed");
     return res.error ?? t("save symbols failed");
   }
 
@@ -102,7 +102,7 @@ export class Services extends Values {
       this.message = t("Memory allocation saved");
       return null;
     }
-    this.message = res.error ?? t("save memory allocation failed");
+    this.problem = res.error ?? t("save memory allocation failed");
     return res.error ?? t("save failed");
   }
 
@@ -114,7 +114,7 @@ export class Services extends Values {
       return null;
     }
     const error = res.error ?? t("Modbus start failed");
-    this.message = error;
+    this.problem = error;
     await this.refreshModbus();
     return error;
   }
@@ -133,7 +133,7 @@ export class Services extends Values {
       this.modbus = res.data;
       this.message = t("Modbus port → {0}", port);
     } else {
-      this.message = res.error ?? t("set port failed");
+      this.problem = res.error ?? t("set port failed");
       await this.refreshModbus();
     }
   }
@@ -146,7 +146,7 @@ export class Services extends Values {
       return null;
     }
     const error = res.error ?? t("set Modbus write mode failed");
-    this.message = error;
+    this.problem = error;
     await this.refreshModbus();
     return error;
   }
@@ -158,7 +158,7 @@ export class Services extends Values {
       this.message = t("Modbus map saved ({0} entries)", res.data.entries.length);
       return null;
     }
-    this.message = res.error ?? t("save map failed");
+    this.problem = res.error ?? t("save map failed");
     return res.error ?? t("save map failed");
   }
 

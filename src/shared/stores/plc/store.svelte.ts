@@ -25,7 +25,8 @@ export class PlcStore extends Workspace {
       const problem = this.restoreProblem;
       await this.installWaterTank();
       await this.seedWorkspaceCatalog();
-      if (problem) this.message = problem;
+      if (problem) this.problem = problem;
+      else this.greet();
     } else if (this.projects.length === 0) {
       this.ensureCatalogHasCurrent();
     }
@@ -39,7 +40,7 @@ export class PlcStore extends Workspace {
     await this.refreshForces();
 
     onListenFailure((event, error) => {
-      this.message = t("Okno nie odbiera zdarzeń symulatora ({0}): {1}. Wartości na ekranie mogą być stare.", event, error);
+      this.problem = t("Okno nie odbiera zdarzeń symulatora ({0}): {1}. Wartości na ekranie mogą być stare.", event, error);
     });
     this.unsubs.push(
       await listenScanTick((payload) => {
@@ -56,7 +57,7 @@ export class PlcStore extends Workspace {
       await listenFault((payload) => {
         const t = payload as ScanTickEvent;
         this.applyScanEvent(t);
-        this.message = faultText(t.fault_code, t.fault_message);
+        this.problem = faultText(t.fault_code, t.fault_message);
       })
     );
 

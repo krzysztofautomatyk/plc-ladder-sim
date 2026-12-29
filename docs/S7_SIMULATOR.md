@@ -26,12 +26,14 @@ także sterować symulacją i zmieniać wartości startowe ([INDUSTRIAL_MCP.md](
 ## Co jest wykonywane
 
 - Języki: LAD, FBD, SCL, STL i GRAPH; bloki OB, FB, FC z multiinstancjami, DB, typy PLC, tablice, wycinki (`%X0`).
-- OB startowe, cykliczne i `ProgramCycle`. Bez `CyclicTime` w imporcie okres OB30-OB38 jest domyślny dla numeru.
-- Timery i liczniki IEC, timery S5, zbocza, matematyka, konwersje, teksty, czas, kopiowanie bloków, Serialize.
+- OB startowe, cykliczne i `ProgramCycle`. OB cykliczny rusza pierwszy raz po swoim okresie i przesunięciu fazy. Bez `CyclicTime` w imporcie okres OB30-OB38 jest domyślny dla numeru.
+- Timery i liczniki IEC (`Q` i `ET` odświeżają się także przy odczycie, nie tylko przy wywołaniu), timery S5, zbocza, matematyka, konwersje, teksty, czas, kopiowanie bloków, Serialize.
 - GRAPH: tryby automatyczny, półautomatyczny (TAP, TOP) i ręczny, zdarzenia akcji, Interlock, Supervision i potwierdzanie.
 - Z Safety: ESTOP1, FDBACK, SFDOOR, EV1oo2DI, TWO_HAND i ACK_GL, w uproszczonej postaci i jako zwykła logika.
 - `DPRD_DAT` i `DPWR_DAT` przenoszą telegramy pod adresami modułów z konfiguracji.
 - Bajt zegarowy i systemowy według ustawień CPU.
+- Przypisanie SCL, które traci zakres albo ułamek (`Int := Real`), wykona się, ale raport zgodności je wymienia:
+  TIA Portal takiego wiersza nie skompiluje.
 
 ## Czego nie ma
 
@@ -42,8 +44,8 @@ także sterować symulacją i zmieniać wartości startowe ([INDUSTRIAL_MCP.md](
 - Pozostałych OB zdarzeń (na przykład OB82, OB83, OB86): sprzęt niczego nie zgłasza. Raport zgodności je wymienia.
 - Bloków, których TIA Portal nie wydało. Wywoływane są z nich tylko te FC bez parametrów, które znają odsyłacze.
 
-Błąd programu, na przykład indeks poza tablicą, zatrzymuje CPU i wyłącza wyjścia. Gdy projekt ma OB121, CPU działa dalej,
-a błąd jest na liście zdarzeń. Pętla bez końca także zatrzymuje CPU.
+Błąd programu, na przykład indeks poza tablicą, zatrzymuje S7-1500 i wyłącza wyjścia. Gdy projekt ma OB121, CPU działa
+dalej, a błąd jest na liście zdarzeń. S7-1200 (`6ES7 21…`) nie ma OB121 i działa dalej zawsze, jak podaje pomoc STEP 7. Pętla bez końca także zatrzymuje CPU.
 
 Co z tego sprawdzono i czym, mówi [COMPATIBILITY.md](COMPATIBILITY.md).
 

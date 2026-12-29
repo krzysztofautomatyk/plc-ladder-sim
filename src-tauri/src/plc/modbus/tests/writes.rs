@@ -210,3 +210,61 @@ fn fc15_applies_across_direct_and_register_to_bit_rules() {
     assert!(memory.get_coil(0).unwrap());
     assert_holdings(&memory, &[(10, 0b1101)]);
 }
+
+#[test]
+fn a_write_of_no_value_or_of_too_many_is_refused() {
+    let (memory, map) = writable(WriteProtectMode::Strict, vec![]);
+    let refused = Err(ExceptionCode::IllegalDataValue);
+    assert_eq!(fc15(&memory, &map, 0, &[]), refused);
+    assert_eq!(fc15(&memory, &map, 0, &[true; 1969]), refused);
+    assert_eq!(fc16(&memory, &map, 0, &[]), refused);
+    assert_eq!(fc16(&memory, &map, 0, &[1; 124]), refused);
+    assert!(!memory.get_coil(0).unwrap(), "nothing was written");
+}
+
+/// Addresses end at 65535; the last one was once repeated to fill the answer.
+#[test]
+fn a_read_past_the_last_address_is_refused() {
+    let (memory, map) = writable(WriteProtectMode::Strict, vec![hr(u16::MAX, 5, false)]);
+    let read = |qty| {
+        let request = Request::ReadHoldingRegisters(u16::MAX, qty);
+        handle_request(&memory, &map, request)
+    };
+    assert_eq!(read(1), Ok(Response::ReadHoldingRegisters(vec![0])));
+    assert_eq!(read(2), Err(ExceptionCode::IllegalDataAddress));
+}
+
+/// A client writes a value over 100 registers again and again, and reads them
+/// back, while something else holds the gate as a scan does. Neither ever meets
+/// half of a write of the other.
+#[test]
+fn a_request_and_a_scan_never_meet_half_way() {
+    let (memory, map) = writable(
+        WriteProtectMode::Strict,
+        (0..100).map(|i| hr(i, i, false)).collect(),
+    );
+    let all_equal = |values: &[u16]| values.windows(2).all(|pair| pair[0] == pair[1]);
+    std::thread::scope(|scope| {
+        let scan = scope.spawn(|| {
+            for round in 0..2_000u16 {
+                let _scan = memory.scan_gate.lock();
+                let seen: Vec<u16> = (0..100).map(|i| memory.get_holding(i).unwrap()).collect();
+                assert!(all_equal(&seen), "the scan saw half of a write");
+                for i in 0..100 {
+                    memory.set_holding(i, round).unwrap();
+                }
+            }
+        });
+        for round in 0..2_000u16 {
+            fc16(&memory, &map, 0, &[round; 100]).unwrap();
+            let request = Request::ReadHoldingRegisters(0, 100);
+            match handle_request(&memory, &map, request).unwrap() {
+                Response::ReadHoldingRegisters(seen) => {
+                    assert!(all_equal(&seen), "the client saw half of a scan");
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+        scan.join().unwrap();
+    });
+}

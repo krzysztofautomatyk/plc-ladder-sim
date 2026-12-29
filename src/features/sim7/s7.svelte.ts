@@ -77,7 +77,7 @@ class S7Store {
   }
 
   refuse(error: string | null | undefined) {
-    plc.message = errorText(error);
+    plc.problem = errorText(error);
   }
 
   async load() {

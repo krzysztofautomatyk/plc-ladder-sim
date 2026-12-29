@@ -49,7 +49,7 @@ async function send(value: boolean) {
   if (result?.ok) return;
 
   const error = result ? result.error : t("no reply in 1 s");
-  plc.message = t("Unsaved changes not reported, the window may close without asking.{0}", errorDetail(error));
+  plc.problem = t("Unsaved changes not reported, the window may close without asking.{0}", errorDetail(error));
   // A late reply may have put an old value back in Rust.
   if (!result) void reply.then(() => reportUnsaved(unsaved.anyDirty));
 }
@@ -79,7 +79,7 @@ async function discardAndClose() {
   if (res.ok) return;
   discarding = false;
   void reportUnsaved(unsaved.anyDirty);
-  plc.message = t("Window not closed. Close it again.{0}", errorDetail(res.error));
+  plc.problem = t("Window not closed. Close it again.{0}", errorDetail(res.error));
 }
 
 /** Guards a page reload (WebView2 and the browser; WKWebView ignores it). */

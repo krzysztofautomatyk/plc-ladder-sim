@@ -49,7 +49,7 @@
   }
   async function save() {
     const res = await api.saveTextFile(`${plan?.name ?? "instalacja"}.json`, JSON.stringify(plan, null, 2));
-    if (!res.ok) plc.message = t("Nie zapisano: {0}", res.error);
+    if (!res.ok) plc.problem = t("Nie zapisano: {0}", res.error);
   }
   /** A click on a track takes the chosen carrier there. */
   function place(e: MouseEvent & { currentTarget: SVGSVGElement }, track: number, length: number) {

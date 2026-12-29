@@ -21,7 +21,7 @@
 
   async function save() {
     const res = await api.tiaSaveGsd(mirror.id);
-    if (!res.ok) plc.message = t("Nie zapisano plików GSD: {0}", res.error);
+    if (!res.ok) plc.problem = t("Nie zapisano plików GSD: {0}", res.error);
     else if (res.data) plc.message = t("Pliki GSD zapisane w {0}", res.data);
   }
 </script>

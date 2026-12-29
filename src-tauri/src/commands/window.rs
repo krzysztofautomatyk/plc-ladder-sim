@@ -9,6 +9,16 @@ pub fn get_app_info<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> CommandResul
     CommandResult::ok(desktop::app_info(&app))
 }
 
+/// Draws the whole window larger or smaller, in per cent.
+#[tauri::command]
+pub fn set_zoom<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    percent: u32,
+) -> CommandResult<()> {
+    let factor = f64::from(percent.clamp(50, 300)) / 100.0;
+    answer(window.set_zoom(factor).map_err(|e| e.to_string()))
+}
+
 /// Opens a page of the project in the browser. The window names one of a fixed set
 /// and never an address.
 #[tauri::command]

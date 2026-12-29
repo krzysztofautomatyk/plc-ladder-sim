@@ -155,7 +155,7 @@ export class Runtime extends ProgramGraph {
       const error = flattened.errors.join("; ") || t("invalid program graph");
       const text = this.loadErrorText(error);
       this.compileError = { text, rungIds: [] };
-      this.message = text;
+      this.problem = text;
       return { ok: false, error };
     }
     const sent = normalizeProgram(flattened.program);
@@ -169,7 +169,7 @@ export class Runtime extends ProgramGraph {
       this.applyProgramInfo(res.data);
       this.loadedLogic = programsLogic(units);
     } else if (!res.ok) {
-      this.message = this.loadErrorText(res.error);
+      this.problem = this.loadErrorText(res.error);
       this.markCompileError(sent, res.error ?? "", this.message, flattened.rungSource);
     }
     return res;
@@ -196,7 +196,7 @@ export class Runtime extends ProgramGraph {
     this.faultSeen = null;
     const res = await api.start();
     if (!res.ok || !res.data) {
-      this.message = t("Simulation not started. Press RUN again or restart the app.{0}", errorDetail(res.error));
+      this.problem = t("Simulation not started. Press RUN again or restart the app.{0}", errorDetail(res.error));
       return;
     }
     this.status = res.data;
@@ -205,7 +205,7 @@ export class Runtime extends ProgramGraph {
       this.faultSeen ?? (res.data.run_state === "fault" ? res.data : null);
     if (fault) {
       this.applyEngineState(fault);
-      this.message = faultText(fault.fault_code, fault.fault_message);
+      this.problem = faultText(fault.fault_code, fault.fault_message);
     } else {
       this.message = t("Simulation RUN");
     }
@@ -218,12 +218,10 @@ export class Runtime extends ProgramGraph {
       this.applyEngineState(res.data);
       this.activeElements.clear();
       this.activeRungs.clear();
-      this.message =
-        res.data.run_state === "fault"
-          ? faultText(res.data.fault_code, res.data.fault_message)
-          : t("Simulation STOP");
+      if (res.data.run_state === "fault") this.problem = faultText(res.data.fault_code, res.data.fault_message);
+      else this.message = t("Simulation STOP");
     } else {
-      this.message = t("Simulation not stopped. Press STOP again or close the app.{0}", errorDetail(res.error));
+      this.problem = t("Simulation not stopped. Press STOP again or close the app.{0}", errorDetail(res.error));
     }
   }
 
@@ -233,7 +231,7 @@ export class Runtime extends ProgramGraph {
     const res = await api.setCycleMs(ms);
     if (!res.ok) {
       this.cycleMs = previous;
-      this.message = t("Cycle time not changed, still {0} ms.{1}", previous, errorDetail(res.error));
+      this.problem = t("Cycle time not changed, still {0} ms.{1}", previous, errorDetail(res.error));
     } else if (res.data != null) this.cycleMs = res.data;
   }
 
@@ -251,7 +249,7 @@ export class Runtime extends ProgramGraph {
       this.applyEngineState(res.data);
       this.message = t("Process image reset");
     } else {
-      this.message = res.error ?? t("reset failed");
+      this.problem = res.error ?? t("reset failed");
     }
   }
 

@@ -17,10 +17,14 @@
     clippy::arithmetic_side_effects
 )]
 
+use std::future::Future;
 use std::io;
 use std::pin::Pin;
 use std::task::{ready, Context, Poll};
+use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::sync::OwnedSemaphorePermit;
+use tokio::time::{sleep, Instant, Sleep};
 
 /// Transaction id, protocol id and length: the part the length does not count.
 const PREFIX_LEN: usize = 6;
@@ -103,6 +107,10 @@ pub(super) struct FrameGuard<T> {
     checked: usize,
     /// Set for good by the first malformed frame.
     malformed: Option<FrameError>,
+    /// The place of this client among those the server takes, free again with it.
+    _seat: Option<OwnedSemaphorePermit>,
+    /// Ends a client that sends nothing: how long it may, and the clock of it.
+    idle: Option<(Duration, Pin<Box<Sleep>>)>,
 }
 
 impl<T> FrameGuard<T> {
@@ -112,6 +120,19 @@ impl<T> FrameGuard<T> {
             buffer: Vec::new(),
             checked: 0,
             malformed: None,
+            _seat: None,
+            idle: None,
+        }
+    }
+
+    /// The same for one of a limited number of clients, which leaves when nothing
+    /// came from it for `limit`. Without this a client that lost its network, or
+    /// opens connections and forgets them, would hold its place for good.
+    pub(super) fn seated(inner: T, seat: OwnedSemaphorePermit, limit: Duration) -> Self {
+        Self {
+            _seat: Some(seat),
+            idle: Some((limit, Box::pin(sleep(limit)))),
+            ..Self::new(inner)
         }
     }
 
@@ -158,7 +179,20 @@ impl<T: AsyncRead + Unpin> AsyncRead for FrameGuard<T> {
             }
             let mut chunk = [0u8; 1024];
             let mut chunk = ReadBuf::new(&mut chunk);
-            ready!(Pin::new(&mut this.inner).poll_read(cx, &mut chunk))?;
+            match Pin::new(&mut this.inner).poll_read(cx, &mut chunk) {
+                Poll::Ready(read) => read?,
+                Poll::Pending => {
+                    if let Some((_, clock)) = &mut this.idle {
+                        ready!(clock.as_mut().poll(cx));
+                        return Poll::Ready(Err(io::ErrorKind::TimedOut.into()));
+                    }
+                    return Poll::Pending;
+                }
+            }
+            if let Some((limit, clock)) = &mut this.idle {
+                let now = Instant::now();
+                clock.as_mut().reset(now.checked_add(*limit).unwrap_or(now));
+            }
             if chunk.filled().is_empty() {
                 return Poll::Ready(if this.buffer.is_empty() {
                     Ok(())
@@ -303,6 +337,32 @@ mod tests {
         for _ in 0..3 {
             assert!(guard.read(&mut [0u8; 64]).await.is_err());
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_client_is_ended_and_gives_its_place_back() {
+        let seats = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
+        let seat = seats.clone().try_acquire_owned().unwrap();
+        let (mut client, server) = tokio::io::duplex(64);
+        let mut guard = FrameGuard::seated(server, seat, Duration::from_secs(60));
+        let started = Instant::now();
+        let good = frame(&[3, 0, 0, 0, 1]);
+        let talk = async {
+            sleep(Duration::from_secs(50)).await;
+            tokio::io::AsyncWriteExt::write_all(&mut client, &good)
+                .await
+                .unwrap();
+        };
+        let mut out = [0u8; 64];
+        let (read, ()) = tokio::join!(guard.read(&mut out), talk);
+        assert_eq!(read.unwrap(), good.len());
+        let end = guard.read(&mut out).await.unwrap_err();
+        assert_eq!(end.kind(), io::ErrorKind::TimedOut);
+        // Counted from the last frame, not from the connection.
+        assert_eq!(started.elapsed().as_secs(), 110);
+        assert_eq!(seats.available_permits(), 0);
+        drop(guard);
+        assert_eq!(seats.available_permits(), 1);
     }
 
     #[tokio::test]

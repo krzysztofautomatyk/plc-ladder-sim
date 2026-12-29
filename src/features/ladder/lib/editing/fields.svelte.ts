@@ -92,7 +92,7 @@ export class Fields extends Placing {
     if (tags.length === 0) return;
     const error = await symbolDraft.addTags(tags);
     const text = tags.map((t) => `${t.name} = ${t.address_display}`).join(", ");
-    plc.message = error ? t("Nie dodano tagu {0}: {1}", text, error) : t("Dodano tag: {0}", text);
+    plc.tell(error ? t("Nie dodano tagu {0}: {1}", text, error) : t("Dodano tag: {0}", text), !!error);
   }
 
   /** Result of the properties dialog. */

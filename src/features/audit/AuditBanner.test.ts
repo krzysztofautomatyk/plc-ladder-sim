@@ -13,6 +13,7 @@ vi.mock("../../shared/ipc/events", async () => ({
 vi.mock("../../shared/ipc/api", () => ({
   api: {
     getAuditStatus: vi.fn(),
+    getStartNotices: vi.fn(async () => ({ ok: false, error: "not asked here" })),
     getMcpStatus: vi.fn(async () => ({ ok: false, error: "not asked here" })),
     tiaRequests: vi.fn(async () => ({ ok: false, error: "not asked here" })),
   },

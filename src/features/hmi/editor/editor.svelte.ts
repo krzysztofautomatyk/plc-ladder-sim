@@ -68,13 +68,13 @@ class Editor {
     if (this.error) return;
     const text = JSON.stringify(hmi);
     if (bytesOf(text) > MOST.bytes) {
-      plc.message = t("Nie zapisano: wizualizacja miałaby ponad {0} kB. Uprość rysunki symboli.", MOST.bytes / 1024);
+      plc.problem = t("Nie zapisano: wizualizacja miałaby ponad {0} kB. Uprość rysunki symboli.", MOST.bytes / 1024);
       return;
     }
     // What could not be read again must not get into the project.
     const read = parseHmi(text);
     if ("error" in read) {
-      plc.message = t("Nie zapisano zmiany: {0}", read.error);
+      plc.problem = t("Nie zapisano zmiany: {0}", read.error);
       return;
     }
     void scene.set({ plant: scene.texts.plant, hmi: text }, kind);

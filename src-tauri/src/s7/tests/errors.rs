@@ -61,7 +61,12 @@ fn a_loop_without_an_end_and_a_block_that_calls_itself_stop_it() {
         .db("D", "a Int")
         .main("WHILE TRUE DO \"D\".a := 1; END_WHILE;")
         .cpu();
+    let since = std::time::Instant::now();
     assert!(!cpu.scan());
+    // Steps are counted and not milliseconds, so that a test gives the same result on every
+    // computer. The window must still come back soon.
+    println!("stopped after {:?}", since.elapsed());
+    assert!(since.elapsed().as_secs() < 30);
     assert_eq!(cpu.events.back().unwrap().kind, "time");
     let mut cpu = Made::new()
         .scl("FC", "Again", &[], "\"Again\"();")
@@ -110,8 +115,8 @@ fn an_error_runs_its_organization_block_and_interrupts_keep_their_time() {
     cpu.cycle = 250;
     scans(&mut cpu, 3);
     let all = ["errors", "after", "seen", "fast"].map(|n| get(&cpu, &format!("\"D\".{n}")));
-    // At 0, 250 and 500 ms: one, two and three starts of 100 ms each.
-    assert_eq!(all, ["3", "3", "FALSE", "6"]);
+    // At 0, 250 and 500 ms: none, two and three starts of 100 ms each.
+    assert_eq!(all, ["3", "3", "FALSE", "5"]);
     assert_eq!(
         get(&cpu, "%I0.0"),
         "TRUE",
@@ -151,5 +156,47 @@ fn a_missing_operand_is_reported_the_same_way() {
     assert!(
         seen.contains(&("pointer", 1)) && seen.contains(&("index", 2)),
         "{seen:?}"
+    );
+}
+
+/// A S7-1200 has no OB121: it writes the error down and goes on.
+#[test]
+fn a_small_cpu_goes_on_after_an_error_of_the_program() {
+    let mut mirror = Made::new()
+        .db("D", "a Array[1..3] of Int; i Int := 4; after Int")
+        .main("\"D\".a[\"D\".i] := 1; \"D\".after += 1;")
+        .mirror();
+    let mut run = |order: &str| {
+        mirror.cpus[0].order = order.into();
+        let program = build(&mirror, &mirror.cpus[0]);
+        let mut cpu = Cpu::new(Arc::new(program), 1_700_000_000_000_000_000, 0);
+        (cpu.scan(), get(&cpu, "\"D\".after"), cpu.events[0].stopped)
+    };
+    assert_eq!(run("6ES7 214-1AG40-0XB0/V4.6"), (true, "1".into(), false));
+    assert_eq!(run("6ES7 511-1AK02-0AB0/V2.9"), (false, "0".into(), true));
+}
+
+/// STEP 7 refuses these without a conversion; here they run, so they are named.
+#[test]
+fn an_assignment_that_loses_something_is_named() {
+    let mirror = Made::new()
+        .db("D", "r Real; l LReal; d DInt; i Int; n Int; w Word; x DWord")
+        .main(
+            "\"D\".i := \"D\".r;\n\"D\".i := \"D\".d;\n\"D\".r := \"D\".l;\n\"D\".d := \"D\".i;\n\"D\".r := \"D\".i;\n\"D\".i := \"D\".n + 1;\n\"D\".i := REAL_TO_INT(\"D\".r);\n\"D\".i := 5;",
+        )
+        .mirror();
+    let program = build(&mirror, &mirror.cpus[0]);
+    let notes: Vec<_> = program
+        .notes
+        .iter()
+        .map(|n| (n.kind.as_str(), n.text.as_str()))
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            ("narrow", "1: Real → Int"),
+            ("narrow", "2: DInt → Int"),
+            ("narrow", "3: LReal → Real")
+        ]
     );
 }

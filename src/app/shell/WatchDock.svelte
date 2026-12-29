@@ -7,6 +7,24 @@
   import { followPointer } from "./followPointer";
 
   let dragging = $state(false);
+  /** On a narrow window the panel would hide the output coils, so it opens above the editor only when it is asked for. */
+  const NARROW = 1200;
+  let windowWidth = $state(NARROW);
+  let peek = $state(false);
+  const narrow = $derived(windowWidth < NARROW);
+  $effect(() => {
+    if (!narrow) peek = false;
+  });
+
+  /** Arrows for the ones who do not use a mouse; Shift goes faster. */
+  function arrows(e: KeyboardEvent, move: (dx: number, dy: number) => void) {
+    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!way || e.target !== e.currentTarget) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const step = e.shiftKey ? 80 : 20;
+    move(way[0]! * step, way[1]! * step);
+  }
 
   function startWatchResize(e: PointerEvent) {
     const width = plc.watchWidth;
@@ -27,9 +45,30 @@
   }
 </script>
 
-{#if plc.watchDock === "docked"}
+<svelte:window bind:innerWidth={windowWidth} />
+
+{#if plc.watchDock === "docked" && narrow}
+  <button
+    type="button"
+    class="watch-strip"
+    aria-expanded={peek}
+    title={peek ? t("Hide Watch / Force panel") : t("Watch / Force panel")}
+    onclick={() => (peek = !peek)}
+  >
+    <Icon name="eye" size={16} /> <span>{t("Watch / Force")}</span>
+  </button>
+{/if}
+
+{#if plc.watchDock === "docked" && (!narrow || peek)}
+  {#if !narrow}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
     class="watch-col-resizer"
+    tabindex="0"
+    aria-valuenow={plc.watchWidth}
+    aria-valuemin={260}
+    aria-valuemax={720}
+    onkeydown={(e) => arrows(e, (dx) => dx && plc.setWatchWidth(plc.watchWidth - dx))}
     class:dragging={dragging}
     role="separator"
     aria-orientation="vertical"
@@ -37,7 +76,8 @@
     title={t("Drag to resize Watch / Force panel")}
     onpointerdown={startWatchResize}
   ></div>
-  <aside class="watch-dock" style="width:{plc.watchWidth}px" aria-label={t("Watch / Force panel")}>
+  {/if}
+  <aside class="watch-dock" class:above={narrow} style="width:{plc.watchWidth}px" aria-label={t("Watch / Force panel")}>
     <div class="watch-dock-header">
       <span class="watch-dock-title">{t("Watch / Force")}</span>
       <button
@@ -54,7 +94,7 @@
         class="icon-btn"
         title={t("Hide Watch / Force panel")}
         aria-label={t("Hide Watch / Force panel")}
-        onclick={() => plc.setWatchDock("hidden")}
+        onclick={() => (narrow ? (peek = false) : plc.setWatchDock("hidden"))}
       >
         <Icon name="x" size={16} />
       </button>
@@ -74,8 +114,10 @@
   >
     <div
       class="watch-dock-header"
-      role="group"
+      role="toolbar"
+      tabindex="0"
       aria-label={t("Floating Watch / Force window controls")}
+      onkeydown={(e) => arrows(e, (dx, dy) => plc.setWatchFloating({ x: plc.watchFloating.x + dx, y: plc.watchFloating.y + dy }))}
       onpointerdown={startFloatDrag}
       title={t("Drag to move")}
     >
@@ -102,16 +144,49 @@
     <div class="watch-float-body">
       <WatchForceView />
     </div>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       class="float-resize"
-      role="presentation"
+      role="separator"
+      tabindex="0"
+      aria-valuenow={plc.watchFloating.width}
+      aria-label={t("Rozmiar panelu, strzałki zmieniają szerokość i wysokość")}
       title={t("Drag to resize")}
+      onkeydown={(e) =>
+        arrows(e, (dx, dy) => plc.setWatchFloating({ width: plc.watchFloating.width + dx, height: plc.watchFloating.height + dy }))}
       onpointerdown={startFloatResize}
     ></div>
   </div>
 {/if}
 
 <style>
+  .watch-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 32px;
+    padding: 12px 0;
+    flex-shrink: 0;
+    border: 0;
+    border-left: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--text);
+    font-size: 13px;
+    writing-mode: vertical-rl;
+    cursor: pointer;
+  }
+  .watch-strip:hover {
+    background: var(--accent-soft);
+  }
+  .watch-dock.above {
+    position: absolute;
+    top: 0;
+    right: 32px;
+    bottom: 0;
+    z-index: 400;
+    max-width: calc(100vw - 80px);
+    box-shadow: var(--shadow-md);
+  }
   .watch-dock-body {
     flex: 1;
     min-height: 0;

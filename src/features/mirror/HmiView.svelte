@@ -66,7 +66,7 @@
 
   async function addAlarms() {
     const res = await api.tiaMirrorAlarms(mirror.id, panel?.name ?? "");
-    if (!res.ok) plc.message = t("Nie dodano alarmów: {0}", tiaErrorText(res.error ?? ""));
+    if (!res.ok) plc.problem = t("Nie dodano alarmów: {0}", tiaErrorText(res.error ?? ""));
     else if (res.data) {
       mirror.take(res.data.id, res.data.mirror, { added: [], changed: [], removed: [] });
       mirror.changes = null;

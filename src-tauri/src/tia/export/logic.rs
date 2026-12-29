@@ -268,7 +268,11 @@ impl Exporter<'_> {
                 data_type,
                 ..
             } => {
-                let data_type = self.box_type(*data_type, &[a, b], false);
+                let here = *data_type;
+                let data_type = self.box_type(here, &[a, b], false);
+                if !matches!(op, CmpOp::Eq | CmpOp::Ne) {
+                    self.warn_of_the_sign(here, data_type, &[a, b]);
+                }
                 let name = match op {
                     CmpOp::Eq => "Eq",
                     CmpOp::Ne => "Ne",
@@ -291,7 +295,9 @@ impl Exporter<'_> {
                 data_type,
                 ..
             } => {
-                let data_type = self.box_type(*data_type, &[a, b, dest], true);
+                let here = *data_type;
+                let data_type = self.box_type(here, &[a, b, dest], true);
+                self.warn_of_the_sign(here, data_type, &[a, b, dest]);
                 let card = "<TemplateValue Name=\"Card\" Type=\"Cardinality\">2</TemplateValue>";
                 let (name, card) = match op {
                     MathOp::Add => ("Add", card),

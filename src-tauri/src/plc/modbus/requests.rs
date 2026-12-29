@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// Most coils in one FC15 and registers in one FC16 (Modbus specification 1.1b3).
+const MOST_COILS: usize = 1968;
+const MOST_REGISTERS: usize = 123;
+
 /// What an accepted write request did.
 struct Applied {
     pub(super) written: Vec<Write>,
@@ -29,8 +33,8 @@ impl From<ExceptionCode> for Refused {
     }
 }
 
-/// Modbus address of the value at `offset` in a write request.
-fn write_address(start: u16, offset: usize) -> Result<u16, ExceptionCode> {
+/// Modbus address of the value at `offset` in a request; the table ends at 65535.
+fn address_at(start: u16, offset: usize) -> Result<u16, ExceptionCode> {
     u16::try_from(offset)
         .ok()
         .and_then(|offset| start.checked_add(offset))
@@ -40,9 +44,9 @@ fn write_address(start: u16, offset: usize) -> Result<u16, ExceptionCode> {
 /// Write `values` to consecutive coils from `start` (FC05/15).
 ///
 /// A rejected request changes nothing: every address is resolved and checked
-/// before the first write. This is not a snapshot against the scan, which can
-/// run between two writes of an accepted request. In Silent drop mode,
-/// write-protected targets are skipped. Returns what was written and skipped.
+/// before the first write, and no scan runs between two writes (see
+/// `answer_request`). In Silent drop mode, write-protected targets are skipped.
+/// Returns what was written and skipped.
 fn write_coils(
     memory: &PlcMemory,
     map: &ModbusMap,
@@ -52,7 +56,7 @@ fn write_coils(
     let mut plan = Vec::with_capacity(values.len());
     let mut dropped = Vec::new();
     for (offset, &value) in values.iter().enumerate() {
-        let addr = write_address(start, offset)?;
+        let addr = address_at(start, offset)?;
         let target = resolve_bit(map, ModbusTable::Coil, addr)?;
         if target.write_protected() {
             deny_write(map, "bit", addr)?;
@@ -82,7 +86,7 @@ fn write_holdings(
     let mut plan = Vec::with_capacity(values.len());
     let mut dropped = Vec::new();
     for (offset, &value) in values.iter().enumerate() {
-        let addr = write_address(start, offset)?;
+        let addr = address_at(start, offset)?;
         let target = resolve_reg(map, ModbusTable::Holding, addr)?;
         if target.write_protected() {
             deny_write(map, "reg", addr)?;
@@ -204,7 +208,23 @@ fn write_disabled(function: &'static str, address: u16, quantity: usize) -> Answ
     (Err(ExceptionCode::ServerDeviceFailure), Some(report))
 }
 
+/// Refuses a write of no value, or of more than the protocol allows in a frame.
+fn check_quantity(quantity: usize, most: usize) -> Result<(), Refused> {
+    if (1..=most).contains(&quantity) {
+        return Ok(());
+    }
+    Err(Refused {
+        reason: Kind::Quantity,
+        exception: ExceptionCode::IllegalDataValue,
+    })
+}
+
+/// Answers one request as a whole: with one map, and between two scans. A value
+/// over two registers is therefore never half old and half new, for the client
+/// and for the program alike. A real PLC does the same at its cycle control point.
 pub(super) fn answer_request(memory: &PlcMemory, map: &ModbusMap, req: Request<'static>) -> Answer {
+    let map = &map.frozen();
+    let _between_scans = memory.scan_gate.lock();
     match req {
         Request::WriteSingleCoil(addr, value) => {
             if !memory.allow_modbus_write() {
@@ -233,7 +253,8 @@ pub(super) fn answer_request(memory: &PlcMemory, map: &ModbusMap, req: Request<'
                 return write_disabled("FC15", addr, values.len());
             }
             let qty = values.len() as u16;
-            let result = write_coils(memory, map, addr, &values);
+            let result = check_quantity(values.len(), MOST_COILS)
+                .and_then(|()| write_coils(memory, map, addr, &values));
             let response = Response::WriteMultipleCoils(addr, qty);
             write_answer("FC15", addr, values.len(), result, response)
         }
@@ -247,7 +268,8 @@ pub(super) fn answer_request(memory: &PlcMemory, map: &ModbusMap, req: Request<'
                 return write_disabled("FC16", addr, values.len());
             }
             let qty = values.len() as u16;
-            let result = write_holdings(memory, map, addr, &values);
+            let result = check_quantity(values.len(), MOST_REGISTERS)
+                .and_then(|()| write_holdings(memory, map, addr, &values));
             let response = Response::WriteMultipleRegisters(addr, qty);
             write_answer("FC16", addr, values.len(), result, response)
         }
@@ -285,7 +307,7 @@ fn answer_other(
                     memory,
                     map,
                     ModbusTable::Coil,
-                    addr.saturating_add(i),
+                    address_at(addr, i.into())?,
                 )?);
             }
             Ok(Response::ReadCoils(bits))
@@ -300,7 +322,7 @@ fn answer_other(
                     memory,
                     map,
                     ModbusTable::Discrete,
-                    addr.saturating_add(i),
+                    address_at(addr, i.into())?,
                 )?);
             }
             Ok(Response::ReadDiscreteInputs(bits))
@@ -315,7 +337,7 @@ fn answer_other(
                     memory,
                     map,
                     ModbusTable::Holding,
-                    addr.saturating_add(i),
+                    address_at(addr, i.into())?,
                 )?);
             }
             Ok(Response::ReadHoldingRegisters(regs))
@@ -330,7 +352,7 @@ fn answer_other(
                     memory,
                     map,
                     ModbusTable::InputReg,
-                    addr.saturating_add(i),
+                    address_at(addr, i.into())?,
                 )?);
             }
             Ok(Response::ReadInputRegisters(regs))

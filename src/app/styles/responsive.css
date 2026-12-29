@@ -25,6 +25,9 @@
 }
 
 @media (max-width: 1080px) {
+  .status-item {
+    padding-inline: 6px;
+  }
   .nav-panel {
     width: 200px;
   }

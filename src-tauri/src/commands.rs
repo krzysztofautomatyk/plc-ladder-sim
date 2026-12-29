@@ -35,7 +35,7 @@ use crate::industrial_mcp::{
     Decision, McpCheck, McpController, McpNewClient, McpStatus, Proposal, Role,
 };
 use crate::plc::compiler::{
-    compile, demo_program, export_bytecode, import_bytecode, LadderProgram, MemArea,
+    compile, demo_program, export_bytecode, import_bytecode, is_intact, LadderProgram, MemArea,
 };
 use crate::plc::engine::PlcEngine;
 use crate::plc::memory::{ForceRecord, MemorySnapshot, PlcMemory, PlcRunState};

@@ -292,6 +292,8 @@ export const english: Record<string, string> = {
   "Bloki OB zdarzeń": "Event OBs",
   "Sprzęt w symulatorze nie zgłasza zdarzeń, więc te bloki OB nigdy się nie wykonują.": "The hardware in the simulator reports no events, so these OBs never run.",
   "Instrukcje udawane": "Pretended instructions",
+  "Przypisania bez konwersji": "Assignments without a conversion",
+  "Wartość traci część zakresu albo ułamek. TIA Portal nie skompiluje takiego wiersza bez jawnej konwersji, na przykład REAL_TO_INT.": "The value loses a part of its range or its fraction. TIA Portal does not compile such a line without a written conversion, for example REAL_TO_INT.",
   "Dotyczą sprzętu albo komunikacji. Kończą się od razu, bez błędu i bez danych.": "They concern hardware or communication. They finish at once, without an error and without data.",
   "Stałe sprzętowe": "Hardware constants",
   "Numery sprzętu nadaje TIA Portal. W symulatorze mają wartość 0.": "TIA Portal assigns the hardware numbers. In the simulator they are 0.",

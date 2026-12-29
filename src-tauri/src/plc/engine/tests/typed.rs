@@ -115,9 +115,14 @@ fn ctud_counts_both_ways_and_reset_goes_before_load() {
     rig.scan(&down).scan(&down);
     assert_eq!((rig.word(COUNTER_HR_BASE), rig.q(0)), (1, false));
     rig.scan(&off).scan(&down).scan(&off).scan(&down);
-    assert_eq!(rig.word(COUNTER_HR_BASE), 0, "it stops at 0");
+    let below_zero = -1_i16 as u16;
+    assert_eq!(rig.word(COUNTER_HR_BASE), below_zero, "it goes on below 0");
     rig.scan(&off).scan(&[true, true, false, false]);
-    assert_eq!(rig.word(COUNTER_HR_BASE), 0, "both edges cancel out");
+    assert_eq!(
+        rig.word(COUNTER_HR_BASE),
+        below_zero,
+        "both edges cancel out"
+    );
     rig.scan(&[false, false, false, true]);
     assert_eq!((rig.word(COUNTER_HR_BASE), rig.q(0)), (2, true), "load");
     rig.scan(&[false, false, true, true]);

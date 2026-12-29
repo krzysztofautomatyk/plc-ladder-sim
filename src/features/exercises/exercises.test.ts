@@ -43,6 +43,13 @@ describe("an exercise", () => {
     expect(plc.activeProjectId).toBe(id);
   });
 
+  it("starts with the machine at rest: nobody presses anything and no wire is broken", async () => {
+    await plc.setDiscreteValue(0, true);
+    await plc.setDiscreteValue(1, false);
+    await exercises.open(first!);
+    expect(plc.memory.discrete_inputs.slice(0, 2)).toEqual([false, true]);
+  });
+
   it("shows the solution in another project, which does not count as done", async () => {
     const id = plc.activeProjectId;
     await exercises.open(first!, true);

@@ -300,4 +300,15 @@ describe("watch / force table helpers", () => {
     expect(parseProjectFile("not json").error).toMatch(/JSON/);
     expect(parseProjectFile(JSON.stringify({ tags })).error).toMatch(/program/);
   });
+
+  it("refuses a project of a newer version instead of losing what it does not know", () => {
+    const program = { name: "Nowy", version: "1.0.0", description: "", rungs: [], metadata: {} };
+    const base = { name: "Nowy", program, tags, somethingNew: { kept: true } };
+    const newer = parseProjectFile(JSON.stringify({ ...base, version: 3 }));
+    expect(newer.project).toBeUndefined();
+    expect(newer.error).toMatch(/nowszej wersji/);
+    for (const version of [1, 2, undefined, "2"]) {
+      expect(parseProjectFile(JSON.stringify({ ...base, version })).project?.name).toBe("Nowy");
+    }
+  });
 });

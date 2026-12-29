@@ -46,7 +46,7 @@ const STATE_CHANGING: [&str; 40] = [
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 132] = [
+const OTHER: [&str; 136] = [
     "github_status",
     "github_sign_in",
     "github_sign_in_tool",
@@ -120,6 +120,7 @@ const OTHER: [&str; 132] = [
     "tia_mirror_panels",
     "tia_mirror_alarms",
     "save_workbook",
+    "save_diagnostics",
     "tia_mirror_calls",
     "tia_mirror_uses",
     "tia_pictures",
@@ -160,6 +161,9 @@ const OTHER: [&str; 132] = [
     "test_mcp",
     "get_mcp_proposals",
     "get_app_info",
+    "get_start_notices",
+    "log_window_error",
+    "set_zoom",
     "open_project_link",
     "save_text_file",
     "show_saved_file",

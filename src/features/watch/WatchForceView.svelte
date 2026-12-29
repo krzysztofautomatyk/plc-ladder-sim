@@ -51,7 +51,7 @@
   /** An address inside the allocation, or the name of a tag. */
   const addRule = $derived({
     ...addressRule("any", plc.symbols, plc.memoryConfig),
-    refused: (text: string) => (plc.message = t("Nie ma takiego tagu ani adresu: {0}", text)),
+    refused: (text: string) => (plc.problem = t("Nie ma takiego tagu ani adresu: {0}", text)),
   });
 
   const table = $derived(
@@ -223,10 +223,20 @@
               <div class="wf-col-title" style="width:{w}px">
                 <span title={t("Kolumna {0}", i + 1)}>{i + 1}</span>
                 <span class="wf-w">{t("{0}px", w)}</span>
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
                 <span
                   class="wf-resizer"
                   role="separator"
                   aria-orientation="vertical"
+                  tabindex="0"
+                  aria-valuenow={w}
+                  onkeydown={(e) => {
+                    const step = e.key === "ArrowRight" ? 10 : e.key === "ArrowLeft" ? -10 : 0;
+                    if (!step) return;
+                    e.preventDefault();
+                    const next = resizedColumnWidths([...preferredWidths], fittedContentWidth, i, step)[i];
+                    if (next != null) plc.setWatchColumnWidth(table.id, i, next);
+                  }}
                   aria-label={t("Zmień szerokość kolumny {0}", i + 1)}
                   title={t("Przeciągnij, aby zmienić szerokość kolumny")}
                   onpointerdown={(e) => startResize(e, table.id, i)}

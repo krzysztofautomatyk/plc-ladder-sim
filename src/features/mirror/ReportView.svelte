@@ -52,7 +52,7 @@
       rows: [[t("Co"), t("Szczegóły"), t("Gdzie")], ...g.list.map((p) => [p.text, mirror.tr(p.more), p.places.map(where).join("; ")])],
     }));
     const res = await api.saveWorkbook(`${mirror.index?.name ?? "Projekt"} raport`, sheets);
-    if (!res.ok) plc.message = t("Nie zapisano raportu: {0}", res.error);
+    if (!res.ok) plc.problem = t("Nie zapisano raportu: {0}", res.error);
     else if (res.data) plc.message = t("Raport zapisany: {0}", res.data);
   }
 </script>

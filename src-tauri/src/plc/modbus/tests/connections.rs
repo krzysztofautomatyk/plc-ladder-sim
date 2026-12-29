@@ -91,7 +91,7 @@ async fn counted_server(
 }
 
 /// MBAP header with the right length (txn=1, unit=1) and the PDU.
-fn frame(pdu: &[u8]) -> Vec<u8> {
+pub(super) fn frame(pdu: &[u8]) -> Vec<u8> {
     let [hi, lo] = u16::try_from(pdu.len() + 1).unwrap().to_be_bytes();
     [&[0, 1, 0, 0, hi, lo, 1], pdu].concat()
 }
@@ -258,7 +258,7 @@ async fn valid_frames_get_the_same_replies_joined_or_split() {
             &[0x8F, 4],
             &[0x0F, 0, 0, 0, 9],
         ),
-        (&[0x0F, 0, 0, 0, 0, 0], &[0x8F, 4], &[0x0F, 0, 0, 0, 0]),
+        (&[0x0F, 0, 0, 0, 0, 0], &[0x8F, 4], &[0x8F, 3]),
         (&coils, &[0x8F, 4], &[0x0F, 0x03, 0xE8, 0x07, 0xB0]),
         (&registers, &[0x90, 4], &[0x10, 0, 0, 0, 123]),
         (&read_write, &[0x97, 1], &[0x97, 1]),
@@ -399,4 +399,36 @@ async fn client_gone_before_it_was_accepted_is_no_problem_of_the_server() {
     assert_eq!(*server.problem.lock(), "");
     assert!(!server.task.is_finished(), "the server goes on");
     server.task.abort();
+}
+
+#[tokio::test]
+async fn one_client_too_many_is_refused_until_another_leaves() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let (addr, _memory, _log, _audit, _stop) = counted_server(false).await;
+    let request = frame(&[3, 0, 0, 0, 1]);
+    let mut clients = Vec::new();
+    for _ in 0..MOST_CLIENTS {
+        let mut client = open(addr).await;
+        client.write_all(&request).await.unwrap();
+        let mut reply = [0; 11];
+        client.read_exact(&mut reply).await.unwrap();
+        clients.push(client);
+    }
+    let answered = |mut client: tokio::net::TcpStream| {
+        let request = request.clone();
+        async move {
+            let _ = client.write_all(&request).await;
+            client.read_exact(&mut [0; 11]).await.is_ok()
+        }
+    };
+    assert!(!answered(open(addr).await).await, "no place is left");
+    clients.pop();
+    for _ in 0..100 {
+        if answered(open(addr).await).await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the place of the client that left was not free again");
 }

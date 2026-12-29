@@ -42,7 +42,7 @@ fn stop_during_scan_clears_outputs() {
     // The scan blocks on the program lock: inside the scan, before Q0.
     let program = eng.program.write();
     eng.start(Sink(tx)).unwrap();
-    wait_until(|| eng.scan_gate.is_locked());
+    wait_until(|| eng.memory.scan_gate.is_locked());
 
     let stopper = {
         let eng = Arc::clone(&eng);
@@ -65,7 +65,7 @@ fn stop_during_scan_clears_outputs() {
 fn stop_before_scan_takes_the_gate_writes_no_output() {
     let (mem, eng) = coil_q0_engine();
     let (tx, _rx) = channel();
-    let gate = eng.scan_gate.lock();
+    let gate = eng.memory.scan_gate.lock();
     eng.start(Sink(tx)).unwrap();
     // Lets the scan thread reach the gate; no result is awaited with it.
     std::thread::sleep(Duration::from_millis(50));
@@ -84,7 +84,7 @@ fn stop_before_scan_takes_the_gate_writes_no_output() {
 fn stop_request_alone_prevents_the_next_scan() {
     let (mem, eng) = coil_q0_engine();
     let (tx, _rx) = channel();
-    let gate = eng.scan_gate.lock();
+    let gate = eng.memory.scan_gate.lock();
     eng.start(Sink(tx)).unwrap();
 
     // `stop` has set the flag and is still waiting for the gate.
@@ -108,11 +108,11 @@ fn assert_clears_before_publishing(fault: Option<(u16, String)>, expected: PlcRu
     let leaver = {
         let eng = Arc::clone(&eng);
         std::thread::spawn(move || {
-            let _gate = eng.scan_gate.lock();
+            let _gate = eng.memory.scan_gate.lock();
             eng.leave_run(fault);
         })
     };
-    wait_until(|| eng.scan_gate.is_locked());
+    wait_until(|| eng.memory.scan_gate.is_locked());
     // Only gives a wrong order time to publish; no result is awaited with it.
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(mem.run_state(), PlcRunState::Run);

@@ -81,6 +81,8 @@ impl<'b, 'a> Low<'b, 'a> {
             _ => match x.e {
                 E::Load(place, e) => Ok(E::Addr(place, self.elem_id(e))),
                 E::At(spot, e) => Ok(E::Addr(Box::new(spot.place()), self.elem_id(e))),
+                // The place of the member, not of a copy of it.
+                E::Fun(F::TimerPart, _, mut parts) if parts.len() == 2 => Ok(parts.swap_remove(1)),
                 E::Keep(_, inner) => self.pointer_of(X { e: *inner, t: x.t }),
                 _ => {
                     let e = x.elem().ok_or("a value without a type")?;

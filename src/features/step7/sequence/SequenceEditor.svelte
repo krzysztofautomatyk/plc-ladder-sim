@@ -37,7 +37,7 @@
     requestAnimationFrame(() => pane?.querySelector(`[data-key="${key}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }));
   }
   function run(done: Done) {
-    if ("why" in done) return void (plc.message = done.why);
+    if ("why" in done) return void (plc.problem = done.why);
     session.set(done.body);
     if (done.chosen.length) {
       choose(done.chosen[0]!);

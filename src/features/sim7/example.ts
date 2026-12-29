@@ -16,7 +16,7 @@ export async function openExample(name = exampleName()): Promise<boolean> {
   const spoken = language.current === "en" ? "en" : "pl";
   const res = await api.s7Example(spoken);
   if (!res.ok || !res.data) {
-    plc.message = res.ok ? t("Ten przykład działa tylko w aplikacji na komputerze.") : errorText(res.error);
+    plc.tell(res.ok ? t("Ten przykład działa tylko w aplikacji na komputerze.") : errorText(res.error), true);
     return false;
   }
   const { archived, texts } = res.data;

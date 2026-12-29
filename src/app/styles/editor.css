@@ -177,15 +177,27 @@
   border-left: 3px solid var(--cds-support-info);
   box-shadow: var(--shadow-md);
   font-size: 14px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.4;
   pointer-events: auto;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
 }
+.toast-message.problem {
+  border-left-color: var(--red);
+}
+.toast-text {
+  min-width: 0;
+  max-height: 30vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
 .toast-message button {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
   border: none;
   background: transparent;
   color: var(--text-faint);

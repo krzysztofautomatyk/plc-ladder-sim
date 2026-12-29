@@ -28,7 +28,7 @@ use super::memory::{MemorySnapshot, PlcMemory, PlcRunState};
 #[cfg(test)]
 use super::memory::{COUNTER_HR_BASE, TIMER_HR_BASE};
 use super::trace::Trace;
-use parking_lot::{Mutex, RwLock};
+use parking_lot::RwLock;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -62,12 +62,6 @@ pub struct PlcEngine {
     program: RwLock<Option<CompiledProgram>>,
     running: AtomicBool,
     stop_flag: AtomicBool,
-    /// Held for the whole of a scan and for every exit from RUN, so that no
-    /// scan writes coils after they were cleared. Lock order: `scan_gate`, then
-    /// `program`, then the memory areas. No event is sent while it is held.
-    /// Whoever takes it also marks an update of the image (`begin_update`), so
-    /// that a reader without the gate can tell a finished scan from a running one.
-    scan_gate: Mutex<()>,
     /// Live active element set (last scan)
     last_active: RwLock<HashSet<String>>,
     /// Samples for the time chart. Its lock is taken under `scan_gate`.
@@ -80,7 +74,6 @@ impl PlcEngine {
             program: RwLock::new(None),
             running: AtomicBool::new(false),
             stop_flag: AtomicBool::new(false),
-            scan_gate: Mutex::new(()),
             last_active: RwLock::new(HashSet::new()),
             trace: Trace::default(),
         })
@@ -195,7 +188,7 @@ impl PlcEngine {
                 error!(error = %e, "failed to build engine runtime");
                 {
                     // Through `leave_run`, so an earlier STOP stays a STOP.
-                    let _gate = self.scan_gate.lock();
+                    let _gate = self.memory.scan_gate.lock();
                     let _update = self.memory.begin_update();
                     self.leave_run(Some((100, format!("runtime: {e}"))));
                 }
@@ -212,7 +205,7 @@ impl PlcEngine {
     /// engine again at exactly that moment.
     fn finish_scan_thread(&self, release: impl FnOnce()) {
         {
-            let _gate = self.scan_gate.lock();
+            let _gate = self.memory.scan_gate.lock();
             let _update = self.memory.begin_update();
             self.leave_run(None);
         }
@@ -225,7 +218,7 @@ impl PlcEngine {
         // Set before taking the gate: a loop that overruns its cycle takes the
         // gate again at once and would starve STOP if it could not see this.
         self.stop_flag.store(true, Ordering::SeqCst);
-        let _gate = self.scan_gate.lock();
+        let _gate = self.memory.scan_gate.lock();
         let _update = self.memory.begin_update();
         self.leave_run(None);
     }
@@ -260,7 +253,7 @@ impl PlcEngine {
         counters: &mut HashMap<u16, CounterState>,
         edges: &mut HashMap<String, bool>,
     ) -> ScanStep {
-        let _gate = self.scan_gate.lock();
+        let _gate = self.memory.scan_gate.lock();
         let _update = self.memory.begin_update();
         if self.stop_flag.load(Ordering::SeqCst) || self.memory.run_state() != PlcRunState::Run {
             // `stop` may still be waiting for the gate.

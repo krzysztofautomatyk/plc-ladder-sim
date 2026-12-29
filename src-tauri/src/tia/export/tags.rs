@@ -43,7 +43,7 @@ impl Exporter<'_> {
             };
             list.push(TagOut {
                 name: automatic_name(&a),
-                r#type: if is_bit(area) { "Bool" } else { "Int" },
+                r#type: type_name(self.data_type(&a)),
                 address: format_siemens(&a),
                 comment: String::new(),
                 accessible: true,

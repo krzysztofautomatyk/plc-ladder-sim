@@ -22,7 +22,8 @@ Znaczenie kolumny „Podstawa”:
 | TP | impuls ma zawsze długość `PT`; nowy zaczyna się dopiero po końcu poprzedniego i nowym zboczu | test |
 | CTUD | zbocza `CU` i `CD` w jednym skanie znoszą się; `R` ma pierwszeństwo przed `LD` | test |
 | INT, DINT, REAL | DINT i REAL zajmują dwa rejestry, starsze słowo pierwsze; REAL → INT zaokrągla do parzystej | test |
-| CTU, CTD | `Q` porównuje się w każdym skanie: CTU `CV >= PV`, CTD `CV = 0`, także przed pierwszym `LD` | test |
+| CTU, CTD | `Q` porównuje się w każdym skanie: CTU `CV >= PV`, CTD `CV <= 0`, także przed pierwszym `LD` | test |
+| Zakres liczników | jak INT w S7: od −32 768 do 32 767, także poniżej zera; przy `PV` powyżej 32 767 od 0 do 65 535. Rejestr `CV` ma te same 16 bitów, więc −1 czytane jako WORD to 65 535 | test |
 | Dzielenie przez zero, wynik poza zakresem | CPU przechodzi w FAULT i wyłącza wyjścia; S7-1500 liczy dalej z `ENO` = 0 | test |
 
 ## Symulator S7 (kopia projektu TIA)

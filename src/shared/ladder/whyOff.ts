@@ -27,7 +27,7 @@ import { isRightRailElement } from "./ladderLayout";
 import { numberText, operandText, readNumber } from "./numberTypes";
 import { rungElements } from "./ladderPlace";
 import {
-  readCounterCv,
+  readCount,
   readCounterQ,
   readMemoryBit,
   readTimerEt,
@@ -278,7 +278,7 @@ export function whyOff(id: string, ctx: WhyContext): WhyAnswer | null {
       if (e.type === "rto" && et > 0) return reason(e, t("Odmierzył {0} i czeka na zasilanie.", of), [], true);
       return reason(e, t("Gdy dostanie zasilanie, odliczy {0}.", timeText(e.preset_ms)), [], true);
     }
-    const cv = readCounterCv(memory, e.counter_index);
+    const cv = readCount(memory, e.counter_index, e.preset);
     if (e.type === "ctu") {
       return reason(e, t("Zliczył {0} z {1}. Każde załączenie zasilania przed licznikiem dodaje 1.", cv, e.preset));
     }
@@ -289,7 +289,7 @@ export function whyOff(id: string, ctx: WhyContext): WhyAnswer | null {
         : t("Zliczył {0} z {1}. Każde załączenie zasilania przed licznikiem dodaje 1.", cv, e.preset);
       return reason(e, text, down ? [down] : []);
     }
-    if (cv === 0) {
+    if (cv <= 0) {
       const load = e.load_address;
       return reason(
         e,

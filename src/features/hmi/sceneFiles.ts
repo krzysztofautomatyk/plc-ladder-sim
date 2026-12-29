@@ -13,12 +13,12 @@ export async function exportScene() {
   try {
     text = sceneFile(scene.texts);
   } catch {
-    plc.message = t("Nie zapisano: opis w projekcie nie jest poprawnym plikiem JSON.");
+    plc.problem = t("Nie zapisano: opis w projekcie nie jest poprawnym plikiem JSON.");
     return;
   }
   const name = plc.projectName.replace(/[^\p{L}\d_. -]/gu, "_").trim() || "projekt";
   const res = await api.saveTextFile(`${name}.plcscene.json`, text);
-  if (!res.ok) plc.message = t("Nie zapisano: {0}", res.error);
+  if (!res.ok) plc.problem = t("Nie zapisano: {0}", res.error);
 }
 
 /** What the simulator says against a scene; empty: nothing. The project keeps what it has. */
@@ -29,7 +29,7 @@ export async function unusable(texts: SceneTexts): Promise<string> {
 
 export async function noteImport(file: string, texts: SceneTexts) {
   const res = await api.s7SceneImported(file, texts.plant, texts.hmi);
-  if (!res.ok) plc.message = t("Wczytano, ale bez wpisu w dzienniku: {0}", res.error);
+  if (!res.ok) plc.problem = t("Wczytano, ale bez wpisu w dzienniku: {0}", res.error);
 }
 
 export async function importScene(e: Event & { currentTarget: HTMLInputElement }) {
@@ -38,7 +38,7 @@ export async function importScene(e: Event & { currentTarget: HTMLInputElement }
   if (!file) return;
   const read = readSceneFile(await file.text(), parsePlan);
   if ("error" in read) {
-    plc.message = t("Nie wczytano „{0}”: {1}", file.name, read.error);
+    plc.problem = t("Nie wczytano „{0}”: {1}", file.name, read.error);
     return;
   }
   const own = read.plant ? parsePlan(read.plant) : null;
@@ -46,7 +46,7 @@ export async function importScene(e: Event & { currentTarget: HTMLInputElement }
   if (own && "plan" in own && own.plan.sets?.length) read.plant = JSON.stringify(asProposals(own.plan));
   const wrong = await unusable({ plant: read.plant ?? "", hmi: read.hmi ?? "" });
   if (wrong) {
-    plc.message = t("Nie wczytano „{0}”: {1}", file.name, wrong);
+    plc.problem = t("Nie wczytano „{0}”: {1}", file.name, wrong);
     return;
   }
   const project = plc.activeProjectId;

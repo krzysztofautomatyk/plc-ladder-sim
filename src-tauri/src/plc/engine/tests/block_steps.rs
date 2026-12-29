@@ -424,3 +424,64 @@ fn ctd_is_done_at_zero_even_when_it_was_never_loaded() {
     s.scan(&eng, 20);
     assert!(!mem.get_coil(1).unwrap(), "CV is 3");
 }
+
+/// As the counters of S7: below zero, down to the smallest INT.
+#[test]
+fn ctd_and_ctud_count_below_zero() {
+    let ctd = |preset| LadderElement::Ctd {
+        id: "c".into(),
+        preset,
+        counter_index: 0,
+        done_address: Some(Address::coil(1)),
+        load_address: Some(Address::discrete(1)),
+    };
+    let ctud = |preset| LadderElement::Ctud {
+        id: "c".into(),
+        preset,
+        counter_index: 0,
+        down_address: Some(Address::discrete(2)),
+        reset_address: None,
+        load_address: Some(Address::discrete(1)),
+        done_address: None,
+        zero_address: Some(Address::coil(1)),
+    };
+    // The input that counts down, and the block.
+    for (input, block) in [(0, ctd(3)), (2, ctud(3))] {
+        let (mem, eng) = loaded(vec![no("i0", 0), block]);
+        let mut s = ScanState::default();
+        let mut pulse = |input: u16, times: usize| {
+            for on in [true, false].repeat(times) {
+                mem.set_discrete(input, on).unwrap();
+                s.scan(&eng, 20);
+            }
+            (
+                mem.get_holding(COUNTER_HR_BASE).unwrap() as i16,
+                mem.get_coil(1).unwrap(),
+            )
+        };
+        assert_eq!(pulse(input, 2), (-2, true));
+        // Two that went out unseen are missing when the next one comes in.
+        if input == 2 {
+            assert_eq!(pulse(0, 1), (-1, true));
+        }
+        assert_eq!(pulse(1, 1), (3, false));
+        assert_eq!(pulse(input, 40_000), (i16::MIN, true), "no turn over");
+    }
+}
+
+/// A preset that no INT has makes it a counter without a sign, as CTU_UINT.
+#[test]
+fn a_counter_has_the_range_of_its_preset() {
+    let mut up = CounterState::default();
+    for (preset, top) in [(5, 32_767), (40_000, 65_535)] {
+        for n in 0..140_000 {
+            up.up_and_down(preset, n % 2 == 0, false, false, false);
+        }
+        assert_eq!(up.cv, top, "{preset}");
+    }
+    let mut down = CounterState::default();
+    for n in 0..10 {
+        down.up_and_down(40_000, false, n % 2 == 0, false, false);
+    }
+    assert_eq!(down.cv, 0);
+}

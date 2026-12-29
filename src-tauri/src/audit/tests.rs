@@ -1,6 +1,7 @@
 //! Tests of `audit`.
 
 mod checking;
+mod full;
 mod outages;
 mod writing;
 

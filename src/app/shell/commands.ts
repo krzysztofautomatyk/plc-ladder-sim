@@ -11,6 +11,7 @@ import { t } from "../../shared/i18n/index.svelte";
 import type { CommandId } from "../../shared/lib/keymap";
 import { mcp } from "../../shared/stores/mcp.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
+import { zoom } from "../../shared/stores/zoom.svelte";
 import { editorHistory } from "./history.svelte";
 import { shell } from "./shell.svelte";
 import { editorTabs } from "./tabs.svelte";
@@ -86,6 +87,9 @@ const COMMANDS: Record<CommandId, () => Command> = {
   search: () => ({ name: t("Search usage…"), icon: "search", disabled: !shell.hasProject, run: search }),
   replace: () => ({ name: t("Replace address…"), icon: "swap", disabled: !shell.hasProject || ladder.readOnly || plc.view === "mirror", run: () => ladder.openDialog("replace") }),
   reopenTab: () => ({ name: t("Otwórz ostatnio zamkniętą kartę"), icon: "file", disabled: !editorTabs.canReopen, run: () => editorTabs.reopenLast() }),
+  larger: () => ({ name: t("Powiększ okno"), icon: "plus", disabled: zoom.percent >= 200, run: () => zoom.step(1) }),
+  smaller: () => ({ name: t("Pomniejsz okno"), icon: "minus", disabled: zoom.percent <= 80, run: () => zoom.step(-1) }),
+  usual: () => ({ name: t("Zwykły rozmiar okna"), icon: "monitor", disabled: zoom.percent === 100, run: () => zoom.apply(100) }),
   shortcuts: () => ({ name: t("Skróty klawiszowe…"), icon: "keyboard", run: () => (shell.shortcutsOpen = true) }),
 };
 

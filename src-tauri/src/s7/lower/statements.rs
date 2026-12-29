@@ -17,12 +17,34 @@ impl<'b, 'a> Low<'b, 'a> {
         }
     }
 
+    /// STEP 7 does not compile `Int := Real` or `Int := DInt` without a conversion
+    /// that is written out. Here it runs and loses what does not fit, so it is said.
+    fn narrow(&mut self, path: &Path, value: &Ex, x: &X, line: u32) {
+        let Ok(Target::At(_, ty)) = self.path(path) else {
+            return;
+        };
+        let (T::El(from), Ty::El(to)) = (x.t, self.ty(ty)) else {
+            return;
+        };
+        let to = *to;
+        let number = |e: Elem| e.float() || (e.integer() && !e.pattern());
+        let fraction = from.float() && !to.float();
+        let size = from.float() == to.float() && from.bits() > to.bits();
+        // What STEP 7 takes the result of a calculation for, only STEP 7 knows.
+        let plain = from.float() || matches!(value, Ex::Var(_));
+        if number(from) && number(to) && plain && (fraction || size) {
+            let (from, to) = (from.name(), to.name());
+            self.note("narrow", format!("{line}: {from} → {to}"));
+        }
+    }
+
     pub fn statement(&mut self, st: &St) {
         match st {
             St::Assign(targets, value, at) => self.attempt(at.0, |s| {
                 let x = s.ex(value)?;
                 for path in targets {
                     s.assign(path, x.clone())?;
+                    s.narrow(path, value, &x, at.0);
                 }
                 Ok(())
             }),

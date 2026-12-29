@@ -24,7 +24,7 @@
 
   async function tell(result: Promise<string>) {
     const error = await result;
-    if (error) plc.message = error;
+    if (error) plc.problem = error;
   }
 
   function add() {
@@ -114,7 +114,7 @@
                   of={tag}
                   set={async (change) => {
                     const error = await siemens.setAccess(tag, change);
-                    if (error) plc.message = error;
+                    if (error) plc.problem = error;
                   }}
                 />
             <td><ValueCell value={tag.comment} label={t("{0}: komentarz", tag.name)} accept={(t) => siemens.change(tag, { comment: t })} /></td>

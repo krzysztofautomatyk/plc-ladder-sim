@@ -60,7 +60,7 @@ export class Values extends AuditWatch {
       next[addr] = value;
       this.memory = { ...this.memory, coils: next };
     } else {
-      this.message = t("Q{0} not changed. Click the bit again or restart the app.{1}", addr, errorDetail(res.error));
+      this.problem = t("Q{0} not changed. Click the bit again or restart the app.{1}", addr, errorDetail(res.error));
     }
   }
 
@@ -97,7 +97,7 @@ export class Values extends AuditWatch {
     if (typeof api.setForceValue !== "function") return false;
     const res = await api.setForceValue(area, index, bit, value);
     if (!res.ok) {
-      this.message = t("Wymuszenie nieudane: {0}", res.error ?? t("błąd"));
+      this.problem = t("Wymuszenie nieudane: {0}", res.error ?? t("błąd"));
       return false;
     }
     const rec = res.data ?? { area, index, bit, value };
@@ -121,7 +121,7 @@ export class Values extends AuditWatch {
     if (typeof api.releaseForceValue !== "function") return false;
     const res = await api.releaseForceValue(area, index, bit);
     if (!res.ok) {
-      this.message = t("Nie udało się zwolnić wymuszenia: {0}", res.error ?? t("błąd"));
+      this.problem = t("Nie udało się zwolnić wymuszenia: {0}", res.error ?? t("błąd"));
       return false;
     }
     this.forces = this.forces.filter(
@@ -136,7 +136,7 @@ export class Values extends AuditWatch {
     if (typeof api.releaseAllForces !== "function") return 0;
     const res = await api.releaseAllForces();
     if (!res.ok) {
-      this.message = t("Nie udało się zwolnić wymuszeń: {0}", res.error ?? t("błąd"));
+      this.problem = t("Nie udało się zwolnić wymuszeń: {0}", res.error ?? t("błąd"));
       return 0;
     }
     const removed = res.data ?? this.forces.length;

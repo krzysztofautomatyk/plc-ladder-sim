@@ -49,23 +49,24 @@ fn reads_leave_no_entry() {
 }
 
 #[test]
-fn empty_accepted_write_leaves_no_entry() {
+fn a_write_of_nothing_is_refused_and_recorded() {
     let (controller, _memory, port, audit) = running_server_with_audit();
     let mut client = connect(port).unwrap();
 
     // FC15 and FC16 from address 0 with quantity 0 and no data bytes.
     for function in [0x0F, 0x10] {
         let reply = transact(&mut client, &[function, 0, 0, 0, 0, 0]).unwrap();
-        assert_eq!(reply, [function, 0, 0, 0, 0]);
+        assert_eq!(reply, [function | 0x80, 3]);
     }
-    assert_eq!(entries(&audit), []);
-
-    // They started no series either.
     write_r0(&mut client, 5).unwrap();
     controller.stop();
     assert_eq!(
         entries(&audit),
-        [from_client("MODBUS_WRITE", "FC06 addr=0 R0=5")]
+        [
+            refusal("reason=quantity FC15 addr=0 qty=0"),
+            from_client("MODBUS_WRITE", "FC06 addr=0 R0=5"),
+            refusal_count("reason=quantity requests=1"),
+        ]
     );
 }
 

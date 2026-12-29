@@ -1,5 +1,7 @@
 # Quality Report — Project-Centric IDE Upgrade
 
+> **Historical.** This describes one step of 27 December 2026 and is not kept up to date. What holds now is what `npm run verify` says.
+
 Date: 2026-12-27  
 Workspace: `/Users/krzysztof/Repo/plc-ladder-sim` (uncommitted local changes, not pushed/released)
 

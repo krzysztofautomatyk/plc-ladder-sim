@@ -110,6 +110,9 @@ pub struct Twin {
     pub plant: Option<Plant>,
 }
 
+/// Below this a cycle would last minutes; 0 is no pause at all.
+const SLOWEST: f64 = 0.01;
+
 struct Machine {
     cpu: Cpu,
     mirror: String,
@@ -405,10 +408,10 @@ impl Simulator {
     pub fn settings(&self, cycle_ms: i64, speed: f64) -> Result<Status, String> {
         self.with(|m| {
             m.cpu.cycle = cycle_ms.clamp(1, 1000);
-            m.speed = if speed.is_finite() {
-                speed.clamp(0.0, 100.0)
-            } else {
-                1.0
+            m.speed = match speed {
+                s if !s.is_finite() => 1.0,
+                s if s <= 0.0 => 0.0,
+                s => s.clamp(SLOWEST, 100.0),
             };
             Ok(m.status())
         })
@@ -441,7 +444,11 @@ impl Simulator {
                     return;
                 }
                 let wait = match m.speed {
-                    s if s > 0.0 => Duration::from_secs_f64(m.cpu.cycle as f64 / 1000.0 / s),
+                    s if s > 0.0 => {
+                        // A number without a duration would end the application here.
+                        Duration::try_from_secs_f64(m.cpu.cycle as f64 / 1000.0 / s)
+                            .unwrap_or_default()
+                    }
                     _ => Duration::ZERO,
                 };
                 // The window gets its turn, also when there is no pause.

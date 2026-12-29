@@ -200,7 +200,7 @@ export class Selection {
   }
 
   protected blocked(): boolean {
-    if (this.readOnly) plc.message = t("Tryb symulacji: program jest tylko do odczytu.");
+    if (this.readOnly) plc.problem = t("Tryb symulacji: program jest tylko do odczytu.");
     return this.readOnly;
   }
 

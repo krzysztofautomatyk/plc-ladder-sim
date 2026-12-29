@@ -146,7 +146,8 @@ of the fixed toolbars. Power flow still comes from the backend runtime
 `format: "plcproj"`; `version: 1` files migrate on parse (`parseProjectFile`,
 `projectPrograms.ts`). Current save/export writes v2 with `id`, `programs`,
 `mainProgramId`, Watch tables (including `tagId`), the single Modbus map, tags,
-memory config, seeds and layout.
+memory config, seeds and layout. A project with a higher `version` is refused, because saving
+it would drop what this version does not know; in the workspace it is kept unread.
 
 | Action | Entry points | Notes |
 |--------|--------------|-------|

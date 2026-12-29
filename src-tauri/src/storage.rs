@@ -4,6 +4,8 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use chrono::Utc;
+use parking_lot::Mutex;
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +19,13 @@ const WORKSPACE_FILE: &str = "workspace.json";
 const BACKUPS: &str = "backups";
 const KEPT_BACKUPS: usize = 10;
 const MAX_BYTES: usize = 256 * 1024 * 1024;
+
+/// Files whose backup was read, until the window tells the user.
+static RECOVERED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+pub fn take_recovered() -> Vec<String> {
+    std::mem::take(&mut *RECOVERED.lock()).into_iter().collect()
+}
 
 fn with_ending(path: &Path, ending: &str) -> PathBuf {
     let mut name = path.as_os_str().to_os_string();
@@ -103,7 +112,12 @@ fn read_valid_json(path: &Path) -> Option<String> {
 pub fn load_with_recovery(folder: &Path, name: &str) -> Result<Option<String>, String> {
     let path = folder.join(name);
     let backup = with_ending(&path, ".bak");
-    if let Some(text) = read_valid_json(&path).or_else(|| read_valid_json(&backup)) {
+    if let Some(text) = read_valid_json(&path) {
+        return Ok(Some(text));
+    }
+    if let Some(text) = read_valid_json(&backup) {
+        tracing::warn!(file = %path.display(), "damaged or missing, its backup is used");
+        RECOVERED.lock().insert(name.to_string());
         return Ok(Some(text));
     }
     let damaged = [path, backup].into_iter().find(|p| p.is_file());

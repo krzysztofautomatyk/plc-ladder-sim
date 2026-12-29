@@ -28,7 +28,7 @@ use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, Semaphore};
 use tokio::time::MissedTickBehavior;
 use tokio_modbus::prelude::*;
 use tokio_modbus::server::tcp::{accept_tcp_connection, Server};
@@ -45,6 +45,12 @@ const CLOCK_PERIOD: Duration = Duration::from_secs(1);
 
 /// How long the server waits before it tries to accept again after a failure.
 const ACCEPT_PAUSE: Duration = Duration::from_secs(1);
+
+/// Clients served at the same time. A real S7-1500 has 32 to 128 connections.
+const MOST_CLIENTS: usize = 32;
+
+/// How long a client may send nothing before its connection is closed.
+const IDLE_LIMIT: Duration = Duration::from_secs(15 * 60);
 
 /// How long closing the application waits for a change of the lifecycle.
 const SHUTDOWN_LOCK_LIMIT: Duration = Duration::from_millis(500);

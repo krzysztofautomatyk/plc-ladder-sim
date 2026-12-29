@@ -147,6 +147,12 @@ pub struct Force {
     pub value: V,
 }
 
+/// When the cyclic blocks run for the first time: after their period, not at once.
+fn first_due(program: &Program) -> Vec<i64> {
+    let all = program.cyclic.iter();
+    all.map(|c| c.period_ms.max(1) + c.offset_ms).collect()
+}
+
 pub struct Cpu {
     pub program: Arc<Program>,
     pub mem: Mem,
@@ -218,7 +224,7 @@ impl Cpu {
             clock,
             zone,
             cycle: 10,
-            due: vec![0; program.cyclic.len()],
+            due: first_due(&program),
             begun: false,
             watch: Watch::default(),
             forces: BTreeMap::new(),
@@ -260,7 +266,7 @@ impl Cpu {
         self.marks.clear();
         self.now = 0;
         self.scans = 0;
-        self.due.fill(0);
+        self.due = first_due(&self.program);
         self.begun = false;
         self.halted = false;
         self.watch.ways.clear();
@@ -340,13 +346,15 @@ impl Cpu {
         self.events.push_back(event);
     }
 
-    /// An error of the program: without an organization block for it the CPU stops.
+    /// An error of the program: without an organization block for it a S7-1500 stops.
     #[inline(never)]
     pub(super) fn wrong(&mut self, kind: &str, text: impl Into<String>) -> Ran<V> {
         let Some(ob) = self.program.error_ob else {
-            self.event(kind, text.into(), true);
+            let small = self.program.small;
+            self.event(kind, text.into(), !small);
             self.f.good = false;
-            return Err(Halt);
+            // STEP 7: a S7-1200 has no OB 121 and stays in RUN.
+            return if small { Ok(V::None) } else { Err(Halt) };
         };
         self.event(kind, text.into(), false);
         self.f.good = false;

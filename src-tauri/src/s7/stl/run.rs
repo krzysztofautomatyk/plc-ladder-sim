@@ -166,13 +166,13 @@ impl Stl {
                         v => v.int() as u32,
                     };
                 }
-                Step::Plus(n) => {
+                Step::Plus(n, whole) => {
                     let s = &mut cpu.stl;
-                    if i16::try_from(*n).is_ok() {
+                    if *whole {
+                        s.a1 = s.a1.wrapping_add(*n as u32);
+                    } else {
                         s.a1 =
                             s.a1 & 0xFFFF_0000 | u32::from((s.a1 as u16).wrapping_add(*n as u16));
-                    } else {
-                        s.a1 = s.a1.wrapping_add(*n as u32);
                     }
                 }
                 Step::Compare(op, num) => {

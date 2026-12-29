@@ -81,7 +81,7 @@ fn what_tia_portal_would_not_take_is_an_error() {
     for (logic, part) in [
         ("%MW20 -> %Q0.0", "whole word"),
         ("%I0.0 -> %I0.1", "cannot write"),
-        ("%MW20 > 40000 -> %Q0.0", "32767"),
+        ("%MW20 > 40000 & GT.INT(%MW20, 1) -> %Q0.0", "32767"),
         ("IEC_Timer_5_DB.Q -> %Q0.0", "no timer"),
         (
             "%I0.0 & TON(T0, 1s) -> MOVE(IEC_Timer_0_DB.ET, %MW2)",
@@ -307,5 +307,80 @@ fn what_the_transfer_cannot_carry_stops_it() {
         assert!(package.findings.failed(), "{text}");
         let said = package.findings.0.iter().any(|f| f.message.contains(part));
         assert!(said, "{text}: {:?}", package.findings.0);
+    }
+}
+
+/// The program of one network, sent and read as text.
+fn sent(logic: &[&str], tags: Vec<PlcSymbol>) -> (String, crate::tia::export::Package) {
+    let mut project = everything();
+    project.programs = vec![unit("main", "Main", &[], logic)];
+    project.tags = tags;
+    let package = export(&project, &Target::default());
+    assert!(!package.findings.failed(), "{:?}", package.findings.0);
+    let code = package.blocks.iter().find(|b| b.name == "Main").unwrap();
+    (code.xml.clone(), package)
+}
+
+fn source_types(xml: &str) -> Vec<&str> {
+    let begin = "<TemplateValue Name=\"SrcType\" Type=\"Type\">";
+    let parts = xml.split(begin).skip(1);
+    parts.map(|t| t.split('<').next().unwrap()).collect()
+}
+
+fn type_of<'a>(package: &'a crate::tia::export::Package, name: &str) -> &'a str {
+    package.tags.iter().find(|t| t.name == name).unwrap().r#type
+}
+
+/// 40000 is above 100 in the simulator, so it must be in the PLC too.
+#[test]
+fn a_word_without_a_tag_stays_without_a_sign() {
+    let (xml, package) = sent(
+        &[
+            "%MW20 > 100 -> %Q0.0",
+            "%MW20 > 40000 -> %Q0.1",
+            "%I0.0 -> ADD(%MW20, %MW22, %MW24)",
+        ],
+        vec![],
+    );
+    assert_eq!(source_types(&xml), ["UInt", "UInt", "UInt"]);
+    for name in ["Tag_MW20", "Tag_MW22", "Tag_MW24"] {
+        assert_eq!(type_of(&package, name), "UInt", "{name}");
+    }
+    assert_eq!(package.findings.0, vec![]);
+    // Also a register of the data block.
+    let (xml, package) = sent(&["%DB1.DBW2 > 100 -> %Q0.0"], vec![]);
+    assert_eq!(source_types(&xml), ["UInt"]);
+    let data = package
+        .blocks
+        .iter()
+        .find(|b| b.xml.contains("\"W2\""))
+        .unwrap();
+    assert!(
+        data.xml.contains("Name=\"W2\" Datatype=\"UInt\""),
+        "{}",
+        data.xml
+    );
+}
+
+/// An address has one type in the PLC: what a box of INT uses is an Int everywhere.
+#[test]
+fn a_word_that_has_to_be_an_int_is_a_warning() {
+    let warned = |package: &crate::tia::export::Package| {
+        let mut all = package.findings.0.iter();
+        all.any(|f| f.level == Level::Warning && f.message.contains("32767"))
+    };
+    let (xml, package) = sent(
+        &["%MW20 > %MW22 -> %Q0.0", "GT.INT(%MW22, -5) -> %Q0.1"],
+        vec![],
+    );
+    assert_eq!(source_types(&xml), ["Int", "Int"]);
+    assert_eq!(type_of(&package, "Tag_MW20"), "Int");
+    assert!(warned(&package), "{:?}", package.findings.0);
+    let level = || vec![tag("Level", "%MW20", DataType::Int)];
+    assert!(warned(&sent(&["%MW20 > %MW22 -> %Q0.0"], level()).1));
+    // The same bits are equal with and without a sign, and an Int of the user is meant so.
+    for quiet in ["%MW20 == %MW22", "%MW20 > 100", "GT.INT(%MW20, 100)"] {
+        let logic = format!("{quiet} -> %Q0.0");
+        assert!(!warned(&sent(&[&logic], level()).1), "{quiet}");
     }
 }

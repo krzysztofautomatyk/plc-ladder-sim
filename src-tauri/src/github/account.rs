@@ -3,6 +3,7 @@
 use super::api::Account;
 use super::Problem;
 use crate::storage;
+use keyring_core::Entry;
 use parking_lot::Mutex;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -19,8 +20,26 @@ pub struct Keys {
     token: Mutex<Option<String>>,
 }
 
-fn entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new(SERVICE, USER).map_err(|e| e.to_string())
+/// The keychain of this system: Keychain Services, the Credential Manager or the Secret Service.
+fn open_keychain() -> keyring_core::Result<()> {
+    #[cfg(target_os = "macos")]
+    keyring_core::set_default_store(apple_native_keyring_store::keychain::Store::new()?);
+    #[cfg(windows)]
+    keyring_core::set_default_store(windows_native_keyring_store::Store::new()?);
+    #[cfg(target_os = "linux")]
+    keyring_core::set_default_store(zbus_secret_service_keyring_store::Store::new()?);
+    Ok(())
+}
+
+fn entry() -> Result<Entry, String> {
+    // Tried again after a failure: on Linux the service may start later than this application.
+    static OPEN: Mutex<bool> = Mutex::new(false);
+    let mut open = OPEN.lock();
+    if !*open {
+        open_keychain().map_err(|e| e.to_string())?;
+        *open = true;
+    }
+    Entry::new(SERVICE, USER).map_err(|e| e.to_string())
 }
 
 /// A token as it is copied from the page; anything else would end up in a header.
@@ -78,7 +97,7 @@ impl Keys {
             return Ok(());
         }
         match entry().map(|e| e.delete_credential()) {
-            Ok(Ok(()) | Err(keyring::Error::NoEntry)) => Ok(()),
+            Ok(Ok(()) | Err(keyring_core::Error::NoEntry)) => Ok(()),
             Ok(Err(e)) => Err(Problem::Other(e.to_string())),
             Err(e) => Err(Problem::Other(e)),
         }

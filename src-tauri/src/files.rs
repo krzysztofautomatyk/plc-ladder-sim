@@ -404,17 +404,37 @@ pub async fn save_workbook<R: Runtime>(
     sheets: &[Sheet],
 ) -> Result<Option<PathBuf>, String> {
     let data = crate::xlsx::write(sheets)?;
+    let what = ("Zapisz arkusz Excela", "Excel", "xlsx");
+    save_as(app, what, name, &data).await
+}
+
+/// Writes a ZIP file that the user names.
+pub async fn save_archive<R: Runtime>(
+    app: &AppHandle<R>,
+    name: &str,
+    data: &[u8],
+) -> Result<Option<PathBuf>, String> {
+    save_as(app, ("Zapisz diagnostykę", "ZIP", "zip"), name, data).await
+}
+
+/// Asks where to write a file; `(title, kind, ending)` say what it is.
+async fn save_as<R: Runtime>(
+    app: &AppHandle<R>,
+    (title, kind, ending): (&str, &str, &str),
+    name: &str,
+    data: &[u8],
+) -> Result<Option<PathBuf>, String> {
     let (stem, _) = safe_name(&format!("{name}.json"))?;
-    let dialog = dialog(app, "Zapisz arkusz Excela")
-        .add_filter("Excel", &["xlsx"])
-        .set_file_name(format!("{stem}.xlsx"));
+    let dialog = dialog(app, title)
+        .add_filter(kind, &[ending])
+        .set_file_name(format!("{stem}.{ending}"));
     let start = app.path().document_dir().ok();
     let Some(file) = begin_in(dialog, start).save_file().await else {
         return Ok(None);
     };
     let path = match file.path().extension() {
-        Some(e) if e.eq_ignore_ascii_case("xlsx") => file.path().to_path_buf(),
-        _ => PathBuf::from(format!("{}.xlsx", file.path().display())),
+        Some(e) if e.eq_ignore_ascii_case(ending) => file.path().to_path_buf(),
+        _ => PathBuf::from(format!("{}.{ending}", file.path().display())),
     };
     std::fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(Some(path))

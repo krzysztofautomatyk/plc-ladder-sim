@@ -17,7 +17,7 @@ pub(super) fn changing() -> Vec<Tool> {
             "load puts the open project into it, with start values. run, pause, stop; step does \
              `scans` scans (1) and pauses; cold restarts with start values, warm keeps retentive \
              data; save and restore keep and bring back one state. cycleMs and speed (0 = as fast as \
-             possible, 1 = real time) can go along with any action, or alone with settings. The user \
+             possible, 1 = real time, at least 0.01) can go along with any action, or alone with settings. The user \
              sees all of it in the window.",
             input(
                 json!({

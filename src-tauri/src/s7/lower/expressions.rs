@@ -12,7 +12,7 @@ impl<'b, 'a> Low<'b, 'a> {
             Ex::Lit(text) => self.literal(text),
             Ex::Var(path) => {
                 let x = match self.path(path)? {
-                    Target::At(place, ty) => self.load(place, ty),
+                    Target::At(place, ty) => self.fetch(place, ty),
                     Target::Value(x) => return Ok(self.timer(x)),
                 };
                 Ok(self.seen(x, path))

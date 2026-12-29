@@ -26,7 +26,7 @@
     const graph = way!.graph ?? bare("TrCoil");
     const ladder = !way!.language.startsWith("FBD");
     const done = ladder ? toFbd(graph) : toLad(graph);
-    if ("why" in done) return void (plc.message = done.why);
+    if ("why" in done) return void (plc.problem = done.why);
     session.set(edit(session.body, key, { language: ladder ? "FBD" : "LAD", graph: done.graph }));
   }
   const KINDS: Record<string, [string, string]> = {

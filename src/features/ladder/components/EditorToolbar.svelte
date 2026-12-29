@@ -37,7 +37,7 @@
 <div class="editor-toolbar">
   <div class="block-title">
     <span class="prog-ico"><Icon name="layers" size={16} /></span>
-    <span class="prog-name">{plc.program.name}</span>
+    <h1 class="prog-name">{plc.program.name}</h1>
     <span class="lang">LAD</span>
     <span class="hint">{t("Sieci: {0}", plc.program.rungs.length)}</span>
   </div>
@@ -136,6 +136,8 @@
     flex-shrink: 0;
   }
   .prog-name {
+    margin: 0;
+    font-size: inherit;
     font-weight: 600;
     color: var(--text-strong);
     overflow: hidden;

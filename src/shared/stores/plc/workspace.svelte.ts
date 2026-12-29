@@ -1,4 +1,5 @@
 /** Opening, importing, creating and deleting projects. */
+import { messages } from "../messages.svelte";
 import { t } from "../../i18n/index.svelte";
 import { formatAddress, setNotation } from "../../ladder/address/addressFormat";
 import { parseTemplates } from "../../ladder/templates";
@@ -40,7 +41,7 @@ export class Workspace extends Loading {
   async importProjectJson(text: string, replace = false): Promise<boolean> {
     const parsed = parseProjectFile(text);
     if (parsed.error || !parsed.project) {
-      this.message = t("Project not imported. {0}", parsed.error ?? t("invalid project file"));
+      this.problem = t("Project not imported. {0}", parsed.error ?? t("invalid project file"));
       return false;
     }
     if (!(await unsaved.confirmDiscard(["program", "tags", "modbusMap", "allocation", "watchTables", "blocks"]))) {
@@ -61,7 +62,7 @@ export class Workspace extends Loading {
     }
     const errors = await this.restoreProjectFile(doc);
     if (errors.length) {
-      this.message = t("Project import: {0}", errors.join(" · "));
+      this.problem = t("Project import: {0}", errors.join(" · "));
       return false;
     }
     this.savedProjectAt = doc.savedAt;
@@ -213,7 +214,7 @@ export class Workspace extends Loading {
 
   protected restoreFailed(text: string): false {
     this.restoreProblem = text;
-    this.message = text;
+    this.problem = text;
     return false;
   }
 
@@ -289,7 +290,7 @@ export class Workspace extends Loading {
     if (errors.length) return this.restoreFailed(t("Workspace restored with errors: {0}", errors.join(" · ")));
     this.activeProjectId = target.id ?? this.projectId;
     this.lastProjectId = this.activeProjectId;
-    this.message = this.withRestoreWarnings([t("Restored workspace · {0}", target.name), lost].filter(Boolean).join(" · "));
+    this.tell(this.withRestoreWarnings([t("Restored workspace · {0}", target.name), lost].filter(Boolean).join(" · ")), !!lost);
     return true;
   }
 
@@ -312,12 +313,12 @@ export class Workspace extends Loading {
     if (!res.ok || !res.data) return false;
     const parsed = parseProjectFile(res.data);
     if (parsed.error || !parsed.project) {
-      this.message = t("Saved project could not be read: {0}", parsed.error ?? t("invalid file"));
+      this.problem = t("Saved project could not be read: {0}", parsed.error ?? t("invalid file"));
       return false;
     }
     const errors = await this.restoreProjectFile(parsed.project);
     if (errors.length) {
-      this.message = t("Saved project restored with errors: {0}", errors.join(" · "));
+      this.problem = t("Saved project restored with errors: {0}", errors.join(" · "));
       return false;
     }
     this.savedProjectPath = "";
@@ -345,13 +346,21 @@ export class Workspace extends Loading {
     await this.persistWorkspace(false);
   }
 
+  /** The very first start: the examples are in the list, and the page of the beginning says where to go. */
+  protected greet() {
+    this.activeProjectId = null;
+    this.view = "none";
+    // What the preparing of the examples has told is nothing for a new user.
+    messages.clear();
+  }
+
   /** Open another project from favorites/catalog without losing the current one. */
   async openProject(id: string): Promise<boolean> {
     if (id === this.activeProjectId) return true;
     if (this.busy) return false;
     const target = this.projects.find((p) => p.id === id);
     if (!target) {
-      this.message = t("Project not found: {0}", id);
+      this.problem = t("Project not found: {0}", id);
       return false;
     }
     this.syncCurrentIntoCatalog();
@@ -359,7 +368,7 @@ export class Workspace extends Loading {
     if (persisted) return false;
     const errors = await this.restoreProjectFile($state.snapshot(target) as ProjectFile);
     if (errors.length) {
-      this.message = t("Project switch failed: {0}", errors.join(" · "));
+      this.problem = t("Project switch failed: {0}", errors.join(" · "));
       return false;
     }
     this.activeProjectId = target.id ?? this.projectId;
@@ -402,7 +411,7 @@ export class Workspace extends Loading {
       const next = this.projects[0];
       if (next) {
         const errors = await this.restoreProjectFile($state.snapshot(next) as ProjectFile);
-        if (errors.length) this.message = t("Project restored with errors: {0}", errors.join(" · "));
+        if (errors.length) this.problem = t("Project restored with errors: {0}", errors.join(" · "));
         else {
           this.activeProjectId = next.id ?? this.projectId;
           this.lastProjectId = this.activeProjectId;
@@ -506,7 +515,7 @@ export class Workspace extends Loading {
     if (errors.length) {
       this.projects = this.projects.filter((p) => p.id !== newId);
       await this.persistWorkspace(false);
-      this.message = t("New project failed: {0}", errors.join(" · "));
+      this.problem = t("New project failed: {0}", errors.join(" · "));
       return;
     }
     this.activeProjectId = newId;

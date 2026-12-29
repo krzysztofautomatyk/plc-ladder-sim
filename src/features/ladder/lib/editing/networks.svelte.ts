@@ -19,7 +19,7 @@ export class Networks extends Tools {
     const all = rung ? rungElements(rung) : [];
     const about = id ?? (all.find(isCoilNode) ?? all.at(-1))?.id;
     if (!about || !this.element(about)) {
-      plc.message = t("Najpierw zaznacz cewkę albo inny element.");
+      plc.problem = t("Najpierw zaznacz cewkę albo inny element.");
       return;
     }
     if (plc.view !== "ladder") plc.setView("ladder");

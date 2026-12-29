@@ -135,8 +135,8 @@ class Signs {
     this.mapping = true;
     const res = await api.s7SignalMap(mirror.id, hmi);
     this.mapping = false;
-    if (!res.ok || !res.data) return void (plc.message = t("Nie rozmieszczono: {0}", errorText(res.error)));
-    if (plc.activeProjectId !== project || scene.texts.hmi !== hmi) return void (plc.message = t("Nie rozmieszczono: wizualizacja zmieniła się w międzyczasie. Kliknij jeszcze raz."));
+    if (!res.ok || !res.data) return void (plc.problem = t("Nie rozmieszczono: {0}", errorText(res.error)));
+    if (plc.activeProjectId !== project || scene.texts.hmi !== hmi) return void (plc.problem = t("Nie rozmieszczono: wizualizacja zmieniła się w międzyczasie. Kliknij jeszcze raz."));
     const { shown, listed, left } = res.data;
     await scene.set({ plant: scene.texts.plant, hmi: res.data.hmi });
     editor.open("sygnaly");
@@ -167,7 +167,7 @@ class Signs {
     const change = (m: Mark): Mark => (keyOf(m.to) === keyOf(spot.mark.to) ? { ...m, confirmed } : m);
     editor.save(withItems(editor.hmi, spot.screen, (items) => items.map((i) => (i.id === spot.item ? { ...i, signals: i.signals?.map(change) } : i))));
     const res = await api.s7SignalConfirmed([signal.name, signal.second].filter(Boolean), yes);
-    if (!res.ok) plc.message = t("Zapisano, ale bez wpisu w dzienniku: {0}", res.error);
+    if (!res.ok) plc.problem = t("Zapisano, ale bez wpisu w dzienniku: {0}", res.error);
   }
 
   // -- what a contact stops ------------------------------------------------------------
@@ -190,7 +190,7 @@ class Signs {
     const res = await api.s7Effects();
     this.counting = false;
     if (res.ok && res.data) this.found = { of, at: s7.status?.clock ?? "", effects: res.data };
-    else plc.message = t("Nie policzono skutków: {0}", errorText(res.error));
+    else plc.problem = t("Nie policzono skutków: {0}", errorText(res.error));
   }
 
   /** The contacts of the circuit that this signal is. */

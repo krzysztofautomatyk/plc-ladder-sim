@@ -13,9 +13,12 @@ mod files;
 mod github;
 mod industrial_mcp;
 mod logbuf;
+mod one_instance;
 mod plc;
+mod policy;
 mod s7;
 mod storage;
+mod support;
 mod tia;
 mod updates;
 mod xlsx;
@@ -50,6 +53,8 @@ fn on_exit<R: Runtime>(app: &AppHandle<R>) {
         state.modbus.shut_down();
         state.mcp.shut_down();
     }
+    info!("PLC Ladder Simulator Pro ends");
+    support::close();
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -64,9 +69,15 @@ pub fn run() {
         .with(logbuf::layer())
         .init();
 
-    info!("PLC Ladder Simulator Pro starting");
+    support::catch_crashes();
+    info!(
+        version = env!("CARGO_PKG_VERSION"),
+        "PLC Ladder Simulator Pro starting"
+    );
 
     tauri::Builder::default()
+        // The first of all: a second application must not touch the data.
+        .plugin(one_instance::plugin())
         // On the builder, so the state exists before the first window does.
         .manage(CloseGuard::default())
         .manage(desktop::LastSaved::default())
@@ -90,6 +101,10 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            let folder = app.path().app_log_dir().map_err(|e| e.to_string());
+            if let Err(e) = folder.and_then(|f| support::open(&f).map_err(|e| e.to_string())) {
+                error!(error = %e, "the log is only in memory");
+            }
             #[cfg(target_os = "macos")]
             if let Err(e) = close_guard::replace_quit_item(app) {
                 error!(error = %e, "default Quit kept: it does not ask about unsaved edits");
@@ -237,9 +252,13 @@ pub fn run() {
             commands::decide_mcp_proposal,
             commands::get_logs,
             commands::clear_logs,
+            commands::get_start_notices,
+            commands::log_window_error,
+            commands::save_diagnostics,
             commands::get_memory_config,
             commands::set_memory_config,
             commands::get_app_info,
+            commands::set_zoom,
             commands::open_project_link,
             commands::save_text_file,
             commands::show_saved_file,

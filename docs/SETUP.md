@@ -122,7 +122,7 @@ return document.body.innerText;
 
 ## 4. Demo workflow
 
-1. Launch app → **Water_Tank_Dual_Pump** loads; click **Demo** on the toolbar to load **Demo_Start_Stop**, which the next steps use
+1. Launch app; click **Demo** on the toolbar to load **Demo_Start_Stop**, which the next steps use
 2. Click **▶ RUN**
 3. Toggle **I0** (start) → **Q0** seal-in
 4. Toggle **I1** (stop) → **Q0** drops
@@ -151,8 +151,9 @@ test file in a `tests/` folder beside `src/` would need the manifest too.
 | Linux | `~/.local/share/com.plc-ladder-sim.pro/audit_trail.jsonl` |
 | Windows | `%APPDATA%\com.plc-ladder-sim.pro\audit_trail.jsonl` |
 
-Run **one copy** of the app per user account. Two copies write to the same file,
-and the copy that finds the other one's entry there stops saving and warns.
+Only **one copy** of the app runs per user account: a second one says so and ends
+(`application.lock` in the same folder). Versions up to 1.15.0 do not check this; there
+the copy that finds the other one's entry in the log stops saving and warns.
 
 **To start a new log:** Close the app, move `audit_trail.jsonl` to another place
 (keep it, it is the record of the earlier sessions) and start the app again.
@@ -174,6 +175,11 @@ toggle an input, before you close the app.
 | `Audit log: the hash chain breaks at line …` | New entries are still saved. To start a new log, see above. A break does not by itself mean that someone changed the file |
 | `Audit log: the data folder cannot be created.` | Check that you can write to the location in the `Folder:` line, then do any action |
 | `Audit log: no data folder.` | Check your user account, then restart the app. This session's entries are not saved |
+
+A log of more than 20 MB is set aside at the next start as `audit_trail-<time>.jsonl` in the same folder. The first entry of the new
+one, `AUDIT_LOG_SET_ASIDE`, holds its name and its last hash.
+
+The log of the application (not the audit) is described in [DEPLOYMENT.md](./DEPLOYMENT.md#where-the-data-is).
 
 What the check of the file finds, what it does not find and the usual causes of a
 break: [Audit log](./ARCHITECTURE.md#audit-log).

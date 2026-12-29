@@ -186,9 +186,14 @@ impl<'b, 'a> Low<'b, 'a> {
                 )
             }
         };
+        let mut around = None;
         for seg in &path.segs {
+            let (from, outer) = (place.bit, ty);
             (place, ty) = self.step(place, ty, seg)?;
+            let field = matches!((seg, self.ty(outer)), (Seg::Field(_), Ty::Struct(_)));
+            around = field.then(|| (place.bit - from, outer));
         }
+        self.around = around;
         Ok(Target::At(place, ty))
     }
 
@@ -297,6 +302,30 @@ impl<'b, 'a> Low<'b, 'a> {
 
     pub fn name(&self, ty: TyId) -> String {
         self.b.program.types.info(ty).name.clone()
+    }
+
+    /// A variable that the program reads. `Q` and `ET` of a timer follow the clock.
+    pub(super) fn fetch(&self, place: Place, ty: TyId) -> X {
+        let timer = self.around.filter(|(off, outer)| {
+            self.b.program.types.structure(*outer).is_some_and(|s| {
+                let output = |f: &crate::s7::types::Field| {
+                    f.off == *off && matches!(f.name.as_str(), "Q" | "ET")
+                };
+                s.field("_K1").is_some() && s.fields.iter().any(output)
+            })
+        });
+        let (Some((off, outer)), Ty::El(e)) = (timer, self.ty(ty)) else {
+            return self.load(place, ty);
+        };
+        let whole = Place {
+            bit: place.bit - off,
+            ..place.clone()
+        };
+        let parts = vec![
+            E::Addr(Box::new(whole), outer),
+            E::Addr(Box::new(place), ty),
+        ];
+        X::el(E::Fun(F::TimerPart, *e, parts), *e)
     }
 
     pub fn load(&self, place: Place, ty: TyId) -> X {

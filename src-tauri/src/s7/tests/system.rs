@@ -119,3 +119,53 @@ fn a_saved_state_and_a_restart() {
     cpu.fresh(false);
     assert_eq!(all(&cpu), ["0", "5"]);
 }
+
+/// STEP 7: `Q` and `ET` follow the clock when they are read, and not only at the call.
+#[test]
+fn a_timer_that_is_looked_at_goes_on_without_its_call() {
+    let mut cpu = Made::new()
+        .db("D", "run Bool := TRUE; in Bool; on Bool; et Time; pulse Bool; off Bool; before Bool")
+        .instance("T1", "IEC_TIMER")
+        .instance("T2", "IEC_TIMER")
+        .instance("T3", "IEC_TIMER")
+        .main(
+            r#""D".before := "T1".Q;
+               IF "D".run THEN "T1".TON(IN := "D".in, PT := T#50ms); "T2".TP(IN := "D".in, PT := T#50ms);
+               "T3".TOF(IN := NOT "D".in, PT := T#50ms); END_IF;
+               "D".on := "T1".Q; "D".et := "T1".ET; "D".pulse := "T2".Q; "D".off := "T3".Q;"#,
+        )
+        .cpu();
+    let all =
+        |cpu: &Cpu| ["before", "on", "et", "pulse", "off"].map(|n| get(cpu, &format!("\"D\".{n}")));
+    scans(&mut cpu, 1);
+    set(&mut cpu, "\"D\".in", "1");
+    scans(&mut cpu, 1);
+    assert_eq!(all(&cpu), ["FALSE", "FALSE", "T#0ms", "TRUE", "TRUE"]);
+    set(&mut cpu, "\"D\".run", "0");
+    scans(&mut cpu, 3);
+    assert_eq!(all(&cpu), ["FALSE", "FALSE", "T#30ms", "TRUE", "TRUE"]);
+    scans(&mut cpu, 2);
+    assert_eq!(all(&cpu), ["TRUE", "TRUE", "T#50ms", "FALSE", "FALSE"]);
+}
+
+#[test]
+fn a_cyclic_block_runs_first_after_its_period() {
+    let ob = |name: &str, number: u32, facts: serde_json::Value, code: &str| {
+        json!({"kind": "block", "class": "OB", "name": name, "number": number,
+               "body": {"facts": facts, "networks": [{"language": "SCL", "text": code}]}})
+    };
+    let mut cpu = Made::new()
+        .db("D", "a Int; b Int")
+        .main("\"D\".a := \"D\".a;")
+        .item(ob("C", 30, json!({"SecondaryType": "CyclicInterrupt", "CyclicTime": "50000"}), "\"D\".a += 1;"))
+        .item(ob("P", 31, json!({"SecondaryType": "CyclicInterrupt", "CyclicTime": "50000", "PhaseOffset": "20000"}), "\"D\".b += 1;"))
+        .cpu();
+    let both = |cpu: &Cpu| ["a", "b"].map(|n| get(cpu, &format!("\"D\".{n}")));
+    // The first scan is at 0 ms, a scan takes 10 ms.
+    scans(&mut cpu, 5);
+    assert_eq!(both(&cpu), ["0", "0"]);
+    scans(&mut cpu, 1);
+    assert_eq!(both(&cpu), ["1", "0"]);
+    scans(&mut cpu, 2);
+    assert_eq!(both(&cpu), ["1", "1"]);
+}

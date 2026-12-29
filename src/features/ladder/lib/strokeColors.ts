@@ -20,6 +20,7 @@ export function resolveStrokes(opts: {
 }): GlyphStrokes {
   const { active, powerIn, energized, isCoil } = opts;
   const inLit = powerIn || active;
+  const lit = active || (isCoil && energized);
   // Everything energized uses the normal green power-flow colour.
   // Outputs (coils) ON in the process image are green too.
   return {
@@ -43,6 +44,7 @@ export function resolveStrokes(opts: {
         ? COL_GREEN
         : COL_OFF,
     fillCoil: energized && isCoil ? "color-mix(in srgb, var(--wire-hot) 22%, transparent)" : "none",
-    sw: 2,
+    // Not by colour alone: what conducts is also drawn thicker.
+    sw: lit ? 3.5 : 2,
   };
 }

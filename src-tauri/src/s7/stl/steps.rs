@@ -259,7 +259,13 @@ impl Low<'_, '_> {
                 let (reg, then) = self.stl_then(operand, Elem::DWord, line, bool_reg)?;
                 Step::Transfer(reg, then)
             }
-            "+" => Step::Plus(crate::s7::value::literal(operand).ok_or(operand)?.0.int()),
+            "+" => {
+                let (value, kind) = literal(operand).ok_or(operand)?;
+                let n = value.int();
+                // `L#1` is 32 bits wide, however small it is.
+                let wide = matches!(kind, Kind::El(e) if e.bits() > 16);
+                Step::Plus(n, wide || i16::try_from(n).is_err())
+            }
             "MOD" => Step::Math(Op::Mod, Num::D),
             "AW" | "OW" | "XOW" | "AD" | "OD" | "XOD" => {
                 let double = upper.ends_with('D');

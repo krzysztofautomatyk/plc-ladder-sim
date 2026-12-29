@@ -11,7 +11,7 @@ use super::ir::{Base, Far, Place, Program, E, F, S};
 use super::lower::{Low, Named, Res, Target, A, T, X};
 use super::scl::{Ex, Op, Parser};
 use super::types::Elem;
-use super::value::V;
+use super::value::{literal, Kind, V};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -61,7 +61,8 @@ pub enum Step {
     /// Runs with the first accumulator in the register.
     Transfer(u32, Vec<S>),
     Math(Op, Num),
-    Plus(i64),
+    /// A constant, and whether it goes to the whole accumulator.
+    Plus(i64, bool),
     Compare(Op, Num),
     Word(Op, bool, Option<E>),
     Shift(F, Elem, Option<u32>),

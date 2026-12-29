@@ -136,7 +136,7 @@
   async function source() {
     const { name, text } = sourceOf(head, body);
     const res = await api.saveTextFile(name, text);
-    plc.message = res.ok ? t("Źródło zapisane: {0}. W TIA Portal: External source files → Add new external file, potem Generate blocks from source.", name) : t("Nie zapisano źródła: {0}", res.error);
+    plc.tell(res.ok ? t("Źródło zapisane: {0}. W TIA Portal: External source files → Add new external file, potem Generate blocks from source.", name) : t("Nie zapisano źródła: {0}", res.error), !res.ok);
   }
   function more(e: MouseEvent) {
     const at = (e.currentTarget as HTMLElement).getBoundingClientRect();

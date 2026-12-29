@@ -335,6 +335,12 @@ impl Cpu {
                 }
                 V::B(true)
             }
+            F::TimerPart => {
+                if let Some(at) = ptr(0) {
+                    self.refresh_timer(at, prog);
+                }
+                ptr(1).and_then(|at| self.read(at, elem)).unwrap_or(V::None)
+            }
             F::S5 => {
                 self.old_timer(int(0), int(1), v(2).bool(), int(3), v(4).bool());
                 V::B(true)

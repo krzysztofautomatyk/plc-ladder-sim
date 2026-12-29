@@ -44,6 +44,7 @@ fn answer<T: Serialize>(result: Result<T, Problem>) -> CommandResult<T> {
 }
 
 fn github<R: Runtime>(app: &AppHandle<R>) -> Result<Arc<GitHub>, Problem> {
+    crate::policy::allow(|p| p.github).map_err(Problem::Other)?;
     let state = app.try_state::<Arc<GitHub>>();
     state
         .map(|s| Arc::clone(&s))

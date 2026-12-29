@@ -1,4 +1,6 @@
-# rustup installs what is missing here by itself, also on a new computer.
+# The compiler that the checks and the releases use, so that every computer builds the same.
+# Raise it on purpose, together with a run of `npm run verify`.
 [toolchain]
-channel = "stable"
+channel = "1.97.1"
+profile = "minimal"
 components = ["rustfmt", "clippy"]

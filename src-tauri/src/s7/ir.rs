@@ -134,6 +134,8 @@ pub enum F {
     Fall,
     /// The instruction of an instance.
     System,
+    /// `Q` or `ET` of a timer, brought up to date first: instance, member.
+    TimerPart,
     S5,
     S5Done,
     S5Rest,
@@ -405,6 +407,8 @@ pub const FIRST_MODULE: i64 = 257;
 pub struct Cyclic {
     pub code: u32,
     pub period_ms: i64,
+    /// How much later than the period its calls come.
+    pub offset_ms: i64,
 }
 
 pub struct Program {
@@ -424,6 +428,8 @@ pub struct Program {
     pub modules: Vec<Module>,
     /// The organization block for errors of the program; without one they stop the CPU.
     pub error_ob: Option<u32>,
+    /// An S7-1200: an error of the program is only recorded, and it goes on.
+    pub small: bool,
     pub clock_byte: Option<u32>,
     pub system_byte: Option<u32>,
     pub notes: Vec<Note>,

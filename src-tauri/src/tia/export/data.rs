@@ -274,7 +274,9 @@ impl Exporter<'_> {
                     let tag = self.tags.get(&key).copied().filter(|t| own(t));
                     match tag {
                         Some(tag) => self.member(&tag.name, key, tag.data_type, Some(tag)),
-                        None => self.member(&register_name(i), key, DataType::Int, None),
+                        None => {
+                            self.member(&register_name(i), key, self.type_without_tag(key), None)
+                        }
                     }
                 })
                 .chain(behind.into_iter().map(|item| item.node))

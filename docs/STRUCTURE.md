@@ -109,10 +109,13 @@ fails when one path imports another.
 | `industrial_mcp/` | MCP server for AI clients ([README](../src-tauri/src/industrial_mcp/README.md)) |
 | `github.rs` | projects on GitHub; the parts are listed in [GITHUB.md](GITHUB.md) |
 | `audit.rs` | hash chain of actions |
+| `policy.rs` | what the administrator of the computer has switched off |
 | `storage.rs` | files that survive a crash: every save goes through it |
 | `files.rs` | project files and the list of recent ones |
 | `desktop.rs` | facts about the build, links, exports |
 | `close_guard.rs` | closing with unsaved edits |
+| `one_instance.rs` | one application for one data folder |
+| `support.rs` | log files, records of crashes, the diagnostics package |
 | `updates.rs` | updates from GitHub releases |
 | `logbuf.rs` | log of the window |
 | `xlsx.rs` | Excel workbooks |

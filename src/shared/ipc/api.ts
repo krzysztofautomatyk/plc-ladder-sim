@@ -60,6 +60,7 @@ import type {
   ForceRecord,
   LadderProgram,
   LogEntry,
+  StartNotices,
   McpCheck,
   MemArea,
   McpDecision,
@@ -169,10 +170,15 @@ export const api = {
     invoke<McpProposal[]>("decide_mcp_proposal", { id, step, note }),
   getLogs: (limit = 500, level = "trace") =>
     invoke<LogEntry[]>("get_logs", { limit, level }),
+  getStartNotices: () => invoke<StartNotices>("get_start_notices"),
+  logWindowError: (message: string) => invoke<null>("log_window_error", { message }),
+  /** `null` when the user gives up. */
+  saveDiagnostics: () => invoke<string | null>("save_diagnostics"),
   clearLogs: () => invoke<number>("clear_logs"),
   getMemoryConfig: () => invoke<MemoryConfigInfo>("get_memory_config"),
   setMemoryConfig: (config: MemoryConfig) =>
     invoke<MemoryConfigInfo>("set_memory_config", { config }),
+  setZoom: (percent: number) => invoke<null>("set_zoom", { percent }),
   getAppInfo: () => invoke<AppInfo>("get_app_info"),
   openProjectLink: (link: ProjectLink) => invoke<null>("open_project_link", { link }),
   saveTextFile: (name: string, content: string) =>

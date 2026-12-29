@@ -59,14 +59,14 @@
     const extra = table?.base ? [t("Od odbioru"), t("Wartość przy odbiorze")] : [];
     const content = shown.map((r) => [...r.row.map((t, i) => cell(name, i, t)), ...(table?.base ? [STATES[r.state], r.was] : [])]);
     const res = await api.saveWorkbook(`${mirror.index?.name ?? "Projekt"} ${about.title}`, [{ name: about.title, rows: [[...head, ...extra], ...content] }]);
-    if (!res.ok) plc.message = t("Nie zapisano: {0}", res.error);
+    if (!res.ok) plc.problem = t("Nie zapisano: {0}", res.error);
     else if (res.data) plc.message = t("Zapisano: {0}", res.data);
   }
 
   async function accept() {
     const res = await api.tiaMirrorBase(mirror.id, name);
     if (res.ok && res.data) mirror.replace(res.data.id, res.data.mirror);
-    else plc.message = t("Nie zapamiętano: {0}", res.error);
+    else plc.problem = t("Nie zapamiętano: {0}", res.error);
   }
 </script>
 

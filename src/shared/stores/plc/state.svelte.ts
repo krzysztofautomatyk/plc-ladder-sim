@@ -1,4 +1,5 @@
 /** Everything the window knows about the simulator: the reactive fields of the store. */
+import { messages } from "../messages.svelte";
 import type { LadderTemplate } from "../../ladder/templates";
 import {
   defaultActiveProgramId,
@@ -78,7 +79,20 @@ export class PlcState {
   selectedBranch = $state<number | null>(null);
   /** Insert target inside an inline parallel group (group id + branch index). */
   selectedParallel = $state<{ groupId: string; branch: number } | null>(null);
-  message = $state<string>("");
+  /** The message on the screen. Writing it tells something that went well. */
+  get message(): string {
+    return messages.shown?.text ?? "";
+  }
+  set message(text: string) {
+    messages.tell(text, false);
+  }
+  /** Tells something that went wrong; it stays until somebody closes it. */
+  set problem(text: string) {
+    messages.tell(text, true);
+  }
+  tell(text: string, problem: boolean) {
+    messages.tell(text, problem);
+  }
   /** Why the engine refused the editor program, shown on the networks it names. */
   compileError = $state<{ text: string; rungIds: string[] } | null>(null);
   busy = $state(false);

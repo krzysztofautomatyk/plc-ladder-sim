@@ -346,3 +346,46 @@ fn a_sequence_knows_its_modes_and_events() {
         "INIT_SQ is still there, and the sequence went on"
     );
 }
+
+#[test]
+fn stl_adds_a_long_constant_to_the_whole_accumulator() {
+    let sum = |load: &str, plus: &str| {
+        let text = format!("L {load}\n+ {plus}\nT \"D\".y");
+        let mut cpu = Made::new()
+            .db("D", "y DInt")
+            .code(
+                "OB",
+                "Main",
+                &[],
+                json!([{"language": "STL", "text": text}]),
+            )
+            .cpu();
+        scans(&mut cpu, 1);
+        get(&cpu, "\"D\".y")
+    };
+    assert_eq!(sum("L#65535", "L#1"), "65536");
+    assert_eq!(sum("L#0", "L#-1"), "-1");
+    assert_eq!(sum("L#1", "L#70000"), "70001");
+    // A short constant changes only the right half.
+    assert_eq!(sum("L#65535", "1"), "0");
+}
+
+#[test]
+fn a_very_long_expression_is_refused_and_does_not_end_the_application() {
+    let notes = |terms: usize| {
+        // The stack of the thread that loads a project.
+        let load = move || {
+            let sum = vec!["1"; terms].join("+");
+            let mirror = Made::new()
+                .db("D", "n DInt")
+                .main(&format!("\"D\".n := {sum};\n\"D\".n := {sum};"))
+                .mirror();
+            build(&mirror, &mirror.cpus[0]).notes.len()
+        };
+        let thread = std::thread::Builder::new().stack_size(2 << 20).spawn(load);
+        thread.unwrap().join().unwrap()
+    };
+    // Counted for each statement, not for the whole block.
+    assert_eq!(notes(900), 0);
+    assert!(notes(50_000) > 0, "the block is named as not understood");
+}

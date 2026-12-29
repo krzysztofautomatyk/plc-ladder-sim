@@ -85,7 +85,7 @@
         copySuccess = false;
       }, 2500);
     } else {
-      plc.message = t("Nie udało się skopiować do schowka");
+      plc.problem = t("Nie udało się skopiować do schowka");
     }
   }
 

@@ -135,7 +135,7 @@ export class Catalog extends WatchItems {
     const res = await api.saveWorkspace(JSON.stringify(this.workspaceSnapshot()));
     if (!res.ok) {
       const error = res.error ?? t("save_workspace_file failed");
-      this.message = t("Workspace not saved: {0}", error);
+      this.problem = t("Workspace not saved: {0}", error);
       return error;
     }
     return null;
@@ -149,7 +149,7 @@ export class Catalog extends WatchItems {
     const contentAtStart = programsContent(this.programs);
     const watchAtStart = watchTablesContent(this.watchTables);
     if (typeof api.saveProject !== "function") {
-      this.message = t("Project not saved: save_project_file is unavailable");
+      this.problem = t("Project not saved: save_project_file is unavailable");
       return t("save_project_file unavailable");
     }
     const text = JSON.stringify(doc, null, 2);
@@ -159,7 +159,7 @@ export class Catalog extends WatchItems {
     const res = await saving;
     if (!res.ok) {
       const error = res.error ?? t("save_project_file failed");
-      this.message = auto
+      this.problem = auto
         ? t("Auto-save failed: {0}", error)
         : t("Project not saved: {0}", error);
       return error;
@@ -191,7 +191,7 @@ export class Catalog extends WatchItems {
     const safeName = (this.projectName || "project").replace(/[^\w.-]+/g, "_");
     const ok = await downloadText(`${safeName}.plcproj`, JSON.stringify(doc, null, 2));
     if (!ok) {
-      this.message = t("Project not saved as: the file could not be saved");
+      this.problem = t("Project not saved as: the file could not be saved");
       return;
     }
     this.savedContent = programsContent(this.programs);
@@ -242,7 +242,7 @@ export class Catalog extends WatchItems {
       return false;
     }
     if (this.projects.some((p) => p.id !== id && p.name.toLowerCase() === clean.toLowerCase())) {
-      this.message = t("Project name already used: {0}", clean);
+      this.problem = t("Project name already used: {0}", clean);
       return false;
     }
     target.name = clean;

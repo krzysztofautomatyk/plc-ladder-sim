@@ -103,11 +103,18 @@ pub(super) async fn run_server(
 ) {
     let server = Server::new(listener);
     let clock_log = Arc::clone(&write_log);
+    let seats = Arc::new(Semaphore::new(MOST_CLIENTS));
     let on_connected = move |stream, socket_addr| {
+        let seat = Arc::clone(&seats).try_acquire_owned();
         let mem = Arc::clone(&memory);
         let map = Arc::clone(&map);
         let write_log = Arc::clone(&write_log);
         async move {
+            // Dropping the stream closes it; the clients that are in go on.
+            let Ok(seat) = seat else {
+                warn!(target: "modbus", %socket_addr, MOST_CLIENTS, "too many clients, refused");
+                return Ok(None);
+            };
             info!(target: "modbus", %socket_addr, "client connected");
             let service = PlcModbusService {
                 memory: mem,
@@ -116,7 +123,8 @@ pub(super) async fn run_server(
             };
             let accepted =
                 accept_tcp_connection(stream, socket_addr, move |_addr| Ok(Some(service.clone())))?;
-            Ok(accepted.map(|(service, stream)| (service, FrameGuard::new(stream))))
+            Ok(accepted
+                .map(|(service, stream)| (service, FrameGuard::seated(stream, seat, IDLE_LIMIT))))
         }
     };
     // Pinned once: a tick of the clock must not cancel the accept loop.

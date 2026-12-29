@@ -35,6 +35,9 @@ const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000
 /// Name of the log file in the data folder of the app.
 const LOG_FILE: &str = "audit_trail.jsonl";
 
+/// A longer log is set aside at the next start: it is read whole at every start and held in memory.
+const FULL: usize = 20 * 1024 * 1024;
+
 /// How many bytes of its own end the session remembers. A line ends with its
 /// `entry_hash`, so this tells one log from another.
 const TAIL: usize = 128;
@@ -182,8 +185,19 @@ impl AuditTrail {
     /// - `not_read`: nothing was loaded. Either the file cannot be read, and
     ///   this session never writes to it, or there is no data folder, or it
     ///   cannot be created yet; the entries then wait in memory.
+    /// - `set_aside`: the log was full. It lies next to the new one under another
+    ///   name, and the first entry of the new one holds that name and its last hash.
     pub fn open(
         &self,
+        data_dir: Result<PathBuf, String>,
+        program_hash: impl Into<String>,
+    ) -> (usize, &'static str) {
+        self.open_up_to(FULL, data_dir, program_hash)
+    }
+
+    fn open_up_to(
+        &self,
+        full: usize,
         data_dir: Result<PathBuf, String>,
         program_hash: impl Into<String>,
     ) -> (usize, &'static str) {
@@ -233,6 +247,29 @@ impl AuditTrail {
         let misfit = first_break(&entries).and_then(|at| lines.get(at).copied());
         let break_line = unreadable.into_iter().chain(misfit).min();
         let count = entries.len();
+        if bytes.len() > full {
+            let name = format!(
+                "audit_trail-{}.jsonl",
+                Utc::now().format("%Y%m%d-%H%M%S%3f")
+            );
+            // A log that cannot be renamed is used on, as long as it is.
+            if std::fs::rename(&path, dir.join(&name)).is_ok() {
+                inner.usage = FileUse::ToCreate;
+                drop(inner);
+                let head = entries.last().map_or(GENESIS_HASH, |e| &e.entry_hash);
+                let state = match break_line {
+                    Some(line) => format!("chain breaks at line {line}"),
+                    None => "chain ok".into(),
+                };
+                self.record(
+                    "system",
+                    "AUDIT_LOG_SET_ASIDE",
+                    format!("file={name} entries={count} head={head} {state}"),
+                    program_hash,
+                );
+                return (0, "set_aside");
+            }
+        }
         inner.usage = FileUse::Loaded;
         inner.own_len = bytes.len() as u64;
         let tail_start = bytes.len().saturating_sub(TAIL);

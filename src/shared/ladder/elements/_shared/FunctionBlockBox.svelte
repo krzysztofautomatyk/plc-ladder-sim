@@ -94,6 +94,8 @@
     flex-shrink: 0;
   }
   .stub.hot {
+    height: 4px;
+    margin-top: 28px;
     background: var(--wire-hot);
   }
   .fb {

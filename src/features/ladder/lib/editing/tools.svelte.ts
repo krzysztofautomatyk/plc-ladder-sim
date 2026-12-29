@@ -1,4 +1,5 @@
 /** Replacing addresses, templates, shifted copies and the watch tables. */
+import { listed } from "../../../../shared/lib/listed";
 import { t } from "../../../../shared/i18n/index.svelte";
 import { formatAddress } from "../../../../shared/ladder/address/addressFormat";
 import type { ReplacePlan } from "../../../../shared/ladder/address/addressReplace";
@@ -23,7 +24,7 @@ export class Tools extends Fields {
     if (plc.activeProgram.kind === "main" && dialog !== "replace") return;
     this.inline = null;
     if (dialog === "copies" && this.sourceNetworks().length === 0) {
-      plc.message = t("Najpierw zaznacz sieć, która ma mieć kopie.");
+      plc.problem = t("Najpierw zaznacz sieć, która ma mieć kopie.");
       return;
     }
     this.dialog = dialog;
@@ -51,7 +52,7 @@ export class Tools extends Fields {
   protected async finishReplace(tag: PlcSymbol | null, to: Address, done: string) {
     if (tag) {
       const error = await symbolDraft.moveTag(tag.id, to.area, to.index);
-      plc.message = error ? t("{0}. Tag {1} został na miejscu: {2}", done, tag.name, error) : t("{0}, razem z tagiem {1}", done, tag.name);
+      plc.tell(error ? t("{0}. Tag {1} został na miejscu: {2}", done, tag.name, error) : t("{0}, razem z tagiem {1}", done, tag.name), !!error);
     }
     await this.load();
   }
@@ -72,7 +73,7 @@ export class Tools extends Fields {
     const made = makeCopies(plan, plc.programs);
     this.insertNetworks(made);
     this.dialog = null;
-    const numbers = made.renumbered.length ? ` · nowe numery: ${made.renumbered.join(", ")}` : "";
+    const numbers = made.renumbered.length ? t(" · nowe numery: {0}", listed(made.renumbered)) : "";
     plc.message = t("Dodano kopie: {0}{1}", networksText(made.content.length), numbers);
     void this.addSymbols(plan.tags);
     void this.load();
@@ -81,12 +82,12 @@ export class Tools extends Fields {
   /** Show the signals of the selection in the open Watch table. */
   addToWatch(sectionId?: string, elements = this.chosenElements()) {
     if (elements.length === 0) {
-      plc.message = t("Najpierw zaznacz element lub nagłówek sieci.");
+      plc.problem = t("Najpierw zaznacz element lub nagłówek sieci.");
       return;
     }
     const addresses = watchAddresses(elements);
     if (addresses.length === 0) {
-      plc.message = t("Ten element nie ma żadnego adresu do obserwowania.");
+      plc.problem = t("Ten element nie ma żadnego adresu do obserwowania.");
       return;
     }
     const done = plc.addWatchAddresses(addresses, sectionId);

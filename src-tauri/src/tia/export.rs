@@ -141,6 +141,8 @@ struct Exporter<'a> {
     tags: HashMap<Key, &'a PlcSymbol>,
     /// Addresses of the program that need a tag, or a word of a data block.
     used: BTreeMap<Key, ()>,
+    /// Words without a tag that a box reads as a number without a sign.
+    unsigned: BTreeSet<Key>,
     instances: BTreeMap<(bool, u16), &'static str>,
     names: BTreeMap<(bool, u16), String>,
     db_numbers: BTreeMap<String, String>,
@@ -169,6 +171,7 @@ pub fn export(project: &Project, target: &Target) -> Package {
         findings: Findings::default(),
         tags,
         used: BTreeMap::new(),
+        unsigned: BTreeSet::new(),
         instances: BTreeMap::new(),
         names,
         db_numbers: metadata_of(project, keys::DB_NUMBER),
@@ -177,6 +180,7 @@ pub fn export(project: &Project, target: &Target) -> Package {
         at: String::new(),
     };
     exporter.find_instances();
+    exporter.find_types();
     // The code first: it tells which tags and data it needs.
     let mut code = Vec::new();
     for unit in callees_first(&project.programs) {

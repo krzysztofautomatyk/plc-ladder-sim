@@ -6,7 +6,13 @@ pub struct Parser {
     toks: Vec<(Tok, At)>,
     pos: usize,
     depth: u32,
+    /// Operators since the statement began. Each one is a level of the tree, and
+    /// whoever walks the tree needs stack for each level.
+    operators: usize,
 }
+
+/// Far more than somebody writes, and little enough for the stack of every thread.
+const MOST_OPERATORS: usize = 1000;
 
 type Res<T> = Result<T, String>;
 impl Parser {
@@ -15,6 +21,7 @@ impl Parser {
             toks: tokens(text)?,
             pos: 0,
             depth: 0,
+            operators: 0,
         })
     }
 
@@ -110,6 +117,7 @@ impl Parser {
             if ends.contains(&"END_CASE") && self.label_of_case() {
                 break;
             }
+            self.operators = 0;
             self.statement(&mut out)?;
         }
         self.depth -= 1;
@@ -431,6 +439,10 @@ impl Parser {
         let mut left = self.unary()?;
         while let Some((op, rank)) = self.operator().filter(|(_, rank)| *rank > least) {
             self.pos += 1;
+            self.operators += 1;
+            if self.operators > MOST_OPERATORS {
+                return Err("an expression with too many operators".into());
+            }
             let right = self.binary(rank)?;
             left = Ex::Bin(op, Box::new(left), Box::new(right));
         }

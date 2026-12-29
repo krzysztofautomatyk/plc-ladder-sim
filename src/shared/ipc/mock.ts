@@ -73,6 +73,8 @@ export function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): Com
   if (cmd === "tia_requests") return { ok: true, data: [] as T };
   if (cmd === "tia_set_project") return { ok: true, data: null as T };
   if (cmd.startsWith("tia_")) return { ok: false, error: "TIA Portal działa tylko z aplikacją desktopową" };
+  if (cmd === "get_start_notices") return { ok: true, data: { recovered: [], crash: null } as T };
+  if (cmd === "log_window_error") return { ok: true, data: null as T };
   // The browser has nothing to update.
   if (cmd === "check_update") return { ok: false, error: "no updates in the browser" };
   console.warn(`[mock] ${cmd}`, _args);

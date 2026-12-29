@@ -42,6 +42,13 @@ pub fn export_bytecode(program: &CompiledProgram) -> Result<Vec<u8>, CompileErro
     bincode::serialize(&pkg).map_err(|e| CompileError::Serialize(e.to_string()))
 }
 
+/// Whether the instructions are those that the hash of the package was made of.
+pub fn is_intact(program: &CompiledProgram) -> bool {
+    let empty = program.instructions.is_empty() && program.hash == hash_bytes(b"empty");
+    let hash = hash_program(&program.instructions, &program.version, &program.name);
+    empty || hash.is_ok_and(|hash| hash == program.hash)
+}
+
 pub fn import_bytecode(data: &[u8]) -> Result<CompiledProgram, CompileError> {
     let pkg: BytecodePackage =
         bincode::deserialize(data).map_err(|e| CompileError::Serialize(e.to_string()))?;

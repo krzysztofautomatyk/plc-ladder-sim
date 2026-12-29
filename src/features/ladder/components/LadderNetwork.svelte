@@ -425,6 +425,8 @@
     background: var(--wire);
   }
   .gap.hot::before {
+    top: 44px;
+    height: 4px;
     background: var(--wire-hot);
   }
   .mark {
@@ -504,6 +506,7 @@
   .par-row.feed::before,
   .par-row.out::after,
   .coil-row.feed::before {
+    width: 4px;
     background: var(--wire-hot);
   }
   .bus-grip {

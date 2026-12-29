@@ -52,7 +52,7 @@ class Shell {
     }
     if (mcp.status.running) await mcp.stop();
     else await mcp.start();
-    if (mcp.error) plc.message = t("MCP AI: {0}", mcp.error);
+    if (mcp.error) plc.problem = t("MCP AI: {0}", mcp.error);
   }
 }
 

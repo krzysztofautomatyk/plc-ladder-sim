@@ -66,6 +66,9 @@ impl LogStore {
             message,
             fields,
         };
+        if level_rank(level) >= level_rank("info") {
+            crate::support::keep(&entry);
+        }
         let mut buf = self.buf.lock();
         if buf.len() >= CAPACITY {
             buf.pop_front();
@@ -121,6 +124,16 @@ fn level_str(level: &Level) -> &'static str {
 /// entries at or above `min_level` and capping the result at `limit`.
 pub fn snapshot(limit: usize, min_level: &str) -> Vec<LogEntry> {
     LOG_STORE.snapshot(limit, min_level)
+}
+
+/// The newest lines for the record of a crash, oldest first. None when the thread that crashed
+/// holds the buffer: waiting for it would never end.
+pub fn last_without_waiting(count: usize) -> Vec<LogEntry> {
+    let Some(buf) = LOG_STORE.buf.try_lock() else {
+        return Vec::new();
+    };
+    let skip = buf.len().saturating_sub(count);
+    buf.iter().skip(skip).cloned().collect()
 }
 
 /// Drop all buffered log lines. Returns the number of lines removed.

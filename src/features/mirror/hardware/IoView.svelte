@@ -44,7 +44,7 @@
       mirror.tr(r.comment),
     ]);
     const res = await api.saveWorkbook(`${mirror.index?.name ?? "Projekt"} lista IO`, [{ name: t("Lista IO"), rows: [head, ...table] }]);
-    if (!res.ok) plc.message = t("Nie zapisano listy: {0}", res.error);
+    if (!res.ok) plc.problem = t("Nie zapisano listy: {0}", res.error);
     else if (res.data) plc.message = t("Lista I/O zapisana: {0}", res.data);
   }
 </script>

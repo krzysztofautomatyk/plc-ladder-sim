@@ -49,11 +49,11 @@ export class Programs extends Services {
   removeProgram(id: string): boolean {
     const unit = this.programs.find((p) => p.id === id);
     if (!unit || unit.kind === "main" || id === this.mainProgramId) {
-      this.message = t("Main is the mandatory entry point and cannot be removed");
+      this.problem = t("Main is the mandatory entry point and cannot be removed");
       return false;
     }
     if (this.programs.filter((p) => p.kind === "program").length <= 1) {
-      this.message = t("A project needs at least one user program");
+      this.problem = t("A project needs at least one user program");
       return false;
     }
     this.programs = this.programs
@@ -80,7 +80,7 @@ export class Programs extends Services {
       (p) => p.id !== id && p.name.toLowerCase() === clean.toLowerCase(),
     );
     if (other) {
-      this.message = t("Program name already used: {0}", clean);
+      this.problem = t("Program name already used: {0}", clean);
       return false;
     }
     unit.name = clean;

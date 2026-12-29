@@ -1,4 +1,5 @@
 /** Putting elements into a network: insert, copy, paste, move, remove. */
+import { listed } from "../../../../shared/lib/listed";
 import { t } from "../../../../shared/i18n/index.svelte";
 import { TYPE_NAMES, fieldsOf } from "../../../../shared/ladder/elementFields";
 import { createElement, isCoilType } from "../../../../shared/ladder/elements";
@@ -33,7 +34,7 @@ export class Placing extends Selection {
   copy(): boolean {
     const clip = this.clip();
     if (!clip) {
-      plc.message = t("Najpierw zaznacz element lub nagłówek sieci.");
+      plc.problem = t("Najpierw zaznacz element lub nagłówek sieci.");
       return false;
     }
     this.clipboard = clip;
@@ -59,7 +60,7 @@ export class Placing extends Selection {
   paste() {
     if (this.blocked()) return;
     if (!this.clipboard) {
-      plc.message = t("Schowek jest pusty.");
+      plc.problem = t("Schowek jest pusty.");
       return;
     }
     this.insertClip(this.clipboard, t("Wklejono"));
@@ -82,11 +83,11 @@ export class Placing extends Selection {
       renumbered = pasted.renumbered;
       const { logic } = pasted.content;
       if (!this.put(pasted.content, this.insertSlot(logic.length === 0), pasted.labels)) {
-        plc.message = t("Grupy równoległej nie można wstawić do gałęzi. Zaznacz miejsce w głównym szeregu.");
+        plc.problem = t("Grupy równoległej nie można wstawić do gałęzi. Zaznacz miejsce w głównym szeregu.");
         return;
       }
     }
-    const numbers = renumbered.length ? ` · nowe numery: ${renumbered.join(", ")}` : "";
+    const numbers = renumbered.length ? t(" · nowe numery: {0}", listed(renumbered)) : "";
     plc.message = `${verb}: ${this.clipText(clip)}${numbers}`;
   }
 
@@ -226,7 +227,7 @@ export class Placing extends Selection {
       const rung = plc.program.rungs.find((r) => r.id === plc.selectedRungId) ?? plc.program.rungs.at(-1);
       const first = rung?.or_branches?.at(-1)?.[0] ?? rung?.elements[0];
       if (!rung || !first || first.type !== "parallel" && isCoilType(first.type)) {
-        plc.message = t("Zaznacz element, do którego ma powstać gałąź równoległa.");
+        plc.problem = t("Zaznacz element, do którego ma powstać gałąź równoległa.");
         return;
       }
       this.applyBranch(rung, [first.id], contact);
@@ -261,7 +262,7 @@ export class Placing extends Selection {
     const inOne = ids.every((id) => this.owners.get(id) === rung.id);
     const next = inOne ? openBranch(source, ids, [contact]) : null;
     if (!next) {
-      plc.message = t("Gałąź może objąć jeden element albo elementy stojące obok siebie w szeregu.");
+      plc.problem = t("Gałąź może objąć jeden element albo elementy stojące obok siebie w szeregu.");
       return;
     }
     this.apply(rungs.map((r) => (r.id === rung.id ? next : r)));

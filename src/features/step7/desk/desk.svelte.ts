@@ -78,7 +78,7 @@ export class Desk {
   isChosen = (key: string, id: number) => this.active === key && this.ids.has(id);
 
   private no(why = t("Tutaj nie można tego wstawić.")) {
-    plc.message = why;
+    plc.problem = why;
   }
 
   // -- choosing -------------------------------------------------------------------

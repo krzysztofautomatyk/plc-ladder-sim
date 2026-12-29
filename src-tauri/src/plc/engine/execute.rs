@@ -271,10 +271,10 @@ impl PlcEngine {
                     if reset_active {
                         st.cv = 0;
                     } else if power && !st.prev_cu {
-                        st.cv = st.cv.saturating_add(1);
+                        st.cv = counted(st.cv, 1, *preset);
                     }
                     // Always from CV, so a preset that is changed in RUN counts at once.
-                    st.q = st.cv >= *preset;
+                    st.q = st.cv >= i32::from(*preset);
                     st.prev_cu = power;
                     self.write_counter_regs(*counter_index, st)?;
                     if let Some((a, idx, bit)) = done {
@@ -299,11 +299,11 @@ impl PlcEngine {
                         false
                     };
                     if load_active {
-                        st.cv = *preset;
+                        st.cv = i32::from(*preset);
                     } else if power && !st.prev_cu {
-                        st.cv = st.cv.saturating_sub(1);
+                        st.cv = counted(st.cv, -1, *preset);
                     }
-                    st.q = st.cv == 0;
+                    st.q = st.cv <= 0;
                     st.prev_cu = power;
                     self.write_counter_regs(*counter_index, st)?;
                     if let Some((a, idx, bit)) = done {
@@ -416,7 +416,7 @@ impl PlcEngine {
                         self.write_bit(*a, *idx, *bit, st.q)?;
                     }
                     if let Some((a, idx, bit)) = zero {
-                        self.write_bit(*a, *idx, *bit, st.cv == 0)?;
+                        self.write_bit(*a, *idx, *bit, st.cv <= 0)?;
                     }
                     power = st.q;
                     if power {
@@ -561,7 +561,7 @@ impl PlcEngine {
     fn write_counter_regs(&self, counter_index: u16, st: &CounterState) -> Result<(), ScanError> {
         // UI image + holding bank R3072+ (CV / C done bit for MOVE/contacts).
         self.memory
-            .set_counter_image(counter_index, st.cv, st.q)
+            .set_counter_image(counter_index, st.cv as u16, st.q)
             .map_err(|e| ScanError::Memory(e.to_string()))
     }
 }

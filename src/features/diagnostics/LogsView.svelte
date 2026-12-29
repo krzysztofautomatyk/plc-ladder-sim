@@ -10,6 +10,7 @@
   import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { onMount } from "svelte";
+  import { saveDiagnostics } from "./saveDiagnostics";
   import { plc } from "../../shared/stores/plc.svelte";
 
   const levels = ["trace", "debug", "info", "warn", "error"] as const;
@@ -42,7 +43,7 @@
       await navigator.clipboard.writeText(text);
       plc.message = t("Copied {0} log lines", plc.logs.length);
     } catch {
-      plc.message = t("Clipboard unavailable");
+      plc.problem = t("Clipboard unavailable");
     }
   }
 
@@ -59,7 +60,7 @@
   <div class="tia-page-header">
     <div>
       <h1>{t("Logs")}</h1>
-      <p>{t("Live application & Modbus TCP diagnostics (in-memory ring buffer).")}</p>
+      <p>{t("Live application and Modbus TCP log. The last days are also kept in files.")}</p>
     </div>
     <div class="tia-actions">
       <label class="ctl">
@@ -75,6 +76,7 @@
       <span class="tia-badge">{t("{0} lines", plc.logs.length)}</span>
       <Button onclick={refresh}>{t("Refresh")}</Button>
       <Button onclick={copyAll}>{t("Copy")}</Button>
+      <Button onclick={() => void saveDiagnostics()}>{t("Zapisz diagnostykę…")}</Button>
       <Button onclick={clearLogs}>{t("Clear")}</Button>
     </div>
   </div>

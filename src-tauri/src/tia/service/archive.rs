@@ -12,7 +12,7 @@ pub struct Archived {
 }
 
 /// Limit of an archive that is unpacked: a file must not fill the memory.
-pub(super) const MAX_ARCHIVE: u64 = 1024 * 1024 * 1024;
+pub(super) const MAX_ARCHIVE: u64 = 512 * 1024 * 1024;
 
 /// The import that has taken the place of others. The window takes it up when it has one
 /// of them open.

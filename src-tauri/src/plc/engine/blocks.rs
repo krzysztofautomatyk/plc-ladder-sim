@@ -17,7 +17,8 @@ pub(super) struct TimerState {
 pub(super) struct CounterState {
     /// Element id of the block this state belongs to.
     pub(super) owner: String,
-    pub(super) cv: u16,
+    /// Below zero as well, see [`counted`]. Its register has the same 16 bits.
+    pub(super) cv: i32,
     pub(super) prev_cu: bool,
     /// Only CTUD has a second clock.
     pub(super) prev_cd: bool,
@@ -45,6 +46,16 @@ impl TimerState {
     }
 }
 
+/// One step of a counter. It stops at the ends of its type as in S7: an INT, or a
+/// number without a sign where the preset does not fit an INT.
+pub(super) fn counted(cv: i32, step: i32, preset: u16) -> i32 {
+    let (least, most) = match i16::try_from(preset) {
+        Ok(_) => (i16::MIN.into(), i16::MAX.into()),
+        Err(_) => (0, u16::MAX.into()),
+    };
+    cv.saturating_add(step).clamp(least, most)
+}
+
 impl CounterState {
     /// CTUD. Reset goes before load, and load before counting; edges of both
     /// clocks in one scan cancel out.
@@ -60,13 +71,13 @@ impl CounterState {
         if reset {
             self.cv = 0;
         } else if load {
-            self.cv = preset;
+            self.cv = preset.into();
         } else if rise_up && !rise_down {
-            self.cv = self.cv.saturating_add(1);
+            self.cv = counted(self.cv, 1, preset);
         } else if rise_down && !rise_up {
-            self.cv = self.cv.saturating_sub(1);
+            self.cv = counted(self.cv, -1, preset);
         }
-        self.q = self.cv >= preset;
+        self.q = self.cv >= i32::from(preset);
         self.prev_cu = up;
         self.prev_cd = down;
     }

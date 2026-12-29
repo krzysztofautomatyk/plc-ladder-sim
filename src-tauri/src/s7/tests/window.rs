@@ -81,3 +81,31 @@ fn the_thread_runs_and_stands_still_when_asked() {
     sim.unload();
     assert_eq!(sim.status().state, State::Empty);
 }
+
+#[test]
+fn no_speed_ends_the_thread_of_the_cpu() {
+    use crate::s7::sim::{Action, Simulator, State};
+    let made = Made::new().db("D", "n DInt").main("\"D\".n += 1;");
+    let mirror: Mirror = serde_json::from_value(
+        json!({"format": 1, "cpus": [{"name": "PLC", "items": made.items}]}),
+    )
+    .unwrap();
+    let sim = Simulator::new();
+    sim.load(&mirror, "id", 0).unwrap();
+    for speed in [1e-300, f64::MIN_POSITIVE, 1e-9] {
+        assert_eq!(sim.settings(1, speed).unwrap().speed, 0.01, "{speed}");
+    }
+    assert_eq!(sim.settings(1, 0.0).unwrap().speed, 0.0, "without a pause");
+    assert_eq!(sim.settings(1, -1.0).unwrap().speed, 0.0);
+    assert_eq!(sim.settings(1, f64::NAN).unwrap().speed, 1.0);
+    // It scans on, so the thread lives after the first pause.
+    sim.settings(1, 1e-300).unwrap();
+    sim.control(Action::Run).unwrap();
+    let begin = Instant::now();
+    while sim.status().scans < 2 && begin.elapsed().as_secs() < 10 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let status = sim.control(Action::Stop).unwrap();
+    assert!(status.scans >= 2, "{}", status.scans);
+    assert_eq!(status.state, State::Stop);
+}

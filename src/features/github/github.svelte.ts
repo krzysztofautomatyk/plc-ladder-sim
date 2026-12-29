@@ -232,7 +232,7 @@ class Github {
       this.cameBack = true;
       plc.view = "github";
     }
-    if (project.import_problem) plc.message = t("Otwarto bez importu z TIA Portal: {0}", project.import_problem);
+    if (project.import_problem) plc.problem = t("Otwarto bez importu z TIA Portal: {0}", project.import_problem);
   }
 
   changesOf = (version: string): Promise<CommandResult<GithubChange[]>> => api.githubChanges(this.project, version);

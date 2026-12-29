@@ -494,6 +494,9 @@ function normalizeSeeds(value: unknown): Seed[] {
   return seeds;
 }
 
+/** The form of a project that this application writes. Raise it when an older one would lose something. */
+const PROJECT_VERSION = 2;
+
 /** Parse a saved/exported full project JSON. */
 export function parseProjectFile(text: string): { project?: ProjectFile; error?: string } {
   let raw: unknown;
@@ -504,6 +507,10 @@ export function parseProjectFile(text: string): { project?: ProjectFile; error?:
   }
   if (!raw || typeof raw !== "object") return { error: t("Plik nie zawiera projektu.") };
   const r = raw as Record<string, unknown>;
+  // Read as far as it is known, it would be saved without the rest.
+  if (typeof r.version === "number" && r.version > PROJECT_VERSION) {
+    return { error: t("Projekt pochodzi z nowszej wersji aplikacji. Zaktualizuj aplikację, żeby go otworzyć.") };
+  }
   const legacyProgram = normalizeProgram(r.program);
   const hasPrograms = Array.isArray(r.programs) && r.programs.length > 0;
   if (!hasPrograms && !legacyProgram) {
@@ -566,7 +573,7 @@ export function parseProjectFile(text: string): { project?: ProjectFile; error?:
   return {
     project: {
       schema: "plc-ladder-sim-project",
-      version: 2,
+      version: PROJECT_VERSION,
       id: typeof r.id === "string" && r.id.trim() ? r.id.trim() : stableProjectId(name, savedAt),
       format: "plcproj",
       savedAt,

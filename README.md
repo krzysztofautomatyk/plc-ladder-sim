@@ -52,7 +52,7 @@ v1 builds are **unsigned** (expect Gatekeeper / SmartScreen prompts). Details: [
 - **Siemens projects** — S7-1200/1500 addresses, tags, OB1/FC/DB, and transfer to **TIA Portal** and back over Openness ([details](./docs/TIA_PORTAL.md))
 - **Siemens S7 simulator** — runs an imported TIA Portal program inside the app: LAD, FBD, SCL, STL and GRAPH with live values, forcing, watch curves and saved states; a simulated plant with drives, sensors and carriers; start signals and a 2D visualization of the line that you or an AI client draw and edit; editors for its blocks; tells what it leaves out; a packing line to try it on is included ([details](./docs/S7_SIMULATOR.md))
 - **Math / MOVE / Compare / CONV** — words, INT, DINT and REAL
-- **Exercises** — ten tasks from start/stop to scaling a measurement; the simulator checks the program and says what is wrong and when
+- **Exercises** — 27 tasks from start/stop to sequences and scaling a measurement; the simulator checks the program and says what is wrong and when
 - **Polish and English** window
 - **Real-time scan** — cycle **5–100 ms**, live power-flow highlight
 - **Modbus TCP slave** — coils, discrete, holding & input registers
@@ -74,6 +74,15 @@ npm run tauri:dev
 Prerequisites and troubleshooting: **[docs/SETUP.md](./docs/SETUP.md)**.
 
 Frontend-only UI work: `npm run dev` → http://localhost:1500 (mock backend).
+
+---
+
+## Documents
+
+| For | |
+|-----|---|
+| Users | [Podręcznik](./docs/PODRECZNIK.md) · [Manual](./docs/MANUAL.md) · [Znane ograniczenia](./docs/OGRANICZENIA.md) · [Wsparcie](./docs/WSPARCIE.md) |
+| IT | [Installing in a company](./docs/DEPLOYMENT.md) · [Privacy](./docs/PRIVACY.md) · [Security](./SECURITY.md) |
 
 ---
 
@@ -115,7 +124,7 @@ NO and NC are **separate** packages. New instruction = new folder + one registry
 
 ## Demo program
 
-On start the app opens [**Water_Tank_Dual_Pump**](./docs/WATER_TANK_PUMP_STATION.md). The **Demo** icon (magic wand) at the top loads **Demo_Start_Stop**:
+The first start offers the first exercise; [**Water_Tank_Dual_Pump**](./docs/WATER_TANK_PUMP_STATION.md) stands in the navigator. The **Demo** icon (magic wand) at the top loads **Demo_Start_Stop**:
 
 1. **(I0 OR Q0) AND NOT I1 → Q0** — seal-in via OR branches  
 2. **Q0 → TON 2000 ms → Q1**  
@@ -130,15 +139,22 @@ Toggle inputs in the **Process Image** panel while RUN is active.
 
 ```bash
 npm run build                 # frontend production build
+npm run verify                # all checks, as before a release
 npm run structure             # file size, imports, paths in the documentation
 cd src-tauri && cargo test    # engine / compiler tests
 ```
 
 Contributing guide: [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-Checks and installers run on the maintainer's own computers (`scripts/ci.ps1`, `scripts/release.ps1`), not on GitHub. The application checks for updates and installs them after a click.
+Checks and installers run on the maintainer's own computers (`npm run verify`, `scripts/release.ps1`), not on GitHub. The application checks for updates and installs them after a click.
 
 ---
+
+## Trademarks
+
+This project is not affiliated with Siemens AG and not endorsed or tested by it. SIMATIC, STEP 7, TIA Portal, S7-1200, S7-1500,
+S7-GRAPH, PLCSIM, SINAMICS and WinCC are trademarks of Siemens. They are named only to say what the simulator works with. No file of Siemens
+is distributed with it. Other names belong to their owners.
 
 ## License
 

@@ -8,7 +8,7 @@
   import type { PlcSymbol, SiemensTag } from "../../shared/types";
   import { dialogs } from "../../shared/stores/dialogs.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import { readCounterCv, readCounterQ, readMemoryValue, readTimerEt, readTimerQ } from "../../shared/ladder/memoryRead";
+  import { readCount, readCounterQ, readMemoryValue, readTimerEt, readTimerQ } from "../../shared/ladder/memoryRead";
   import AccessCells from "./AccessCells.svelte";
   import BlockDialog from "./BlockDialog.svelte";
   import { accessOf, DATA_BLOCK, DB_SOURCE, offsetText, parseValue, TYPES, valueText, type Member } from "../../shared/project/siemensBlocks";
@@ -49,7 +49,7 @@
           { name: "Q", type: "Bool", value: readTimerQ(mem, of.number) ? "TRUE" : "FALSE", about: t("Wyjście timera") },
         ]
       : [
-          { name: "CV", type: "Int", value: String(readCounterCv(mem, of.number)), about: t("Stan licznika") },
+          { name: "CV", type: "Int", value: String(readCount(mem, of.number, 0)), about: t("Stan licznika") },
           { name: "Q", type: "Bool", value: readCounterQ(mem, of.number) ? "TRUE" : "FALSE", about: t("Wyjście licznika (QU albo QD)") },
         ];
   });
@@ -58,7 +58,7 @@
 
   async function tell(result: Promise<string>) {
     const error = await result;
-    if (error) plc.message = error;
+    if (error) plc.problem = error;
   }
 
   function setStart(tag: PlcSymbol, text: string): string {

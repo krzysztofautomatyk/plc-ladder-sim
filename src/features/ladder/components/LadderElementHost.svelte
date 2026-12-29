@@ -17,6 +17,7 @@
   import type { LadderElement } from "../../../shared/types";
   import { formatAddress } from "../../../shared/ladder/address/addressFormat";
   import { fieldsOf, TYPE_NAMES } from "../../../shared/ladder/elementFields";
+  import { plc } from "../../../shared/stores/plc.svelte";
   import { ladder } from "../lib/ladderEditing.svelte";
   import type { CellSlots } from "../../../shared/ladder/ladderPlace";
   import { resolveStrokes } from "../lib/strokeColors";
@@ -85,7 +86,15 @@
   const field = $derived(
     editable && ladder.inline?.elementId === element.id ? ladder.inline.field : null,
   );
-  const name = $derived([TYPE_NAMES()[element.type], label, topLabel].filter(Boolean).join(" "));
+  const running = $derived(plc.status?.run_state === "run");
+  /** What the drawing shows by the thickness and the colour of its lines, for the one who cannot see it. */
+  const state = $derived(
+    [
+      running && (isCoil ? (lit ? t("wzbudzona") : t("niewzbudzona")) : active ? t("przewodzi") : t("nie przewodzi")),
+      forced && t("wymuszone"),
+    ].filter(Boolean),
+  );
+  const name = $derived([[TYPE_NAMES()[element.type], label, topLabel].filter(Boolean).join(" "), ...state].join(", "));
 
   provideCell({
     input: InlineValue,
@@ -184,9 +193,8 @@
   ondblclick={onDblClick}
   onkeydown={onKey}
   onfocus={onFocus}
-  {...editable || simulation ? { role: "button", tabindex: 0 } : { role: "img" }}
-  aria-label={name}
-  aria-pressed={editable ? selected : undefined}
+  {...editable || simulation ? { role: "group", tabindex: 0, "aria-roledescription": t("element drabinki") } : { role: "img" }}
+  aria-label={editable && selected ? t("{0}, zaznaczone", name) : name}
   title={simulation
     ? forced
       ? t("Wymuszone. Kliknij, aby zmienić wartość; F zwalnia")
@@ -419,6 +427,8 @@
     right: 0;
   }
   .thru.hot {
+    top: 44px;
+    height: 4px;
     background: var(--wire-hot);
   }
 

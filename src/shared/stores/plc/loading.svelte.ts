@@ -48,7 +48,7 @@ export class Loading extends Catalog {
     if (!(await unsaved.confirmDiscard(["modbusMap"]))) return;
     const mapErr = await this.saveModbusMap(createWaterTankModbusMap());
     if (mapErr) {
-      this.message = t("Błąd mapy Modbus (zapis i serwer bez zmian): {0}", mapErr);
+      this.problem = t("Błąd mapy Modbus (zapis i serwer bez zmian): {0}", mapErr);
       return;
     }
     unsaved.reload("modbusMap");
@@ -61,7 +61,7 @@ export class Loading extends Catalog {
       this.modbus = st.data;
       state = this.modbusStateText(st.data);
     }
-    this.message = [t("Mapa HR100–150"), state, writeErr, startErr].filter(Boolean).join(" · ");
+    this.tell([t("Mapa HR100–150"), state, writeErr, startErr].filter(Boolean).join(" · "), !!(writeErr || startErr));
   }
 
   async loadDemo() {
@@ -79,9 +79,8 @@ export class Loading extends Catalog {
       await this.refreshProgramFromBackend();
     } else {
       const retry = await this.replaceProgram(createDemoProgram());
-      this.message = retry.ok
-        ? t("Demo program loaded")
-        : t("Demo load failed: {0}", retry.error ?? res.error ?? t("update_program failed"));
+      if (retry.ok) this.message = t("Demo program loaded");
+      else this.problem = t("Demo load failed: {0}", retry.error ?? res.error ?? t("update_program failed"));
     }
   }
 
@@ -112,7 +111,7 @@ export class Loading extends Catalog {
       const prog = normalizeProgram(createWaterTankProgram());
       const res = await api.updateProgram(prog);
       if (!res.ok) {
-        this.message = t("Water tank COMPILE ERROR: {0}", res.error ?? t("update_program failed"));
+        this.problem = t("Water tank COMPILE ERROR: {0}", res.error ?? t("update_program failed"));
         this.busy = false;
         return;
       }
@@ -170,9 +169,9 @@ export class Loading extends Catalog {
         : [mapOutcome, prog.name, t("{0} nets", prog.rungs.length), mbState, t("200/700/800 cm")]
             .filter(Boolean)
             .join(" · ");
-      this.message = tagError ? `${tagError} · ${outcome}` : outcome;
+      this.tell(tagError ? `${tagError} · ${outcome}` : outcome, !!tagError);
     } catch (e) {
-      this.message = t("Water tank load failed: {0}", e instanceof Error ? e.message : String(e));
+      this.problem = t("Water tank load failed: {0}", e instanceof Error ? e.message : String(e));
     } finally {
       this.busy = false;
     }
@@ -261,7 +260,7 @@ export class Loading extends Catalog {
     const errors = await this.applyProject(before);
     if (errors === null) return;
     if (errors.length === 0) this.projectBefore = null;
-    this.message = errors.length === 0 ? t("Przywrócono poprzedni projekt") : errors.join(" · ");
+    this.tell(errors.length === 0 ? t("Przywrócono poprzedni projekt") : errors.join(" · "), errors.length > 0);
   }
 
   /** Seed holdings/discretes for the wet-well simulation (safe after reset). */
@@ -300,17 +299,17 @@ export class Loading extends Catalog {
       const check = await api.checkProgram(normalizeProgram(this.program));
       if (!(await downloadText(filename, editorText))) return this.notExported();
       if (!check.ok) {
-        this.message = t("Exported editor program · Import refuses this file until the program is fixed{0}", errorDetail(check.error));
+        this.problem = t("Exported editor program · Import refuses this file until the program is fixed{0}", errorDetail(check.error));
         return;
       }
-      this.message = t("Exported editor program · not loaded into the PLC");
+      this.problem = t("Exported editor program · not loaded into the PLC");
     }
     this.savedContent = unitsAtStart;
   }
 
   /** The program stays unsaved, so that closing the app still asks about it. */
   protected notExported() {
-    this.message = t("Program not exported: the file could not be saved");
+    this.problem = t("Program not exported: the file could not be saved");
   }
 
   async importJsonFile(file: File) {
@@ -329,13 +328,12 @@ export class Loading extends Catalog {
       try {
         parsed = normalizeProgram(JSON.parse(text) as LadderProgram);
       } catch {
-        this.message = t("Program not imported. Choose a valid program JSON file.{0}", errorDetail(res.error));
+        this.problem = t("Program not imported. Choose a valid program JSON file.{0}", errorDetail(res.error));
         return;
       }
       const retry = await this.replaceProgram(parsed);
-      this.message = retry.ok
-        ? t("Imported program (client parse)")
-        : t("Import failed: {0}", retry.error ?? res.error ?? t("update_program failed"));
+      if (retry.ok) this.message = t("Imported program (client parse)");
+      else this.problem = t("Import failed: {0}", retry.error ?? res.error ?? t("update_program failed"));
     }
   }
 
@@ -343,9 +341,9 @@ export class Loading extends Catalog {
     const res = await api.exportBytecode();
     if (res.ok && res.data) {
       const saved = await downloadText(`${this.program.name}.bc.hex`, res.data);
-      this.message = saved ? t("Exported bytecode (hex)") : t("Bytecode not exported");
+      this.tell(saved ? t("Exported bytecode (hex)") : t("Bytecode not exported"), !saved);
     } else {
-      this.message = res.error ?? t("bytecode export failed");
+      this.problem = res.error ?? t("bytecode export failed");
     }
   }
 

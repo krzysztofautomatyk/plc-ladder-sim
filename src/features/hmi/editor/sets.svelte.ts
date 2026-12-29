@@ -53,7 +53,7 @@ class Sets {
     const set = this.one(id);
     const why = this.closed(id);
     if (!set || why || this.busy) {
-      if (why) plc.message = why;
+      if (why) plc.problem = why;
       if (set) signs.openSet(id);
       return;
     }
@@ -64,7 +64,7 @@ class Sets {
       if (!res.ok || !res.data) return s7.refuse(res.error);
       const { refused, values } = res.data;
       if (refused.length) {
-        plc.message = refusedText(refused);
+        plc.problem = refusedText(refused);
         signs.openSet(id);
         return;
       }
@@ -88,7 +88,7 @@ class Sets {
       if (!(await this.agreed({ id, name: this.one(id)?.name, values }, true))) return;
       const res = await api.s7SetBack();
       if (!res.ok || !res.data) return s7.refuse(res.error);
-      if (res.data.refused.length) plc.message = refusedText(res.data.refused);
+      if (res.data.refused.length) plc.problem = refusedText(res.data.refused);
       else {
         this.done = null;
         plc.message = t("Przywrócono poprzednie wartości: {0}. To, co program zrobił w międzyczasie, zostaje.", res.data.values.length);
@@ -104,7 +104,7 @@ class Sets {
   save(id: string, set: PlantSet | null, kind = ""): boolean {
     const wrong = set ? setWrong(set) : "";
     if (wrong) {
-      plc.message = wrong;
+      plc.problem = wrong;
       return false;
     }
     if (this.done?.id === id) this.done = null;
@@ -115,7 +115,7 @@ class Sets {
   /** A new set without values; empty: there is no room for one more. */
   create(name: string): string {
     if (this.all.length >= MOST_SETS) {
-      plc.message = t("Projekt ma najwyżej {0} zestawów.", MOST_SETS);
+      plc.problem = t("Projekt ma najwyżej {0} zestawów.", MOST_SETS);
       return "";
     }
     const id = freeId("zestaw", this.all.map((s) => s.id));

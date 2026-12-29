@@ -55,7 +55,7 @@
     const name = await askName(t("Nowa grupa"), parent ? t("Nazwa grupy w {0}", parent) : t("Nazwa grupy"), "", siemens.children(parent));
     if (!name) return;
     const error = siemens.addGroup(parent, name);
-    if (error) plc.message = error;
+    if (error) plc.problem = error;
     else if (parent) closed = { ...closed, [`g:${parent}`]: false };
   }
 

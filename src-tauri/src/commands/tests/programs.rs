@@ -178,11 +178,16 @@ fn import_program_bytecode_refusal_changes_nothing() {
     let mut package = compile(pump_program()).unwrap();
     package.source = with_empty_network(package.source);
     let uncompilable = hex::encode(export_bytecode(&package).unwrap());
+    // One instruction was changed, and the hash still says what it was.
+    let mut changed = compile(pump_program()).unwrap();
+    changed.instructions.pop();
+    let changed = hex::encode(export_bytecode(&changed).unwrap());
 
-    // Not hex, not a package, and a package that does not compile.
+    // Not hex, not a package, a damaged one, and one that does not compile.
     for (data, error) in [
         ("not hex".to_string(), "hex decode: "),
         ("deadbeef".to_string(), "serialization failed: "),
+        (changed, "the file is damaged: "),
         (uncompilable, EMPTY_NETWORK),
     ] {
         let answer = import_program_bytecode(app.state(), data);

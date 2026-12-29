@@ -140,7 +140,14 @@ pub fn import_program_bytecode(
     match hex::decode(hex_data.trim()) {
         Ok(bytes) => match import_bytecode(&bytes) {
             Ok(compiled) => {
-                // Re-compile from source for consistency of debug map
+                if !is_intact(&compiled) {
+                    return CommandResult::err(
+                        "the file is damaged: its content does not match its SHA-256",
+                    );
+                }
+                let promised = compiled.hash.clone();
+                // Compiled again from the source: only this runs. The hash differs when another
+                // version of the application made the file, and the audit trail says so.
                 match compile(compiled.source) {
                     Ok(c) => {
                         let info = ProgramInfo {
@@ -153,7 +160,11 @@ pub fn import_program_bytecode(
                         state.audit.record(
                             "operator",
                             "IMPORT_BYTECODE",
-                            format!("hash={}", info.hash),
+                            if info.hash == promised {
+                                format!("hash={}", info.hash)
+                            } else {
+                                format!("hash={} hash_in_file={promised}", info.hash)
+                            },
                             &info.hash,
                         );
                         CommandResult::ok(info)

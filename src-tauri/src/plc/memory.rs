@@ -77,6 +77,13 @@ pub struct PlcMemory {
     fault_code: AtomicU32,
     fault_message: parking_lot::RwLock<String>,
 
+    /// Held for the whole of a scan, of a Modbus request and of every exit from
+    /// RUN: no scan writes coils after they were cleared, and no request sees or
+    /// leaves half of a value. Lock order: `scan_gate`, then the program of the
+    /// engine, then the areas. No event is sent while it is held. The engine also
+    /// marks an update of the image (`begin_update`), so that a reader without the
+    /// gate can tell a finished scan from a running one.
+    pub(super) scan_gate: parking_lot::Mutex<()>,
     /// Updates of the image that touch several areas, such as a scan, begun and
     /// ended. A reader that sees them equal and unchanged has read one state.
     updates_started: AtomicU64,
@@ -126,6 +133,7 @@ impl PlcMemory {
             program_version: parking_lot::RwLock::new(String::from("0.0.0")),
             fault_code: AtomicU32::new(0),
             fault_message: parking_lot::RwLock::new(String::new()),
+            scan_gate: parking_lot::Mutex::new(()),
             updates_started: AtomicU64::new(0),
             updates_finished: AtomicU64::new(0),
             created: Instant::now(),

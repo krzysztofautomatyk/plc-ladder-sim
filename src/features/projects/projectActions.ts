@@ -17,7 +17,7 @@ async function commitDrafts(): Promise<boolean> {
   if (symbolDraft.isDirty()) {
     const error = await symbolDraft.save();
     if (error) {
-      plc.message = t("Project not saved — PLC tags: {0}", error);
+      plc.problem = t("Project not saved — PLC tags: {0}", error);
       return false;
     }
   }
@@ -28,7 +28,7 @@ async function commitDrafts(): Promise<boolean> {
       write_protect_mode: modbusDraft.writeMode,
     });
     if (error) {
-      plc.message = t("Project not saved — Modbus map: {0}", error);
+      plc.problem = t("Project not saved — Modbus map: {0}", error);
       return false;
     }
     modbusDraft.loadMap(plc.modbusMap);
@@ -39,12 +39,12 @@ async function commitDrafts(): Promise<boolean> {
       (v) => v === null || !Number.isFinite(v) || v < 0,
     );
     if (invalid) {
-      plc.message = t("Project not saved — memory allocation has an empty or invalid field");
+      plc.problem = t("Project not saved — memory allocation has an empty or invalid field");
       return false;
     }
     const error = await allocationDraft.save();
     if (error) {
-      plc.message = t("Project not saved — memory allocation: {0}", error);
+      plc.problem = t("Project not saved — memory allocation: {0}", error);
       return false;
     }
   }

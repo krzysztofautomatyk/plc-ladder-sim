@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  readCount,
   readMemoryBit,
   readMemoryValue,
   elementAddress,
@@ -88,3 +89,12 @@ describe("elementAddress", () => {
   });
 });
 
+
+describe("readCount", () => {
+  it("shows a count below zero, but not for a counter that goes to 65535", () => {
+    const now = mem({ counter_cv: [65534, 7] });
+    expect(readCount(now, 0, 10)).toBe(-2);
+    expect(readCount(now, 0, 40000)).toBe(65534);
+    expect(readCount(now, 1, 10)).toBe(7);
+  });
+});

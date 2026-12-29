@@ -417,6 +417,7 @@ pub fn build(mirror: &Mirror, cpu: &MirrorCpu) -> Program {
         cyclic: vec![],
         modules: vec![],
         error_ob: None,
+        small: cpu.order.replace(' ', "").starts_with("6ES721"),
         clock_byte: byte("ClockMemoryByte"),
         system_byte: byte("SystemMemoryByte"),
         notes: vec![],
@@ -518,10 +519,14 @@ pub fn build(mirror: &Mirror, cpu: &MirrorCpu) -> Program {
             ("Startup", _) | ("", 100) => b.program.startup.push(code),
             ("ProgramCycle", _) | ("", 1) => b.program.main.push(code),
             ("CyclicInterrupt", _) | ("", 30..=38) => {
-                let time = codes.get(code as usize).and_then(|i| i.body.as_ref());
-                let time = time.and_then(|b| b.facts.get("CyclicTime")?.parse::<i64>().ok());
-                let period_ms = time.map_or(PERIOD, |us| (us / 1000).max(1));
-                b.program.cyclic.push(Cyclic { code, period_ms });
+                let body = codes.get(code as usize).and_then(|i| i.body.as_ref());
+                let time = |key: &str| body.and_then(|b| b.facts.get(key)?.parse::<i64>().ok());
+                let offset = time("PhaseOffset").or_else(|| time("PhaseShift"));
+                b.program.cyclic.push(Cyclic {
+                    code,
+                    period_ms: time("CyclicTime").map_or(PERIOD, |us| (us / 1000).max(1)),
+                    offset_ms: offset.map_or(0, |us| (us / 1000).max(0)),
+                });
             }
             ("ProgrammingError", _) => b.program.error_ob = Some(code),
             (event, number) => {

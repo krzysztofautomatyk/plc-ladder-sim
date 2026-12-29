@@ -199,7 +199,8 @@ Nic nie znika po cichu; każdy taki element jest na liście po pobraniu.
 
 ## Różnice między symulatorem a S7
 
-- Słowa są tu bez znaku (0–65535), dopóki w bloku nie wybierzesz typu INT.
+- Słowa są tu bez znaku (0–65535), dopóki w bloku nie wybierzesz typu INT. Słowo bez tagu dostaje więc w TIA Portal
+  typ `UInt`, a `Int` tylko wtedy, gdy spotyka się w bloku z liczbą `Int`. Plan ostrzega, gdy zmienia to wynik powyżej 32767.
 - `%M20.0` i `%MW20` to tutaj osobna pamięć, a w S7 wspólna. Plan ostrzega, gdy program używa obu.
 - Przepełnienie i dzielenie przez 0 zatrzymują symulator, a S7 nie.
 - CTD: w S7 wyjście Q jest włączone już przed pierwszym LD.

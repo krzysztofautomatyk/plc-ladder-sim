@@ -23,7 +23,8 @@ export interface Exercise {
   title: Bilingual;
   task: Bilingual;
   hint: Bilingual;
-  tags: { address: string; name: string; comment: Bilingual }[];
+  /** `rest`: the input is on while nobody touches the machine, as with a normally closed button. */
+  tags: { address: string; name: string; comment: Bilingual; rest?: 1 }[];
   steps: (ExerciseStep & { why: Bilingual })[];
   solution: Rung[];
 }
@@ -126,6 +127,10 @@ class Exercises {
         },
       ]);
       await plc.newProject(solved ? t("{0} — rozwiązanie", title) : title, "plc_sim", contentOf(exercise, solved), watch, "work");
+    }
+    // The machine at rest: otherwise a right solution would not start before the user finds out why.
+    for (const { address, rest } of exercise.tags) {
+      if (address.startsWith("I")) await plc.setDiscreteValue(parseVarString(address, "plc_sim")!.address.index, rest === 1);
     }
     const unit = plc.programs.find((p) => p.kind === "program");
     if (unit && this.current === exercise) plc.selectProgram(unit.id);

@@ -197,7 +197,7 @@ application window, not a particular person.
   (start, stop, port, write switch and map), the memory allocation and clearing
   the logs;
 - the exports of the program and of the audit report;
-- the start of the app, and a warning when the chain in the file is broken;
+- the start of the app, a log that was full and set aside, saved diagnostics, and a warning when the chain in the file is broken;
 - write requests of Modbus clients, as described in
   [Writes in the audit log](MODBUS.md#writes-in-the-audit-log).
 
@@ -264,7 +264,7 @@ finds such a file, the message after `Export report` says that it is not checked
 **A break does not show its cause or who made it.** Usual causes:
 
 - versions up to 1.0.2 started a new chain at every launch;
-- two copies of the app running at once, in the released versions up to 1.0.3;
+- two copies of the app running at once, which versions up to 1.15.0 allow;
 - a manual edit of the file;
 - a power loss or a killed process during a write: the torn line stays in the file.
 

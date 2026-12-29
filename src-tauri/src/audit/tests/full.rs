@@ -1,0 +1,67 @@
+//! A log that has grown too long.
+
+use super::*;
+
+fn logs(dir: &TempDir) -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = std::fs::read_dir(&dir.0)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    all.sort();
+    all
+}
+
+#[test]
+fn a_full_log_is_set_aside_whole_and_the_new_one_names_its_end() {
+    let dir = TempDir::new();
+    let (trail, _, _) = open_log(&dir.log());
+    for n in 0..5 {
+        trail.record("operator", "STEP", format!("{n}"), "hash");
+    }
+    let old = std::fs::read(dir.log()).unwrap();
+    let head = trail.report().head_hash;
+
+    let next = AuditTrail::new();
+    let opened = next.open_up_to(old.len() - 1, Ok(dir.0.clone()), "hash");
+    assert_eq!(opened, (0, "set_aside"));
+    let all = logs(&dir);
+    assert_eq!(all.len(), 2);
+    assert_eq!(
+        std::fs::read(&all[0]).unwrap(),
+        old,
+        "nothing of the old log is lost"
+    );
+    let first = &next.entries()[0];
+    assert_eq!(first.action, "AUDIT_LOG_SET_ASIDE");
+    let name = all[0].file_name().unwrap().to_str().unwrap();
+    assert!(first.detail.contains(name) && first.detail.contains(&head));
+    assert!(first.detail.contains("entries=5") && first.detail.ends_with("chain ok"));
+
+    // The new one is a chain of its own that the next start checks.
+    let (_, count, valid) = open_log(&dir.log());
+    assert_eq!((count, valid), (1, true));
+}
+
+#[test]
+fn a_log_that_is_not_full_stays() {
+    let dir = TempDir::new();
+    let (trail, _, _) = open_log(&dir.log());
+    trail.record("operator", "STEP", "", "hash");
+    let size = std::fs::metadata(dir.log()).unwrap().len() as usize;
+    let opened = AuditTrail::new().open_up_to(size, Ok(dir.0.clone()), "hash");
+    assert_eq!(opened, (1, "ok"));
+    assert_eq!(logs(&dir).len(), 1);
+}
+
+#[test]
+fn a_break_in_the_old_log_is_told_in_the_new_one() {
+    let dir = TempDir::new();
+    let (trail, _, _) = open_log(&dir.log());
+    trail.record("operator", "STEP", "one", "hash");
+    trail.record("operator", "STEP", "two", "hash");
+    let text = std::fs::read_to_string(dir.log()).unwrap();
+    std::fs::write(dir.log(), text.replacen("one", "ONE", 1)).unwrap();
+    let next = AuditTrail::new();
+    next.open_up_to(10, Ok(dir.0.clone()), "hash");
+    assert!(next.entries()[0].detail.ends_with("chain breaks at line 1"));
+}

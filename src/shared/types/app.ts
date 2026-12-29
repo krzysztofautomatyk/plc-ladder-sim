@@ -41,6 +41,14 @@ export type AppView =
   | "alloc";
 
 /** A newer release, as Rust reports it. */
+/** What the user should hear about at the start; each notice is given once. */
+export interface StartNotices {
+  /** Files that were damaged, so their copies from before the last saving were read. */
+  recovered: string[];
+  /** The record of a crash of the last run. */
+  crash: string | null;
+}
+
 export interface UpdateInfo {
   version: string;
   current_version: string;

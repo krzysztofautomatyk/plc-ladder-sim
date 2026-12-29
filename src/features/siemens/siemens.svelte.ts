@@ -482,7 +482,7 @@ class SiemensProject {
   async initialize(db: string) {
     const values = membersOf(db, plc.symbols).map((t) => ({ area: t.area, index: t.index, value: this.startOf(t) }));
     const errors = await plc.putValues(values);
-    plc.message = errors.length ? errors.join(" · ") : t("{0}: wartości początkowe wpisane", db);
+    plc.tell(errors.length ? errors.join(" · ") : t("{0}: wartości początkowe wpisane", db), errors.length > 0);
   }
 
   // -- tag tables ---------------------------------------------------------------------------

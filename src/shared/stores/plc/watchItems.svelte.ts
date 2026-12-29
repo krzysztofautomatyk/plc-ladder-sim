@@ -23,7 +23,7 @@ export class WatchItems extends WatchLayout {
   addWatchItem(tableId: string, sectionId: string, rawAddress: string): boolean {
     const address = resolveWatchAddress(rawAddress, this.symbols);
     if (!address) {
-      this.message = t("Nieprawidłowy tag lub adres: {0}", rawAddress || t("(puste)"));
+      this.problem = t("Nieprawidłowy tag lub adres: {0}", rawAddress || t("(puste)"));
       return false;
     }
     const table = this.watchTables.find((table) => table.id === tableId);

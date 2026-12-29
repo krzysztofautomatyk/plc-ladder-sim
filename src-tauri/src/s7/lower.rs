@@ -113,6 +113,9 @@ pub struct Low<'b, 'a> {
     /// Values are remembered for the one who watches.
     pub watched: bool,
     temps: u32,
+    /// The structure around the variable that was looked for last: where that
+    /// variable begins in it, and its type.
+    around: Option<(u32, TyId)>,
 }
 
 /// Bits from the begin of a value to a part of it: the last byte is the lowest one.
@@ -167,6 +170,7 @@ impl<'b, 'a> Low<'b, 'a> {
             depth: 0,
             watched: true,
             temps: 0,
+            around: None,
         };
         let members = |name: &str| -> Vec<Member> {
             let own = body.sections.iter().filter(|s| s.name == name);

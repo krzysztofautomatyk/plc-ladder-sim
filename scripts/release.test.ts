@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error: a plain script without types
-import { assetName, latestJson } from "./release.mjs";
+import { assetName, latestJson, missingSystems, platformsOf, sending, signedVersion } from "./release.mjs";
 
 const at = { version: "2.0.0", notes: "n", date: "2026-01-01T00:00:00Z" };
 
@@ -34,5 +34,29 @@ describe("release files", () => {
     const old = latestJson(null, { ...at, signatures: { "a.msi": "w" } });
     const next = latestJson(old, { ...at, version: "2.1.0", signatures: { "a.deb": "l" } });
     expect(Object.keys(next.platforms)).toEqual(["linux-x86_64-deb"]);
+  });
+});
+
+describe("what a release must not do", () => {
+  it("tells which systems would find no update", () => {
+    const signatures = { "a-setup.exe": "w", "a_aarch64.app.tar.gz": "m", "a.AppImage": "l" };
+    const latest = latestJson(null, { ...at, signatures });
+    expect(missingSystems(latest)).toEqual(["darwin-x86_64"]);
+    expect(missingSystems(null)).toHaveLength(4);
+    expect(platformsOf("a_2.0.0_x64-offline-setup.exe")).toEqual([]);
+  });
+
+  it("reads the version out of the signature", () => {
+    const file = (comment: string) => Buffer.from(`untrusted comment: x\nAAAA\ntrusted comment: ${comment}\nBBBB\n`).toString("base64");
+    expect(signedVersion(file("timestamp:1\tfile:a.exe\tversion:2.0.0"))).toBe("2.0.0");
+    expect(signedVersion(file("timestamp:1\tfile:a.exe"))).toBeNull();
+  });
+
+  it("never changes a file that is published", () => {
+    const assets = [{ name: "a.exe", digest: "sha256:11" }];
+    expect(sending({ isDraft: false, assets }, "b.exe", "22")).toBe("send");
+    expect(sending({ isDraft: false, assets }, "a.exe", "11")).toBe("skip");
+    expect(sending({ isDraft: true, assets }, "a.exe", "22")).toBe("send");
+    expect(() => sending({ isDraft: false, assets }, "a.exe", "22")).toThrow("published already");
   });
 });

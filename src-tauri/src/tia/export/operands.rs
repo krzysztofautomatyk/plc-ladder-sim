@@ -44,8 +44,93 @@ impl Exporter<'_> {
     pub(super) fn data_type(&self, a: &Address) -> DataType {
         match self.tags.get(&(a.area, a.index)) {
             Some(tag) => tag.data_type,
-            None if is_bit(a.area) => DataType::Bool,
-            None => DataType::Int,
+            None => self.type_without_tag((a.area, a.index)),
+        }
+    }
+
+    pub(super) fn type_without_tag(&self, key: Key) -> DataType {
+        match key {
+            (area, _) if is_bit(area) => DataType::Bool,
+            key if self.unsigned.contains(&key) => DataType::UInt,
+            _ => DataType::Int,
+        }
+    }
+
+    /// Words have no sign here, so one without a tag becomes a UInt. It is an Int
+    /// where it meets one in a box: a tag has one type in the whole program.
+    pub(super) fn find_types(&mut self) {
+        let mut boxes: Vec<(bool, Vec<&Address>)> = Vec::new();
+        for unit in &self.project.programs {
+            for e in unit.program.rungs.iter().flat_map(elements) {
+                use LadderElement as E;
+                let (data_type, operands) = match e {
+                    E::Compare {
+                        data_type, a, b, ..
+                    } => (data_type, vec![a, b]),
+                    E::Math {
+                        data_type,
+                        a,
+                        b,
+                        dest,
+                        ..
+                    } => (data_type, vec![a, b, dest]),
+                    E::Move {
+                        data_type,
+                        source,
+                        dest,
+                        ..
+                    } if source.area == MemArea::Constant => (data_type, vec![dest]),
+                    _ => continue,
+                };
+                boxes.push((*data_type == NumType::Int, operands));
+            }
+        }
+        let free = |a: &&Address| {
+            let known = self.tags.contains_key(&(a.area, a.index));
+            !known && !is_bit(a.area) && a.area != MemArea::Constant && instance_of(a).is_none()
+        };
+        let is_int = |a: &&Address| match instance_of(a) {
+            Some((timer, _, done)) => !timer && !done,
+            None => self.tags.get(&(a.area, a.index)).map(|t| t.data_type) == Some(DataType::Int),
+        };
+        let mut signed: BTreeSet<Key> = BTreeSet::new();
+        // An Int reaches words in other boxes through the words in this one.
+        loop {
+            let before = signed.len();
+            for (int, operands) in &boxes {
+                let meets = |a: &&Address| is_int(a) || signed.contains(&(a.area, a.index));
+                if *int || operands.iter().any(meets) {
+                    let more = operands.iter().copied().filter(free);
+                    signed.extend(more.map(|a| (a.area, a.index)).collect::<Vec<_>>());
+                }
+            }
+            if signed.len() == before {
+                break;
+            }
+        }
+        let words = boxes.iter().flat_map(|(_, operands)| operands);
+        let words = words.copied().filter(free).map(|a| (a.area, a.index));
+        let unsigned = words.filter(|key| !signed.contains(key)).collect();
+        self.unsigned = unsigned;
+    }
+
+    /// A box of words that works on Int in TIA Portal, though not all of its
+    /// operands are declared so. A tag that is an Int is the choice of the user.
+    pub(super) fn warn_of_the_sign(&mut self, here: NumType, there: &str, operands: &[&Address]) {
+        let declared = |a: &&&Address| {
+            let tag = self.tags.get(&(a.area, a.index));
+            a.area == MemArea::Constant
+                || instance_of(a).is_some()
+                || tag.is_some_and(|t| t.data_type == DataType::Int)
+        };
+        let other = operands.iter().find(|a| !declared(a));
+        if let (NumType::Word, "Int", Some(other)) = (here, there, other) {
+            self.warn(format!(
+                "this box works on Int in TIA Portal, because {} meets an Int: a value above \
+                 32767 is negative there, but not in the simulator. Choose INT for the box, or \
+                 UInt for the tags",
+                format_siemens(other)
+            ));
         }
     }
 
