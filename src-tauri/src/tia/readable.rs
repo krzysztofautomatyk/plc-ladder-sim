@@ -31,7 +31,7 @@ fn line(text: &str, language: &str) -> String {
 
 /// How tightly an expression holds together.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Bond {
+pub(super) enum Bond {
     One,
     And,
     Or,
@@ -39,13 +39,13 @@ enum Bond {
 }
 
 #[derive(Clone)]
-struct Ex {
-    text: String,
-    bond: Bond,
+pub(super) struct Ex {
+    pub(super) text: String,
+    pub(super) bond: Bond,
 }
 
 impl Ex {
-    fn one(text: impl Into<String>) -> Self {
+    pub(super) fn one(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
             bond: Bond::One,
@@ -56,14 +56,14 @@ impl Ex {
         self.text == "TRUE"
     }
 
-    fn not(self) -> Self {
+    pub(super) fn not(self) -> Self {
         Self::one(match self.bond {
             Bond::One => format!("NOT {}", self.text),
             _ => format!("NOT ({})", self.text),
         })
     }
 
-    fn join(all: Vec<Ex>, bond: Bond) -> Self {
+    pub(super) fn join(all: Vec<Ex>, bond: Bond) -> Self {
         let word = match bond {
             Bond::Or => " OR ",
             Bond::Xor => " XOR ",
@@ -101,7 +101,7 @@ struct Drawing<'g> {
     lines: Vec<String>,
 }
 
-fn same(a: &str, b: &str) -> bool {
+pub(super) fn same(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
 

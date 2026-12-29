@@ -21,8 +21,19 @@ pub fn spell(path: &Path) -> String {
         Root::Local(name) => format!("#{name}"),
         Root::Global(name) => {
             let fields = path.segs.iter().map(|s| match s {
-                Seg::Field(f) => format!(".{f}"),
-                Seg::Index(_) => "[]".into(),
+                Seg::Field(f) if f.chars().all(|c| c.is_alphanumeric() || c == '_') => {
+                    format!(".{f}")
+                }
+                Seg::Field(f) => format!(".\"{f}\""),
+                // As it was written, so that the name can be looked for again.
+                Seg::Index(all) => {
+                    let one = |ex: &Ex| match ex {
+                        Ex::Lit(text) => text.clone(),
+                        Ex::Var(path) => spell(path),
+                        _ => "?".into(),
+                    };
+                    format!("[{}]", all.iter().map(one).collect::<Vec<_>>().join(","))
+                }
                 Seg::Slice(kind, n) => format!(".%{kind}{n}"),
             });
             format!("\"{name}\"{}", fields.collect::<String>())

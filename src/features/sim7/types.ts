@@ -72,3 +72,100 @@ export interface S7Live {
   chosen: number;
   values: (string | null)[];
 }
+
+/** What a condition says now. */
+export interface S7Said {
+  value: string;
+  holds: boolean;
+  /** What of it the program does not have. */
+  error: string | null;
+  /** The signals that it waits for. */
+  missing: S7Missing[];
+}
+
+export interface S7Missing {
+  name: string;
+  value: string;
+  /** `TRUE`, `FALSE`, or a comparison such as `= 5 (5)`. */
+  wanted: string;
+  /** One of several ways: another one in its place does as well. */
+  choice?: boolean;
+}
+
+/** A place in the program that sets a variable. */
+export interface S7Writer {
+  item: number;
+  network: number;
+  how: "assign" | "set" | "reset" | "value" | "text" | "step";
+  at: string;
+  /** The variable as it is called there. */
+  operand: string;
+  /** Empty if it cannot be told. */
+  condition: string;
+  edge: boolean;
+  needs: string[];
+  line: number;
+  text: string;
+}
+
+export interface S7Origin {
+  writers: S7Writer[];
+  /** The block that sets it has no code in the import. */
+  closed: string;
+}
+
+/** A setup or a visualization that an AI client has saved. */
+export interface S7Offered {
+  to: string;
+  client: string;
+  /** The user has changed something as well, so they decide. */
+  conflict: boolean;
+  texts: { plant: string; hmi: string };
+}
+
+/** An input or output of the program, as `src-tauri/src/s7/signals.rs` lists it. */
+export interface S7Signal {
+  /** As conditions write it: `"Tag"`. */
+  name: string;
+  /** The other channel of the same device. */
+  second: string;
+  type: string;
+  address: string;
+  comment: string;
+  shape: "input" | "output" | "value" | "net";
+  device: string;
+  module: string;
+  /** `config`: its module is a fail-safe one. `name`: only its name or comment says so. */
+  safety: "" | "config" | "name";
+  what: string;
+  unit: string;
+  spare: boolean;
+}
+
+/** The drawing with all signals on their map. */
+export interface S7Mapped {
+  hmi: string;
+  shown: number;
+  listed: number;
+  left: number;
+}
+
+/** What a contact of the safety circuit does when it changes. */
+export interface S7Effect {
+  name: string;
+  label: string;
+  /** The value that it was given for the trial. */
+  value: string;
+  drives: string[];
+  changed: string[];
+}
+
+export interface S7Effects {
+  sources: S7Effect[];
+  /** Drives that had no torque before, and drives without a bit for it. */
+  dead: string[];
+  unknown: string[];
+  /** Links of the safety circuit that only the description of the plant makes. */
+  assumed: number;
+  cut: boolean;
+}

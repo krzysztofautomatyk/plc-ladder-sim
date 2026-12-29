@@ -4,7 +4,7 @@
 use super::exec::{Cpu, Event, Force};
 use super::find;
 use super::ir::Program;
-use super::plant::{Plan, Plant};
+use super::plant::{Missing, Plan, Plant, When};
 use super::sim::Twin;
 use super::types::Ty;
 use super::value::Ptr;
@@ -31,6 +31,9 @@ const STACK: usize = 16 << 20;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Step {
+    /// Presses the start buttons of the plant at the beginning of the step.
+    #[serde(default)]
+    pub launch: bool,
     #[serde(default)]
     pub set: BTreeMap<String, Value>,
     /// Held against the program; null lets a variable go.
@@ -56,6 +59,18 @@ pub struct Done {
     pub passed: bool,
     pub failed: Vec<Missed>,
     pub watch: BTreeMap<String, String>,
+    /// Conditions of the plant that are not fulfilled at the end of the step.
+    pub not_ready: Vec<NotReady>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NotReady {
+    pub label: String,
+    /// Its time after the start is over, so it should be there.
+    pub due: bool,
+    /// What of the condition the program does not have.
+    pub error: Option<String>,
+    pub missing: Vec<Missing>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -68,7 +83,11 @@ pub struct Change {
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Outcome {
+    /// What was expected of the values; it says nothing about the line.
     pub passed: bool,
+    /// Whether every condition of the plant for the start is fulfilled at the end. None: the
+    /// line was not started, nobody has said what makes it run, or it still has time.
+    pub line_runs: Option<bool>,
     /// Why it ended early.
     pub error: Option<String>,
     pub steps: Vec<Done>,
@@ -98,6 +117,8 @@ pub fn text_of(value: &Value) -> Option<String> {
 struct Trial {
     cpu: Cpu,
     plant: Option<Plant>,
+    /// When the line was started in this test.
+    launched: Option<i64>,
 }
 
 impl Trial {
@@ -111,7 +132,11 @@ impl Trial {
                     plant.begin(&mut cpu);
                     plant
                 });
-                Self { cpu, plant }
+                Self {
+                    cpu,
+                    plant,
+                    launched: None,
+                }
             }
             From::Present(twin) => {
                 let mut cpu = Cpu::new(twin.program, twin.clock, twin.zone);
@@ -121,6 +146,7 @@ impl Trial {
                 Self {
                     cpu,
                     plant: twin.plant,
+                    launched: None,
                 }
             }
         }
@@ -156,6 +182,36 @@ impl Trial {
                 .insert(name.clone(), Force { at, elem, value });
         }
         Ok(())
+    }
+
+    fn not_ready(&self) -> Vec<NotReady> {
+        let all = self.plant.iter().flat_map(|p| &p.plan.ready);
+        let one = |r: &super::plant::Ready| {
+            let since = self.launched.map(|at| self.cpu.now - at);
+            let mut out = NotReady {
+                label: r.label.clone(),
+                due: r.within_ms <= 0 || since.is_some_and(|t| t >= r.within_ms),
+                error: None,
+                missing: Vec::new(),
+            };
+            match When::read(&self.cpu.program, &r.when) {
+                Ok(when) if when.holds(&self.cpu) => return None,
+                Ok(when) => when.why(&self.cpu, true, &mut out.missing),
+                Err(e) => out.error = Some(e),
+            }
+            Some(out)
+        };
+        all.filter_map(one).collect()
+    }
+
+    fn line_runs(&self) -> Option<bool> {
+        self.launched?;
+        self.plant.as_ref().filter(|p| !p.plan.ready.is_empty())?;
+        let open = self.not_ready();
+        if open.iter().any(|r| r.due || r.error.is_some()) {
+            return Some(false);
+        }
+        open.is_empty().then_some(true)
     }
 
     fn scan(&mut self) -> bool {
@@ -200,6 +256,14 @@ fn work(from: From, steps: &[Step], watch: &[String]) -> Result<Outcome, String>
     };
     let cycle = trial.cpu.cycle.max(1) as u64;
     'steps: for (i, step) in steps.iter().enumerate() {
+        if step.launch {
+            let Trial { cpu, plant, .. } = &mut trial;
+            let plant = plant.as_mut();
+            plant
+                .ok_or(format!("steps[{i}]: S7_NO_PLACE: there is no plant"))?
+                .launch(cpu);
+            trial.launched = Some(trial.cpu.now);
+        }
         trial
             .prepare(step)
             .map_err(|e| format!("steps[{i}]: {e}"))?;
@@ -250,9 +314,14 @@ fn work(from: From, steps: &[Step], watch: &[String]) -> Result<Outcome, String>
             passed: failed.is_empty(),
             failed,
             watch: places.iter().map(seen).collect(),
+            not_ready: trial.not_ready(),
         });
     }
     out.passed &= out.error.is_none();
+    out.line_runs = match out.error {
+        Some(_) => trial.launched.map(|_| false),
+        None => trial.line_runs(),
+    };
     out.events = trial.cpu.events.iter().take(MAX_EVENTS).cloned().collect();
     Ok(out)
 }
@@ -274,10 +343,17 @@ pub fn run(from: From, steps: Vec<Step>, watch: Vec<String>) -> Result<Outcome, 
     if steps.iter().map(|s| u64::from(s.run_ms)).sum::<u64>() > MAX_RUN_MS {
         return Err(format!("BAD_TEST: at most {MAX_RUN_MS} ms in all"));
     }
+    aside(move || work(from, &steps, &watch))
+}
+
+/// Runs a copy of the CPU in a thread of its own, whose stack is big enough for every program.
+pub(super) fn aside<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     let made = std::thread::Builder::new()
         .name("s7-test".into())
         .stack_size(STACK)
-        .spawn(move || work(from, &steps, &watch));
+        .spawn(work);
     let ended = made.map_err(|e| format!("INTERNAL: {e}"))?.join();
     ended.map_err(|_| "INTERNAL: the test broke off".to_string())?
 }

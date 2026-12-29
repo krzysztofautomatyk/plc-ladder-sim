@@ -21,6 +21,7 @@
   import { plc } from "../shared/stores/plc.svelte";
   import { mcp } from "../shared/stores/mcp.svelte";
   import { followClient } from "../features/mcp/follow";
+  import { OF_SCENE, scene } from "../features/sim7/scene.svelte";
   import { unsaved } from "../shared/stores/unsaved.svelte";
   import type { AppView } from "../shared/lib/types";
   import { ElementPropertiesDialog, LadderEditor } from "../features/ladder";
@@ -159,7 +160,10 @@
   // An AI client with full access changes the project and the simulation as well.
   $effect(() => {
     const status = mcp.status;
-    untrack(() => void followClient(status));
+    untrack(() => {
+      void followClient(status);
+      if (status?.scenes?.length || scene.offered) void scene.follow(status?.scenes ?? []);
+    });
   });
 
   // The MCP server can look at a project for Siemens, so it has to know the open one.
@@ -589,11 +593,14 @@
       openProjectFile();
     } else if (mod && e.key.toLowerCase() === "z") {
       e.preventDefault();
-      if (e.shiftKey) redo();
-      else undo();
+      // The pages of the simulation have a history of their own.
+      const own = plc.view === "mirror" && OF_SCENE.includes(mirror.active);
+      if (e.shiftKey) void (own ? scene.redo() : redo());
+      else void (own ? scene.undo() : undo());
     } else if (mod && OS !== "mac" && e.key.toLowerCase() === "y") {
       e.preventDefault();
-      redo();
+      if (plc.view === "mirror" && OF_SCENE.includes(mirror.active)) void scene.redo();
+      else redo();
     }
   }
 

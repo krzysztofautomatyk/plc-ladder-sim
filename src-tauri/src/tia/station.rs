@@ -286,6 +286,7 @@ fn build() -> Project {
             }
         });
     Project {
+        id: String::new(),
         name: "Przepompownia_sciekow".into(),
         programs,
         tags: tags.collect(),

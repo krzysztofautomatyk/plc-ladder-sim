@@ -8,6 +8,7 @@
   import { s7 } from "../sim7/s7.svelte";
   import SimValue from "../sim7/SimValue.svelte";
   import { mirror } from "./mirror.svelte";
+  import { membersOf as resolve } from "./names";
   import { touches } from "./operands";
   import type { MirrorMember } from "./types";
 
@@ -29,18 +30,6 @@
   let bar = $state(0);
   let search = $state("");
   let table = $state<HTMLElement>();
-
-  /** Members of a type of the project, which is loaded when it is needed. */
-  function resolve(name: string): MirrorMember[] | null | undefined {
-    const item = mirror.byName.get(name.toLowerCase());
-    if (!item || item.error || item.kind === "system") return null;
-    const body = mirror.item(item.id)?.body;
-    if (!body) {
-      queueMicrotask(() => void mirror.load(item.id));
-      return undefined;
-    }
-    return body.sections.filter((s) => s.name !== "Temp" && s.name !== "Constant" && s.name !== "Return").flatMap((s) => s.members);
-  }
 
   const tops = $derived(sections.map((s) => ({ name: s.name, nodes: roots(s.members, path) })));
   const all = $derived(tops.flatMap((t) => t.nodes));

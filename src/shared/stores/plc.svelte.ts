@@ -16,6 +16,7 @@ import {
 } from "../lib/waterTankProgram";
 import { downloadText } from "../lib/downloadText";
 import { mergeTags } from "../lib/mergeTags";
+import { SaveQueue } from "../lib/saveQueue";
 import { formatAddress, parseVarString, setMembers, setNotation } from "../../features/ladder/lib/addressFormat";
 import { tagNameLength } from "../../features/ladder/lib/elementFields";
 import { withNumbers } from "../../features/siemens/blocks";
@@ -169,6 +170,17 @@ function ensureOr(r: Rung): Rung {
 function syncSet(target: SvelteSet<string>, values: string[]): void {
   target.clear();
   for (const v of values) target.add(v);
+}
+
+/** The plant around the simulated CPU and its visualization, in the metadata of the main program. */
+export const SCENE = ["s7:plant", "s7:hmi"];
+
+function withScene(metadata: Record<string, string> | undefined, texts: string[]): Record<string, string> {
+  const rest = Object.fromEntries(Object.entries(metadata ?? {}).filter(([key]) => !SCENE.includes(key)));
+  SCENE.forEach((key, i) => {
+    if (texts[i]) rest[key] = texts[i];
+  });
+  return rest;
 }
 
 class PlcStore {
@@ -1989,8 +2001,12 @@ class PlcStore {
 
   /** Compact editor state used by the toolbar Undo/Redo history. */
   editorSnapshot(): string {
+    // The plant and the visualization have a history of their own.
+    const programs = ($state.snapshot(this.programs) as PlcProgramUnit[]).map((p) =>
+      SCENE.some((key) => p.program.metadata?.[key] !== undefined) ? { ...p, program: { ...p.program, metadata: withScene(p.program.metadata, ["", ""]) } } : p,
+    );
     return JSON.stringify({
-      programs: $state.snapshot(this.programs),
+      programs,
       mainProgramId: this.mainProgramId,
       activeProgramId: this.activeProgramId,
       watchTables: $state.snapshot(this.watchTables),
@@ -2016,8 +2032,13 @@ class PlcStore {
     };
     if (!Array.isArray(data.programs)) return false;
     const units = normalizeProgramUnits(data.programs, data.mainProgramId);
+    const scene = SCENE.map((key) => this.mainProgram.program.metadata?.[key] ?? "");
     this.programs = units.programs;
     this.mainProgramId = units.mainProgramId;
+    if (scene.some(Boolean)) {
+      const main = this.mainProgram.id;
+      this.programs = this.programs.map((p) => (p.id === main ? { ...p, program: { ...p.program, metadata: withScene(p.program.metadata, scene) } } : p));
+    }
     if (data.activeProgramId && this.programs.some((p) => p.id === data.activeProgramId)) {
       this.activeProgramId = data.activeProgramId;
     } else {
@@ -2463,6 +2484,13 @@ class PlcStore {
   async persistWorkspace(sync = true): Promise<string | null> {
     if (sync) this.syncCurrentIntoCatalog();
     if (typeof api.saveWorkspace !== "function") return null;
+    return this.workspaceSaves.run();
+  }
+
+  /** One save after the other: an older state must not come last. */
+  private readonly workspaceSaves = new SaveQueue(() => this.writeWorkspace());
+
+  private async writeWorkspace(): Promise<string | null> {
     const res = await api.saveWorkspace(JSON.stringify(this.workspaceSnapshot()));
     if (!res.ok) {
       const error = res.error ?? "save_workspace_file failed";
@@ -2471,6 +2499,8 @@ class PlcStore {
     }
     return null;
   }
+
+  private projectSaves: Promise<unknown> = Promise.resolve();
 
   /** Save the whole project in the app data folder so the next launch restores it. */
   async saveProject(auto = false): Promise<string | null> {
@@ -2481,7 +2511,11 @@ class PlcStore {
       this.message = "Project not saved: save_project_file is unavailable";
       return "save_project_file unavailable";
     }
-    const res = await api.saveProject(JSON.stringify(doc, null, 2));
+    const text = JSON.stringify(doc, null, 2);
+    const save = () => api.saveProject(text);
+    const saving = this.projectSaves.then(save, save);
+    this.projectSaves = saving;
+    const res = await saving;
     if (!res.ok) {
       const error = res.error ?? "save_project_file failed";
       this.message = auto
@@ -2980,9 +3014,29 @@ class PlcStore {
     this.message = `Theme: ${theme}`;
   }
 
+  /**
+   * Sets the plant and the visualization of a project, both at once, also of one that is
+   * not open. An empty text takes one away. False: there is no such project any more.
+   */
+  setScene(id: string, plant: string, hmi: string): boolean {
+    const units = (all: PlcProgramUnit[], main: string | undefined): PlcProgramUnit[] =>
+      all.map((p) => (p.id === main ? { ...p, program: { ...p.program, metadata: withScene(p.program.metadata, [plant, hmi]) } } : p));
+    if (id === this.activeProjectId) this.programs = units(this.programs, this.mainProgram.id);
+    else if (this.projects.some((p) => p.id === id)) {
+      this.projects = this.projects.map((p) => {
+        if (p.id !== id) return p;
+        const main = (p.programs ?? []).find((u) => u.kind === "main")?.id ?? p.mainProgramId;
+        return { ...p, programs: units(p.programs ?? [], main) };
+      });
+    } else return false;
+    void this.persistWorkspace();
+    return true;
+  }
+
   /** What a transfer to TIA Portal needs of the open project. */
   tiaProject(): TiaProject {
     return {
+      id: this.activeProjectId ?? "",
       name: this.projectName,
       programs: withNumbers($state.snapshot(this.programs) as PlcProgramUnit[], this.symbols),
       tags: $state.snapshot(this.symbols) as PlcSymbol[],
@@ -2997,10 +3051,10 @@ class PlcStore {
   async replaceFromTia(content: TiaProject): Promise<string | null> {
     if (this.controller !== "siemens") return "Otwarty projekt nie jest projektem Siemens.";
     const before = this.buildProjectFile();
-    // The imported project to look at stays with this one.
-    const mirror = this.mainProgram.program.metadata?.["tia:mirror"];
+    // The imported project to look at stays with this one, and so does its simulation.
+    const kept = Object.entries(this.mainProgram.program.metadata ?? {}).filter(([key]) => key === "tia:mirror" || SCENE.includes(key));
     const programs = content.programs.map((p) =>
-      mirror && p.kind === "main" ? { ...p, program: { ...p.program, metadata: { ...p.program.metadata, "tia:mirror": mirror } } } : p,
+      kept.length && p.kind === "main" ? { ...p, program: { ...p.program, metadata: { ...p.program.metadata, ...Object.fromEntries(kept) } } } : p,
     );
     const doc: ProjectFile = {
       ...before,

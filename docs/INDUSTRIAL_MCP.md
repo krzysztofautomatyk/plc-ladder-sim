@@ -96,6 +96,11 @@ For a chat without MCP, **File → Eksport dla AI (Markdown)…** writes the sam
 - loads, runs, pauses, stops and restarts the simulated S7 CPU, writes and forces its values
   and operates the simulated machines,
 - runs and stops the ladder simulation, writes and forces its values and clears its memory,
+- prepares the [signals and the visualization](S7_SIMULATOR.md) of the line. It sends changes
+  against the revision that it has read, and the window takes them up as one step that
+  **Cofnij** takes back. When you have changed something in the meantime, the window asks
+  which version stays. For example: *"Przeanalizuj otwarty projekt S7, przygotuj sygnały
+  startowe i prostą wizualizację całej linii, a potem sprawdź, czy linia rusza."*
 - changes start values in the data blocks of the imported project. The change is a new import
   in the app, which the window takes up; a loaded simulation starts again with it. An
   unsaved draft in the block editor stays. You send the block to TIA Portal yourself.
@@ -189,7 +194,8 @@ Only for `engineer`:
 | `s7_find` | `assetId`, `what`, `query` | Places of a text or a variable, calls, problems |
 | `s7_get_status` | `assetId` | State, events, forces, notes and machines of the simulated CPU |
 | `s7_read_values` | `assetId`, `names` (up to 200) | Values of one scan |
-| `s7_test_program` | `assetId`, `steps`; `cpu`, `from`, `cycleMs`, `watch` | Steps, failed expectations, changes, events |
+| `s7_get_scene` | `assetId`; `part`, `list`, `screen`, `filter`, `offset` | Signals, machines and visualization of the project, with a revision; every input and output (`part: "signals"`) with its place on the drawing; the guide |
+| `s7_test_program` | `assetId`, `steps`; `cpu`, `from`, `cycleMs`, `watch` | Steps, failed expectations, changes, events; `lineRuns` tells whether every start condition of the plant is fulfilled, `passed` only whether `expect` was met |
 | `get_app_state` | `assetId`; `names` | Ladder simulation, Modbus, S7, latest audit entries and warnings |
 
 Only for `operator`:
@@ -200,10 +206,13 @@ Only for `operator`:
 | `s7_write_values` | `assetId`, `values` (up to 100) | `S7_WRITE` |
 | `s7_force_values` | `assetId`; `values`, `releaseAll` | `S7_FORCE` |
 | `s7_set_start_values` | `assetId`, `values`; `cpu` | `S7_START_VALUES` |
+| `s7_save_scene` | `assetId`, `base`, `changes`; `map`, `settings`, `cpu`, `checkOnly` | `S7_SCENE_SAVE` |
 | `s7_plant` | `assetId`, `action`; `name`, `track`, `at` | `S7_PLANT` |
 | `control_simulation` | `assetId`, `action`; `cycleMs` | As by hand: `START_SIMULATION`, `STOP_SIMULATION`, `RESET_MEMORY`, `SET_CYCLE_MS` |
 | `write_values` | `assetId`, `values` | `WRITE_VALUES` |
 | `force_values` | `assetId`; `values`, `releaseAll` | `SET_FORCE`, `RELEASE_FORCE`, `RELEASE_ALL_FORCES` |
+
+`s7_save_scene` places signals on the drawing with `map: true` (all of them, from the pictures of the operator panels) or with `fill` in a group. Such groups are proposals until the user approves them in the window. A client cannot change or remove an approved group, and cannot confirm a safety signal.
 
 Mistakes in a project and wrong names or values are not tool errors: the result has them in
 `error` or in a list, so that the client can mend them. There is no history: the simulator

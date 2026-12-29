@@ -1,7 +1,54 @@
 /** The machines around the simulated CPU, as `src-tauri/src/s7/plant.rs` reads and draws them. */
 
+/** Where a signal comes from. */
+export type Origin = "" | "contact" | "plc" | "hmi" | "safety" | "device" | "parameter";
+
+export interface PlantInitial {
+  to: string;
+  value: string;
+  label?: string;
+  group?: string;
+  origin?: Origin;
+  /** Not proven by the program. */
+  assumed?: boolean;
+  note?: string;
+}
+
+export interface PlantPress {
+  to: string;
+  at: number;
+  hold: number;
+  label?: string;
+  note?: string;
+}
+
+/** A signal that the user works with. */
+export interface PlantControl {
+  to: string;
+  label?: string;
+  group?: string;
+  mode?: "switch" | "button" | "value" | "";
+  /** A contact that opens. */
+  inverted?: boolean;
+  unit?: string;
+  note?: string;
+}
+
+/** What has to be fulfilled so that the plant runs. */
+export interface PlantReady {
+  label: string;
+  when: string;
+  hint?: string;
+  group?: string;
+  /** 0: before the start, otherwise so many milliseconds after it. */
+  withinMs?: number;
+}
+
 export interface PlantLink {
   to: string;
+  label?: string;
+  origin?: Origin;
+  assumed?: boolean;
   when: string;
   /** Comes only with this one and stays while `when` holds. */
   start?: string;
@@ -44,8 +91,10 @@ export interface PlantPlan {
   name: string;
   spacing: number;
   /** Values from the beginning, and buttons that start the plant. */
-  initial?: { to: string; value: string; note?: string }[];
-  start?: { to: string; at: number; hold: number; note?: string }[];
+  initial?: PlantInitial[];
+  start?: PlantPress[];
+  controls?: PlantControl[];
+  ready?: PlantReady[];
   links?: PlantLink[];
   drives?: PlantDrive[];
   pulses?: { to: string; drive: string; every: number }[];
@@ -56,12 +105,14 @@ export interface PlantPlan {
 export type DriveState = "inhibited" | "readyToSwitchOn" | "switchedOn" | "running" | "stopping" | "fault" | "dead";
 
 export interface PlantPicture {
-  drives: { state: DriveState; speed: number; setpoint: number; metres: number; control: number; status: number }[];
-  carriers: [track: number, at: number][];
+  /** In the order of the description; null: this one does not fit the program. */
+  drives: ({ state: DriveState; speed: number; setpoint: number; metres: number; control: number; status: number } | null)[];
+  carriers: ([track: number, at: number] | null)[];
   stops: boolean[][];
 }
 
 export interface PlantProblem {
+  kind: "missing" | "value" | "driven" | "twice" | "word";
   place: string;
   text: string;
 }
@@ -86,14 +137,36 @@ export function parsePlan(text: string): { plan: PlantPlan } | { error: string }
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { error: "Opis instalacji musi być obiektem." };
   const plan = raw as Partial<PlantPlan>;
-  for (const key of ["initial", "start", "links", "drives", "pulses", "tracks", "carriers"] as const) {
-    if (plan[key] !== undefined && !Array.isArray(plan[key])) return { error: `„${key}” musi być listą.` };
+  for (const key of ["initial", "start", "links", "drives", "pulses", "tracks", "carriers", "controls", "ready"] as const) {
+    const list: unknown = plan[key];
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) return { error: `„${key}” musi być listą.` };
+    if (list.some((one) => typeof one !== "object" || one === null || Array.isArray(one))) return { error: `W „${key}” każdy wpis musi być obiektem.` };
   }
   const names = (plan.tracks ?? []).map((t) => t.name);
   const twice = names.find((n, i) => names.indexOf(n) !== i);
   if (twice) return { error: `Dwa tory mają nazwę „${twice}”.` };
   return { plan: { ...plan, name: plan.name ?? "Instalacja", spacing: plan.spacing ?? 1 } };
 }
+
+const PROBLEMS: Record<PlantProblem["kind"], string> = {
+  missing: "nie ma tego w projekcie",
+  value: "zła wartość",
+  driven: "tę zmienną ustawia już powiązanie",
+  twice: "wpisane dwa razy",
+  word: "nieznane słowo",
+};
+export const problemText = (p: PlantProblem) => PROBLEMS[p.kind] ?? "nie pasuje";
+
+export const ORIGINS: Record<Origin, string> = {
+  "": "—",
+  contact: "styk",
+  plc: "inny sterownik",
+  hmi: "panel HMI",
+  safety: "program Safety",
+  device: "urządzenie",
+  parameter: "parametr",
+};
 
 export const count = (plan: PlantPlan) =>
   `${plan.drives?.length ?? 0} napędów, ${plan.tracks?.length ?? 0} torów, ${plan.carriers?.length ?? 0} wózków, ${plan.links?.length ?? 0} powiązań`;

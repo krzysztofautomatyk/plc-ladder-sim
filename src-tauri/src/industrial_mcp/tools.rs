@@ -3,7 +3,7 @@
 
 use super::contract::{asset_id, input, object, text, tool};
 use super::project;
-use crate::s7::trial;
+use crate::s7::{scene, signals, trial};
 use rmcp::model::{Tool, ToolAnnotations};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -15,6 +15,7 @@ pub const S7_FIND: &str = "s7_find";
 pub const S7_STATUS: &str = "s7_get_status";
 pub const S7_READ: &str = "s7_read_values";
 pub const S7_TEST: &str = "s7_test_program";
+pub const S7_SCENE: &str = "s7_get_scene";
 pub const APP_STATE: &str = "get_app_state";
 
 pub const S7_CONTROL: &str = "s7_control";
@@ -22,17 +23,19 @@ pub const S7_WRITE: &str = "s7_write_values";
 pub const S7_FORCE: &str = "s7_force_values";
 pub const S7_STARTS: &str = "s7_set_start_values";
 pub const S7_PLANT: &str = "s7_plant";
+pub const S7_SAVE_SCENE: &str = "s7_save_scene";
 pub const LAD_CONTROL: &str = "control_simulation";
 pub const LAD_WRITE: &str = "write_values";
 pub const LAD_FORCE: &str = "force_values";
 
 /// What changes the simulation: only for an operator.
-pub const OPERATING: [&str; 8] = [
+pub const OPERATING: [&str; 9] = [
     S7_CONTROL,
     S7_WRITE,
     S7_FORCE,
     S7_STARTS,
     S7_PLANT,
+    S7_SAVE_SCENE,
     LAD_CONTROL,
     LAD_WRITE,
     LAD_FORCE,
@@ -223,6 +226,47 @@ pub struct LadControlArgs {
     pub cycle_ms: Option<u32>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScenePart {
+    Overview,
+    Guide,
+    Entries,
+    Signals,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SceneArgs {
+    pub asset_id: String,
+    pub part: ScenePart,
+    #[serde(default)]
+    pub list: String,
+    #[serde(default)]
+    pub screen: String,
+    #[serde(default)]
+    pub filter: signals::Filter,
+    #[serde(default)]
+    pub offset: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SaveSceneArgs {
+    pub asset_id: String,
+    pub base: String,
+    pub cpu: Option<String>,
+    #[serde(default)]
+    pub check_only: bool,
+    #[serde(default)]
+    pub settings: scene::Settings,
+    #[serde(default)]
+    pub changes: Vec<scene::Change>,
+    /// Puts every signal without a place onto the map, after the changes.
+    #[serde(default)]
+    pub map: bool,
+}
+
 /// Arguments that say which simulator is meant.
 pub trait Addressed {
     fn asset_id(&self) -> &str;
@@ -251,6 +295,8 @@ addressed!(
     ForceArgs,
     StartArgs,
     PlantArgs,
+    SceneArgs,
+    SaveSceneArgs,
     LadControlArgs,
 );
 
@@ -332,6 +378,26 @@ fn s7_state() -> Value {
         "forces": count(),
         "savedState": flag(),
     })))
+}
+
+fn scene_lists() -> Vec<&'static str> {
+    scene::LISTS.iter().map(|(name, _)| *name).collect()
+}
+
+fn signal_filter() -> Value {
+    json!(input(
+        json!({
+            "query": {"type": "string", "maxLength": 200, "description":
+                "words in the name, comment or address"},
+            "device": {"type": "string", "maxLength": 200},
+            "unit": {"type": "string", "maxLength": 200},
+            "safety": {"enum": ["any", "config", "name", "none"]},
+            "shape": {"enum": ["input", "output", "value", "net"]},
+            "unplaced": {"type": "boolean", "description": "only what is on no screen yet"},
+            "spare": {"type": "boolean", "description": "spare channels too"},
+        }),
+        &[],
+    ))
 }
 
 fn lad_values() -> Value {
@@ -495,6 +561,8 @@ fn reading() -> Vec<Tool> {
                     "cycleMs": cycle(),
                     "steps": {"type": "array", "minItems": 1, "maxItems": trial::MAX_STEPS,
                         "items": input(json!({
+                            "launch": {"type": "boolean", "description":
+                                "presses the start buttons of the plant description"},
                             "set": given("values to write once, before the run", false),
                             "force": given("values to hold from now on; null lets go", true),
                             "runMs": {"type": "integer", "minimum": 0,
@@ -509,6 +577,7 @@ fn reading() -> Vec<Tool> {
             object(json!({
                 "error": error(),
                 "passed": flag(),
+                "lineRuns": {"type": ["boolean", "null"]},
                 "steps": list(json!({
                     "step": count(), "atMs": {"type": "integer"}, "passed": flag(),
                     "failed": list(json!({
@@ -516,11 +585,45 @@ fn reading() -> Vec<Tool> {
                         "actual": text(MAX_VALUE),
                     })),
                     "watch": {"type": "object", "additionalProperties": text(MAX_VALUE)},
+                    "notReady": list(json!({
+                        "label": text(MAX_NAME), "due": flag(), "error": error(),
+                        "missing": list(json!({
+                            "name": text(MAX_NAME), "value": text(MAX_VALUE),
+                            "wanted": text(MAX_VALUE), "choice": flag(),
+                        })),
+                    })),
                 })),
                 "changes": list(json!({
                     "atMs": {"type": "integer"}, "name": text(MAX_NAME), "value": text(MAX_VALUE),
                 })),
                 "events": events(),
+            })),
+        ),
+        tool(
+            S7_SCENE,
+            "Read the simulation setup and the visualization",
+            "What is saved with the open project around the simulated CPU: signals that let the line \
+             start, simulated machines, signals to operate, and the 2D visualization. part=guide \
+             tells how to find the signals and how entries are written: read it first. \
+             part=overview counts everything and lists screens and symbols; part=entries gives one \
+             list as JSON; part=signals lists inputs and outputs that fit filter, with their module \
+             and what is known about safety. The user edits the same things in the window.",
+            input(
+                json!({
+                    "assetId": asset_id(),
+                    "part": {"enum": ["overview", "guide", "entries", "signals"]},
+                    "list": {"enum": scene_lists()},
+                    "screen": {"type": "string", "maxLength": 200, "description":
+                        "id of the screen, for hmi.items"},
+                    "filter": signal_filter(),
+                    "offset": count(),
+                }),
+                &["assetId", "part"],
+            ),
+            object(json!({
+                "error": error(), "revision": text(12), "waiting": flag(),
+                "text": text(PAGE_CHARS), "total": count(),
+                "nextOffset": {"type": ["integer", "null"]},
             })),
         ),
         tool(
@@ -664,6 +767,51 @@ fn changing() -> Vec<Tool> {
                 &["assetId", "action"],
             ),
             object(json!({"error": error(), "status": s7_state()})),
+        ),
+        tool(
+            S7_SAVE_SCENE,
+            "Change the simulation setup and the visualization",
+            "Changes entries of the lists that s7_get_scene part=guide describes, and saves them with \
+             the project in the window. base is the revision that you have read. put replaces the \
+             entries with the same key and appends new ones. Wrong entries are refused as a whole; \
+             variables that the program does not have are saved and told in problems. checkOnly \
+             saves nothing. New machines work in a loaded simulation at once. fill makes groups of \
+             signals; map puts all signals without a place onto one screen. Groups are proposals \
+             until the user approves them in the window.",
+            input(
+                json!({
+                    "assetId": asset_id(),
+                    "base": text(12),
+                    "cpu": cpu(),
+                    "checkOnly": flag(),
+                    "settings": input(json!({
+                        "plantName": text(200), "hmiName": text(200),
+                        "spacing": {"type": "number", "minimum": 0},
+                    }), &[]),
+                    "changes": {"type": "array", "maxItems": 50, "items": input(json!({
+                        "list": {"enum": scene_lists()},
+                        "screen": {"type": "string", "maxLength": 200, "description":
+                            "id of the screen, for hmi.items"},
+                        "clear": {"type": "boolean", "description": "empties the list first"},
+                        "put": {"type": "array", "maxItems": 500, "items": {"type": "object"}},
+                        "remove": names(500, "keys of entries"),
+                        "fill": {"type": "array", "maxItems": 50, "items": input(json!({
+                            "id": name(), "x": {"type": "number"}, "y": {"type": "number"},
+                            "label": {"type": "string", "maxLength": 200},
+                            "columns": {"type": "integer", "minimum": 1, "maximum": 64},
+                            "from": signal_filter(),
+                        }), &["id", "x", "y", "from"])},
+                    }), &["list"])},
+                    "map": flag(),
+                }),
+                &["assetId", "base"],
+            ),
+            object(json!({
+                "error": error(), "saved": flag(), "revision": text(12),
+                "problemsTotal": count(),
+                "problems": {"type": "array", "items": text(MAX_VALUE)},
+                "signalsWithoutPlace": count(),
+            })),
         ),
         tool(
             LAD_CONTROL,

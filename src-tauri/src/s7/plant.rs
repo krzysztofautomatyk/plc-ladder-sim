@@ -30,6 +30,11 @@ pub struct Link {
     pub on_ms: i64,
     pub off_ms: i64,
     pub note: String,
+    pub label: String,
+    /// Where the signal comes from, as in `Initial`.
+    pub origin: String,
+    /// Not proven by the program: somebody has assumed it.
+    pub assumed: bool,
 }
 
 /// A value that is there from the beginning, and that everybody may change.
@@ -39,6 +44,43 @@ pub struct Initial {
     pub to: String,
     pub value: String,
     pub note: String,
+    pub label: String,
+    pub group: String,
+    /// One of `ORIGINS`.
+    pub origin: String,
+    /// Not proven by the program: somebody has assumed it.
+    pub assumed: bool,
+}
+
+/// Where a signal comes from: a contact, another PLC, a panel, the safety program, a device,
+/// a parameter.
+pub const ORIGINS: [&str; 7] = ["", "contact", "plc", "hmi", "safety", "device", "parameter"];
+
+/// A signal that the user works with while the plant runs.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct Control {
+    pub to: String,
+    pub label: String,
+    pub group: String,
+    /// `switch`, `button` or `value`.
+    pub mode: String,
+    /// A contact that opens: off while the button is pressed.
+    pub inverted: bool,
+    pub unit: String,
+    pub note: String,
+}
+
+/// Something that has to be fulfilled so that the plant runs, in the order of the search.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct Ready {
+    pub when: String,
+    pub label: String,
+    pub hint: String,
+    pub group: String,
+    /// Has to be fulfilled so long after the start; 0 is a condition for the start.
+    pub within_ms: i64,
 }
 
 /// A button that somebody presses when the plant is started.
@@ -50,6 +92,7 @@ pub struct Press {
     pub at: i64,
     pub hold: i64,
     pub note: String,
+    pub label: String,
 }
 
 /// A counter or a sensor that goes on and off with the way of a drive.
@@ -129,13 +172,81 @@ pub struct Plan {
     pub pulses: Vec<Pulse>,
     pub tracks: Vec<Track>,
     pub carriers: Vec<Carrier>,
+    pub controls: Vec<Control>,
+    pub ready: Vec<Ready>,
 }
 
-/// Something in the plan that this program does not have.
+impl Plan {
+    /// Whether the machines are the same, whatever is written about them.
+    pub fn same_machines(&self, other: &Self) -> bool {
+        let bare = |plan: &Self| {
+            let mut plan = plan.clone();
+            (plan.name, plan.controls, plan.ready) = Default::default();
+            for v in &mut plan.initial {
+                *v = Initial {
+                    to: std::mem::take(&mut v.to),
+                    value: std::mem::take(&mut v.value),
+                    ..Initial::default()
+                };
+            }
+            for l in &mut plan.links {
+                (l.note, l.label, l.origin, l.assumed) = Default::default();
+            }
+            for p in &mut plan.start {
+                (p.note, p.label) = Default::default();
+            }
+            plan
+        };
+        bare(self) == bare(other)
+    }
+}
+
+impl Plan {
+    /// So much of it the program does not prove, and how much of that is about safety. What
+    /// stands in for a safety signal is always assumed, whether somebody has said so or not.
+    pub fn assumed(&self) -> (usize, usize) {
+        let initial = self.initial.iter().map(|i| (i.assumed, &i.origin));
+        let links = self.links.iter().map(|l| (l.assumed, &l.origin));
+        let mut found = (0, 0);
+        for (assumed, origin) in initial.chain(links) {
+            let safety = origin == "safety";
+            found.0 += usize::from(assumed || safety);
+            found.1 += usize::from(safety);
+        }
+        found
+    }
+}
+
+/// What is wrong with a line of the plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Fault {
+    /// The program does not have it, so the line does nothing.
+    Missing,
+    /// The value does not fit the variable.
+    Value,
+    /// The plant itself writes this variable in every scan, so the line has no effect.
+    Driven,
+    Twice,
+    /// A word that this application does not know.
+    Word,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Problem {
+    pub kind: Fault,
     pub place: String,
     pub text: String,
+}
+
+/// A signal that keeps a condition from being fulfilled.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Missing {
+    pub name: String,
+    pub value: String,
+    pub wanted: String,
+    /// One of several ways: another one in its place does as well.
+    pub choice: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -146,13 +257,17 @@ pub struct Problem {
 #[derive(Debug, Clone)]
 pub enum When {
     Value(V, Elem),
-    Var(Ptr, Elem),
+    /// With its name as it is written, for `why`.
+    Var(Ptr, Elem, std::sync::Arc<str>),
     Not(Box<When>),
     Bin(Op, Box<When>, Box<When>),
 }
 
 impl When {
     pub fn read(prog: &Program, text: &str) -> Result<Self, String> {
+        if text.len() > super::scene::MAX_CONDITION {
+            return Err("a condition that is too long".into());
+        }
         Self::of(prog, &Parser::operand(text)?)
     }
 
@@ -171,7 +286,7 @@ impl When {
             Ex::Var(path) => {
                 let at = find::locate_path(prog, path).ok_or_else(|| find::spell(path))?;
                 match prog.types.info(at.ty).ty {
-                    Ty::El(e) => Self::Var(at, e),
+                    Ty::El(e) => Self::Var(at, e, find::spell(path).into()),
                     _ => return Err(find::spell(path)),
                 }
             }
@@ -192,7 +307,7 @@ impl When {
     pub fn work(&self, cpu: &Cpu) -> (V, Elem) {
         match self {
             Self::Value(v, e) => (v.clone(), *e),
-            Self::Var(at, e) => (cpu.read(*at, *e).unwrap_or_default(), *e),
+            Self::Var(at, e, _) => (cpu.read(*at, *e).unwrap_or_default(), *e),
             Self::Not(x) => (V::B(!x.holds(cpu)), Elem::Bool),
             Self::Bin(op, a, b) => {
                 let ((x, p), (y, q)) = (a.work(cpu), b.work(cpu));
@@ -208,6 +323,75 @@ impl When {
 
     pub fn holds(&self, cpu: &Cpu) -> bool {
         self.work(cpu).0.bool()
+    }
+
+    /// Its value as a watch table shows it.
+    pub fn shown(&self, cpu: &Cpu) -> String {
+        let (v, e) = self.work(cpu);
+        value::show(&v, Some(e))
+    }
+
+    fn spelt(&self) -> String {
+        match self {
+            Self::Value(v, e) => value::show(v, Some(*e)),
+            Self::Var(_, _, name) => name.to_string(),
+            Self::Not(_) | Self::Bin(..) => "(…)".into(),
+        }
+    }
+
+    /// The signals that keep this from being `wanted`.
+    pub fn why(&self, cpu: &Cpu, wanted: bool, out: &mut Vec<Missing>) {
+        if self.holds(cpu) == wanted {
+            return;
+        }
+        match self {
+            Self::Value(..) => {}
+            Self::Var(_, _, name) => {
+                let text = |on: bool| if on { "TRUE" } else { "FALSE" }.to_string();
+                let one = Missing {
+                    name: name.to_string(),
+                    value: self.shown(cpu),
+                    wanted: text(wanted),
+                    choice: false,
+                };
+                if !out
+                    .iter()
+                    .any(|m| m.name == one.name && m.wanted == one.wanted)
+                {
+                    out.push(one);
+                }
+            }
+            Self::Not(x) => x.why(cpu, !wanted, out),
+            Self::Bin(op @ (Op::And | Op::Or), a, b) => {
+                let begin = out.len();
+                a.why(cpu, wanted, out);
+                b.why(cpu, wanted, out);
+                // One side of an OR is enough, and so is one side to end an AND.
+                if (*op == Op::Or) == wanted {
+                    for one in out.iter_mut().skip(begin) {
+                        one.choice = true;
+                    }
+                }
+            }
+            Self::Bin(op, a, b) => {
+                let sign = match op {
+                    Op::Eq => "=",
+                    Op::Ne | Op::Xor => "<>",
+                    Op::Lt => "<",
+                    Op::Le => "<=",
+                    Op::Gt => ">",
+                    Op::Ge => ">=",
+                    _ => "…",
+                };
+                let not = if wanted { "" } else { "NOT " };
+                out.push(Missing {
+                    name: a.spelt(),
+                    value: a.shown(cpu),
+                    wanted: format!("{not}{sign} {} ({})", b.spelt(), b.shown(cpu)),
+                    choice: false,
+                });
+            }
+        }
     }
 }
 
@@ -274,6 +458,11 @@ impl Goal {
         }
     }
 
+    /// Whether somebody can type this for it.
+    pub fn takes(&self, text: &str) -> bool {
+        find::typed(text, self.elem).is_some()
+    }
+
     pub fn write(&self, cpu: &mut Cpu, v: &V, from: Elem) {
         cpu.write(self.at, self.elem, &cast(v, from, self.elem));
     }
@@ -306,7 +495,8 @@ struct Way {
     length: f64,
     drive: Option<usize>,
     speed: f64,
-    stops: Vec<(f64, When)>,
+    /// Place, condition and number in the plan.
+    stops: Vec<(f64, When, usize)>,
     exits: Vec<(usize, When, String)>,
 }
 
@@ -323,17 +513,35 @@ struct Eye {
 struct Load {
     track: usize,
     at: f64,
+    /// Its number in the plan.
+    of: usize,
 }
 
-/// What the window draws.
+/// What the window draws, with the numbers of the plan: what the program does not have is `None`.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Picture {
-    pub drives: Vec<Motion>,
+    pub drives: Vec<Option<Motion>>,
     /// Track and place of every carrier.
-    pub carriers: Vec<(usize, f64)>,
+    pub carriers: Vec<Option<(usize, f64)>>,
     /// Which stops of every track are open.
     pub stops: Vec<Vec<bool>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Waits,
+    Down,
+    Done,
+}
+
+/// A button of the start and how far it is.
+#[derive(Debug, Clone)]
+struct Button {
+    to: Goal,
+    at: i64,
+    hold: i64,
+    stage: Stage,
 }
 
 /// Everything that changes; a saved state of the CPU has a copy of it.
@@ -342,11 +550,13 @@ pub struct Plant {
     pub plan: std::sync::Arc<Plan>,
     links: Vec<Linked>,
     drives: Vec<Drive>,
+    /// Which of `drives` a drive of the plan is.
+    drive_of: Vec<Option<usize>>,
     pulses: Vec<(Goal, usize, f64)>,
     ways: Vec<Way>,
     eyes: Vec<Eye>,
     initial: Vec<(Ptr, String)>,
-    presses: Vec<(Goal, i64, i64)>,
+    presses: Vec<Button>,
     /// When the start was asked for.
     started: Option<i64>,
     loads: Vec<Load>,
@@ -358,6 +568,7 @@ impl Plant {
         let mut problems = Vec::new();
         let mut miss = |place: &str, text: String| {
             problems.push(Problem {
+                kind: Fault::Missing,
                 place: place.into(),
                 text,
             });
@@ -406,19 +617,29 @@ impl Plant {
         let mut presses = Vec::new();
         for p in &plan.start {
             match Goal::read(prog, &p.to) {
-                Ok(to) => presses.push((to, p.at, p.hold.max(1))),
+                Ok(to) => presses.push(Button {
+                    to,
+                    at: p.at,
+                    hold: p.hold.max(1),
+                    stage: Stage::Waits,
+                }),
                 Err(e) => miss(&p.to, e),
             }
         }
         let mut drives = Vec::new();
+        let mut drive_of = Vec::new();
         let mut numbers: HashMap<&str, usize> = HashMap::new();
         for d in &plan.drives {
             match Drive::new(d, prog) {
                 Ok(drive) => {
                     numbers.insert(&d.name, drives.len());
+                    drive_of.push(Some(drives.len()));
                     drives.push(drive);
                 }
-                Err(e) => miss(&d.name, e),
+                Err(e) => {
+                    drive_of.push(None);
+                    miss(&d.name, e);
+                }
             }
         }
         let mut pulses = Vec::new();
@@ -448,9 +669,9 @@ impl Plant {
             if way.drive.is_none() && !t.drive.is_empty() {
                 miss(&t.name, t.drive.clone());
             }
-            for s in &t.stops {
+            for (n, s) in t.stops.iter().enumerate() {
                 match When::read(prog, &s.open) {
-                    Ok(open) => way.stops.push((s.at, open)),
+                    Ok(open) => way.stops.push((s.at, open, n)),
                     Err(e) => miss(&t.name, e),
                 }
             }
@@ -489,19 +710,42 @@ impl Plant {
             ways.push(way);
         }
         let mut loads = Vec::new();
-        for c in &plan.carriers {
+        for (of, c) in plan.carriers.iter().enumerate() {
             match tracks.get(c.track.as_str()) {
                 Some(track) => loads.push(Load {
                     track: *track,
                     at: c.at,
+                    of,
                 }),
                 None => miss(&c.name, c.track.clone()),
             }
         }
+        for c in &plan.controls {
+            if let Err(e) = Goal::read(prog, &c.to) {
+                miss(&c.to, e);
+            }
+        }
+        for r in &plan.ready {
+            if let Err(e) = When::read(prog, &r.when) {
+                miss(
+                    if r.label.is_empty() {
+                        &r.when
+                    } else {
+                        &r.label
+                    },
+                    e,
+                );
+            }
+        }
+        let own = links.iter().filter(|l| l.start.is_none()).map(|l| l.to);
+        let own = own.chain(pulses.iter().map(|p| p.0));
+        let own: Vec<Goal> = own.chain(eyes.iter().map(|e| e.to)).collect();
+        problems.extend(doubts(&plan, prog, &own));
         Self {
             plan: std::sync::Arc::new(plan),
             links,
             drives,
+            drive_of,
             pulses,
             ways,
             eyes,
@@ -511,6 +755,12 @@ impl Plant {
             loads,
             problems,
         }
+    }
+
+    /// Texts of a plan that is described anew while the machines stand where they are.
+    pub fn describe(&mut self, plan: Plan, prog: &Program) {
+        self.problems = Self::new(plan.clone(), prog).problems;
+        self.plan = std::sync::Arc::new(plan);
     }
 
     /// What is there before the first scan: contacts that are closed, doors that are shut.
@@ -531,20 +781,29 @@ impl Plant {
     /// Presses the buttons that start the plant, one after the other.
     pub fn launch(&mut self, cpu: &Cpu) {
         self.started = Some(cpu.now);
+        for p in &mut self.presses {
+            p.stage = Stage::Waits;
+        }
     }
 
     fn press(&mut self, cpu: &mut Cpu) {
         let Some(begin) = self.started else { return };
         let t = cpu.now - begin;
-        for (to, at, hold) in &self.presses {
-            let before = t - cpu.cycle;
-            if t >= *at && before < *at {
-                to.bit(cpu, true);
-            } else if t >= at + hold && before < at + hold {
-                to.bit(cpu, false);
-            }
+        for p in &mut self.presses {
+            // For one scan at least, however long the scans are.
+            p.stage = match p.stage {
+                Stage::Waits if t >= p.at => {
+                    p.to.bit(cpu, true);
+                    Stage::Down
+                }
+                Stage::Down if t >= p.at + p.hold => {
+                    p.to.bit(cpu, false);
+                    Stage::Done
+                }
+                stage => stage,
+            };
         }
-        if self.presses.iter().all(|(_, at, hold)| t >= at + hold) {
+        if self.presses.iter().all(|p| p.stage == Stage::Done) {
             self.started = None;
         }
     }
@@ -606,7 +865,7 @@ impl Plant {
             || self
                 .plan
                 .carriers
-                .get(carrier)
+                .get(self.loads.get(carrier).map_or(usize::MAX, |l| l.of))
                 .is_some_and(|c| c.kind == kind)
     }
 
@@ -636,8 +895,8 @@ impl Plant {
             let held = way
                 .stops
                 .iter()
-                .find(|(at, open)| *at >= load.at && *at < goal && !open.holds(cpu));
-            if let Some((at, _)) = held {
+                .find(|(at, open, _)| *at >= load.at && *at < goal && !open.holds(cpu));
+            if let Some((at, ..)) = held {
                 goal = *at;
             }
             let ahead = self.ahead(i, load.track, load.at);
@@ -659,6 +918,7 @@ impl Plant {
                         new = Load {
                             track: *to,
                             at: goal - way.length,
+                            ..load
                         };
                     }
                 }
@@ -678,26 +938,35 @@ impl Plant {
     }
 
     pub fn picture(&self, cpu: &Cpu) -> Picture {
+        let motion = |of: &Option<usize>| Some(self.drives.get((*of)?)?.motion());
+        let mut carriers = vec![None; self.plan.carriers.len()];
+        for l in &self.loads {
+            if let Some(place) = carriers.get_mut(l.of) {
+                *place = Some((l.track, l.at));
+            }
+        }
+        let stops = self.plan.tracks.iter().zip(&self.ways).map(|(t, w)| {
+            let open = |n| w.stops.iter().find(|s| s.2 == n);
+            let open = |n| open(n).is_some_and(|s| s.1.holds(cpu));
+            (0..t.stops.len()).map(open).collect()
+        });
         Picture {
-            drives: self.drives.iter().map(Drive::motion).collect(),
-            carriers: self.loads.iter().map(|l| (l.track, l.at)).collect(),
-            stops: self
-                .ways
-                .iter()
-                .map(|w| w.stops.iter().map(|(_, o)| o.holds(cpu)).collect())
-                .collect(),
+            drives: self.drive_of.iter().map(motion).collect(),
+            carriers,
+            stops: stops.collect(),
         }
     }
 
-    /// Takes a carrier by hand to another place.
+    /// Takes a carrier of the plan by hand to another place.
     pub fn put(&mut self, carrier: usize, track: usize, at: f64) -> bool {
         let known = self
             .ways
             .get(track)
             .is_some_and(|w| (0.0..=w.length).contains(&at));
-        match self.loads.get_mut(carrier).filter(|_| known) {
+        let load = self.loads.iter_mut().find(|l| l.of == carrier);
+        match load.filter(|_| known) {
             Some(l) => {
-                *l = Load { track, at };
+                *l = Load { track, at, ..*l };
                 true
             }
             None => false,
@@ -705,7 +974,8 @@ impl Plant {
     }
 
     pub fn trip(&mut self, drive: usize, on: bool) -> bool {
-        match self.drives.get_mut(drive) {
+        let own = self.drive_of.get(drive).copied().flatten();
+        match own.and_then(|n| self.drives.get_mut(n)) {
             Some(d) => {
                 d.trip(on);
                 true
@@ -713,4 +983,57 @@ impl Plant {
             None => false,
         }
     }
+}
+
+/// Lines of a plan that are read, but that do not do what they say.
+fn doubts(plan: &Plan, prog: &Program, own: &[Goal]) -> Vec<Problem> {
+    let mut out = Vec::new();
+    let mut tell = |kind, place: &str, text: &str| {
+        out.push(Problem {
+            kind,
+            place: place.into(),
+            text: text.into(),
+        });
+    };
+    let driven = |at: Ptr| own.iter().any(|g| g.at == at);
+    let mut seen = std::collections::HashSet::new();
+    for v in &plan.initial {
+        if !ORIGINS.contains(&v.origin.as_str()) {
+            tell(Fault::Word, &v.to, &v.origin);
+        }
+        let Some(at) = find::locate(prog, &v.to) else {
+            continue;
+        };
+        let fits = match prog.types.info(at.ty).ty {
+            Ty::El(elem) => find::typed(&v.value, elem).is_some(),
+            Ty::Text { .. } => true,
+            _ => false,
+        };
+        if !fits {
+            tell(Fault::Value, &v.to, &v.value);
+        }
+        if !seen.insert((at.area, at.bit, at.ty)) {
+            tell(Fault::Twice, &v.to, &v.value);
+        }
+        if driven(at) {
+            tell(Fault::Driven, &v.to, &v.value);
+        }
+    }
+    for l in &plan.links {
+        if !ORIGINS.contains(&l.origin.as_str()) {
+            tell(Fault::Word, &l.to, &l.origin);
+        }
+    }
+    let pressed = plan.start.iter().map(|p| &p.to);
+    for to in pressed.chain(plan.controls.iter().map(|c| &c.to)) {
+        if find::locate(prog, to).is_some_and(driven) {
+            tell(Fault::Driven, to, "");
+        }
+    }
+    for c in &plan.controls {
+        if !["switch", "button", "value"].contains(&c.mode.as_str()) {
+            tell(Fault::Word, &c.to, &c.mode);
+        }
+    }
+    out
 }

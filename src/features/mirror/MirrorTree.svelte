@@ -144,6 +144,8 @@
       {@render leaf("gsd", "GSD files", 1, "file", "", "", "Opisy urządzeń innych producentów", () => mirror.open({ key: "gsd", label: "GSD files" }))}
       {@render leaf("io", "Lista I/O", 1, "table", String(mirror.io.length || ""), "", "Wejścia i wyjścia z modułami, także do Excela", () => mirror.open({ key: "io", label: "Lista I/O" }))}
       {@render leaf("sim", "Symulacja", 1, "play", "", "", "Program wykonywany w aplikacji: wartości, zdarzenia, wymuszenia", () => mirror.open({ key: "sim", label: "Symulacja" }))}
+      {@render leaf("signals", "Sygnały", 1, "zap", "", "", "Co musi być włączone, żeby linia ruszyła, i czym się ją obsługuje", () => mirror.open({ key: "signals", label: "Sygnały" }))}
+      {@render leaf("visual", "Wizualizacja", 1, "monitor", "", "", "Obraz linii, który reaguje na program", () => mirror.open({ key: "visual", label: "Wizualizacja" }))}
       {@render leaf("plant", "Instalacja", 1, "activity", "", "", "Napędy, czujniki i wózki wokół symulowanego sterownika", () => mirror.open({ key: "plant", label: "Instalacja" }))}
       {@render leaf("report", "Raport problemów", 1, "warning", "", "", "Podwójne zapisy, nieużywane bloki i tagi", () => mirror.open({ key: "report", label: "Raport problemów" }))}
       {@render leaf("tools", "Narzędzia TIA", 1, "zap", "", "", "Odsyłacze, sumy, Safety, eksporty i porównanie ze sterownikiem", () => mirror.open({ key: "tools", label: "Narzędzia TIA" }))}

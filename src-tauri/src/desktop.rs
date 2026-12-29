@@ -191,6 +191,9 @@ pub(crate) fn save_atomic(folder: &Path, name: &str, content: &str) -> Result<St
     if content.len() > MAX_BYTES {
         return Err("the project file is too large".into());
     }
+    // Two at once would write the same temporary file.
+    static ONE: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+    let _one = ONE.lock();
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let path = folder.join(name);
     let tmp = folder.join(format!("{name}.tmp"));
@@ -540,6 +543,32 @@ mod tests {
             load_with_recovery(&dir, WORKSPACE_FILE).unwrap().as_deref(),
             Some("{\"projects\":[]}")
         );
+    }
+
+    #[test]
+    fn saves_at_the_same_time_leave_one_whole_file() {
+        let folder = Folder::new();
+        let dir = folder.0.join("app-data");
+        std::thread::scope(|s| {
+            for n in 0..8 {
+                let dir = &dir;
+                s.spawn(move || {
+                    let text = format!(
+                        "{{\"projects\":[{}]}}",
+                        vec![n.to_string(); 20_000].join(",")
+                    );
+                    for _ in 0..5 {
+                        save_atomic(dir, WORKSPACE_FILE, &text).unwrap();
+                    }
+                });
+            }
+        });
+        for name in [WORKSPACE_FILE.to_string(), format!("{WORKSPACE_FILE}.bak")] {
+            let text = std::fs::read_to_string(dir.join(name)).unwrap();
+            let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+            let all = value["projects"].as_array().unwrap();
+            assert!(all.len() == 20_000 && all.iter().all(|one| *one == all[0]));
+        }
     }
 
     #[test]

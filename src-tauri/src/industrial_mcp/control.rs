@@ -64,6 +64,8 @@ pub struct McpStatus {
     pub import: Option<Successor>,
     /// The import whose program is in the simulated S7 CPU; empty without one.
     pub simulated: String,
+    /// Projects whose scene a client has changed, and its revision.
+    pub scenes: Vec<(String, String)>,
 }
 
 /// The token is given out here and nowhere else; only its digest is kept.
@@ -240,6 +242,7 @@ impl McpController {
             revision: self.workshop.revision(),
             import: self.workshop.tia.successor(),
             simulated: self.workshop.s7.mirror(),
+            scenes: self.workshop.tia.waiting_scenes(),
         }
     }
 

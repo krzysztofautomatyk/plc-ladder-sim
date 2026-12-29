@@ -155,6 +155,16 @@ impl TagServer {
                 let (memory, log) = (Arc::clone(&self.memory), Arc::clone(&self.log));
                 aside(move || shop.app_state(&memory, &log, &args)).await
             }
+            tools::S7_SCENE => {
+                let args: tools::SceneArgs = args!();
+                aside(move || shop.get_scene(&args)).await
+            }
+            // A big program may have to be translated for it.
+            tools::S7_SAVE_SCENE => {
+                let args: tools::SaveSceneArgs = args!();
+                let (own, who) = (self.clone(), Principal::clone(principal));
+                self.compute(move |_| own.s7_save_scene(&who, &args)).await
+            }
             tools::S7_CONTROL => operate!(s7_control),
             tools::S7_WRITE => operate!(s7_write),
             tools::S7_FORCE => operate!(s7_force),

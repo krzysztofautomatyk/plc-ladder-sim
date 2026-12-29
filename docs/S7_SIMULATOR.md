@@ -49,10 +49,76 @@ JSON (**Wczytaj opis…**), zapisuje się z projektem i ma te części:
 | `links` | sygnał `to` idzie za wyrażeniem `when` w składni SCL, z opóźnieniami `onMs` i `offMs` |
 | `drives` | napędy SINAMICS G120: słowa telegramu wskazane w opisie, słowo sterujące, stany, rampy, hamowanie, STO |
 | `pulses` | impulsy zależne od drogi napędu |
+| `controls` | sygnały, którymi obsługuje się linię: `switch`, `button` albo `value`; `inverted` to styk rozwierny |
+| `ready` | warunki startu w kolejności szukania; z `withinMs` dopiero po takim czasie od rozruchu |
 | `tracks`, `carriers` | tory ze stoperami, czujnikami i wyjazdami oraz wózki, które ustawiają się w kolejce |
 
 Napęd można wprowadzić w usterkę, a wózek przestawić na inny tor. Opis jest modelem: pokazuje logikę programu, a nie
 mechanikę ani czasy prawdziwej maszyny.
+
+## Sygnały
+
+Strona **Sygnały** pokazuje ten sam opis od strony obsługi, a **Edycja** zmienia go bez pisania pliku:
+
+- **Dlaczego linia nie rusza**: warunki startu, a przy niespełnionym nazwy sygnałów, których brakuje. **Co to ustawia?**
+  prowadzi od takiego sygnału do sieci, która go ustawia, z jej warunkiem i następnymi brakującymi sygnałami. Przycisk
+  z nazwą bloku otwiera tę sieć. Gdy nic w programie sygnału nie ustawia albo robi to blok bez kodu, można go stąd
+  dopisać do wartości początkowych jako założenie.
+- **Obsługa**: przełączniki, przyciski i wartości. Przycisk działa, dopóki się go trzyma, co najmniej przez dwa cykle.
+- **Muszą być od początku**: wartości wpisywane przy każdym starcie sterownika, ich pochodzenie i znacznik „założenie”,
+  gdy program ich nie potwierdza. **Zapisz obecną** robi z bieżącej wartości początkową.
+- **Rozruch**: przyciski, które po kolei naciska **Rozruch linii**.
+
+Śledzenie nie obejmuje wskaźników, adresów bezwzględnych ani warunków `IF` wokół przypisań SCL. W bloku wywoływanym
+wiele razy zmienne lokalne zostają pod swoją nazwą, bo nie wiadomo, o które wywołanie chodzi.
+
+⌘Z cofa na stronach Sygnały, Wizualizacja i Instalacja zmiany opisu, a nie programu LAD. Wczytywany plik jest najpierw
+sprawdzany w całości: z nieznanym polem albo złą wartością nie zmienia niczego. Import trafia do dziennika audytu
+(`S7_SCENE_IMPORT`) z liczbą założeń, osobno dla sygnałów bezpieczeństwa.
+
+## Wizualizacja
+
+Strona **Wizualizacja** pokazuje linię na ekranach 2D. **Podgląd** żyje razem z symulacją, **Edycja** zmienia rysunek:
+
+- Elementy: symbol SVG, tekst, wartość zmiennej i tor, na którym wózki, stopery i czujniki rysują się same.
+- Każdy symbol ma parametry (na przykład `on`), a element wpisuje w nie bit albo warunek SCL. Napęd z opisu instalacji
+  daje warunki `@run`, `@ready`, `@fault`, `@dead` i wartość `@speed`.
+- **Edytuj symbol** pokazuje warstwy rysunku i reguły: gdy warunek jest spełniony, warstwa zmienia kolor, miga, znika,
+  przesuwa się albo obraca. Z kilku pasujących reguł wygrywa ostatnia. Można wczytać własny plik `.svg`.
+- Kliknięcie elementu może nacisnąć przycisk, przełączyć bit, wpisać wartość, otworzyć inny ekran albo zrobić rozruch.
+- Szare kreskowanie znaczy, że zmiennej z warunku nie ma w programie. To nie to samo co FALSE.
+
+### Sygnały na rysunku
+
+**Mapa wszystkich sygnałów** tworzy ekran z każdym użytym wejściem i wyjściem: przy urządzeniach, które pokazują ekrany
+paneli, a resztę obok, według szafy i stacji. Położenia aplikacja nie zgaduje, więc układ jest schematyczny. Nowe grupy to
+propozycje (przerywana ramka) do poprawienia i zatwierdzenia. Pasek nad rysunkiem liczy, ile sygnałów ma już miejsce,
+i włącza warstwy. W edycji reszta czeka na liście **Bez miejsca**, skąd się ją przeciąga.
+
+- Koło to wejście, kwadrat wyjście, romb sieć. Pełny znak to 1, pusty 0, kreskowany nie ma danych.
+- Ośmiokąt z **F** oznacza sygnał safety: ciągły, gdy moduł jest bezpieczny w konfiguracji sprzętu, przerywany, gdy
+  wskazuje na to tylko nazwa lub komentarz. Taki sygnał potwierdza człowiek w panelu; zapis obejmuje datę i adres
+  i trafia do dziennika audytu (`S7_SAFETY_SIGNAL`). Po zmianie adresu potwierdzenie przestaje obowiązywać.
+- Dwa kanały jednego urządzenia to jeden znak. Różne wartości kanałów pokazuje **≠**.
+
+Kliknięcie znaku otwiera panel, a nie przełącza sygnału: opis, moduł, wartość, miejsca w programie i to, co ustawia
+sygnał. Na stronie Sygnały przycisk **Pokaż na linii** prowadzi do znaku. ⌘ (Ctrl) z kółkiem myszy przybliża.
+
+### Strefy i skutki safety
+
+**Policz skutki** otwiera po kolei każdy styk obwodu z opisu instalacji na kopii sterownika i zapisuje, które napędy
+tracą moment. Styki o tym samym skutku tworzą strefę. **Przewidź, co stanie** to ćwiczenie na tych wynikach.
+
+To model, nie dowód bezpieczeństwa. Obwód pochodzi z opisu instalacji; bloki F bez kodu w eksporcie nie są wykonywane,
+a kwitowanie i czasy reakcji nie są sprawdzane. Wynik dotyczy stanu z chwili próby i pojedynczych styków, a napędu,
+który nie miał wtedy momentu, próba nie ocenia. Styk powiązany z sygnałem tylko po nazwie jest tak opisany.
+
+Rysunki przechodzą przez listę dozwolonych elementów i atrybutów (`src/features/hmi/svgAllowed.json`). Skrypty, obrazy,
+odnośniki i adresy z zewnątrz są usuwane.
+
+Opis i wizualizacja zapisują się w projekcie, więc plik `.plcproj` wystarczy, żeby ktoś inny z nich korzystał.
+**Eksportuj…** zapisuje same sygnały, instalację i wizualizację (`.plcscene.json`) dla osoby, która ma ten sam program.
+Obie strony mają własne **Cofnij**. Może je też przygotować [AI podłączone przez MCP](INDUSTRIAL_MCP.md).
 
 ## Edytory
 

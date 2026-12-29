@@ -367,6 +367,8 @@ export interface McpStatus {
   import: { from: string[]; to: string } | null;
   /** The import whose program is in the simulated S7 CPU; empty without one. */
   simulated: string;
+  /** Projects with a simulation setup or a visualization of a client that waits, and its revision. */
+  scenes?: [project: string, revision: string][];
 }
 
 /** A value that a project gives to the memory once, when it is applied. */
@@ -668,6 +670,8 @@ export interface TiaResult {
 
 /** What the transfer needs from a project. */
 export interface TiaProject {
+  /** Tells an AI client's changes which project they belong to. */
+  id?: string;
   name: string;
   programs: PlcProgramUnit[];
   tags: PlcSymbol[];

@@ -3,7 +3,8 @@
   import Icon from "../../shared/components/Icon.svelte";
   import { api } from "../../shared/lib/api";
   import { plc } from "../../shared/stores/plc.svelte";
-  import { count, DRIVE_STATES, parsePlan } from "./plant";
+  import { noteImport, unusable } from "../hmi/sceneFiles";
+  import { count, DRIVE_STATES, parsePlan, problemText } from "./plant";
   import { s7 } from "./s7.svelte";
 
   const plan = $derived(s7.plan);
@@ -20,7 +21,7 @@
   const longest = $derived(Math.max(1, ...(plan?.tracks ?? []).map((t) => t.length)));
   const loads = $derived.by(() => {
     const all = new Map<number, { i: number; at: number }[]>();
-    (picture?.carriers ?? []).forEach(([track, at], i) => all.set(track, [...(all.get(track) ?? []), { i, at }]));
+    (picture?.carriers ?? []).forEach((c, i) => c && all.set(c[0], [...(all.get(c[0]) ?? []), { i, at: c[1] }]));
     return all;
   });
   const kinds = $derived([...new Set((plan?.carriers ?? []).map((c) => c.kind ?? ""))].sort());
@@ -30,14 +31,18 @@
   async function read(e: Event & { currentTarget: HTMLInputElement }) {
     const file = e.currentTarget.files?.[0];
     e.currentTarget.value = "";
-    if (file) await take(await file.text());
+    if (file) await take(await file.text(), file.name);
   }
-  async function take(text: string) {
+  async function take(text: string, file = "") {
     const found = parsePlan(text);
     if ("error" in found) return void (wrong = found.error);
+    const texts = { plant: JSON.stringify(found.plan), hmi: "" };
+    const refused = await unusable(texts);
+    if (refused) return void (wrong = refused);
     wrong = "";
     editing = null;
     await s7.setPlan(found.plan);
+    if (file) await noteImport(file, texts);
   }
   async function save() {
     const res = await api.saveTextFile(`${plan?.name ?? "instalacja"}.json`, JSON.stringify(plan, null, 2));
@@ -71,6 +76,7 @@
   </div>
 </div>
 
+<p class="none"><b>Model, nie dowód bezpieczeństwa.</b> Zachowanie obwodu safety jest tu opisane, a nie sprawdzone na sterowniku.</p>
 {#if wrong}<p class="wrong" role="alert">{wrong}</p>{/if}
 {#if editing !== null}
   <section>
@@ -87,7 +93,7 @@
   {#if s7.problems.length}
     <details class="wrong">
       <summary>{s7.problems.length} elementów opisu nie pasuje do programu i nie działa</summary>
-      <ul>{#each s7.problems as p, i (i)}<li><code>{p.place}</code>: nie ma <code>{p.text}</code></li>{/each}</ul>
+      <ul>{#each s7.problems as p, i (i)}<li><code>{p.place}</code>: {problemText(p)}: <code>{p.text}</code></li>{/each}</ul>
     </details>
   {/if}
   {#if plan.drives?.length}

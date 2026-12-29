@@ -5,17 +5,19 @@ use super::call_log::CallLog;
 use super::contract::clean_text;
 use super::project::{Workshop, MAX_TEXT};
 use super::tools::{
-    Begin, FindArgs, ItemArgs, ListArgs, NamesArgs, StateArgs, TestArgs, What, MAX_HITS, MAX_LINES,
-    MAX_NAME, MAX_PAGE, MAX_READ, MAX_VALUE, PAGE_CHARS,
+    Begin, FindArgs, ItemArgs, ListArgs, NamesArgs, SceneArgs, ScenePart, StateArgs, TestArgs,
+    What, MAX_HITS, MAX_LINES, MAX_NAME, MAX_PAGE, MAX_READ, MAX_VALUE, PAGE_CHARS,
 };
 use crate::plc::compiler::Address;
 use crate::plc::memory::PlcMemory;
 use crate::plc::modbus::ModbusController;
 use crate::plc::symbols::address_text;
 use crate::s7::exec::Event;
-use crate::s7::plant::Plan;
+use crate::s7::ir::Program;
+use crate::s7::plant::{Fault, Plan, Problem};
 use crate::s7::sim::State;
 use crate::s7::trial::{self, From};
+use crate::s7::{scene, signals};
 use crate::tia::mirror::{in_language, Item, Mirror};
 use crate::tia::{document, find, readable, refs};
 use serde_json::{json, Value};
@@ -90,6 +92,18 @@ pub fn s7_state(shop: &Workshop) -> Value {
     })
 }
 
+/// One line of what is wrong with a scene.
+pub fn problem(p: &Problem) -> String {
+    let why = match p.kind {
+        Fault::Missing => "there is no",
+        Fault::Value => "does not fit:",
+        Fault::Driven => "the plant writes this variable in every scan, the entry has no effect",
+        Fault::Twice => "is there twice:",
+        Fault::Word => "unknown word:",
+    };
+    short(&format!("{}: {why} {}", p.place, p.text))
+}
+
 fn events<'a>(all: impl Iterator<Item = &'a Event>) -> Vec<Value> {
     let one = |e: &Event| {
         json!({
@@ -111,8 +125,14 @@ impl Workshop {
     }
 
     /// The plan of the machines that is saved with the project.
-    pub(super) fn saved_plan(&self) -> Option<Plan> {
-        serde_json::from_str(&self.tia.note("s7:plant")?).ok()
+    pub(super) fn saved_plan(&self) -> Told<Option<Plan>> {
+        let text = self.tia.scene().map(|s| s.texts.plant.clone());
+        let Some(text) = text.filter(|t| !t.is_empty()) else {
+            return Ok(None);
+        };
+        // Without its machines a test would tell something else than the user sees.
+        let plan = serde_json::from_str(&text);
+        plan.map(Some).map_err(|e| format!("BAD_SCENE: plant: {e}"))
     }
 
     pub fn list_items(&self, args: &ListArgs) -> Value {
@@ -302,37 +322,37 @@ impl Workshop {
     pub fn s7_status(&self) -> Value {
         let s = self.s7.status();
         let notes = self.s7.notes();
-        let plant =
-            self.s7.machines().map(|(plan, picture, problems)| {
-                let track = |n: usize| plan.tracks.get(n).map_or("", |t| t.name.as_str());
-                let drives = plan.drives.iter().zip(&picture.drives).map(|(d, m)| {
+        let plant = self.s7.machines().map(|(plan, picture, problems)| {
+            let track = |n: usize| plan.tracks.get(n).map_or("", |t| t.name.as_str());
+            let drives = plan.drives.iter().zip(&picture.drives).filter_map(|(d, m)| {
+                let m = m.as_ref()?;
                 let state = serde_json::to_value(m.state).unwrap_or_default();
-                json!({
+                Some(json!({
                     "name": clean_text(&d.name, 200),
                     "state": state.as_str().unwrap_or_default(),
                     "speed": m.speed, "setpoint": m.setpoint,
                     "control": format!("{:04X}", m.control), "status": format!("{:04X}", m.status),
-                })
+                }))
             });
-                let carriers = plan.carriers.iter().zip(&picture.carriers).map(|(c, (t, at))| {
-                json!({"name": clean_text(&c.name, 200), "track": clean_text(track(*t), 200),
-                    "at": at})
+            let carriers = plan.carriers.iter().zip(&picture.carriers);
+            let carriers = carriers.filter_map(|(c, place)| {
+                let (t, at) = place.as_ref()?;
+                Some(json!({"name": clean_text(&c.name, 200),
+                        "track": clean_text(track(*t), 200), "at": at}))
             });
-                let tracks = plan
-                    .tracks
-                    .iter()
-                    .map(|t| json!({"name": clean_text(&t.name, 200), "length": t.length}));
-                let problems = problems
-                    .iter()
-                    .map(|p| short(&format!("{}: {}", p.place, p.text)));
-                json!({
-                    "name": clean_text(&plan.name, 200),
-                    "drives": drives.collect::<Vec<_>>(),
-                    "tracks": tracks.collect::<Vec<_>>(),
-                    "carriers": carriers.collect::<Vec<_>>(),
-                    "problems": problems.collect::<Vec<_>>(),
-                })
-            });
+            let tracks = plan
+                .tracks
+                .iter()
+                .map(|t| json!({"name": clean_text(&t.name, 200), "length": t.length}));
+            let problems = problems.iter().map(problem);
+            json!({
+                "name": clean_text(&plan.name, 200),
+                "drives": drives.collect::<Vec<_>>(),
+                "tracks": tracks.collect::<Vec<_>>(),
+                "carriers": carriers.collect::<Vec<_>>(),
+                "problems": problems.collect::<Vec<_>>(),
+            })
+        });
         let forced = s.forces.iter().take(MAX_READ);
         json!({
             "status": s7_state(self),
@@ -398,6 +418,80 @@ impl Workshop {
         }
     }
 
+    /// The program of a CPU, and whether it is the one that the simulator has. What is
+    /// loaded is not translated again.
+    pub(super) fn program_of(
+        &self,
+        id: &str,
+        mirror: &Mirror,
+        cpu: usize,
+    ) -> Told<(Arc<Program>, bool)> {
+        let source = mirror.cpus.get(cpu).ok_or("S7_NO_CPU: there is no CPU")?;
+        let status = self.s7.status();
+        let same = status.mirror == id && status.cpu == source.name;
+        let known = self.s7.program().filter(|_| same);
+        Ok(match known {
+            Some(program) => (program, true),
+            None => (Arc::new(crate::s7::build::build(mirror, source)), false),
+        })
+    }
+
+    pub fn get_scene(&self, args: &SceneArgs) -> Value {
+        let work = || -> Told<(String, bool, String)> {
+            if args.part == ScenePart::Guide {
+                return Ok((String::new(), false, include_str!("scene.md").into()));
+            }
+            let found = self.tia.scene().ok_or(NO_PROJECT)?;
+            let texts = &found.texts;
+            let text = match args.part {
+                ScenePart::Entries => {
+                    let of = scene::entries(texts, &args.list, &args.screen)?;
+                    let of: Vec<String> = of.iter().map(Value::to_string).collect();
+                    format!("[{}]", of.join(",\n"))
+                }
+                ScenePart::Signals => {
+                    let (_, mirror) = self.open_project()?;
+                    let all = signals::inventory(&mirror, Self::cpu_of(&mirror, None)?);
+                    let there = signals::placed(&texts.values()?.1);
+                    let of = signals::select(&all, &args.filter, &there)?;
+                    signals::told(&all, &of, &there)
+                }
+                _ => {
+                    let count = |list: &str| Ok(scene::entries(texts, list, "")?.len());
+                    let mut lists = serde_json::Map::new();
+                    for (list, _) in scene::LISTS.iter().filter(|(l, _)| *l != "hmi.items") {
+                        let n: Told<usize> = count(list);
+                        lists.insert((*list).into(), json!(n?));
+                    }
+                    let (plant, hmi) = texts.values()?;
+                    let all = scene::LIBRARY.iter();
+                    let library = all.map(|s| {
+                        json!({"id": s.id, "name": s.name, "w": s.w, "h": s.h, "params": s.params})
+                    });
+                    let own = json!({
+                        "plantName": plant.get("name"), "hmiName": hmi.get("name"), "entries": lists,
+                        "screens": scene::entries(texts, "hmi.screens", "")?,
+                        "builtInSymbols": library.collect::<Vec<_>>(),
+                    });
+                    serde_json::to_string_pretty(&own).unwrap_or_default()
+                }
+            };
+            Ok((texts.revision(), found.waiting, text))
+        };
+        match work() {
+            Ok((revision, waiting, text)) => {
+                let text = lines(&text);
+                let total = text.chars().count();
+                let page: String = text.chars().skip(args.offset).take(PAGE_CHARS).collect();
+                let next = args.offset.saturating_add(PAGE_CHARS);
+                json!({"error": null, "revision": revision, "waiting": waiting, "text": page,
+                    "total": total, "nextOffset": (next < total).then_some(next)})
+            }
+            Err(e) => json!({"error": told(&e), "revision": "", "waiting": false, "text": "",
+                "total": 0, "nextOffset": null}),
+        }
+    }
+
     fn trial(&self, args: TestArgs) -> Told<trial::Outcome> {
         let cycle = args.cycle_ms;
         if cycle.is_some_and(|c| !(1..=1000).contains(&c)) {
@@ -412,18 +506,10 @@ impl Workshop {
             Begin::StartValues => {
                 let (id, mirror) = self.open_project()?;
                 let cpu = Self::cpu_of(&mirror, args.cpu.as_deref())?;
-                let source = mirror.cpus.get(cpu).ok_or("S7_NO_CPU: there is no CPU")?;
-                // What is loaded is not translated again.
-                let status = self.s7.status();
-                let same = status.mirror == id && status.cpu == source.name;
-                let known = self.s7.twin().ok().filter(|t| same && t.mirror == id);
-                let program = match known {
-                    Some(twin) => twin.program,
-                    None => Arc::new(crate::s7::build::build(&mirror, source)),
-                };
+                let (program, same) = self.program_of(&id, &mirror, cpu)?;
                 let plan = match same {
                     true => self.s7.machines().map(|(plan, ..)| Plan::clone(&plan)),
-                    false => self.saved_plan(),
+                    false => self.saved_plan()?,
                 };
                 // As the window does: a big program needs its time.
                 let blocks = program.codes.iter().filter(|c| !c.empty).count();
@@ -449,10 +535,20 @@ impl Workshop {
                     "actual": short(&m.actual)})
             });
             let watch = s.watch.iter().map(|(n, v)| (name(n), json!(short(v))));
+            let not_ready = s.not_ready.iter().map(|r| {
+                let missing = r.missing.iter().take(MAX_LINES).map(|m| {
+                    json!({"name": name(&m.name), "value": short(&m.value),
+                        "wanted": short(&m.wanted), "choice": m.choice})
+                });
+                json!({"label": name(&r.label), "due": r.due,
+                    "error": r.error.as_deref().map(told),
+                    "missing": missing.collect::<Vec<_>>()})
+            });
             json!({
                 "step": s.step, "atMs": s.at_ms, "passed": s.passed,
                 "failed": failed.collect::<Vec<_>>(),
                 "watch": watch.collect::<serde_json::Map<_, _>>(),
+                "notReady": not_ready.collect::<Vec<_>>(),
             })
         });
         let changes = out
@@ -462,6 +558,7 @@ impl Workshop {
         json!({
             "error": out.error.as_deref().map(told),
             "passed": out.passed,
+            "lineRuns": out.line_runs,
             "steps": steps.collect::<Vec<_>>(),
             "changes": changes.collect::<Vec<_>>(),
             "events": events(out.events.iter()),

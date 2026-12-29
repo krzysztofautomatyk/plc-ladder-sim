@@ -35,7 +35,7 @@
       type="button"
       class="hold"
       aria-pressed={now.forced}
-      title={now.forced ? "Wymuszona: kliknij, aby zwolnić" : "Wymuś tę wartość: program jej nie zmieni"}
+      title={now.forced ? "Wymuszona: kliknij, aby zwolnić" : "Wymuś tę wartość: wraca na początku i na końcu każdego cyklu, ale w trakcie cyklu program może ją zmienić"}
       aria-label={now.forced ? `Zwolnij ${name}` : `Wymuś ${name}`}
       onclick={() => void s7.force(name, now.forced ? null : now.value)}><Icon name="lock" size={11} /></button
     >

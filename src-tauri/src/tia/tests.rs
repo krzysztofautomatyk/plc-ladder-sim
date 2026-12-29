@@ -58,6 +58,7 @@ fn unit(id: &str, name: &str, calls: &[&str], logic: &[&str]) -> Unit {
 /// Everything that the editor knows, once.
 pub fn everything() -> Project {
     Project {
+        id: String::new(),
         name: "Test".into(),
         programs: vec![
             unit("main", "Main", &["p1", "p2"], &["!%M100.0 -> %M100.1"]),

@@ -94,11 +94,15 @@ impl Made {
         self.scl("OB", "Main", &[("Temp", "t Int")], text)
     }
 
-    fn cpu(self) -> Cpu {
-        let mirror: Mirror = serde_json::from_value(json!({
+    fn mirror(self) -> Mirror {
+        serde_json::from_value(json!({
             "format": 1, "devices": self.devices, "cpus": [{"name": "PLC", "items": self.items}]
         }))
-        .unwrap();
+        .unwrap()
+    }
+
+    fn cpu(self) -> Cpu {
+        let mirror = self.mirror();
         let program = build(&mirror, &mirror.cpus[0]);
         assert_eq!(program.notes, vec![], "everything is understood");
         Cpu::new(Arc::new(program), 1_700_000_000_000_000_000, 0)
@@ -930,7 +934,7 @@ fn a_drive_goes_through_its_states() {
             plant.step(cpu);
             cpu.now += cpu.cycle;
         }
-        let m = plant.picture(cpu).drives.remove(0);
+        let m = plant.picture(cpu).drives.remove(0).unwrap();
         (
             format!("{:?}", m.state),
             m.speed.round() as i64,
@@ -998,7 +1002,8 @@ fn carriers_queue_at_a_stop_and_move_on() {
             plant.step(cpu);
             cpu.now += cpu.cycle;
         }
-        plant.picture(cpu).carriers
+        let all = plant.picture(cpu).carriers.into_iter();
+        all.map(Option::unwrap).collect::<Vec<_>>()
     };
     set(&mut cpu, "%QW2", "16#4000");
     set(&mut cpu, "%QW0", "16#047E");
@@ -1015,6 +1020,185 @@ fn carriers_queue_at_a_stop_and_move_on() {
         "through the second way, to the end"
     );
     assert_eq!(get(&cpu, "\"D\".at"), "FALSE");
+}
+
+/// A program with an emergency stop that opens, and a start button.
+fn signals() -> Made {
+    Made::new()
+        .db("D", "stop Bool; start Bool; run Bool; speed Int; left Bool")
+        .main("\"D\".run := (\"D\".start OR \"D\".run) AND \"D\".stop;")
+}
+
+#[test]
+fn a_plan_tells_what_keeps_the_line_from_running() {
+    use super::plant::{Fault, Missing, Plan, Plant, When};
+    let mut cpu = signals().cpu();
+    let when = |text: &str| When::read(&cpu.program, text).unwrap();
+    let why = |cpu: &Cpu, w: &When| {
+        let mut out = Vec::new();
+        w.why(cpu, true, &mut out);
+        let one = |m: Missing| format!("{}={} {}", m.name, m.value, m.wanted);
+        out.into_iter().map(one).collect::<Vec<_>>()
+    };
+    let all = when("\"D\".stop AND NOT \"D\".left AND \"D\".speed > 5");
+    assert_eq!(
+        why(&cpu, &all),
+        ["\"D\".stop=FALSE TRUE", "\"D\".speed=0 > 5 (5)"]
+    );
+    set(&mut cpu, "\"D\".left", "1");
+    set(&mut cpu, "\"D\".stop", "1");
+    set(&mut cpu, "\"D\".speed", "6");
+    assert_eq!(why(&cpu, &all), ["\"D\".left=TRUE FALSE"]);
+    assert!(When::read(&cpu.program, &"NOT ".repeat(3000)).is_err());
+    assert!(When::read(&cpu.program, &format!("{}TRUE", "NOT ".repeat(1500))).is_err());
+
+    let plan: Plan = serde_json::from_value(json!({
+        "initial": [{"to": "\"D\".speed", "value": "fast"}, {"to": "\"D\".left", "value": "1"},
+            {"to": "\"D\".left", "value": "0"}, {"to": "\"D\".stop", "value": "1", "origin": "moon"}],
+        "links": [{"to": "\"D\".stop", "when": "TRUE"}],
+        "controls": [{"to": "\"D\".start", "mode": "button"}, {"to": "\"D\".none", "mode": "lever"}],
+        "ready": [{"label": "Runs", "when": "\"D\".gone"}]}))
+    .unwrap();
+    let kinds: Vec<Fault> = Plant::new(plan, &cpu.program)
+        .problems
+        .iter()
+        .map(|p| p.kind)
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            Fault::Missing,
+            Fault::Missing,
+            Fault::Value,
+            Fault::Twice,
+            Fault::Word,
+            Fault::Driven,
+            Fault::Word
+        ]
+    );
+}
+
+#[test]
+fn what_the_program_does_not_have_moves_nothing_else() {
+    use super::plant::{Plan, Plant};
+    let cpu = signals().cpu();
+    let track = |stops: Value| json!([{"name": "T", "length": 9.0, "speed": 1.0, "stops": stops}]);
+    let plan: Plan = serde_json::from_value(json!({
+        "drives": [{"name": "Bad", "released": "\"D\".none"}, {"name": "Good"}],
+        "tracks": track(json!([{"at": 5.0, "open": "TRUE"}, {"at": 2.0, "open": "FALSE"}, {"at": 1.0, "open": "\"D\".none"}])),
+        "carriers": [{"name": "Lost", "track": "none"}, {"name": "There", "track": "T", "at": 3.0}]}))
+    .unwrap();
+    let mut plant = Plant::new(plan, &cpu.program);
+    let p = plant.picture(&cpu);
+    assert!(p.drives[0].is_none() && p.drives[1].is_some());
+    assert_eq!(p.carriers, [None, Some((0, 3.0))]);
+    assert_eq!(p.stops, [[true, false, false]]);
+    assert!(!plant.trip(0, true) && plant.trip(1, true));
+    assert!(!plant.put(0, 0, 1.0) && plant.put(1, 0, 1.0));
+}
+
+#[test]
+fn a_stop_and_a_start_bring_the_plant_back_and_new_texts_do_not() {
+    use super::plant::Plan;
+    use super::sim::{Action, Simulator, State};
+    let plan = |value: &str, label: &str| -> Plan {
+        serde_json::from_value(
+            json!({"initial": [{"to": "\"D\".stop", "value": value, "label": label}]}),
+        )
+        .unwrap()
+    };
+    let sim = Simulator::new();
+    sim.load(&signals().mirror(), "x", 0).unwrap();
+    assert_eq!(sim.plant(Some(plan("TRUE", "a"))).unwrap(), vec![]);
+    let read = || {
+        let all = sim.read(&["\"D\".stop".into()]).unwrap();
+        all[0].as_ref().unwrap().value.clone()
+    };
+    sim.control(Action::Step).unwrap();
+    sim.write("\"D\".stop", "FALSE").unwrap();
+    // What the user has changed stays when only a text is new.
+    sim.plant(Some(plan("TRUE", "b"))).unwrap();
+    assert_eq!(read(), "FALSE");
+    sim.control(Action::Stop).unwrap();
+    sim.control(Action::Run).unwrap();
+    assert_eq!(read(), "TRUE");
+    sim.control(Action::Pause).unwrap();
+    assert_eq!(sim.status().state, State::Pause);
+    let said = sim
+        .ask(&["\"D\".run".into(), "\"D\".none".into()], true)
+        .unwrap();
+    assert_eq!((said[0].holds, said[0].missing.len()), (false, 1));
+    assert!(said[1].error.is_some());
+}
+
+#[test]
+fn a_scene_is_changed_entry_by_entry() {
+    use super::scene::{check, entries, patch, Change, Settings, Texts, LIBRARY};
+    let cpu = signals().cpu();
+    let change = |v: Value| serde_json::from_value::<Vec<Change>>(v).unwrap();
+    let go = |old: &Texts, v: Value| patch(old, &Settings::default(), &change(v));
+    assert_eq!(LIBRARY.len(), 15);
+    let (one, ..) = go(&Texts::default(), json!([
+        {"list": "plant.initial", "put": [{"to": "A", "value": "1"}, {"to": "B", "value": "1"}, {"to": "A", "value": "0"}]},
+        {"list": "plant.links", "put": [{"to": "C", "when": "TRUE"}]}]))
+    .unwrap();
+    assert_eq!(one.hmi, "", "a project without a drawing gets none");
+    let (two, plan, _) = go(&one, json!([
+        {"list": "plant.initial", "put": [{"to": "A", "value": "7"}], "remove": ["B"]},
+        {"list": "hmi.screens", "put": [{"id": "s", "name": "Linia", "width": 800, "height": 400}]},
+        {"list": "hmi.symbols", "put": [{"id": "x", "w": 10, "h": 10, "params": ["on"], "svg": "<svg><rect id=\"a\"/></svg>",
+            "rules": [{"layer": "a", "when": "{on}", "fill": "#ff0000"}, {"layer": "b", "when": "TRUE"}]}]},
+        {"list": "hmi.items", "screen": "s", "put": [
+            {"id": "1", "kind": "symbol", "use": "x", "with": {"on": "\"D\".run"}},
+            {"id": "2", "kind": "symbol", "use": "motor", "drive": "M1"},
+            {"id": "3", "kind": "symbol", "use": "none", "action": {"do": "hold", "to": "\"D\".start"}},
+            {"id": "4", "kind": "value", "value": "\"D\".gone"}]}]))
+    .unwrap();
+    assert_eq!((plan.initial.len(), plan.links.len()), (1, 1));
+    let (three, plan, hmi) = go(&two, json!([
+        {"list": "hmi.screens", "put": [{"id": "s", "name": "Nowa", "width": 900, "height": 400}]}])).unwrap();
+    assert_eq!(hmi.screens[0].items.len(), 4, "a screen keeps its items");
+    assert_eq!(
+        entries(&three, "hmi.screens", "").unwrap()[0]["itemCount"],
+        4
+    );
+    let told: Vec<String> = check(&hmi, &plan, &cpu.program)
+        .iter()
+        .map(|p| format!("{} {}", p.place, p.text))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            "x layer b",
+            "s/2 drive M1",
+            "s/3 symbol none",
+            "s/4 \"D\".gone"
+        ]
+    );
+    for svg in [
+        "<svg><script>1</script></svg>",
+        "<svg onload=\"x\"/>",
+        "<svg><image href=\"http://a\"/></svg>",
+        "<g/>",
+        "",
+        "<svg><rect fill=\"url(http://a)\"/></svg>",
+        "<!DOCTYPE svg [<!ENTITY a \"b\">]><svg/>",
+    ] {
+        let bad = go(
+            &three,
+            json!([{"list": "hmi.symbols", "put": [{"id": "y", "w": 1, "h": 1, "svg": svg}]}]),
+        );
+        assert!(bad.is_err(), "{svg}");
+    }
+    for bad in [
+        json!([{"list": "plant.none"}]),
+        json!([{"list": "plant.links", "put": [{"when": "1"}]}]),
+        json!([{"list": "plant.links", "put": [{"to": "A", "whenn": "1"}]}]),
+        json!([{"list": "hmi.items", "screen": "q"}]),
+    ] {
+        assert!(go(&three, bad).unwrap_err().starts_with("BAD_SCENE"));
+    }
+    assert_ne!(two.revision(), three.revision());
 }
 
 /// The file is written by the editors of the window (`src/features/mirror/edited.test.ts`).
@@ -1258,6 +1442,14 @@ fn s7_lab_plant() {
     for p in &plant.problems {
         println!("PROBLEM {p:?}");
     }
+    // `S7_HMI=<hmi.json>`: the drawing as an AI client would hand it in.
+    if let Ok(path) = std::env::var("S7_HMI") {
+        let text = std::fs::read_to_string(path).unwrap();
+        let hmi = super::scene::Hmi::read(&serde_json::from_str(&text).unwrap()).unwrap();
+        for p in super::scene::check(&hmi, &plant.plan, &cpu.program) {
+            println!("HMI PROBLEM {p:?}");
+        }
+    }
     plant.begin(&mut cpu);
     plant.launch(&cpu);
     let names = std::env::var("S7_WATCH")
@@ -1288,6 +1480,7 @@ fn s7_lab_plant() {
             let drives: Vec<String> = p
                 .drives
                 .iter()
+                .flatten()
                 .map(|d| format!("{:?}:{:.0}", d.state, d.speed))
                 .collect();
             println!(
@@ -1298,10 +1491,17 @@ fn s7_lab_plant() {
             let at: Vec<String> = p
                 .carriers
                 .iter()
+                .flatten()
                 .map(|(t, at)| format!("{}@{at:.1}", plant.plan.tracks[*t].name))
                 .collect();
             println!("{:9.2} CARRIERS {}", cpu.now as f64 / 1000.0, at.join(" "));
         }
+    }
+    for r in &plant.plan.ready {
+        let when = super::plant::When::read(&cpu.program, &r.when).unwrap();
+        let mut missing = Vec::new();
+        when.why(&cpu, true, &mut missing);
+        println!("READY {} {} {missing:?}", when.holds(&cpu), r.label);
     }
     println!(
         "{} scans in {:?}; {:?}",
@@ -1309,4 +1509,258 @@ fn s7_lab_plant() {
         begin.elapsed(),
         cpu.events
     );
+}
+
+#[test]
+fn a_missing_signal_keeps_the_name_that_leads_to_it() {
+    use super::plant::When;
+    let cpu = Made::new()
+        .db("D", "a Array[0..3] of Bool; b Bool; c Bool")
+        .main("")
+        .cpu();
+    let missing = |text: &str| {
+        let mut out = Vec::new();
+        When::read(&cpu.program, text)
+            .unwrap()
+            .why(&cpu, true, &mut out);
+        out.into_iter()
+            .map(|m| (m.name, m.choice))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(missing("\"D\".a[2]"), [("\"D\".a[2]".to_string(), false)]);
+    // One side of an OR is enough; what has to be there in any case is no choice.
+    let both = missing("(\"D\".b OR \"D\".c) AND \"D\".a[1]");
+    let choices: Vec<bool> = both.iter().map(|m| m.1).collect();
+    assert_eq!(choices, [true, true, false]);
+}
+
+/// A start button at 0 ms, and one that is held shorter than a scan takes.
+#[test]
+fn a_button_of_the_start_is_pressed_at_once_and_let_go() {
+    use super::plant::{Plan, Plant};
+    let mut cpu = Made::new().db("D", "a Bool; b Bool").main("").cpu();
+    cpu.cycle = 100;
+    let plan: Plan = serde_json::from_value(json!({"start": [
+        {"to": "\"D\".a", "at": 0, "hold": 150}, {"to": "\"D\".b", "at": 100, "hold": 10}]}))
+    .unwrap();
+    let mut plant = Plant::new(plan, &cpu.program);
+    let round = |cpu: &mut Cpu, plant: &mut Plant| {
+        cpu.scan();
+        plant.step(cpu);
+        [get(cpu, "\"D\".a"), get(cpu, "\"D\".b")]
+    };
+    assert_eq!(round(&mut cpu, &mut plant), ["FALSE", "FALSE"]);
+    // A second start presses them again.
+    for _ in 0..2 {
+        plant.launch(&cpu);
+        assert_eq!(round(&mut cpu, &mut plant), ["TRUE", "TRUE"]);
+        assert_eq!(round(&mut cpu, &mut plant), ["FALSE", "FALSE"]);
+        assert_eq!(round(&mut cpu, &mut plant), ["FALSE", "FALSE"]);
+    }
+}
+
+#[test]
+fn a_scene_of_a_file_is_read_as_strictly_as_one_of_a_client() {
+    use super::scene::{verify, Texts, MAX_PLANT};
+    let of = |plant: &str, hmi: &str| {
+        verify(&Texts {
+            plant: plant.into(),
+            hmi: hmi.into(),
+        })
+    };
+    let safe = r#"{"initial": [{"to": "a", "value": "1", "origin": "safety"}, {"to": "b", "value": "1"}],
+        "links": [{"to": "c", "when": "TRUE", "assumed": true}]}"#;
+    // Safety counts as assumed, whether somebody has said so or not.
+    assert_eq!(of(safe, "").unwrap().unwrap().assumed(), (2, 1));
+    assert!(of("", "").unwrap().is_none());
+    for bad in [
+        "[1]",
+        "{",
+        r#"{"initial": [null]}"#,
+        r#"{"tracks": [null]}"#,
+        r#"{"initial": [{"to": 5}]}"#,
+        r#"{"nothing": 1}"#,
+    ] {
+        assert!(of(bad, "").is_err(), "{bad}");
+    }
+    assert!(of("", r#"{"screens": [{"id": "a", "what": 1}]}"#).is_err());
+    let long = format!(r#"{{"name": "{}"}}"#, "x".repeat(MAX_PLANT));
+    assert!(of(&long, "").is_err());
+}
+
+/// From every condition for the start that is not fulfilled back to what nobody sets, as the
+/// page of the signals does: `S7_PROJECT=<file.json> S7_PLANT=<file.json>`.
+#[test]
+#[ignore = "needs a project of one's own"]
+fn s7_lab_origins() {
+    use super::plant::{Plan, Plant, When};
+    use crate::tia::trace::origins;
+    use std::time::Duration;
+    let (Ok(path), Ok(plan)) = (std::env::var("S7_PROJECT"), std::env::var("S7_PLANT")) else {
+        return;
+    };
+    let mirror: Mirror = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let plan: Plan = serde_json::from_str(&std::fs::read_to_string(plan).unwrap()).unwrap();
+    let ready = plan.ready.clone();
+    let mut cpu = Cpu::new(
+        Arc::new(build(&mirror, &mirror.cpus[0])),
+        1_700_000_000_000_000_000,
+        0,
+    );
+    cpu.cycle = 20;
+    let mut plant = Plant::new(plan, &cpu.program);
+    plant.begin(&mut cpu);
+    for _ in 0..250 {
+        cpu.scan();
+        plant.step(&mut cpu);
+    }
+    let mut seen = std::collections::HashSet::new();
+    let (mut asked, mut places, mut worked, mut slowest) = (0, 0, 0, Duration::ZERO);
+    for r in ready {
+        let when = When::read(&cpu.program, &r.when).unwrap();
+        if when.holds(&cpu) {
+            continue;
+        }
+        println!("CONDITION {}", r.label);
+        let mut missing = Vec::new();
+        when.why(&cpu, true, &mut missing);
+        let mut stack: Vec<_> = missing.into_iter().map(|m| (m, 1)).collect();
+        while let Some((m, depth)) = stack.pop() {
+            let pad = "  ".repeat(depth);
+            println!("{pad}{} = {} -> {}", m.name, m.value, m.wanted);
+            if depth > 12 || !seen.insert((m.name.clone(), m.wanted.clone())) {
+                continue;
+            }
+            let begin = Instant::now();
+            let found = origins(&mirror.cpus[0], &m.name);
+            slowest = slowest.max(begin.elapsed());
+            asked += 1;
+            if found.writers.is_empty() {
+                println!("{pad}  ROOT closed={:?}", found.closed);
+            }
+            for w in found.writers {
+                places += 1;
+                let same = (m.wanted == "TRUE") != (w.how == "reset");
+                let text = if same {
+                    w.condition.clone()
+                } else {
+                    format!("NOT ({})", w.condition)
+                };
+                let block = &mirror.item(w.item).unwrap().name;
+                let read = When::read(&cpu.program, &text)
+                    .ok()
+                    .filter(|_| !w.condition.is_empty());
+                println!(
+                    "{pad}  @ {block}/{} {} {} [{}]",
+                    w.network,
+                    w.how,
+                    w.at,
+                    if read.is_some() { "ok" } else { &w.condition }
+                );
+                if let Some(when) = read {
+                    worked += 1;
+                    let mut missing = Vec::new();
+                    when.why(&cpu, true, &mut missing);
+                    stack.extend(missing.into_iter().map(|m| (m, depth + 1)));
+                }
+            }
+        }
+    }
+    println!("{asked} asked, {places} places, {worked} worked out, slowest {slowest:?}");
+}
+
+/// All signals of a project, their map and what the contacts of its safety circuit do:
+/// `S7_PROJECT=<file.json> S7_PLANT=<file.json>`, and `S7_OUT` for the drawing.
+#[test]
+#[ignore = "needs a project of one's own"]
+fn s7_lab_signals() {
+    use super::plant::{Plan, Plant};
+    use super::scene::Texts;
+    use super::{effects, signals};
+    use std::collections::BTreeMap;
+    let (Ok(path), Ok(plan)) = (std::env::var("S7_PROJECT"), std::env::var("S7_PLANT")) else {
+        return;
+    };
+    let mirror: Mirror = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let plan: Plan = serde_json::from_str(&std::fs::read_to_string(plan).unwrap()).unwrap();
+    let begun = std::time::Instant::now();
+    let all = signals::inventory(&mirror, 0);
+    println!("INVENTORY {:?}", begun.elapsed());
+    let mut count: BTreeMap<String, usize> = BTreeMap::new();
+    for s in &all {
+        for key in [
+            format!("shape {}", s.shape),
+            format!("safety {:?} {}", s.safety, s.what),
+            format!("spare {}", s.spare),
+        ] {
+            *count.entry(key).or_default() += s.count();
+        }
+    }
+    println!("{} signals {count:#?}", all.len());
+    let hmi = std::env::var("S7_HMI").map(|p| std::fs::read_to_string(p).unwrap());
+    let texts = Texts {
+        plant: String::new(),
+        hmi: hmi.unwrap_or_default(),
+    };
+    let begun = std::time::Instant::now();
+    let map = signals::map(&mirror, &all, &texts).unwrap();
+    let Texts { plant, .. } = texts;
+    let again = signals::map(
+        &mirror,
+        &all,
+        &Texts {
+            plant,
+            hmi: map.hmi.clone(),
+        },
+    )
+    .unwrap();
+    assert_eq!(map, again, "the same map comes out again");
+    println!(
+        "MAP {:?} shown={} listed={} left={} bytes={}",
+        begun.elapsed(),
+        map.shown,
+        map.listed,
+        map.left,
+        map.hmi.len()
+    );
+    if let Ok(out) = std::env::var("S7_OUT") {
+        std::fs::write(out, &map.hmi).unwrap();
+    }
+    if let Ok(out) = std::env::var("S7_OUT_SIGNALS") {
+        std::fs::write(out, serde_json::to_string(&all).unwrap()).unwrap();
+    }
+    let program = Arc::new(build(&mirror, &mirror.cpus[0]));
+    let cpu = Cpu::new(Arc::clone(&program), 1_700_000_000_000_000_000, 0);
+    let twin = super::sim::Twin {
+        clock: cpu.clock,
+        zone: cpu.zone,
+        cycle_ms: 20,
+        saved: cpu.save(),
+        forces: BTreeMap::new(),
+        plant: Some(Plant::new(plan, &program)),
+        program,
+    };
+    let begun = std::time::Instant::now();
+    let found = effects::effects(twin).unwrap();
+    println!(
+        "EFFECTS {:?} dead={:?} unknown={:?} assumed={} cut={}",
+        begun.elapsed(),
+        found.dead,
+        found.unknown,
+        found.assumed,
+        found.cut
+    );
+    for e in &found.sources {
+        println!(
+            "  {} -> {}: {} drives {:?} changed {}",
+            e.name,
+            e.value,
+            e.drives.len(),
+            e.drives,
+            e.changed.len()
+        );
+    }
+    if let Ok(out) = std::env::var("S7_OUT_EFFECTS") {
+        std::fs::write(out, serde_json::to_string(&found).unwrap()).unwrap();
+    }
 }

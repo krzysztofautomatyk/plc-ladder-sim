@@ -5,7 +5,7 @@ use super::build::build;
 use super::exec::{Cpu, Event, Force, Saved, Way};
 use super::find;
 use super::ir::{Note, Probe, Program};
-use super::plant::{Picture, Plan, Plant, Problem};
+use super::plant::{Missing, Picture, Plan, Plant, Problem, When};
 use super::types::Ty;
 use super::value::{self, Ptr, V};
 use crate::tia::mirror::Mirror;
@@ -93,7 +93,6 @@ pub struct Live {
 
 /// The state of the simulated CPU at one moment, taken apart from it.
 pub struct Twin {
-    pub mirror: String,
     pub program: Arc<Program>,
     pub clock: i64,
     pub zone: i64,
@@ -116,6 +115,19 @@ struct Machine {
     /// When the pace was counted last, and what the clocks showed then.
     pace: (Instant, i64, f64),
     places: HashMap<String, Option<Ptr>>,
+    /// Conditions that a visualization asks for, again and again.
+    conditions: HashMap<String, Result<When, String>>,
+}
+
+/// What a condition says now.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Said {
+    pub value: String,
+    pub holds: bool,
+    /// What of it the program does not have.
+    pub error: Option<String>,
+    /// Why it is not fulfilled; only where that was asked for.
+    pub missing: Vec<Missing>,
 }
 
 pub struct Simulator {
@@ -137,6 +149,17 @@ impl Machine {
             longest: 0,
             pace: (Instant::now(), 0, 0.0),
             places: HashMap::new(),
+            conditions: HashMap::new(),
+        }
+    }
+
+    /// The CPU begins anew, and the machines stand where the plan puts them.
+    fn fresh(&mut self, warm: bool) {
+        self.cpu.fresh(warm);
+        if let Some(old) = self.plant.take() {
+            let mut plant = Plant::new(Plan::clone(&old.plan), &self.cpu.program);
+            plant.begin(&mut self.cpu);
+            self.plant = Some(plant);
         }
     }
 
@@ -226,6 +249,7 @@ impl Machine {
     }
 }
 
+const MAX_CONDITIONS: usize = 20_000;
 const NOT_LOADED: &str = "S7_NOT_LOADED: no program is loaded";
 
 impl Simulator {
@@ -286,7 +310,6 @@ impl Simulator {
     pub fn twin(&self) -> Result<Twin, String> {
         self.with(|m| {
             Ok(Twin {
-                mirror: m.mirror.clone(),
                 program: Arc::clone(&m.cpu.program),
                 clock: m.cpu.clock,
                 zone: m.cpu.zone,
@@ -296,6 +319,11 @@ impl Simulator {
                 plant: m.plant.clone(),
             })
         })
+    }
+
+    pub fn program(&self) -> Option<Arc<Program>> {
+        let held = self.machine.lock();
+        held.as_ref().map(|m| Arc::clone(&m.cpu.program))
     }
 
     /// The machines around the CPU: what they are, how they stand and what is wrong.
@@ -375,7 +403,7 @@ impl Simulator {
                     begins = m.state != State::Run;
                     // From STOP a CPU starts with a warm restart.
                     if m.state == State::Stop && m.cpu.scans > 0 {
-                        m.cpu.fresh(true);
+                        m.fresh(true);
                     }
                     m.pace = (Instant::now(), m.cpu.now, 0.0);
                     m.longest = 0;
@@ -398,13 +426,7 @@ impl Simulator {
                 }
                 Action::Cold | Action::Warm => {
                     m.cpu.events.clear();
-                    m.cpu.fresh(action == Action::Warm);
-                    // The machines stand where the plan puts them.
-                    if let Some(old) = m.plant.take() {
-                        let mut plant = Plant::new(Plan::clone(&old.plan), &m.cpu.program);
-                        plant.begin(&mut m.cpu);
-                        m.plant = Some(plant);
-                    }
+                    m.fresh(action == Action::Warm);
                     m.times.clear();
                     m.longest = 0;
                     m.pace = (Instant::now(), 0, 0.0);
@@ -491,14 +513,57 @@ impl Simulator {
     /// Puts machines around the CPU, and says what of them the program does not have.
     pub fn plant(&self, plan: Option<Plan>) -> Result<Vec<Problem>, String> {
         self.with(|m| {
-            m.plant = plan.map(|plan| Plant::new(plan, &m.cpu.program));
-            if let Some(plant) = &mut m.plant {
-                plant.begin(&mut m.cpu);
+            match (&mut m.plant, plan) {
+                // Only texts are new: nothing moves and no value goes back.
+                (Some(plant), Some(plan)) if plant.plan.same_machines(&plan) => {
+                    plant.describe(plan, &m.cpu.program);
+                }
+                (own, plan) => {
+                    *own = plan.map(|plan| Plant::new(plan, &m.cpu.program));
+                    if let Some(plant) = own {
+                        plant.begin(&mut m.cpu);
+                    }
+                }
             }
             Ok(m.plant
                 .as_ref()
                 .map(|p| p.problems.clone())
                 .unwrap_or_default())
+        })
+    }
+
+    /// What these conditions say, all from the same scan; with `why` also what they wait for.
+    pub fn ask(&self, conditions: &[String], why: bool) -> Result<Vec<Said>, String> {
+        self.with(|m| {
+            if m.conditions.len() > MAX_CONDITIONS {
+                m.conditions.clear();
+            }
+            let one = |text: &String| {
+                if !m.conditions.contains_key(text) {
+                    let read = When::read(&m.cpu.program, text);
+                    m.conditions.insert(text.clone(), read);
+                }
+                match m.conditions.get(text) {
+                    Some(Ok(when)) => {
+                        let mut missing = Vec::new();
+                        if why {
+                            when.why(&m.cpu, true, &mut missing);
+                        }
+                        Said {
+                            value: when.shown(&m.cpu),
+                            holds: when.holds(&m.cpu),
+                            error: None,
+                            missing,
+                        }
+                    }
+                    Some(Err(e)) => Said {
+                        error: Some(e.clone()),
+                        ..Said::default()
+                    },
+                    None => Said::default(),
+                }
+            };
+            Ok(conditions.iter().map(one).collect())
         })
     }
 

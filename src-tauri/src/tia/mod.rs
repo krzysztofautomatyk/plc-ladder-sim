@@ -8,6 +8,7 @@
 //! - `find`: searching an import, and the report about it.
 //! - `panel`: screens, tags and alarms of a panel.
 //! - `refs`: calls and uses in an imported project.
+//! - `trace`: where the program sets a variable, also through the pins of blocks.
 //! - `sync`: what is different on the two sides, and one program out of both.
 //! - `access`: the group of Windows that TIA Portal asks for.
 //! - `service`: the steps of a transfer, for the window and for MCP.
@@ -33,6 +34,7 @@ pub mod refs;
 pub mod service;
 pub mod starts;
 pub mod sync;
+pub mod trace;
 pub(crate) mod xml;
 
 #[cfg(test)]

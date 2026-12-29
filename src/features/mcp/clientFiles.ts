@@ -16,11 +16,13 @@ const ENGINEERING = [
   "- `s7_list_items`, `s7_read_item`, `s7_find`: bloki, zmienne i ekrany projektu z TIA Portal",
   "- `s7_get_status`, `s7_read_values`: stan i wartości symulowanego sterownika S7",
   "- `s7_test_program`: próba programu S7 na osobnej kopii, w czasie wirtualnym",
+  "- `s7_get_scene`: sygnały startowe, wykaz wejść i wyjść, instalacja i wizualizacja projektu, z opisem formatu",
   "- `get_app_state`: symulacja drabinki, Modbus, dziennik audytu i ostrzeżenia",
 ];
 
 const OPERATING = [
   "- `s7_control`, `s7_write_values`, `s7_force_values`, `s7_plant`: sterowanie symulacją S7",
+  "- `s7_save_scene`: sygnały startowe, obsługa linii, jej wizualizacja 2D i rozmieszczenie sygnałów (do Twojego zatwierdzenia)",
   "- `s7_set_start_values`: wartości startowe w blokach danych",
   "- `control_simulation`, `write_values`, `force_values`: sterowanie symulacją drabinki",
 ];

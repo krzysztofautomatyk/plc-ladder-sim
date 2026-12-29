@@ -1,0 +1,500 @@
+<script lang="ts">
+  /** The signals of the simulation: what has to be there, what one works with, and why nothing moves. */
+  import Icon from "../../shared/components/Icon.svelte";
+  import OfferBar from "../hmi/OfferBar.svelte";
+  import { exportScene, importScene } from "../hmi/sceneFiles";
+  import { keyOf } from "../hmi/signals";
+  import { signs } from "../hmi/signs.svelte";
+  import VarInput from "../hmi/VarInput.svelte";
+  import { mirror } from "../mirror/mirror.svelte";
+  import { ORIGINS, type Origin, type PlantControl, type PlantInitial, type PlantPlan, type PlantPress, type PlantReady } from "./plant";
+  import { s7 } from "./s7.svelte";
+  import { scene } from "./scene.svelte";
+  import { assumptions, grouped, isAssumed, put, same, standing, type Standing } from "./signals";
+  import SimValue from "./SimValue.svelte";
+  import Trace from "./Trace.svelte";
+
+  const plan = $derived(s7.plan);
+  let editing = $state(false);
+  let search = $state("");
+  const wanted = $derived(search.trim().toLowerCase());
+
+  const initial = $derived(plan?.initial ?? []);
+  const controls = $derived(plan?.controls ?? []);
+  const ready = $derived(plan?.ready ?? []);
+  const presses = $derived(plan?.start ?? []);
+  const doubts = $derived(assumptions(plan));
+  const driven = $derived(new Set((plan?.links ?? []).map((l) => l.to)));
+
+  $effect(() => void signs.follow(mirror.id));
+  $effect(() => s7.want([...initial, ...controls, ...presses].map((x) => x.to)));
+  $effect(() => s7.wantSaid(ready.map((r) => r.when), true));
+  // Nothing may stay pressed when the page goes.
+  $effect(() => {
+    const letGo = () => s7.letGo();
+    window.addEventListener("blur", letGo);
+    return () => {
+      window.removeEventListener("blur", letGo);
+      letGo();
+    };
+  });
+
+  const since = $derived(s7.launched === null || !s7.status ? null : s7.status.nowMs - s7.launched);
+  const steps = $derived(ready.map((r) => ({ r, said: s7.said.get(r.when), how: s7.on ? standing(r, s7.said.get(r.when), since) : ("unknown" as Standing) })));
+  const first = $derived(steps.find((s) => s.how === "no"));
+  const moves = $derived(s7.on && steps.length > 0 && steps.every((s) => s.how === "yes"));
+  const names = (how: Standing) => ({ yes: "spełnione", no: "brakuje", later: "po rozruchu", unknown: "nieznane" })[how];
+
+  type List = "initial" | "controls" | "ready" | "start";
+  function save(more: Partial<PlantPlan>, kind = "") {
+    const next: PlantPlan = { ...(plan ?? { name: "Instalacja", spacing: 1 }), ...more };
+    void scene.set({ plant: JSON.stringify(next), hmi: scene.texts.hmi }, kind);
+  }
+  const change = <T,>(list: List, all: T[], at: number, one: T | null) => save({ [list]: put(all, at, one) }, one === null || at >= all.length ? "" : `${list}:${at}`);
+
+  /** A signal that nobody sets gets its value from the beginning, and right now. */
+  function addInitial(to: string, value: string) {
+    save({ initial: [...initial, { to, value, label: "", origin: "", assumed: true, note: "dodane ze strony „Dlaczego linia nie rusza”" }] });
+    void s7.write(to, value);
+  }
+
+  const found = <T extends { to?: string; label?: string; group?: string }>(list: T[]) =>
+    grouped(list)
+      .map((g) => ({ ...g, all: g.all.filter(({ one }) => !wanted || `${one.to} ${one.label} ${one.group}`.toLowerCase().includes(wanted)) }))
+      .filter((g) => g.all.length);
+  const changed = (i: PlantInitial) => {
+    const now = s7.value(i.to);
+    return !!now && !same(now.value, i.value);
+  };
+  const differing = $derived(s7.on ? initial.filter(changed).length : 0);
+</script>
+
+{#snippet line(name: string)}
+  {#if signs.spots.has(keyOf(name))}{" "}<button type="button" class="line" title="Pokazuje ten sygnał na wizualizacji" onclick={() => signs.show(name)}>Pokaż na linii</button>{/if}
+{/snippet}
+
+<OfferBar />
+<div class="tia-page-header">
+  <div>
+    <h1>Sygnały</h1>
+    <p>Co musi być włączone, żeby linia ruszyła, i czym się ją obsługuje. Zapisuje się w projekcie.</p>
+  </div>
+  <div class="tia-actions">
+    {#if s7.on && presses.length}<button type="button" class="tia-btn tia-btn-primary" disabled={s7.status?.state === "fault"} onclick={() => void s7.launch()}><Icon name="play" size={13} /> Rozruch linii</button>{/if}
+    {#if s7.on && initial.length}<button type="button" class="tia-btn" disabled={!differing} title="Wpisuje jeszcze raz wartości z listy „Muszą być od początku”" onclick={() => void s7.startValues()}><Icon name="refresh" size={13} /> Przywróć początkowe</button>{/if}
+    <button type="button" class="tia-btn" class:active={editing} aria-pressed={editing} onclick={() => (editing = !editing)}><Icon name="edit" size={13} /> Edycja</button>
+    <button type="button" class="tia-btn" aria-label="Cofnij" title="Cofnij" disabled={!scene.canUndo} onclick={() => void scene.undo()}><Icon name="undo" size={13} /></button>
+    <button type="button" class="tia-btn" aria-label="Ponów" title="Ponów" disabled={!scene.canRedo} onclick={() => void scene.redo()}><Icon name="redo" size={13} /></button>
+    <button type="button" class="tia-btn" onclick={() => void exportScene()}><Icon name="download" size={13} /> Eksportuj…</button>
+    <label class="tia-btn"><Icon name="folder-open" size={13} /> Importuj…<input type="file" accept=".json" onchange={importScene} /></label>
+  </div>
+</div>
+
+{#if doubts.all}
+  <p class="doubts" class:safety={doubts.safety > 0}>
+    <Icon name="warning" size={14} />
+    <span>Założenia, których program nie potwierdza: {doubts.all}{doubts.safety ? `, w tym dotyczące Safety: ${doubts.safety}. Symulacja niczego nie mówi o działaniu funkcji bezpieczeństwa.` : "."}</span>
+  </p>
+{/if}
+{#if !plan && !editing}
+  <div class="none">
+    <p>Ten projekt nie ma jeszcze opisanych sygnałów. Może je ustalić AI podłączone przez MCP z pełnym dostępem, na przykład na prośbę:</p>
+    <blockquote>Przeanalizuj otwarty projekt S7 i ustal, jakie sygnały muszą być włączone, żeby linia ruszyła. Zapisz je w scenie i sprawdź próbą.</blockquote>
+    <p>Możesz też wpisać je samodzielnie przez „Edycja” albo wczytać plik od kolegi.</p>
+  </div>
+{:else}
+  {#if !s7.on}<p class="none">Kliknij „Symuluj program” na pasku powyżej, aby zobaczyć bieżące wartości.</p>{/if}
+
+  <section>
+    <h2>Dlaczego linia nie rusza {#if moves}<span class="good">Wszystko spełnione</span>{/if}</h2>
+    {#if first}
+      <p class="first"><b>Najpierw: {first.r.label}.</b> {first.r.hint ?? ""}{#if first.said?.missing.length}{" "}Brakuje: {#each first.said.missing.slice(0, 4) as m, i (i)}{i ? ", " : ""}<code>{m.name}</code> (jest {m.value}, ma być {m.wanted}){/each}.{/if}</p>
+    {/if}
+    {#if steps.length}
+      <ol>
+        {#each steps as { r, said, how }, i (i)}
+          <li class={how}>
+            {#if editing}
+              <div class="form">
+                <label>Co<input type="text" value={r.label} onchange={(e) => change<PlantReady>("ready", ready, i, { ...r, label: e.currentTarget.value })} /></label>
+                <div class="cell">Warunek<VarInput value={r.when} label="Warunek: {r.label}" onchange={(when) => change<PlantReady>("ready", ready, i, { ...r, when })} /></div>
+                <label>Podpowiedź<input type="text" value={r.hint ?? ""} onchange={(e) => change<PlantReady>("ready", ready, i, { ...r, hint: e.currentTarget.value })} /></label>
+                <label class="small">Po rozruchu, ms<input type="number" min="0" step="500" value={r.withinMs ?? 0} onchange={(e) => change<PlantReady>("ready", ready, i, { ...r, withinMs: Math.max(0, Math.round(e.currentTarget.valueAsNumber || 0)) })} /></label>
+                <button type="button" class="tia-btn" aria-label="Usuń warunek {r.label}" onclick={() => change("ready", ready, i, null)}>×</button>
+              </div>
+            {:else}
+              <i class="lamp" title={names(how)}></i>
+              <div>
+                <b>{r.label}</b> <small>{names(how)}</small>
+                {#if how === "no" && r.hint}<p>{r.hint}</p>{/if}
+                {#if said?.error}<p class="bad">Warunek nie pasuje do programu: {said.error}</p>{/if}
+                {#if how === "no" && said?.missing.length}
+                  <Trace missing={said.missing} onset={addInitial} />
+                {/if}
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ol>
+    {:else if !editing}<p class="none">Nie opisano warunków startu.</p>{/if}
+    {#if editing}<button type="button" class="tia-btn" onclick={() => change<PlantReady>("ready", ready, ready.length, { label: "Nowy warunek", when: "", withinMs: 0 })}><Icon name="plus" size={12} /> Dodaj warunek</button>{/if}
+  </section>
+
+  <section>
+    <h2>Obsługa <small>sygnały, którymi operujesz w czasie pracy</small></h2>
+    {#each grouped(controls) as g (g.group)}
+      {#if g.group}<h3>{g.group}</h3>{/if}
+      {#if editing}
+        {#each g.all as { one: c, at } (at)}
+          <div class="form">
+            <label>Podpis<input type="text" value={c.label ?? ""} onchange={(e) => change<PlantControl>("controls", controls, at, { ...c, label: e.currentTarget.value })} /></label>
+            <div class="cell">Zmienna<VarInput single value={c.to} label="Zmienna: {c.label ?? ''}" onchange={(to) => change<PlantControl>("controls", controls, at, { ...c, to })} /></div>
+            <label class="small">Rodzaj
+              <select value={c.mode || "switch"} onchange={(e) => change<PlantControl>("controls", controls, at, { ...c, mode: e.currentTarget.value as PlantControl["mode"] })}><option value="switch">przełącznik</option><option value="button">przycisk</option><option value="value">wartość</option></select>
+            </label>
+            <label class="small">Grupa<input type="text" value={c.group ?? ""} onchange={(e) => change<PlantControl>("controls", controls, at, { ...c, group: e.currentTarget.value })} /></label>
+            {#if c.mode === "value"}<label class="small">Jednostka<input type="text" value={c.unit ?? ""} onchange={(e) => change<PlantControl>("controls", controls, at, { ...c, unit: e.currentTarget.value })} /></label>
+            {:else}<label class="check"><input type="checkbox" checked={!!c.inverted} onchange={(e) => change<PlantControl>("controls", controls, at, { ...c, inverted: e.currentTarget.checked })} /> rozwierny</label>{/if}
+            <button type="button" class="tia-btn" aria-label="Usuń {c.label ?? c.to}" onclick={() => change("controls", controls, at, null)}>×</button>
+          </div>
+        {/each}
+      {:else}
+        <div class="panel">
+          {#each g.all as { one: c, at } (at)}
+            {@const now = s7.on ? s7.value(c.to) : null}
+            {@const high = now?.value === "TRUE"}
+            {@const on = high !== !!c.inverted}
+            <div class="control" title="{c.to}{c.note ? `\n${c.note}` : ''}">
+              <span>{c.label || c.to}{#if driven.has(c.to)}<small class="bad" title="Powiązanie na stronie Instalacja nadpisuje tę zmienną"> ustawia ją powiązanie</small>{/if}{@render line(c.to)}</span>
+              {#if c.mode === "value"}<span class="number"><SimValue name={c.to} /> {c.unit ?? ""}</span>
+              {:else if c.mode === "button"}
+                <button
+                  type="button"
+                  class="push"
+                  class:on={!!now && on}
+                  disabled={!now}
+                  onpointerdown={(e) => {
+                    if (e.button) return;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    void s7.press(c.to, c.inverted ? "FALSE" : "TRUE");
+                  }}
+                  onpointerup={() => s7.letGo(c.to)}
+                  onpointercancel={() => s7.letGo(c.to)}
+                  onkeydown={(e) => {
+                    if (e.repeat || (e.key !== " " && e.key !== "Enter")) return;
+                    e.preventDefault();
+                    void s7.press(c.to, c.inverted ? "FALSE" : "TRUE");
+                  }}
+                  onkeyup={() => s7.letGo(c.to)}
+                  onblur={() => s7.letGo(c.to)}>Naciśnij</button
+                >
+              {:else}
+                <button type="button" class="switch" role="switch" class:on={!!now && on} aria-checked={!!now && on} aria-label={c.label || c.to} disabled={!now} onclick={() => void s7.write(c.to, high ? "FALSE" : "TRUE")}><i></i></button>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      {/if}
+    {:else}{#if !editing}<p class="none">Nie opisano sygnałów obsługi.</p>{/if}{/each}
+    {#if editing}<button type="button" class="tia-btn" onclick={() => change<PlantControl>("controls", controls, controls.length, { to: "", label: "Nowy sygnał", mode: "switch" })}><Icon name="plus" size={12} /> Dodaj sygnał obsługi</button>{/if}
+  </section>
+
+  <section>
+    <h2>
+      Muszą być od początku <small>wartości wpisywane przy każdym starcie sterownika: {initial.length}{differing ? `; teraz inne: ${differing}` : ""}</small>
+      {#if initial.length > 12}<input type="search" placeholder="Filtruj…" aria-label="Filtruj sygnały" bind:value={search} />{/if}
+    </h2>
+    {#if initial.length}
+      <table class="tia-table">
+        <thead><tr><th>Sygnał</th><th>Zmienna</th><th>Na początku</th><th>Teraz</th><th>Skąd pochodzi</th><th></th></tr></thead>
+        <tbody>
+          {#each found(initial) as g (g.group)}
+            {#if g.group}<tr class="group"><td colspan="6">{g.group}</td></tr>{/if}
+            {#each g.all as { one: i, at } (at)}
+              {@const off = s7.on && changed(i)}
+              <tr class:off>
+                {#if editing}
+                  <td><input type="text" aria-label="Podpis" value={i.label ?? ""} onchange={(e) => change<PlantInitial>("initial", initial, at, { ...i, label: e.currentTarget.value })} /><input type="text" class="under" aria-label="Grupa" placeholder="Grupa" value={i.group ?? ""} onchange={(e) => change<PlantInitial>("initial", initial, at, { ...i, group: e.currentTarget.value })} /></td>
+                  <td><VarInput single value={i.to} label="Zmienna {i.label ?? ''}" onchange={(to) => change<PlantInitial>("initial", initial, at, { ...i, to })} /></td>
+                  <td><input type="text" class="value" aria-label="Wartość początkowa {i.to}" value={i.value} onchange={(e) => change<PlantInitial>("initial", initial, at, { ...i, value: e.currentTarget.value.trim() })} /></td>
+                  <td><SimValue name={i.to} /></td>
+                  <td>
+                    <select aria-label="Skąd pochodzi {i.to}" value={i.origin ?? ""} onchange={(e) => change<PlantInitial>("initial", initial, at, { ...i, origin: e.currentTarget.value as Origin })}>{#each Object.entries(ORIGINS) as [k, label] (k)}<option value={k}>{label}</option>{/each}</select>
+                    <label class="check"><input type="checkbox" checked={isAssumed(i)} disabled={i.origin === "safety"} title={i.origin === "safety" ? "Sygnał zastępujący Safety jest zawsze założeniem" : ""} onchange={(e) => change<PlantInitial>("initial", initial, at, { ...i, assumed: e.currentTarget.checked })} /> założenie</label>
+                  </td>
+                  <td><button type="button" class="tia-btn" aria-label="Usuń {i.to}" onclick={() => change("initial", initial, at, null)}>×</button></td>
+                {:else}
+                  <td>{i.label || "—"}{#if i.note}<small class="note">{i.note}</small>{/if}</td>
+                  <td><code>{i.to}</code>{@render line(i.to)}</td>
+                  <td><code>{i.value}</code></td>
+                  <td>{#if s7.on}{#if s7.value(i.to)}<SimValue name={i.to} />{:else}<small class="bad">nie ma jej w programie</small>{/if}{/if}</td>
+                  <td>{ORIGINS[i.origin ?? ""] ?? i.origin}{#if isAssumed(i)}<span class="tag" title="Program tego nie potwierdza">założenie</span>{/if}</td>
+                  <td>{#if off}<button type="button" class="tia-btn" title="Obecna wartość stanie się początkową" onclick={() => change<PlantInitial>("initial", initial, at, { ...i, value: s7.value(i.to)?.value ?? i.value })}>Zapisz obecną</button>{/if}</td>
+                {/if}
+              </tr>
+            {/each}
+          {/each}
+        </tbody>
+      </table>
+    {:else if !editing}<p class="none">Żaden sygnał nie ma ustalonej wartości początkowej.</p>{/if}
+    {#if editing}<button type="button" class="tia-btn" onclick={() => change<PlantInitial>("initial", initial, initial.length, { to: "", value: "TRUE", label: "Nowy sygnał" })}><Icon name="plus" size={12} /> Dodaj sygnał</button>{/if}
+  </section>
+
+  <section>
+    <h2>Rozruch <small>przyciski, które „Rozruch linii” naciska po kolei</small></h2>
+    {#if presses.length}
+      <table class="tia-table">
+        <thead><tr><th>Przycisk</th><th>Zmienna</th><th>Po czasie</th><th>Trzymany</th><th></th></tr></thead>
+        <tbody>
+          {#each presses as p, at (at)}
+            <tr>
+              {#if editing}
+                <td><input type="text" aria-label="Podpis" value={p.label ?? ""} onchange={(e) => change<PlantPress>("start", presses, at, { ...p, label: e.currentTarget.value })} /></td>
+                <td><VarInput single value={p.to} label="Zmienna przycisku" onchange={(to) => change<PlantPress>("start", presses, at, { ...p, to })} /></td>
+                <td><input type="number" class="value" min="0" step="100" aria-label="Po czasie, ms" value={p.at} onchange={(e) => change<PlantPress>("start", presses, at, { ...p, at: Math.max(0, Math.round(e.currentTarget.valueAsNumber || 0)) })} /> ms</td>
+                <td><input type="number" class="value" min="50" step="50" aria-label="Trzymany, ms" value={p.hold} onchange={(e) => change<PlantPress>("start", presses, at, { ...p, hold: Math.max(50, Math.round(e.currentTarget.valueAsNumber || 0)) })} /> ms</td>
+                <td><button type="button" class="tia-btn" aria-label="Usuń {p.to}" onclick={() => change("start", presses, at, null)}>×</button></td>
+              {:else}<td>{p.label || p.note || "—"}</td><td><code>{p.to}</code></td><td>{p.at} ms</td><td>{p.hold} ms</td><td></td>{/if}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {:else if !editing}<p class="none">Nie opisano przycisków rozruchu.</p>{/if}
+    {#if editing}<button type="button" class="tia-btn" onclick={() => change<PlantPress>("start", presses, presses.length, { to: "", at: (presses.at(-1)?.at ?? 0) + 500, hold: 300, label: "Nowy przycisk" })}><Icon name="plus" size={12} /> Dodaj przycisk</button>{/if}
+  </section>
+{/if}
+
+<style>
+  .line {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent-text);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  section {
+    padding: 4px 16px 12px;
+    font-size: 12.5px;
+  }
+  h2 {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: baseline;
+    margin: 12px 0 8px;
+    font-size: 13.5px;
+  }
+  h2 small,
+  small {
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-weight: 400;
+  }
+  h3 {
+    margin: 10px 0 6px;
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+  label input[type="file"] {
+    display: none;
+  }
+  .none {
+    margin: 4px 16px;
+    color: var(--text-muted);
+    font-size: 12.5px;
+  }
+  section .none {
+    margin: 4px 0;
+  }
+  blockquote {
+    margin: 8px 0;
+    padding: 8px 12px;
+    border-left: 3px solid var(--accent);
+    background: var(--bg-card);
+    color: var(--text);
+  }
+  .doubts {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 8px 16px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--amber-soft);
+    color: var(--amber-text);
+    font-size: 12.5px;
+  }
+  .doubts.safety {
+    border: 1px solid var(--amber);
+  }
+  .good,
+  .tag {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--green-soft);
+    color: var(--green-text);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .tag {
+    margin-left: 6px;
+    background: var(--amber-soft);
+    color: var(--amber-text);
+  }
+  .first {
+    margin: 0 0 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--red);
+    border-radius: 6px;
+    background: var(--red-soft);
+  }
+  ol {
+    display: grid;
+    gap: 4px;
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+  }
+  ol > li {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+  }
+  ol p {
+    margin: 2px 0;
+  }
+  .lamp {
+    flex: 0 0 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--border-strong);
+  }
+  .yes .lamp {
+    background: var(--green);
+  }
+  .no .lamp {
+    background: var(--red);
+  }
+  .later .lamp {
+    background: var(--amber);
+  }
+  .bad {
+    color: var(--red-text);
+  }
+  .form {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: start;
+    margin-bottom: 6px;
+  }
+  .form label:not(.check),
+  .form .cell {
+    display: grid;
+    flex: 1 1 180px;
+    gap: 2px;
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+  .form .cell {
+    flex-grow: 2;
+  }
+  .form label.small {
+    flex: 0 0 110px;
+  }
+  .form input:not([type="checkbox"]),
+  .form select {
+    width: 100%;
+  }
+  .form > button,
+  .form > .check {
+    margin-top: 17px;
+  }
+  .form > .check {
+    min-height: 26px;
+  }
+  .check {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    white-space: nowrap;
+  }
+  .panel {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 8px;
+  }
+  .control {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-card);
+  }
+  .push {
+    padding: 6px 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--bg-card-2);
+    cursor: pointer;
+    touch-action: none;
+  }
+  .push.on {
+    border-color: var(--green);
+    background: var(--green-soft);
+  }
+  .switch {
+    position: relative;
+    flex: 0 0 38px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: var(--border-strong);
+    cursor: pointer;
+  }
+  .switch i {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    transition: left 0.12s ease;
+  }
+  .switch.on {
+    background: var(--green);
+  }
+  .switch.on i {
+    left: 19px;
+  }
+  .number {
+    white-space: nowrap;
+  }
+  .group td {
+    background: var(--bg-card-2);
+    font-weight: 600;
+  }
+  .off td {
+    background: var(--amber-soft);
+  }
+  .note {
+    display: block;
+  }
+  td input[type="text"] {
+    width: 100%;
+  }
+  td .under {
+    margin-top: 3px;
+  }
+  td input.value {
+    width: 90px;
+  }
+</style>

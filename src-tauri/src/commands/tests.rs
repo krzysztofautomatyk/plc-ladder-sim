@@ -58,13 +58,23 @@ const STATE_CHANGING: [&str; 39] = [
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 92] = [
+const OTHER: [&str; 102] = [
     "export_for_ai",
     "s7_plant_launch",
     "tia_edit",
     "tia_revert",
     "s7_plant",
     "s7_plant_picture",
+    "s7_ask",
+    "s7_scene_offered",
+    "s7_scene_close",
+    "s7_scene_check",
+    "s7_scene_imported",
+    "s7_origins",
+    "s7_signals",
+    "s7_signal_map",
+    "s7_effects",
+    "s7_signal_confirmed",
     "s7_plant_carry",
     "s7_plant_trip",
     "s7_load",

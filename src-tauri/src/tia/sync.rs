@@ -795,6 +795,7 @@ pub fn merge(
         }
     }
     Ok(Project {
+        id: String::new(),
         name: here.name.clone(),
         programs,
         tags,

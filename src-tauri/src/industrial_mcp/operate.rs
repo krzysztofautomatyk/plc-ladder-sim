@@ -4,17 +4,19 @@
 
 use super::config::Principal;
 use super::contract::clean_text;
-use super::desk::{s7_state, short, told, MANY_BLOCKS};
+use super::desk::{problem, s7_state, short, told, MANY_BLOCKS};
 use super::project::{to_word, Workshop};
 use super::service::TagServer;
 use super::tools::{
-    ForceArgs, LadControlArgs, LadMove, Move, PlantArgs, PlantMove, S7ControlArgs, StartArgs,
-    WriteArgs, MAX_NAME, MAX_STEPS, MAX_WRITE,
+    ForceArgs, LadControlArgs, LadMove, Move, PlantArgs, PlantMove, S7ControlArgs, SaveSceneArgs,
+    StartArgs, WriteArgs, MAX_LINES, MAX_NAME, MAX_STEPS, MAX_WRITE,
 };
 use crate::plc::compiler::{Address, MemArea};
 use crate::plc::memory::{MemoryError, PlcMemory, PlcRunState};
+use crate::s7::plant::Plant;
 use crate::s7::sim::{Action, State};
 use crate::s7::trial::text_of;
+use crate::s7::{scene, signals};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -94,7 +96,7 @@ impl TagServer {
             if status.blocks > MANY_BLOCKS {
                 s7.settings(20, 1.0)?;
             }
-            if let Some(plan) = shop.saved_plan() {
+            if let Some(plan) = shop.saved_plan()? {
                 s7.plant(Some(plan))?;
             }
         }
@@ -247,6 +249,62 @@ impl TagServer {
             Ok(())
         };
         self.s7_answer(work())
+    }
+
+    /// Changes the machines around the CPU and the drawing. The simulation has the new
+    /// machines at once; the window takes both up and saves them with the project.
+    pub(super) fn s7_save_scene(&self, who: &Principal, args: &SaveSceneArgs) -> Value {
+        let shop = &self.workshop;
+        let work = || -> Told<Value> {
+            let (id, mirror) = shop.open_project()?;
+            let cpu = Workshop::cpu_of(&mirror, args.cpu.as_deref())?;
+            let old = shop.tia.scene().ok_or("NO_PROJECT: no project is open")?;
+            let revision = old.texts.revision();
+            if revision != args.base {
+                return Err(format!("SCENE_CHANGED: the revision is {revision} now"));
+            }
+            let all = signals::inventory(&mirror, cpu);
+            let mut changes = args.changes.clone();
+            signals::fill(&all, &old.texts.values()?.1, &mut changes)?;
+            let (mut new, plan, _) = scene::patch(&old.texts, &args.settings, &changes)?;
+            if args.map {
+                new.hmi = signals::map(&mirror, &all, &new)?.hmi;
+            }
+            let new = scene::of_client(&old.texts, new)?;
+            let drawn = new.values()?.1;
+            let hmi = scene::Hmi::read(&drawn).map_err(|e| format!("BAD_SCENE: hmi: {e}"))?;
+            let there = signals::placed(&drawn);
+            let left = all.iter().filter(|s| !s.spare && !there.contains(&s.name));
+            let left = left.count();
+            let (program, loaded) = shop.program_of(&id, &mirror, cpu)?;
+            let mut problems = Plant::new(plan.clone(), &program).problems;
+            problems.extend(scene::check(&hmi, &plan, &program));
+            let to = new.revision();
+            if !args.check_only && to != revision {
+                let machines = new.plant != old.texts.plant;
+                shop.tia.offer_scene(&args.base, new, &who.id)?;
+                if machines && loaded {
+                    shop.s7.plant(Some(plan))?;
+                }
+                let count: usize = changes.iter().map(|c| c.put.len()).sum();
+                let gone: usize = changes.iter().map(|c| c.remove.len()).sum();
+                let detail = format!("{revision} -> {to} put={count} removed={gone}");
+                self.record(who, "S7_SCENE_SAVE", &detail);
+            }
+            let lines = problems.iter().take(MAX_LINES).map(problem);
+            Ok(json!({
+                "error": null, "saved": !args.check_only,
+                "revision": if args.check_only { revision } else { to },
+                "problemsTotal": problems.len(),
+                "problems": lines.collect::<Vec<_>>(),
+                "signalsWithoutPlace": left,
+            }))
+        };
+        work().unwrap_or_else(|e| {
+            let now = shop.tia.scene().map(|s| s.texts.revision());
+            json!({"error": told(&e), "saved": false, "revision": now.unwrap_or_default(),
+                "problemsTotal": 0, "problems": [], "signalsWithoutPlace": 0})
+        })
     }
 
     // -- the ladder PLC --------------------------------------------------------------

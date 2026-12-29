@@ -3,7 +3,7 @@
  */
 import type { BlockDraft, EditedBlock } from "../../features/mirror/edit";
 import type { PlantPicture, PlantPlan, PlantProblem } from "../../features/sim7/plant";
-import type { S7Action, S7Live, S7Note, S7Probe, S7Reading, S7Status } from "../../features/sim7/types";
+import type { S7Action, S7Live, S7Note, S7Offered, S7Origin, S7Probe, S7Reading, S7Effects, S7Mapped, S7Said, S7Signal, S7Status } from "../../features/sim7/types";
 import type {
   DevicePicture,
   GsdFacts,
@@ -407,6 +407,22 @@ export const api = {
   s7ReleaseAll: () => invoke<S7Status>("s7_release_all"),
   s7Probes: (item: number) => invoke<S7Probe[]>("s7_probes", { item }),
   s7Live: (item: number | null, way: number) => invoke<S7Live>("s7_live", { item, way }),
+  s7Ask: (conditions: string[], why: boolean) => invoke<S7Said[]>("s7_ask", { conditions, why }),
+  s7SceneOffered: (project: string, plant: string, hmi: string) =>
+    invoke<S7Offered | null>("s7_scene_offered", { project, plant, hmi }),
+  s7SceneClose: (project: string, to: string, taken: boolean) =>
+    invoke<boolean>("s7_scene_close", { project, to, taken }),
+  /** Whether the scene of a file can be used at all. */
+  s7SceneCheck: (plant: string, hmi: string) => invoke<null>("s7_scene_check", { plant, hmi }),
+  /** Notes in the audit trail that a file has been taken up. */
+  s7SceneImported: (file: string, plant: string, hmi: string) => invoke<null>("s7_scene_imported", { file, plant, hmi }),
+  /** Where the program sets a variable. */
+  s7Origins: (name: string) => invoke<S7Origin>("s7_origins", { name }),
+  /** Inputs and outputs of the program with what is known about safety. */
+  s7Signals: (id: string) => invoke<S7Signal[]>("s7_signals", { id }),
+  s7SignalMap: (id: string, hmi: string) => invoke<S7Mapped>("s7_signal_map", { id, hmi }),
+  s7Effects: () => invoke<S7Effects>("s7_effects"),
+  s7SignalConfirmed: (names: string[], yes: boolean) => invoke<null>("s7_signal_confirmed", { names, yes }),
   s7Plant: (plan: PlantPlan | null) => invoke<PlantProblem[]>("s7_plant", { plan }),
   s7PlantPicture: () => invoke<PlantPicture | null>("s7_plant_picture"),
   s7PlantLaunch: () => invoke<null>("s7_plant_launch"),

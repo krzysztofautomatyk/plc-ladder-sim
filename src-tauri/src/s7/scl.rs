@@ -748,6 +748,16 @@ impl Parser {
     }
 
     fn unary(&mut self) -> Res<Ex> {
+        self.depth += 1;
+        if self.depth > 200 {
+            return Err("nested too deep".into());
+        }
+        let out = self.signed();
+        self.depth -= 1;
+        out
+    }
+
+    fn signed(&mut self) -> Res<Ex> {
         if self.word("NOT") {
             // Binds closer than every operator.
             return Ok(Ex::Not(Box::new(self.unary()?)));

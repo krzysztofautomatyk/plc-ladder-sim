@@ -9,6 +9,7 @@
 pub mod build;
 pub mod commands;
 pub mod drive;
+pub mod effects;
 pub mod exec;
 pub mod fast;
 pub mod find;
@@ -19,14 +20,19 @@ pub mod lib;
 pub mod lower;
 pub mod mem;
 pub mod plant;
+pub mod scene;
 pub mod scl;
 pub mod seq;
+pub mod signals;
 pub mod sim;
 pub mod stl;
 pub mod trial;
 pub mod types;
 pub mod value;
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod signal_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests;

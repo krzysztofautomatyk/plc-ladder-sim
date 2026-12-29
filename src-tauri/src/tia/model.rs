@@ -50,6 +50,9 @@ pub struct Var {
 /// The parts of a project file that concern TIA Portal; the others are ignored.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Project {
+    /// Of the project in the window; copies of a project share their import, but not this.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
     pub programs: Vec<Unit>,
     #[serde(default)]

@@ -3,9 +3,10 @@ import { SvelteMap } from "svelte/reactivity";
 import { api } from "../../shared/lib/api";
 import { plc } from "../../shared/stores/plc.svelte";
 import { mirror } from "../mirror/mirror.svelte";
+import { scene } from "./scene.svelte";
 import { sortValues } from "./live";
 import { parsePlan, type PlantPicture, type PlantPlan, type PlantProblem } from "./plant";
-import type { S7Action, S7Live, S7Note, S7Probe, S7Reading, S7Status } from "./types";
+import type { S7Action, S7Live, S7Note, S7Probe, S7Reading, S7Said, S7Status } from "./types";
 import { errorText } from "./words";
 
 const EVERY = 250;
@@ -13,9 +14,11 @@ const EVERY = 250;
 const MOST = 4000;
 /** So many values of a watched variable make its curve. */
 const CURVE = 240;
+/** The most conditions that one reading asks for. */
+const ASKED = 2000;
 const LIST = "s7-watch:";
-/** Where the description of the plant stands in the metadata of the main program. */
-const PLANT = "s7:plant";
+/** A button is held so long at least, so that the program sees it. */
+const HOLD = 200;
 const NO_LIVE: S7Live = { ways: [], chosen: 0, values: [] };
 
 class S7Store {
@@ -29,7 +32,7 @@ class S7Store {
 
   /** The machines around the CPU; they are saved with the project. */
   readonly plan = $derived.by<PlantPlan | null>(() => {
-    const found = parsePlan(plc.mainProgram.program.metadata?.[PLANT] ?? "null");
+    const found = parsePlan(scene.texts.plant || "null");
     return "plan" in found ? found.plan : null;
   });
   problems = $state.raw<PlantProblem[]>([]);
@@ -43,7 +46,14 @@ class S7Store {
   private probes = $state.raw<S7Probe[]>([]);
   readonly nets = $derived(sortValues(this.probes, this.live.values));
 
+  /** What the conditions of the visualization and of the check list say. */
+  readonly said = new SvelteMap<string, S7Said>();
+  private conditions = new Map<object, { texts: string[]; why: boolean }>();
+  /** Buttons that are held, and since when. */
+  private pressed = new Map<string, { since: number; back: string }>();
   private wanted = new Map<object, string[]>();
+  /** So many names and conditions are too many for one reading and stay without a value. */
+  cut = $state(0);
   private timer: ReturnType<typeof setTimeout> | undefined;
   private asking = false;
   private listOf = "";
@@ -65,6 +75,8 @@ class S7Store {
     if (this.busy) return;
     this.busy = true;
     this.values.clear();
+    this.said.clear();
+    this.launched = null;
     this.curves = {};
     const res = await api.s7Load(mirror.id, 0);
     this.busy = false;
@@ -105,7 +117,9 @@ class S7Store {
     this.status = null;
     this.notes = [];
     this.live = NO_LIVE;
+    this.picture = null;
     this.values.clear();
+    this.said.clear();
   }
 
   async control(action: S7Action) {
@@ -113,6 +127,7 @@ class S7Store {
     if (!res.ok) return this.refuse(res.error);
     this.take(res.data);
     if (action === "cold" || action === "warm" || action === "restore") this.curves = {};
+    if (action !== "run" && action !== "pause" && action !== "step") this.launched = null;
     this.beat();
   }
 
@@ -147,23 +162,18 @@ class S7Store {
   // -- the plant ----------------------------------------------------------------
 
   /** Hands the plant of this project to the CPU. */
-  private async build() {
+  async build() {
     const res = await api.s7Plant(this.plan);
     this.problems = res.data ?? [];
     this.picture = null;
-    if (!res.ok) this.refuse(res.error);
+    if (res.ok) return;
+    this.refuse(res.error);
+    // Better no machines than the ones of another description.
+    if (this.plan) await api.s7Plant(null);
   }
 
   async setPlan(plan: PlantPlan | null) {
-    const main = plc.mainProgram.id;
-    plc.programs = plc.programs.map((p) => {
-      if (p.id !== main) return p;
-      const { [PLANT]: _, ...rest } = p.program.metadata ?? {};
-      return { ...p, program: { ...p.program, metadata: plan ? { ...rest, [PLANT]: JSON.stringify(plan) } : rest } };
-    });
-    void plc.persistWorkspace();
-    if (this.on) await this.build();
-    this.beat();
+    await scene.set({ plant: plan ? JSON.stringify(plan) : "", hmi: scene.texts.hmi });
   }
 
   /** Asks for the picture of the plant until the returned function is called. */
@@ -173,12 +183,25 @@ class S7Store {
     return () => (this.drawn -= 1);
   }
 
+  /** Time of the CPU when the start of the plant was asked for. */
+  launched = $state<number | null>(null);
+
   /** Presses the buttons that start the plant; the CPU runs for it. */
   async launch() {
     if (this.status?.state !== "run") await this.control("run");
     const res = await api.s7PlantLaunch();
     if (!res.ok) this.refuse(res.error);
-    else plc.message = "Rozruch: symulator naciska kolejno przyciski z opisu instalacji.";
+    else this.launched = this.status?.nowMs ?? 0;
+    if (res.ok) plc.message = "Rozruch: symulator naciska kolejno przyciski z opisu instalacji.";
+    this.beat();
+  }
+
+  /** Gives the signals of the plant the values that they begin with. */
+  async startValues() {
+    for (const { to, value } of this.plan?.initial ?? []) {
+      const res = await api.s7Write(to, value);
+      if (!res.ok) this.refuse(res.error);
+    }
     this.beat();
   }
 
@@ -202,6 +225,53 @@ class S7Store {
     this.wanted.set(key, names.filter(Boolean));
     this.beat();
     return () => this.wanted.delete(key);
+  }
+
+  /** Asks what these conditions say until the returned function is called. */
+  wantSaid(texts: string[], why = false): () => void {
+    const key = {};
+    this.conditions.set(key, { texts: [...new Set(texts.filter((t) => t.trim()))], why });
+    this.beat();
+    return () => this.conditions.delete(key);
+  }
+
+  private over = new Map<unknown, number>();
+
+  private async askConditions(why: boolean) {
+    const all = [...this.conditions.values()].filter((c) => c.why === why).flatMap((c) => c.texts);
+    // Who asks why gets the answer as well.
+    const other = new Set(why ? [] : [...this.conditions.values()].filter((c) => c.why).flatMap((c) => c.texts));
+    const texts = [...new Set(all)].filter((t) => !other.has(t));
+    this.over.set(why, Math.max(0, texts.length - ASKED));
+    texts.length = Math.min(texts.length, ASKED);
+    if (!texts.length) return;
+    const res = await api.s7Ask(texts, why);
+    if (!res.ok || !res.data) return;
+    res.data.forEach((now, i) => {
+      const text = texts[i]!;
+      const old = this.said.get(text);
+      if (!old || old.value !== now.value || old.holds !== now.holds || old.error !== now.error || why && JSON.stringify(old.missing) !== JSON.stringify(now.missing)) this.said.set(text, now);
+    });
+  }
+
+  /** Presses a button; it stays so until `letGo`. */
+  async press(name: string, value: string) {
+    if (!this.on || this.pressed.has(name)) return;
+    const back = value === "FALSE" ? "TRUE" : "FALSE";
+    this.pressed.set(name, { since: performance.now(), back });
+    if (!(await this.write(name, value))) this.pressed.delete(name);
+  }
+
+  /** Lets go of a button, or of all of them. */
+  letGo(name?: string) {
+    const least = Math.max(HOLD, 2 * (this.status?.cycleMs ?? 0));
+    for (const [one, { since, back }] of [...this.pressed]) {
+      if (name !== undefined && one !== name) continue;
+      setTimeout(() => {
+        this.pressed.delete(one);
+        void this.write(one, back);
+      }, Math.max(0, least - (performance.now() - since)));
+    }
   }
 
   value(name: string): S7Reading | null {
@@ -237,13 +307,18 @@ class S7Store {
     this.asking = true;
     try {
       const { item, way } = this;
-      const names = [...new Set([...[...this.wanted.values()].flat(), ...this.list])].slice(0, MOST);
+      const names = [...new Set([...[...this.wanted.values()].flat(), ...this.list])];
+      this.over.set("names", Math.max(0, names.length - MOST));
+      names.length = Math.min(names.length, MOST);
       const [status, values, live, picture] = await Promise.all([
         api.s7Status(),
         this.on && names.length ? api.s7Read(names) : null,
         this.on && item ? api.s7Live(item, way) : null,
         this.on && this.drawn > 0 ? api.s7PlantPicture() : null,
+        this.on ? this.askConditions(false) : null,
+        this.on ? this.askConditions(true) : null,
       ]);
+      this.cut = [...this.over.values()].reduce((a, b) => a + b, 0);
       if (status.ok) this.take(status.data);
       if (picture?.ok) this.picture = picture.data ?? null;
       if (values?.ok && values.data) {
@@ -333,3 +408,6 @@ export function numberOf(text: string): number | null {
 }
 
 export const s7 = new S7Store();
+scene.onPlant = async () => {
+  if (s7.on) await s7.build();
+};
