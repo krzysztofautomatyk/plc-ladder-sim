@@ -1,0 +1,1648 @@
+{
+ "mirror": {
+  "format": 1,
+  "name": "Packing line",
+  "path": "",
+  "readAt": "",
+  "subnets": [],
+  "devices": [],
+  "cpus": [
+   {
+    "name": "PLC_1",
+    "type": "CPU 1511-1 PN",
+    "order": "",
+    "items": [
+     {
+      "kind": "block",
+      "class": "OB",
+      "name": "Main",
+      "number": 1,
+      "language": "LAD",
+      "body": {
+       "title": "\u0001pl-PL\u0002Linia pakowania\u0001en-US\u0002Packing line",
+       "comment": "\u0001pl-PL\u0002Przyk\u0142ad do nauki. Kliknij Symuluj program, a potem Rozruch linii na stronie Instalacja.\u0001en-US\u0002An example to learn from. Click Simulate program, then Line start-up on the Plant page.",
+       "facts": {
+        "SecondaryType": "ProgramCycle"
+       },
+       "sections": [
+        {
+         "name": "Input",
+         "members": []
+        },
+        {
+         "name": "Output",
+         "members": []
+        },
+        {
+         "name": "InOut",
+         "members": []
+        },
+        {
+         "name": "Static",
+         "members": []
+        },
+        {
+         "name": "Temp",
+         "members": []
+        },
+        {
+         "name": "Constant",
+         "members": []
+        }
+       ],
+       "networks": [
+        {
+         "title": "\u0001pl-PL\u0002Przeno\u015bnik\u0001en-US\u0002Conveyor",
+         "comment": "",
+         "language": "LAD",
+         "graph": {
+          "parts": [
+           {
+            "id": 21,
+            "name": "Conveyor",
+            "call": "FB",
+            "instance": "\"Conveyor_DB\"",
+            "pins": [
+             [
+              "start",
+              "Input",
+              "Bool"
+             ],
+             [
+              "stop",
+              "Input",
+              "Bool"
+             ],
+             [
+              "emptied",
+              "Input",
+              "Bool"
+             ],
+             [
+              "speed",
+              "Input",
+              "Int"
+             ],
+             [
+              "run",
+              "Output",
+              "Bool"
+             ],
+             [
+              "control",
+              "Output",
+              "Word"
+             ],
+             [
+              "setpoint",
+              "Output",
+              "Int"
+             ]
+            ],
+            "reads": {
+             "start": "\"Start\"",
+             "stop": "\"Stop_NC\"",
+             "emptied": "\"Line\".done",
+             "speed": "\"Line\".speed"
+            },
+            "writes": {
+             "run": [
+              "\"Lamp_Run\""
+             ],
+             "control": [
+              "\"Drive_Control\""
+             ],
+             "setpoint": [
+              "\"Drive_Setpoint\""
+             ]
+            }
+           }
+          ],
+          "wires": [
+           [
+            0,
+            "",
+            21,
+            "en"
+           ]
+          ]
+         }
+        },
+        {
+         "title": "\u0001pl-PL\u0002Prasa pakuj\u0105ca\u0001en-US\u0002Packing press",
+         "comment": "",
+         "language": "LAD",
+         "graph": {
+          "parts": [
+           {
+            "id": 21,
+            "name": "Packer",
+            "call": "FB",
+            "instance": "\"Packer_DB\"",
+            "pins": [
+             [
+              "run",
+              "Input",
+              "Bool"
+             ],
+             [
+              "box",
+              "Input",
+              "Bool"
+             ],
+             [
+              "pressed",
+              "Input",
+              "Bool"
+             ],
+             [
+              "press",
+              "Output",
+              "Bool"
+             ],
+             [
+              "open",
+              "Output",
+              "Bool"
+             ]
+            ],
+            "reads": {
+             "run": "\"Lamp_Run\"",
+             "box": "\"Box_Here\"",
+             "pressed": "\"Press_Down\""
+            },
+            "writes": {
+             "press": [
+              "\"Press\""
+             ],
+             "open": [
+              "\"Stopper\""
+             ]
+            }
+           }
+          ],
+          "wires": [
+           [
+            0,
+            "",
+            21,
+            "en"
+           ]
+          ]
+         }
+        },
+        {
+         "title": "\u0001pl-PL\u0002Licznik i post\u0119p\u0001en-US\u0002Counter and progress",
+         "comment": "",
+         "language": "LAD",
+         "graph": {
+          "parts": [
+           {
+            "id": 21,
+            "name": "Statistics",
+            "call": "FC",
+            "pins": [
+             [
+              "reset",
+              "Input",
+              "Bool"
+             ]
+            ],
+            "reads": {
+             "reset": "\"Reset\""
+            }
+           }
+          ],
+          "wires": [
+           [
+            0,
+            "",
+            21,
+            "en"
+           ]
+          ]
+         }
+        },
+        {
+         "title": "\u0001pl-PL\u0002Lampa \u201egotowe\u201d\u0001en-US\u0002Lamp \"done\"",
+         "comment": "",
+         "language": "LAD",
+         "graph": {
+          "parts": [
+           {
+            "id": 21,
+            "name": "Contact",
+            "reads": {
+             "operand": "\"Line\".done"
+            }
+           },
+           {
+            "id": 22,
+            "name": "Coil",
+            "reads": {
+             "operand": "\"Lamp_Done\""
+            }
+           }
+          ],
+          "wires": [
+           [
+            0,
+            "",
+            21,
+            "in"
+           ],
+           [
+            21,
+            "out",
+            22,
+            "in"
+           ]
+          ]
+         }
+        }
+       ]
+      },
+      "id": 1,
+      "group": ""
+     },
+     {
+      "kind": "block",
+      "class": "FB",
+      "name": "Conveyor",
+      "number": 1,
+      "language": "LAD",
+      "group": "Linia",
+      "body": {
+       "title": "\u0001pl-PL\u0002Start, stop i nap\u0119d G120\u0001en-US\u0002Start, stop and the G120 drive",
+       "comment": "\u0001pl-PL\u0002Podtrzymanie przez styk \u201erun\u201d. Stop to styk rozwierny, wi\u0119c przerwany przew\u00f3d te\u017c zatrzymuje lini\u0119.\u0001en-US\u0002It holds itself through the contact \"run\". Stop is a contact that opens, so a broken wire stops the line too.",
+       "facts": {},
+       "sections": [
+        {
+         "name": "Input",
+         "members": [
+          {
+           "name": "start",
+           "type": "Bool"
+          },
+          {
+           "name": "stop",
+           "type": "Bool",
+           "comment": "\u0001pl-PL\u0002Styk rozwierny: 1 = mo\u017cna jecha\u0107\u0001en-US\u0002Contact that opens: 1 = may run"
+          },
+          {
+           "name": "emptied",
+           "type": "Bool"
+          },
+          {
+           "name": "speed",
+           "type": "Int",
+           "comment": "\u0001pl-PL\u00020\u2013100 %\u0001en-US\u00020\u2013100 %"
+          }
+         ]
+        },
+        {
+         "name": "Output",
+         "members": [
+          {
+           "name": "run",
+           "type": "Bool"
+          },
+          {
+           "name": "control",
+           "type": "Word"
+          },
+          {
+           "name": "setpoint",
+           "type": "Int"
+          }
+         ]
+        },
+        {
+         "name": "InOut",
+         "members": []
+        },
+        {
+         "name": "Static",
+         "members": [
+          {
+           "name": "ready",
+           "type": "TON_TIME"
+          }
+         ]
+        },
+        {
+         "name": "Temp",
+         "members": []
+        },
+        {
+         "name": "Constant",
+         "members": []
+        }
+       ],
+       "networks": [
+        {
+         "title": "\u0001pl-PL\u0002Start z podtrzymaniem\u0001en-US\u0002Start that holds itself",
+         "comment": "",
+         "language": "LAD",
+         "graph": {
+          "parts": [
+           {
+            "id": 21,
+            "name": "Contact",
+            "reads": {
+             "operand": "#start"
+            }
+           },
+           {
+            "id": 22,
+            "name": "Contact",
+            "reads": {
+             "operand": "#run"
+            }
+           },
+           {
+            "id": 23,
+            "name": "O",
+            "card": 2
+           },
+           {
+            "id": 24,
+            "name": "Contact",
+            "reads": {
+             "operand": "#stop"
+            }
+           },
+           {
+            "id": 25,
+            "name": "Contact",
+            "negated": [
+             "operand"
+            ],
+            "reads": {
+             "operand": "#emptied"
+            }
+           },
+           {
+            "id": 26,
+            "name": "Coil",
+            "reads": {
+             "operand": "#run"
+            }
+           }
+          ],
+          "wires": [
+           [
+            0,
+            "",
+            21,
+            "in"
+           ],
+           [
+            0,
+            "",
+            22,
+            "in"
+           ],
+           [
+            21,
+            "out",
+            23,
+            "in1"
+           ],
+           [
+            22,
+            "out",
+            23,
+            "in2"
+           ],
+           [
+            23,
+            "out",
+            24,
+            "in"
+           ],
+           [
+            24,
+            "out",
+            25,
+            "in"
+           ],
+           [
+            25,
+            "out",
+            26,
+            "in"
+           ]
+          ]
+         }
+        },
+        {
+         "title": "\u0001pl-PL\u0002S\u0142owo steruj\u0105ce: gotowy, ale bez ON\u0001en-US\u0002Control word: ready, but without ON",
+         "comment": "\u0001pl-PL\u0002Nap\u0119d rusza dopiero po zmianie bitu ON z 0 na 1.\u0001en-US\u0002The drive starts only when the bit ON changes from 0 to 1.",
+         "language": "LAD",
+         "graph": {
+          "parts": [
+           {
+            "id": 21,
+            "name": "Move",
+            "reads": {
+             "in": "16#047E"
+            },
+            "writes": {
+             "out1": [
+              "#control"
+             ]
+            }
+           }
+          ],
+          "wires": [
+           [
+            0,
+            "",
+            21,
+            "en"
+           ]
+          ]
+         }
+        },
+        {
+         "title": "\u0001pl-PL\u0002ON po 200 ms, gdy nap\u0119d jest gotowy\u0001en-US\u0002ON after 200 ms, when the drive is ready",
+         "comment": "",
+         "language": "LAD",
+         "graph": {
+          "parts": [
+           {
+            "id": 21,
+            "name": "Contact",
+            "reads": {
+             "operand": "#run"
+            }
+           },
+           {
+            "id": 22,
+            "name": "TON",
+            "instance": "#ready",
+            "choices": [
+             [
+              "time_type",
+              "Time"
+             ]
+            ],
+            "reads": {
+             "PT": "T#200ms"
+            }
+           },
+           {
+            "id": 23,
+            "name": "Move",
+            "reads": {
+             "in": "16#047F"
+            },
+            "writes": {
+             "out1": [
+              "#control"
+             ]
+            }
+           }
+          ],
+          "wires": [
+           [
+            0,
+            "",
+            21,
+            "in"
+           ],
+           [
+            21,
+            "out",
+            22,
+            "IN"
+           ],
+           [
+            22,
+            "Q",
+            23,
+            "en"
+           ]
+          ]
+         }
+        },
+        {
+         "title": "\u0001pl-PL\u0002Procenty na obroty: 100 % = 16#4000\u0001en-US\u0002Percent to speed: 100 % = 16#4000",
+         "comment": "",
+         "language": "LAD",
+         "graph": {
+          "parts": [
+           {
+            "id": 21,
+            "name": "Mul",
+            "choices": [
+             [
+              "SrcType",
+              "Int"
+             ]
+            ],
+            "reads": {
+             "in1": "#speed",
+             "in2": "163"
+            },
+            "writes": {
+             "out": [
+              "#setpoint"
+             ]
+            }
+           }
+          ],
+          "wires": [
+           [
+            0,
+            "",
+            21,
+            "en"
+           ]
+          ]
+         }
+        }
+       ]
+      },
+      "id": 2
+     },
+     {
+      "kind": "block",
+      "class": "FB",
+      "name": "Packer",
+      "number": 2,
+      "language": "GRAPH",
+      "group": "Linia",
+      "body": {
+       "title": "\u0001pl-PL\u0002Sekwencja prasy\u0001en-US\u0002Sequence of the press",
+       "comment": "\u0001pl-PL\u0002Czeka na skrzynk\u0119, dociska wieko, podnosi stoper i liczy.\u0001en-US\u0002It waits for a box, presses the lid on, opens the stopper and counts.",
+       "facts": {},
+       "sections": [
+        {
+         "name": "Input",
+         "members": [
+          {
+           "name": "OFF_SQ",
+           "type": "Bool"
+          },
+          {
+           "name": "INIT_SQ",
+           "type": "Bool"
+          },
+          {
+           "name": "ACK_EF",
+           "type": "Bool"
+          },
+          {
+           "name": "S_PREV",
+           "type": "Bool"
+          },
+          {
+           "name": "S_NEXT",
+           "type": "Bool"
+          },
+          {
+           "name": "SW_AUTO",
+           "type": "Bool"
+          },
+          {
+           "name": "SW_TAP",
+           "type": "Bool"
+          },
+          {
+           "name": "SW_TOP",
+           "type": "Bool"
+          },
+          {
+           "name": "SW_MAN",
+           "type": "Bool"
+          },
+          {
+           "name": "S_SEL",
+           "type": "Int"
+          },
+          {
+           "name": "S_ON",
+           "type": "Bool"
+          },
+          {
+           "name": "S_OFF",
+           "type": "Bool"
+          },
+          {
+           "name": "T_PUSH",
+           "type": "Bool"
+          },
+          {
+           "name": "run",
+           "type": "Bool"
+          },
+          {
+           "name": "box",
+           "type": "Bool"
+          },
+          {
+           "name": "pressed",
+           "type": "Bool"
+          }
+         ]
+        },
+        {
+         "name": "Output",
+         "members": [
+          {
+           "name": "S_NO",
+           "type": "Int"
+          },
+          {
+           "name": "S_MORE",
+           "type": "Bool"
+          },
+          {
+           "name": "S_ACTIVE",
+           "type": "Bool"
+          },
+          {
+           "name": "ERR_FLT",
+           "type": "Bool"
+          },
+          {
+           "name": "AUTO_ON",
+           "type": "Bool"
+          },
+          {
+           "name": "TAP_ON",
+           "type": "Bool"
+          },
+          {
+           "name": "TOP_ON",
+           "type": "Bool"
+          },
+          {
+           "name": "MAN_ON",
+           "type": "Bool"
+          },
+          {
+           "name": "press",
+           "type": "Bool"
+          },
+          {
+           "name": "open",
+           "type": "Bool"
+          }
+         ]
+        },
+        {
+         "name": "InOut",
+         "members": []
+        },
+        {
+         "name": "Static",
+         "members": [
+          {
+           "name": "T1_Box",
+           "type": "G7_TransitionPlus"
+          },
+          {
+           "name": "T2_Pressed",
+           "type": "G7_TransitionPlus"
+          },
+          {
+           "name": "T3_Gone",
+           "type": "G7_TransitionPlus"
+          },
+          {
+           "name": "Wait",
+           "type": "G7_StepPlus"
+          },
+          {
+           "name": "Pack",
+           "type": "G7_StepPlus"
+          },
+          {
+           "name": "Release",
+           "type": "G7_StepPlus"
+          }
+         ]
+        },
+        {
+         "name": "Temp",
+         "members": []
+        },
+        {
+         "name": "Constant",
+         "members": []
+        }
+       ],
+       "networks": [
+        {
+         "title": "",
+         "comment": "",
+         "language": "GRAPH"
+        }
+       ],
+       "sequence": {
+        "steps": [
+         {
+          "number": 1,
+          "name": "Wait",
+          "init": true,
+          "actions": [],
+          "conditions": [
+           [
+            "Supervision",
+            {
+             "parts": [
+              {
+               "id": 21,
+               "name": "SvCoil",
+               "open": [
+                "in"
+               ]
+              }
+             ],
+             "wires": []
+            }
+           ],
+           [
+            "Interlock",
+            {
+             "parts": [
+              {
+               "id": 21,
+               "name": "IlCoil",
+               "open": [
+                "in"
+               ]
+              }
+             ],
+             "wires": []
+            }
+           ]
+          ]
+         },
+         {
+          "number": 2,
+          "name": "Pack",
+          "init": false,
+          "actions": [
+           [
+            "N",
+            "#press"
+           ]
+          ],
+          "conditions": [
+           [
+            "Supervision",
+            {
+             "parts": [
+              {
+               "id": 21,
+               "name": "SvCoil",
+               "open": [
+                "in"
+               ]
+              }
+             ],
+             "wires": []
+            }
+           ],
+           [
+            "Interlock",
+            {
+             "parts": [
+              {
+               "id": 21,
+               "name": "IlCoil",
+               "open": [
+                "in"
+               ]
+              }
+             ],
+             "wires": []
+            }
+           ]
+          ]
+         },
+         {
+          "number": 3,
+          "name": "Release",
+          "init": false,
+          "actions": [
+           [
+            "N",
+            "#open"
+           ],
+           [
+            "S1 N",
+            "\"Line\".packed := \"Line\".packed + 1;"
+           ]
+          ],
+          "conditions": [
+           [
+            "Supervision",
+            {
+             "parts": [
+              {
+               "id": 21,
+               "name": "SvCoil",
+               "open": [
+                "in"
+               ]
+              }
+             ],
+             "wires": []
+            }
+           ],
+           [
+            "Interlock",
+            {
+             "parts": [
+              {
+               "id": 21,
+               "name": "IlCoil",
+               "open": [
+                "in"
+               ]
+              }
+             ],
+             "wires": []
+            }
+           ]
+          ]
+         }
+        ],
+        "transitions": [
+         {
+          "number": 1,
+          "name": "T1_Box",
+          "language": "LAD",
+          "graph": {
+           "parts": [
+            {
+             "id": 21,
+             "name": "Contact",
+             "reads": {
+              "operand": "#run"
+             }
+            },
+            {
+             "id": 22,
+             "name": "Contact",
+             "reads": {
+              "operand": "#box"
+             }
+            },
+            {
+             "id": 40,
+             "name": "TrCoil"
+            }
+           ],
+           "wires": [
+            [
+             0,
+             "",
+             21,
+             "in"
+            ],
+            [
+             21,
+             "out",
+             22,
+             "in"
+            ],
+            [
+             22,
+             "out",
+             40,
+             "in"
+            ]
+           ]
+          }
+         },
+         {
+          "number": 2,
+          "name": "T2_Pressed",
+          "language": "LAD",
+          "graph": {
+           "parts": [
+            {
+             "id": 21,
+             "name": "Contact",
+             "reads": {
+              "operand": "#pressed"
+             }
+            },
+            {
+             "id": 40,
+             "name": "TrCoil"
+            }
+           ],
+           "wires": [
+            [
+             0,
+             "",
+             21,
+             "in"
+            ],
+            [
+             21,
+             "out",
+             40,
+             "in"
+            ]
+           ]
+          }
+         },
+         {
+          "number": 3,
+          "name": "T3_Gone",
+          "language": "LAD",
+          "graph": {
+           "parts": [
+            {
+             "id": 21,
+             "name": "Contact",
+             "reads": {
+              "operand": "#box"
+             },
+             "negated": [
+              "operand"
+             ]
+            },
+            {
+             "id": 22,
+             "name": "Contact",
+             "reads": {
+              "operand": "#pressed"
+             },
+             "negated": [
+              "operand"
+             ]
+            },
+            {
+             "id": 40,
+             "name": "TrCoil"
+            }
+           ],
+           "wires": [
+            [
+             0,
+             "",
+             21,
+             "in"
+            ],
+            [
+             21,
+             "out",
+             22,
+             "in"
+            ],
+            [
+             22,
+             "out",
+             40,
+             "in"
+            ]
+           ]
+          }
+         }
+        ],
+        "links": [
+         [
+          "S1",
+          "T1"
+         ],
+         [
+          "T1",
+          "S2"
+         ],
+         [
+          "S2",
+          "T2"
+         ],
+         [
+          "T2",
+          "S3"
+         ],
+         [
+          "S3",
+          "T3"
+         ],
+         [
+          "T3",
+          "S1"
+         ]
+        ]
+       }
+      },
+      "id": 3
+     },
+     {
+      "kind": "block",
+      "class": "FC",
+      "name": "Statistics",
+      "number": 1,
+      "language": "SCL",
+      "group": "Linia",
+      "body": {
+       "title": "\u0001pl-PL\u0002Post\u0119p zam\u00f3wienia\u0001en-US\u0002Progress of the order",
+       "comment": "",
+       "facts": {},
+       "sections": [
+        {
+         "name": "Input",
+         "members": [
+          {
+           "name": "reset",
+           "type": "Bool"
+          }
+         ]
+        },
+        {
+         "name": "Output",
+         "members": []
+        },
+        {
+         "name": "InOut",
+         "members": []
+        },
+        {
+         "name": "Static",
+         "members": []
+        },
+        {
+         "name": "Temp",
+         "members": []
+        },
+        {
+         "name": "Constant",
+         "members": []
+        }
+       ],
+       "networks": [
+        {
+         "title": "",
+         "comment": "",
+         "language": "SCL",
+         "text": "// The order begins again\nIF #reset THEN\n    \"Line\".packed := 0;\nEND_IF;\n\n\"Line\".done := \"Line\".packed >= \"Line\".wanted;\n\n// A division by zero would stop the CPU\nIF \"Line\".wanted > 0 THEN\n    \"Line\".progress := INT_TO_REAL(\"Line\".packed) / INT_TO_REAL(\"Line\".wanted) * 100.0;\nELSE\n    \"Line\".progress := 0.0;\nEND_IF;"
+        }
+       ]
+      },
+      "id": 4
+     },
+     {
+      "kind": "block",
+      "class": "GlobalDB",
+      "name": "Line",
+      "number": 1,
+      "language": "DB",
+      "group": "Linia",
+      "body": {
+       "title": "\u0001pl-PL\u0002Zam\u00f3wienie\u0001en-US\u0002Order",
+       "comment": "",
+       "facts": {},
+       "sections": [
+        {
+         "name": "Static",
+         "members": [
+          {
+           "name": "speed",
+           "type": "Int",
+           "start": "60",
+           "comment": "\u0001pl-PL\u0002Pr\u0119dko\u015b\u0107 przeno\u015bnika w %\u0001en-US\u0002Speed of the conveyor in %"
+          },
+          {
+           "name": "wanted",
+           "type": "Int",
+           "start": "5",
+           "comment": "\u0001pl-PL\u0002Ile skrzynek zapakowa\u0107\u0001en-US\u0002How many boxes to pack"
+          },
+          {
+           "name": "packed",
+           "type": "Int",
+           "comment": "\u0001pl-PL\u0002Ile ju\u017c zapakowano\u0001en-US\u0002How many are packed"
+          },
+          {
+           "name": "progress",
+           "type": "Real",
+           "comment": "\u0001pl-PL\u0002Post\u0119p w %\u0001en-US\u0002Progress in %"
+          },
+          {
+           "name": "done",
+           "type": "Bool",
+           "comment": "\u0001pl-PL\u0002Zam\u00f3wienie gotowe\u0001en-US\u0002The order is done"
+          }
+         ]
+        }
+       ],
+       "networks": []
+      },
+      "id": 5
+     },
+     {
+      "kind": "block",
+      "class": "InstanceDB",
+      "name": "Conveyor_DB",
+      "number": 2,
+      "language": "DB",
+      "group": "Linia",
+      "body": {
+       "title": "",
+       "comment": "",
+       "facts": {
+        "InstanceOfName": "Conveyor"
+       },
+       "sections": [],
+       "networks": []
+      },
+      "id": 6
+     },
+     {
+      "kind": "block",
+      "class": "InstanceDB",
+      "name": "Packer_DB",
+      "number": 3,
+      "language": "DB",
+      "group": "Linia",
+      "body": {
+       "title": "",
+       "comment": "",
+       "facts": {
+        "InstanceOfName": "Packer"
+       },
+       "sections": [],
+       "networks": []
+      },
+      "id": 7
+     },
+     {
+      "kind": "tags",
+      "name": "IO",
+      "number": 0,
+      "body": {
+       "title": "",
+       "comment": "",
+       "facts": {},
+       "sections": [],
+       "networks": [],
+       "tags": [
+        {
+         "name": "Start",
+         "type": "Bool",
+         "address": "%I0.0",
+         "comment": "\u0001pl-PL\u0002Przycisk Start\u0001en-US\u0002Start button"
+        },
+        {
+         "name": "Stop_NC",
+         "type": "Bool",
+         "address": "%I0.1",
+         "comment": "\u0001pl-PL\u0002Przycisk Stop, styk rozwierny\u0001en-US\u0002Stop button, contact that opens"
+        },
+        {
+         "name": "Reset",
+         "type": "Bool",
+         "address": "%I0.2",
+         "comment": "\u0001pl-PL\u0002Nowe zam\u00f3wienie\u0001en-US\u0002New order"
+        },
+        {
+         "name": "Box_Here",
+         "type": "Bool",
+         "address": "%I0.3",
+         "comment": "\u0001pl-PL\u0002Skrzynka stoi pod pras\u0105\u0001en-US\u0002A box stands under the press"
+        },
+        {
+         "name": "Press_Down",
+         "type": "Bool",
+         "address": "%I0.4",
+         "comment": "\u0001pl-PL\u0002Prasa jest na dole\u0001en-US\u0002The press is down"
+        },
+        {
+         "name": "Lamp_Run",
+         "type": "Bool",
+         "address": "%Q0.0",
+         "comment": "\u0001pl-PL\u0002Lampa: linia pracuje\u0001en-US\u0002Lamp: the line runs"
+        },
+        {
+         "name": "Lamp_Done",
+         "type": "Bool",
+         "address": "%Q0.1",
+         "comment": "\u0001pl-PL\u0002Lampa: zam\u00f3wienie gotowe\u0001en-US\u0002Lamp: the order is done"
+        },
+        {
+         "name": "Press",
+         "type": "Bool",
+         "address": "%Q0.2",
+         "comment": "\u0001pl-PL\u0002Zaw\u00f3r prasy\u0001en-US\u0002Valve of the press"
+        },
+        {
+         "name": "Stopper",
+         "type": "Bool",
+         "address": "%Q0.3",
+         "comment": "\u0001pl-PL\u0002Stoper otwarty\u0001en-US\u0002Stopper open"
+        },
+        {
+         "name": "Drive_Control",
+         "type": "Word",
+         "address": "%QW100",
+         "comment": "\u0001pl-PL\u0002S\u0142owo steruj\u0105ce G120\u0001en-US\u0002Control word of the G120"
+        },
+        {
+         "name": "Drive_Setpoint",
+         "type": "Int",
+         "address": "%QW102",
+         "comment": "\u0001pl-PL\u0002Zadane obroty\u0001en-US\u0002Speed setpoint"
+        },
+        {
+         "name": "Drive_Status",
+         "type": "Word",
+         "address": "%IW100",
+         "comment": "\u0001pl-PL\u0002S\u0142owo stanu G120\u0001en-US\u0002Status word of the G120"
+        },
+        {
+         "name": "Drive_Speed",
+         "type": "Int",
+         "address": "%IW102",
+         "comment": "\u0001pl-PL\u0002Obroty bie\u017c\u0105ce\u0001en-US\u0002Actual speed"
+        }
+       ]
+      },
+      "id": 8,
+      "group": ""
+     }
+    ],
+    "messages": []
+   }
+  ],
+  "languages": [
+   "pl-PL",
+   "en-US"
+  ]
+ },
+ "plant": {
+  "name": "\u0001pl-PL\u0002Linia pakowania\u0001en-US\u0002Packing line",
+  "spacing": 0.6,
+  "initial": [
+   {
+    "to": "\"Stop_NC\"",
+    "value": "1",
+    "label": "Stop",
+    "note": "\u0001pl-PL\u0002Przycisk Stop nie jest wci\u015bni\u0119ty\u0001en-US\u0002The Stop button is not pressed",
+    "origin": "contact"
+   }
+  ],
+  "start": [
+   {
+    "to": "\"Start\"",
+    "at": 500,
+    "hold": 300,
+    "label": "Start"
+   }
+  ],
+  "links": [
+   {
+    "to": "\"Press_Down\"",
+    "when": "\"Press\"",
+    "onMs": 800,
+    "offMs": 300,
+    "label": "\u0001pl-PL\u0002Prasa na dole\u0001en-US\u0002Press down",
+    "origin": "device"
+   }
+  ],
+  "drives": [
+   {
+    "name": "\u0001pl-PL\u0002Przeno\u015bnik\u0001en-US\u0002Conveyor",
+    "input": 100,
+    "output": 100,
+    "reference": 1500,
+    "highest": 1500,
+    "up": 1,
+    "down": 1,
+    "quick": 0.3,
+    "metresPerTurn": 0.04,
+    "actuals": [
+     "status",
+     "speed"
+    ]
+   }
+  ],
+  "tracks": [
+   {
+    "name": "\u0001pl-PL\u0002Pakowanie\u0001en-US\u0002Packing",
+    "length": 5,
+    "drive": "\u0001pl-PL\u0002Przeno\u015bnik\u0001en-US\u0002Conveyor",
+    "stops": [
+     {
+      "at": 3,
+      "open": "\"Stopper\""
+     }
+    ],
+    "sensors": [
+     {
+      "to": "\"Box_Here\"",
+      "from": 2.95,
+      "until": 3.1
+     }
+    ],
+    "exits": [
+     {
+      "to": "\u0001pl-PL\u0002Powr\u00f3t\u0001en-US\u0002Way back",
+      "when": ""
+     }
+    ]
+   },
+   {
+    "name": "\u0001pl-PL\u0002Powr\u00f3t\u0001en-US\u0002Way back",
+    "length": 5,
+    "drive": "\u0001pl-PL\u0002Przeno\u015bnik\u0001en-US\u0002Conveyor",
+    "exits": [
+     {
+      "to": "\u0001pl-PL\u0002Pakowanie\u0001en-US\u0002Packing",
+      "when": ""
+     }
+    ]
+   }
+  ],
+  "carriers": [
+   {
+    "name": "1",
+    "track": "\u0001pl-PL\u0002Pakowanie\u0001en-US\u0002Packing",
+    "at": 2.2
+   },
+   {
+    "name": "2",
+    "track": "\u0001pl-PL\u0002Pakowanie\u0001en-US\u0002Packing",
+    "at": 1.2
+   },
+   {
+    "name": "3",
+    "track": "\u0001pl-PL\u0002Pakowanie\u0001en-US\u0002Packing",
+    "at": 0.2
+   }
+  ],
+  "controls": [
+   {
+    "to": "\"Start\"",
+    "label": "Start",
+    "mode": "button"
+   },
+   {
+    "to": "\"Stop_NC\"",
+    "label": "Stop",
+    "mode": "button",
+    "inverted": true
+   },
+   {
+    "to": "\"Reset\"",
+    "label": "\u0001pl-PL\u0002Nowe zam\u00f3wienie\u0001en-US\u0002New order",
+    "mode": "button"
+   },
+   {
+    "to": "\"Line\".speed",
+    "label": "\u0001pl-PL\u0002Pr\u0119dko\u015b\u0107\u0001en-US\u0002Speed",
+    "mode": "value",
+    "unit": "%"
+   },
+   {
+    "to": "\"Line\".wanted",
+    "label": "\u0001pl-PL\u0002Ile skrzynek\u0001en-US\u0002How many boxes",
+    "mode": "value"
+   }
+  ],
+  "ready": [
+   {
+    "when": "\"Stop_NC\"",
+    "label": "\u0001pl-PL\u0002Stop nie jest wci\u015bni\u0119ty\u0001en-US\u0002Stop is not pressed",
+    "hint": "\u0001pl-PL\u0002Pu\u015b\u0107 przycisk Stop.\u0001en-US\u0002Let go of the Stop button."
+   },
+   {
+    "when": "NOT \"Line\".done",
+    "label": "\u0001pl-PL\u0002Zam\u00f3wienie nie jest sko\u0144czone\u0001en-US\u0002The order is not done",
+    "hint": "\u0001pl-PL\u0002Naci\u015bnij Nowe zam\u00f3wienie.\u0001en-US\u0002Press New order."
+   },
+   {
+    "when": "\"Lamp_Run\"",
+    "label": "\u0001pl-PL\u0002Linia pracuje\u0001en-US\u0002The line runs",
+    "hint": "\u0001pl-PL\u0002Naci\u015bnij Start.\u0001en-US\u0002Press Start.",
+    "withinMs": 2000
+   }
+  ]
+ },
+ "hmi": {
+  "format": 1,
+  "name": "\u0001pl-PL\u0002Linia pakowania\u0001en-US\u0002Packing line",
+  "symbols": [],
+  "screens": [
+   {
+    "id": "line",
+    "name": "\u0001pl-PL\u0002Linia pakowania\u0001en-US\u0002Packing line",
+    "width": 900,
+    "height": 430,
+    "items": [
+     {
+      "id": "title",
+      "kind": "text",
+      "x": 30,
+      "y": 40,
+      "text": "\u0001pl-PL\u0002Linia pakowania\u0001en-US\u0002Packing line",
+      "size": 22
+     },
+     {
+      "id": "belt",
+      "kind": "track",
+      "track": "\u0001pl-PL\u0002Pakowanie\u0001en-US\u0002Packing",
+      "x": 100,
+      "y": 250,
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        700,
+        0
+       ]
+      ],
+      "width": 26,
+      "carrier": "carrier"
+     },
+     {
+      "id": "back",
+      "kind": "track",
+      "track": "\u0001pl-PL\u0002Powr\u00f3t\u0001en-US\u0002Way back",
+      "x": 100,
+      "y": 330,
+      "points": [
+       [
+        700,
+        0
+       ],
+       [
+        0,
+        0
+       ]
+      ],
+      "width": 26,
+      "carrier": "carrier"
+     },
+     {
+      "id": "motor",
+      "kind": "symbol",
+      "use": "motor",
+      "x": 40,
+      "y": 230,
+      "w": 40,
+      "h": 40,
+      "drive": "\u0001pl-PL\u0002Przeno\u015bnik\u0001en-US\u0002Conveyor",
+      "label": "M1"
+     },
+     {
+      "id": "press",
+      "kind": "symbol",
+      "use": "press",
+      "x": 490,
+      "y": 140,
+      "w": 60,
+      "h": 80,
+      "with": {
+       "down": "\"Press\"",
+       "fault": "FALSE"
+      },
+      "label": "\u0001pl-PL\u0002Prasa\u0001en-US\u0002Press"
+     },
+     {
+      "id": "run",
+      "kind": "symbol",
+      "use": "lamp",
+      "x": 640,
+      "y": 60,
+      "w": 24,
+      "h": 24,
+      "with": {
+       "on": "\"Lamp_Run\""
+      },
+      "label": "\u0001pl-PL\u0002Praca\u0001en-US\u0002Runs"
+     },
+     {
+      "id": "done",
+      "kind": "symbol",
+      "use": "lamp",
+      "x": 720,
+      "y": 60,
+      "w": 24,
+      "h": 24,
+      "with": {
+       "on": "\"Lamp_Done\""
+      },
+      "label": "\u0001pl-PL\u0002Gotowe\u0001en-US\u0002Done"
+     },
+     {
+      "id": "start",
+      "kind": "symbol",
+      "use": "button",
+      "x": 100,
+      "y": 370,
+      "w": 90,
+      "h": 30,
+      "label": "Start",
+      "action": {
+       "do": "hold",
+       "to": "\"Start\""
+      },
+      "with": {
+       "on": "\"Start\""
+      }
+     },
+     {
+      "id": "stop",
+      "kind": "symbol",
+      "use": "button",
+      "x": 205,
+      "y": 370,
+      "w": 90,
+      "h": 30,
+      "label": "Stop",
+      "action": {
+       "do": "hold",
+       "to": "\"Stop_NC\"",
+       "value": "0"
+      },
+      "with": {
+       "on": "NOT \"Stop_NC\""
+      }
+     },
+     {
+      "id": "reset",
+      "kind": "symbol",
+      "use": "button",
+      "x": 310,
+      "y": 370,
+      "w": 130,
+      "h": 30,
+      "label": "\u0001pl-PL\u0002Nowe zam\u00f3wienie\u0001en-US\u0002New order",
+      "action": {
+       "do": "hold",
+       "to": "\"Reset\""
+      },
+      "with": {
+       "on": "\"Reset\""
+      }
+     },
+     {
+      "id": "packed_text",
+      "kind": "text",
+      "x": 640,
+      "y": 120,
+      "text": "\u0001pl-PL\u0002Zapakowano\u0001en-US\u0002Packed",
+      "size": 14
+     },
+     {
+      "id": "packed",
+      "kind": "value",
+      "x": 780,
+      "y": 120,
+      "value": "\"Line\".packed",
+      "size": 16
+     },
+     {
+      "id": "progress_text",
+      "kind": "text",
+      "x": 640,
+      "y": 146,
+      "text": "\u0001pl-PL\u0002Post\u0119p\u0001en-US\u0002Progress",
+      "size": 14
+     },
+     {
+      "id": "progress",
+      "kind": "value",
+      "x": 780,
+      "y": 146,
+      "value": "\"Line\".progress",
+      "unit": "%",
+      "decimals": 0,
+      "size": 16
+     },
+     {
+      "id": "speed_text",
+      "kind": "text",
+      "x": 640,
+      "y": 172,
+      "text": "\u0001pl-PL\u0002Silnik\u0001en-US\u0002Motor",
+      "size": 14
+     },
+     {
+      "id": "speed",
+      "kind": "value",
+      "x": 780,
+      "y": 172,
+      "value": "@speed",
+      "drive": "\u0001pl-PL\u0002Przeno\u015bnik\u0001en-US\u0002Conveyor",
+      "decimals": 0,
+      "size": 16
+     }
+    ]
+   }
+  ]
+ }
+}

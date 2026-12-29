@@ -4,10 +4,11 @@
    * Row counts follow Memory allocation; values come from the reactive snapshot
    * (compact UI image covers the first COMPACT_* cells — see backend memory.rs).
    */
+  import { t } from "../../shared/i18n/index.svelte";
   import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import type { MemArea, PlcSymbol } from "../../shared/lib/types";
-  import { collectProgramUsage } from "../ladder/lib/addressUsage";
+  import type { MemArea, PlcSymbol } from "../../shared/types";
+  import { collectProgramUsage } from "../../shared/ladder/address/addressUsage";
 
   /** Cap rows per section so the page stays usable (scroll within allocation). */
   const MAX_SHOW_BITS = 64;
@@ -59,10 +60,10 @@
   }
 
   function rangeNote(prefix: string, allocated: number, shown: number): string {
-    if (allocated < 1) return "none allocated";
+    if (allocated < 1) return t("none allocated");
     const last = Math.max(0, allocated - 1);
     if (shown < allocated) {
-      return `${prefix}0–${prefix}${last} allocated · showing 0–${shown - 1}`;
+      return t("{0}0–{1}{2} allocated · showing 0–{3}", prefix, prefix, last, shown - 1);
     }
     return `${prefix}0–${prefix}${last}`;
   }
@@ -75,19 +76,18 @@
     usedShown: number,
   ): string {
     if (!onlyUsed) return rangeNote(prefix, allocated, normalShown);
-    if (allocated < 1) return "none allocated";
-    return `used in program: ${usedShown} of ${allocated} allocated`;
+    if (allocated < 1) return t("none allocated");
+    return t("used in program: {0} of {1} allocated", usedShown, allocated);
   }
 </script>
 
 <div class="mem-view">
   <div class="tia-page-header">
     <div>
-      <h1>Process image</h1>
+      <h1>{t("Process image")}</h1>
       <p>
-        Live I / Q / M / R / MR. Ranges follow <strong>Memory allocation</strong>. M and MR appear on
-        Modbus only via an explicit Translation Matrix rule (never identity fallback). Use
-        <strong>Only used in program</strong> to hide addresses not referenced by any ladder network.
+        {t("Live I / Q / M / R / MR. Ranges follow")} <strong>{t("Memory allocation")}</strong>{t(". M and MR appear on Modbus only via an explicit Translation Matrix rule (never identity fallback). Use")}
+        <strong>{t("Only used in program")}</strong> {t("to hide addresses not referenced by any ladder network.")}
       </p>
     </div>
     <div class="tia-actions">
@@ -96,30 +96,30 @@
         class="tia-btn"
         class:active={onlyUsed}
         aria-pressed={onlyUsed}
-        title="Pokaż tylko adresy użyte w programie drabinkowym"
+        title={t("Pokaż tylko adresy użyte w programie drabinkowym")}
         onclick={() => (onlyUsed = !onlyUsed)}
       >
-        {onlyUsed ? "Show all allocated" : "Only used in program"}
+        {onlyUsed ? t("Show all allocated") : t("Only used in program")}
       </button>
-      <button type="button" class="tia-btn" onclick={() => plc.setView("alloc")}>Memory allocation</button>
-      <button type="button" class="tia-btn" onclick={() => plc.setView("tags")}>PLC tags</button>
-      <button type="button" class="tia-btn" onclick={() => plc.resetMemory()}>Reset I/O</button>
+      <button type="button" class="tia-btn" onclick={() => plc.setView("alloc")}>{t("Memory allocation")}</button>
+      <button type="button" class="tia-btn" onclick={() => plc.setView("tags")}>{t("PLC tags")}</button>
+      <button type="button" class="tia-btn" onclick={() => plc.resetMemory()}>{t("Reset I/O")}</button>
     </div>
   </div>
 
   <div class="mem-body">
     <section>
       <div class="sec-title">
-        Inputs I <span>({sectionNote("I", plc.memoryConfig.inputs, normalCount(plc.memoryConfig.inputs, plc.memory.discrete_inputs?.length ?? 0, MAX_SHOW_BITS), inputs.length)} · click = force)</span>
+        {t("Inputs I")} <span>{t("({0} · click = force)", sectionNote("I", plc.memoryConfig.inputs, normalCount(plc.memoryConfig.inputs, plc.memory.discrete_inputs?.length ?? 0, MAX_SHOW_BITS), inputs.length))}</span>
       </div>
       <div class="tia-table-wrap">
         <table class="tia-table">
           <thead>
             <tr>
-              <th class="c-addr">Address</th>
-              <th class="c-name">Name</th>
-              <th class="c-val">Value</th>
-              <th>Comment</th>
+              <th class="c-addr">{t("Address")}</th>
+              <th class="c-name">{t("Name")}</th>
+              <th class="c-val">{t("Value")}</th>
+              <th>{t("Comment")}</th>
             </tr>
           </thead>
           <tbody>
@@ -134,7 +134,7 @@
                     class="bit"
                     class:on={plc.memory.discrete_inputs?.[i]}
                     onclick={() => plc.toggleDiscrete(i)}
-                    title="Click to force"
+                    title={t("Click to force")}
                   >
                     {plc.memory.discrete_inputs?.[i] ? "1" : "0"}
                   </button>
@@ -143,7 +143,7 @@
               </tr>
             {/each}
             {#if onlyUsed && inputs.length === 0}
-              <tr><td colspan="4" class="empty-row">No inputs used in the program.</td></tr>
+              <tr><td colspan="4" class="empty-row">{t("No inputs used in the program.")}</td></tr>
             {/if}
           </tbody>
         </table>
@@ -152,16 +152,16 @@
 
     <section>
       <div class="sec-title">
-        Outputs Q <span>({sectionNote("Q", plc.memoryConfig.outputs, normalCount(plc.memoryConfig.outputs, plc.memory.coils?.length ?? 0, MAX_SHOW_BITS), outputs.length)}{qForce ? " · click = force" : ""})</span>
+        {t("Outputs Q")} <span>({sectionNote("Q", plc.memoryConfig.outputs, normalCount(plc.memoryConfig.outputs, plc.memory.coils?.length ?? 0, MAX_SHOW_BITS), outputs.length)}{qForce ? t(" · click = force") : ""})</span>
       </div>
       <div class="tia-table-wrap">
         <table class="tia-table">
           <thead>
             <tr>
-              <th class="c-addr">Address</th>
-              <th class="c-name">Name</th>
-              <th class="c-val">Value</th>
-              <th>Comment</th>
+              <th class="c-addr">{t("Address")}</th>
+              <th class="c-name">{t("Name")}</th>
+              <th class="c-val">{t("Value")}</th>
+              <th>{t("Comment")}</th>
             </tr>
           </thead>
           <tbody>
@@ -177,7 +177,7 @@
                       class="bit"
                       class:on={plc.memory.coils?.[i]}
                       onclick={() => plc.toggleCoil(i)}
-                      title="Click to force"
+                      title={t("Click to force")}
                       aria-label="Q{i}"
                       aria-pressed={plc.memory.coils?.[i] ?? false}
                     >
@@ -193,7 +193,7 @@
               </tr>
             {/each}
             {#if onlyUsed && outputs.length === 0}
-              <tr><td colspan="4" class="empty-row">No outputs used in the program.</td></tr>
+              <tr><td colspan="4" class="empty-row">{t("No outputs used in the program.")}</td></tr>
             {/if}
           </tbody>
         </table>
@@ -202,16 +202,16 @@
 
     <section>
       <div class="sec-title">
-        Markers M <span>({sectionNote("M", plc.memoryConfig.markers, normalCount(plc.memoryConfig.markers, plc.memory.memory_bits?.length ?? 0, MAX_SHOW_BITS), markers.length)} · click = force)</span>
+        {t("Markers M")} <span>{t("({0} · click = force)", sectionNote("M", plc.memoryConfig.markers, normalCount(plc.memoryConfig.markers, plc.memory.memory_bits?.length ?? 0, MAX_SHOW_BITS), markers.length))}</span>
       </div>
       <div class="tia-table-wrap">
         <table class="tia-table">
           <thead>
             <tr>
-              <th class="c-addr">Address</th>
-              <th class="c-name">Name</th>
-              <th class="c-val">Value</th>
-              <th>Comment</th>
+              <th class="c-addr">{t("Address")}</th>
+              <th class="c-name">{t("Name")}</th>
+              <th class="c-val">{t("Value")}</th>
+              <th>{t("Comment")}</th>
             </tr>
           </thead>
           <tbody>
@@ -226,7 +226,7 @@
                     class="bit"
                     class:on={plc.memory.memory_bits?.[i]}
                     onclick={() => plc.toggleMemoryBit(i)}
-                    title="Click to force"
+                    title={t("Click to force")}
                   >
                     {plc.memory.memory_bits?.[i] ? "1" : "0"}
                   </button>
@@ -235,7 +235,7 @@
               </tr>
             {/each}
             {#if onlyUsed && markers.length === 0}
-              <tr><td colspan="4" class="empty-row">No markers used in the program.</td></tr>
+              <tr><td colspan="4" class="empty-row">{t("No markers used in the program.")}</td></tr>
             {/if}
           </tbody>
         </table>
@@ -244,16 +244,16 @@
 
     <section>
       <div class="sec-title">
-        Holding R <span>({sectionNote("R", plc.memoryConfig.data16, normalCount(plc.memoryConfig.data16, plc.memory.holding_registers?.length ?? 0, MAX_SHOW_WORDS), registers.length)} · edit value)</span>
+        {t("Holding R")} <span>{t("({0} · edit value)", sectionNote("R", plc.memoryConfig.data16, normalCount(plc.memoryConfig.data16, plc.memory.holding_registers?.length ?? 0, MAX_SHOW_WORDS), registers.length))}</span>
       </div>
       <div class="tia-table-wrap">
         <table class="tia-table">
           <thead>
             <tr>
-              <th class="c-addr">Address</th>
-              <th class="c-name">Name</th>
-              <th class="c-val">Value</th>
-              <th>Comment</th>
+              <th class="c-addr">{t("Address")}</th>
+              <th class="c-name">{t("Name")}</th>
+              <th class="c-val">{t("Value")}</th>
+              <th>{t("Comment")}</th>
             </tr>
           </thead>
           <tbody>
@@ -275,41 +275,41 @@
               </tr>
             {/each}
             {#if onlyUsed && registers.length === 0}
-              <tr><td colspan="4" class="empty-row">No holding registers used in the program.</td></tr>
+              <tr><td colspan="4" class="empty-row">{t("No holding registers used in the program.")}</td></tr>
             {/if}
           </tbody>
         </table>
       </div>
       <p class="bank-note">
-        Engine banks (not in this table head): timer ET/Q at R2048+, counter CV/Q at R3072+.
+        {t("Engine banks (not in this table head): timer ET/Q at R2048+, counter CV/Q at R3072+.")}
       </p>
     </section>
 
     <section>
       <div class="sec-title">
-        Internal MR <span>({sectionNote("MR", plc.memoryConfig.internal16, normalCount(plc.memoryConfig.internal16, plc.memory.memory_words?.length ?? 0, MAX_SHOW_WORDS), internalRegs.length)} · edit value)</span>
+        {t("Internal MR")} <span>{t("({0} · edit value)", sectionNote("MR", plc.memoryConfig.internal16, normalCount(plc.memoryConfig.internal16, plc.memory.memory_words?.length ?? 0, MAX_SHOW_WORDS), internalRegs.length))}</span>
       </div>
       <div class="tia-table-wrap">
         <table class="tia-table">
           <thead>
             <tr>
-              <th class="c-addr">Address</th>
-              <th class="c-name">Name</th>
-              <th class="c-val">Value</th>
-              <th>Comment</th>
+              <th class="c-addr">{t("Address")}</th>
+              <th class="c-name">{t("Name")}</th>
+              <th class="c-val">{t("Value")}</th>
+              <th>{t("Comment")}</th>
             </tr>
           </thead>
           <tbody>
             {#each internalRegs as i (i)}
               {@const sym = symbolFor("memory_word", i)}
               <tr>
-                <td class="c-addr mono">MR{i}</td>
+                <td class="c-addr mono">{t("MR{0}", i)}</td>
                 <td class="c-name">{sym?.name ?? ""}</td>
                 <td class="c-val">
                   <NumberInput
                     class="reg-input"
                     max={65535}
-                    label="MR{i}"
+                    label={t("MR{0}", i)}
                     value={plc.memory.memory_words?.[i] ?? 0}
                     onchange={(n) => void plc.setMemoryWord(i, n)}
                   />
@@ -318,7 +318,7 @@
               </tr>
             {/each}
             {#if onlyUsed && internalRegs.length === 0}
-              <tr><td colspan="4" class="empty-row">No internal registers used in the program.</td></tr>
+              <tr><td colspan="4" class="empty-row">{t("No internal registers used in the program.")}</td></tr>
             {/if}
           </tbody>
         </table>

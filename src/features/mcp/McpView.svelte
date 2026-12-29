@@ -3,16 +3,18 @@
    * MCP server for AI clients: start and stop, clients with their tokens, files
    * for the client, a test of the connection and the latest calls.
    */
+  import { localeTag, t } from "../../shared/i18n/index.svelte";
   import NumberInput from "../../shared/components/NumberInput.svelte";
   import { onlyAllowed } from "../../shared/lib/onlyAllowed";
   import { CLIENT_NAME_RULE } from "../../shared/lib/typingRules";
   import { plc } from "../../shared/stores/plc.svelte";
   import { mcp } from "../../shared/stores/mcp.svelte";
-  import type { McpCheck, McpClient, McpRole } from "../../shared/lib/types";
+  import type { McpCheck, McpClient, McpRole } from "../../shared/types";
   import ProposalPanel from "./ProposalPanel.svelte";
   import { copyToClipboard } from "../../shared/lib/copyToClipboard";
   import { downloadText } from "../../shared/lib/downloadText";
-  import { CLAUDE_REMOVE, claudeCommand, instruction, mcpJson, scopeText, type ClientAccess } from "./clientFiles";
+  import { CLAUDE_REMOVE, claudeCommand, mcpJson, scopeText, type ClientAccess } from "./clientFiles";
+  import { instruction } from "./instruction";
 
   const status = $derived(mcp.status);
   const locked = $derived(mcp.busy || !status || status.read_only);
@@ -58,46 +60,45 @@
 
   async function copy(what: string, text: string) {
     copied = (await copyToClipboard(text)) ? what : "";
-    if (!copied) mcp.error = "Nie udało się skopiować do schowka";
+    if (!copied) mcp.error = t("Nie udało się skopiować do schowka");
   }
 
   const saveInstruction = (a: ClientAccess) =>
     downloadText(`plc-sim-mcp-${a.id}-instrukcja.md`, instruction(a));
 
   const CHECKS: Record<McpCheck["id"], { label: string; help: string }> = {
-    clients: { label: "Ważni klienci", help: "Dodaj klienta albo odnów dostęp po terminie." },
-    tags: { label: "Tagi do odczytu", help: "Dodaj tagi w widoku PLC tags." },
-    engine: { label: "Symulacja", help: "Kliknij ▶ RUN, żeby wartości były aktualne." },
-    server: { label: "Serwer nasłuchuje", help: "Kliknij „Uruchom serwer”." },
-    door: { label: "Odmowa bez tokenu", help: "Pod tym portem może działać inny program." },
-    login: { label: "Logowanie tokenem", help: "Token nie pasuje do klienta." },
-    tools: { label: "Lista narzędzi", help: "" },
-    read: { label: "Odczyt stanu", help: "" },
+    clients: { label: t("Ważni klienci"), help: t("Dodaj klienta albo odnów dostęp po terminie.") },
+    tags: { label: t("Tagi do odczytu"), help: t("Dodaj tagi w widoku PLC tags.") },
+    engine: { label: t("Symulacja"), help: t("Kliknij ▶ RUN, żeby wartości były aktualne.") },
+    server: { label: t("Serwer nasłuchuje"), help: t("Kliknij „Uruchom serwer”.") },
+    door: { label: t("Odmowa bez tokenu"), help: t("Pod tym portem może działać inny program.") },
+    login: { label: t("Logowanie tokenem"), help: t("Token nie pasuje do klienta.") },
+    tools: { label: t("Lista narzędzi"), help: "" },
+    read: { label: t("Odczyt stanu"), help: "" },
   };
   const STATES: Record<McpCheck["state"], { label: string; badge: string }> = {
     ok: { label: "OK", badge: "run" },
-    warn: { label: "UWAGA", badge: "warn" },
-    fail: { label: "BŁĄD", badge: "fault" },
-    skipped: { label: "POMINIĘTO", badge: "" },
+    warn: { label: t("UWAGA"), badge: "warn" },
+    fail: { label: t("BŁĄD"), badge: "fault" },
+    skipped: { label: t("POMINIĘTO"), badge: "" },
   };
   const DECIDED = {
     pending: "czeka",
-    applying: "w trakcie wgrywania",
+    applying: t("w trakcie wgrywania"),
     applied: "zastosowana",
     rejected: "odrzucona",
-    superseded: "zastąpiona nowszą",
+    superseded: t("zastąpiona nowszą"),
   };
   const decided = $derived(mcp.proposals.filter((p) => !mcp.waiting.includes(p)));
-  const time = (iso: string) => new Date(iso).toLocaleTimeString();
+  const time = (iso: string) => new Date(iso).toLocaleTimeString(localeTag());
 </script>
 
 <div class="lad-paper">
   <div class="tia-page-header">
     <div>
-      <h1>MCP (AI) — Claude i inne klienty</h1>
+      <h1>{t("MCP (AI) — Claude i inne klienty")}</h1>
       <p>
-        Z dostępem „Programowanie” AI czyta cały projekt i pisze programy oraz mapy Modbus, które czekają tu na Twoją
-        zgodę. Dopiero „Pełny dostęp” pozwala mu sterować symulacją. Serwer jest dostępny wyłącznie z tego komputera.
+        {t("Z dostępem „Programowanie” AI czyta cały projekt i pisze programy oraz mapy Modbus, które czekają tu na Twoją zgodę. Dopiero „Pełny dostęp” pozwala mu sterować symulacją. Serwer jest dostępny wyłącznie z tego komputera.")}
       </p>
     </div>
   </div>
@@ -115,22 +116,22 @@
     {#if plc.projectBefore}
       <p class="mcp-row">
         <button type="button" class="tia-btn" disabled={plc.applying} onclick={() => plc.restoreProject()}
-          >↩ Przywróć projekt sprzed ostatniej propozycji</button
+          >{t("↩ Przywróć projekt sprzed ostatniej propozycji")}</button
         >
-        <span class="mcp-note">Program, tagi i mapa Modbus. Wartości w pamięci nie wracają.</span>
+        <span class="mcp-note">{t("Program, tagi i mapa Modbus. Wartości w pamięci nie wracają.")}</span>
       </p>
     {/if}
 
     <section class="mcp-card">
-      <h3>1. Serwer</h3>
+      <h3>{t("1. Serwer")}</h3>
       {#if status}
         <div class="mcp-row">
           <label>
-            Port
+            {t("Port")}
             <NumberInput
               min={1}
               max={65535}
-              label="Port"
+              label={t("Port")}
               style="width:80px"
               disabled={locked}
               value={port ?? status.port}
@@ -143,20 +144,20 @@
             disabled={locked || port === null || port === status.port}
             onclick={async () => {
               if (port !== null && (await mcp.setPort(port))) port = null;
-            }}>Zmień port</button
+            }}>{t("Zmień port")}</button
           >
           {#if status.running}
-            <span class="tia-badge run">DZIAŁA :{status.port}</span>
+            <span class="tia-badge run">{t("DZIAŁA :{0}", status.port)}</span>
             <button type="button" class="tia-btn tia-btn-stop" disabled={mcp.busy} onclick={mcp.stop}
-              >Zatrzymaj serwer</button
+              >{t("Zatrzymaj serwer")}</button
             >
           {:else}
-            <span class="tia-badge stop">WYŁĄCZONY</span>
+            <span class="tia-badge stop">{t("WYŁĄCZONY")}</span>
             <button
               type="button"
               class="tia-btn tia-btn-run"
               disabled={mcp.busy || status.clients.length === 0}
-              onclick={mcp.start}>Uruchom serwer</button
+              onclick={mcp.start}>{t("Uruchom serwer")}</button
             >
           {/if}
           <code>{status.url}</code>
@@ -166,53 +167,50 @@
         {/if}
         <p class="mcp-note">
           {#if status.read_only}
-            Konfiguracja pochodzi z pliku {status.config_path} (PLC_INDUSTRIAL_MCP_CONFIG), więc tutaj
-            można ją tylko obejrzeć.
+            {t("Konfiguracja pochodzi z pliku {0} (PLC_INDUSTRIAL_MCP_CONFIG), więc tutaj można ją tylko obejrzeć.", status.config_path)}
           {:else if status.clients.length === 0}
-            Najpierw dodaj klienta w punkcie 2.
+            {t("Najpierw dodaj klienta w punkcie 2.")}
           {:else}
-            Po każdym starcie aplikacji serwer jest wyłączony. Zmiana portu wymaga zmiany adresu także
-            w kliencie.
+            {t("Po każdym starcie aplikacji serwer jest wyłączony. Zmiana portu wymaga zmiany adresu także w kliencie.")}
           {/if}
         </p>
       {:else}
-        <p class="mcp-note">Stan serwera jest dostępny tylko w aplikacji desktopowej.</p>
+        <p class="mcp-note">{t("Stan serwera jest dostępny tylko w aplikacji desktopowej.")}</p>
       {/if}
     </section>
 
     <section class="mcp-card">
-      <h3>2. Klienci</h3>
+      <h3>{t("2. Klienci")}</h3>
       {#if created}
         <div class="mcp-token" role="status">
-          <strong>Klient „{created.id}” jest gotowy.</strong> Token pokazuje się tylko teraz. Pobierz instrukcję
-          albo skopiuj polecenie, zanim zamkniesz ten panel.
+          <strong>{t("Klient „{0}” jest gotowy.", created.id)}</strong> {t("Token pokazuje się tylko teraz. Pobierz instrukcję albo skopiuj polecenie, zanim zamkniesz ten panel.")}
           <div class="mcp-row">
             <button type="button" class="tia-btn tia-btn-primary" onclick={() => saveInstruction(created)}
-              >⬇ Pobierz instrukcję (Claude, Codex)</button
+              >{t("⬇ Pobierz instrukcję (Claude, Codex)")}</button
             >
             <button
               type="button"
               class="tia-btn"
               onclick={() => downloadText("plc-sim.mcp.json", mcpJson(created))}
-              >⬇ Pobierz plik .mcp.json</button
+              >{t("⬇ Pobierz plik .mcp.json")}</button
             >
             <button
               type="button"
               class="tia-btn"
               onclick={() => copy("command", claudeCommand(created))}
-              >{copied === "command" ? "✓ Skopiowano" : "Kopiuj polecenie dla Claude Code"}</button
+              >{copied === "command" ? t("✓ Skopiowano") : t("Kopiuj polecenie dla Claude Code")}</button
             >
             <button
               type="button"
               class="tia-btn"
               onclick={() => copy("token", created.token ?? "")}
-              >{copied === "token" ? "✓ Skopiowano" : "Kopiuj token"}</button
+              >{copied === "token" ? t("✓ Skopiowano") : t("Kopiuj token")}</button
             >
-            <button type="button" class="tia-btn" onclick={() => (mcp.created = null)}>Zamknij</button>
+            <button type="button" class="tia-btn" onclick={() => (mcp.created = null)}>{t("Zamknij")}</button>
           </div>
           <code class="mcp-command">{claudeCommand(created)}</code>
           <span class="mcp-note">
-            Jeśli plc-sim jest już w Claude Code, najpierw wykonaj:
+            {t("Jeśli plc-sim jest już w Claude Code, najpierw wykonaj:")}
             <code>{CLAUDE_REMOVE}</code>
           </span>
         </div>
@@ -221,7 +219,7 @@
       {#if status && status.clients.length > 0}
         <table class="tia-table">
           <thead>
-            <tr><th>Nazwa</th><th>Dostęp</th><th>Ważny do</th><th style="width:290px"></th></tr>
+            <tr><th>{t("Nazwa")}</th><th>{t("Dostęp")}</th><th>{t("Ważny do")}</th><th style="width:290px"></th></tr>
           </thead>
           <tbody>
             {#each status.clients as client (client.id)}
@@ -230,18 +228,18 @@
                 <td title={client.tags.join(", ")}>{scopeText(client)}</td>
                 <td>
                   {client.expires_at.slice(0, 10)}
-                  {#if client.expired}<span class="tia-badge fault">PO TERMINIE</span>{/if}
+                  {#if client.expired}<span class="tia-badge fault">{t("PO TERMINIE")}</span>{/if}
                 </td>
                 <td>
                   <div class="mcp-row">
                     <button
                       type="button"
                       class="tia-btn"
-                      title="Bez tokenu, jeśli jego panel jest już zamknięty"
+                      title={t("Bez tokenu, jeśli jego panel jest już zamknięty")}
                       onclick={() =>
                         saveInstruction(
                           access(client, mcp.created?.id === client.id ? mcp.created.token : null),
-                        )}>⬇ Instrukcja</button
+                        )}>{t("⬇ Instrukcja")}</button
                     >
                     {#if removing === client.id}
                       <button
@@ -251,15 +249,15 @@
                         onclick={async () => {
                           removing = null;
                           await mcp.remove(client.id);
-                        }}>Usuń dostęp</button
+                        }}>{t("Usuń dostęp")}</button
                       >
-                      <button type="button" class="tia-btn" onclick={() => (removing = null)}>Anuluj</button>
+                      <button type="button" class="tia-btn" onclick={() => (removing = null)}>{t("Anuluj")}</button>
                     {:else}
                       <button
                         type="button"
                         class="tia-btn"
                         disabled={locked}
-                        onclick={() => (removing = client.id)}>Usuń</button
+                        onclick={() => (removing = client.id)}>{t("Usuń")}</button
                       >
                     {/if}
                   </div>
@@ -279,51 +277,48 @@
         >
           <div class="mcp-row">
             <label>
-              Nazwa
-              <input bind:value={name} use:onlyAllowed={CLIENT_NAME_RULE} maxlength="32" placeholder="np. claude" style="width:130px" />
+              {t("Nazwa")}
+              <input bind:value={name} use:onlyAllowed={CLIENT_NAME_RULE} maxlength="32" placeholder={t("np. claude")} style="width:130px" />
             </label>
             <label>
-              Dostęp
+              {t("Dostęp")}
               <select bind:value={role}>
-                <option value="engineer">Programowanie (za Twoją zgodą)</option>
-                <option value="operator">Pełny dostęp: także sterowanie symulacją</option>
-                <option value="viewer">Odczyt tagów</option>
-                <option value="health">Tylko stan symulatora</option>
+                <option value="engineer">{t("Programowanie (za Twoją zgodą)")}</option>
+                <option value="operator">{t("Pełny dostęp: także sterowanie symulacją")}</option>
+                <option value="viewer">{t("Odczyt tagów")}</option>
+                <option value="health">{t("Tylko stan symulatora")}</option>
               </select>
             </label>
             {#if role === "viewer"}
               <label>
-                Tagi
+                {t("Tagi")}
                 <select
                   value={allTags ? "all" : "some"}
                   onchange={(e) => (allTags = e.currentTarget.value === "all")}
                 >
-                  <option value="all">Wszystkie</option>
-                  <option value="some">Wybrane</option>
+                  <option value="all">{t("Wszystkie")}</option>
+                  <option value="some">{t("Wybrane")}</option>
                 </select>
               </label>
             {/if}
             <label>
-              Ważność
+              {t("Ważność")}
               <select bind:value={days}>
-                <option value={1}>1 dzień</option>
-                <option value={30}>30 dni</option>
-                <option value={90}>90 dni</option>
-                <option value={365}>1 rok</option>
+                <option value={1}>{t("1 dzień")}</option>
+                <option value={30}>{t("30 dni")}</option>
+                <option value={90}>{t("90 dni")}</option>
+                <option value={365}>{t("1 rok")}</option>
               </select>
             </label>
-            <button type="submit" class="tia-btn tia-btn-primary" disabled={!canAdd}>+ Dodaj klienta</button>
+            <button type="submit" class="tia-btn tia-btn-primary" disabled={!canAdd}>{t("+ Dodaj klienta")}</button>
           </div>
           {#if role === "engineer"}
             <p class="mcp-note">
-              Klient widzi cały projekt, także zaimportowany z TIA Portal, i sprawdza program na osobnej kopii. Może
-              proponować program, tagi, wartości początkowe i mapę Modbus. Niczego nie wgra bez kliknięcia „Zastosuj”.
+              {t("Klient widzi cały projekt, także zaimportowany z TIA Portal, i sprawdza program na osobnej kopii. Może proponować program, tagi, wartości początkowe i mapę Modbus. Niczego nie wgra bez kliknięcia „Zastosuj”.")}
             </p>
           {:else if role === "operator"}
             <p class="mcp-note mcp-bad">
-              Klient robi to samo co przy programowaniu, a do tego bez pytania uruchamia i zatrzymuje symulację, zapisuje i
-              wymusza wartości oraz zmienia wartości startowe w projekcie S7. Każda zmiana trafia do dziennika audytu.
-              Nie sięga do prawdziwego sterownika, nie zmienia projektu w TIA Portal i nie włącza zapisu Modbus.
+              {t("Klient robi to samo co przy programowaniu, a do tego bez pytania uruchamia i zatrzymuje symulację, zapisuje i wymusza wartości oraz zmienia wartości startowe w projekcie S7. Każda zmiana trafia do dziennika audytu. Nie sięga do prawdziwego sterownika, nie zmienia projektu w TIA Portal i nie włącza zapisu Modbus.")}
             </p>
           {/if}
           {#if role === "viewer" && !allTags}
@@ -334,29 +329,29 @@
                   {tag.name} <small>{tag.address_display}</small>
                 </label>
               {:else}
-                Brak tagów. Dodaj je w widoku PLC tags.
+                {t("Brak tagów. Dodaj je w widoku PLC tags.")}
               {/each}
             </div>
           {/if}
           {#if name && !nameOk}
-            <p class="mcp-bad">Nazwa: od 1 do 32 znaków, małe litery a-z, cyfry, „-” i „_”.</p>
+            <p class="mcp-bad">{t("Nazwa: od 1 do 32 znaków, małe litery a-z, cyfry, „-” i „_”.")}</p>
           {:else if nameTaken}
-            <p class="mcp-bad">Klient o tej nazwie już istnieje.</p>
+            <p class="mcp-bad">{t("Klient o tej nazwie już istnieje.")}</p>
           {/if}
         </form>
       {/if}
     </section>
 
     <section class="mcp-card">
-      <h3>3. Diagnostyka</h3>
+      <h3>{t("3. Diagnostyka")}</h3>
       <div class="mcp-row">
         <button type="button" class="tia-btn tia-btn-primary" disabled={mcp.busy || !status} onclick={() => mcp.test()}
-          >Testuj połączenie</button
+          >{t("Testuj połączenie")}</button
         >
         <span class="mcp-note">
           {created
-            ? `Test loguje się tokenem klienta „${created.id}”.`
-            : "Test z logowaniem działa, dopóki jest otwarty panel nowego klienta z tokenem."}
+            ? t("Test loguje się tokenem klienta „{0}”.", created.id)
+            : t("Test z logowaniem działa, dopóki jest otwarty panel nowego klienta z tokenem.")}
         </span>
       </div>
       {#if mcp.checks}
@@ -381,7 +376,7 @@
       {/if}
 
       {#if decided.length > 0}
-        <p class="mcp-note">Ostatnie propozycje w tej sesji:</p>
+        <p class="mcp-note">{t("Ostatnie propozycje w tej sesji:")}</p>
         <table class="tia-table">
           <tbody>
             {#each decided.slice(0, 10) as p (p.id)}
@@ -395,17 +390,17 @@
 
       {#if status?.running}
         <p class="mcp-note">
-          Od uruchomienia serwera: wywołania <strong>{status.calls}</strong>, odmowy
-          <strong>{status.refusals}</strong>. Odmowa BAD_TOKEN bez klienta może pochodzić z testu powyżej.
+          {t("Od uruchomienia serwera: wywołania")} <strong>{status.calls}</strong>{t(", odmowy")}
+          <strong>{status.refusals}</strong>{t(". Odmowa BAD_TOKEN bez klienta może pochodzić z testu powyżej.")}
         </p>
         {#if status.recent.length > 0}
           <table class="tia-table">
-            <thead><tr><th>Czas</th><th>Klient</th><th>Narzędzie</th><th>Wynik</th></tr></thead>
+            <thead><tr><th>{t("Czas")}</th><th>{t("Klient")}</th><th>{t("Narzędzie")}</th><th>{t("Wynik")}</th></tr></thead>
             <tbody>
               {#each status.recent.slice(0, 15) as call}
                 <tr>
                   <td>{time(call.at)}</td>
-                  <td>{call.client ?? "bez tokenu"}</td>
+                  <td>{call.client ?? t("bez tokenu")}</td>
                   <td><code>{call.target}</code></td>
                   <td>{call.outcome}</td>
                 </tr>

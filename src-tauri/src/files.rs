@@ -6,7 +6,8 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use crate::desktop::{self, safe_name};
+use crate::desktop::safe_name;
+use crate::storage;
 use crate::tia::service::TiaService;
 use crate::xlsx::Sheet;
 use base64::prelude::{Engine as _, BASE64_STANDARD};
@@ -23,6 +24,10 @@ const KEPT: usize = 12;
 const MAX_FILE: u64 = 256 * 1024 * 1024;
 /// The import from TIA Portal inside a project file: `{id, data}`.
 const IMPORT: &str = "tiaImport";
+/// GSD files of all languages and their bitmaps. An import can name anything else.
+const GSD_ENDINGS: [&str; 12] = [
+    "gsd", "gse", "gsg", "gsf", "gsi", "gsp", "gss", "xml", "gsdml", "bmp", "dib", "png",
+];
 /// Its name in the metadata of the main program.
 const MIRROR: &str = "tia:mirror";
 
@@ -64,6 +69,8 @@ pub enum Ask {
 pub struct Opened {
     pub path: PathBuf,
     pub json: String,
+    /// Why the import from TIA Portal in the file could not be used. It stays in the file.
+    pub import_problem: Option<String>,
 }
 
 /// The list, one change at a time.
@@ -76,7 +83,7 @@ fn text(e: impl std::fmt::Display) -> String {
 
 impl Files {
     fn read(folder: &Path) -> Vec<Recent> {
-        let content = desktop::load_with_recovery(folder, LIST);
+        let content = storage::load_with_recovery(folder, LIST);
         let content = content.ok().flatten().unwrap_or_default();
         serde_json::from_str(&content).unwrap_or_default()
     }
@@ -112,7 +119,7 @@ impl Files {
             r.kind != kind || seen <= KEPT
         });
         let content = serde_json::to_string_pretty(&list).unwrap_or_default();
-        if let Err(e) = desktop::save_atomic(folder, LIST, &content) {
+        if let Err(e) = storage::save_atomic(folder, LIST, &content) {
             tracing::warn!(error = %e, "the list of recent files was not saved");
         }
     }
@@ -122,7 +129,7 @@ impl Files {
         let mut list = Self::read(folder);
         list.retain(|r| r.path != path);
         let content = serde_json::to_string_pretty(&list).map_err(text)?;
-        desktop::save_atomic(folder, LIST, &content).map(drop)
+        storage::save_atomic(folder, LIST, &content).map(drop)
     }
 
     /// A path from the window counts only when it is on the list.
@@ -157,50 +164,76 @@ fn mirror_of(project: &Value) -> Option<String> {
     })
 }
 
-/// The project with its import from TIA Portal, so that the file has everything.
-fn pack(content: &str, tia: &TiaService) -> Result<(Value, String), String> {
+/// The project with its import from TIA Portal, so that the file has everything. An
+/// import that this computer cannot read is taken over from `old`, the file so far.
+fn pack(content: &str, tia: &TiaService, old: Option<&Path>) -> Result<(Value, String), String> {
     let mut project: Value = serde_json::from_str(content).map_err(text)?;
     if let Some(id) = mirror_of(&project) {
-        // Without its data the project is still worth saving.
-        if let (Ok(data), Some(fields)) = (tia.packed(&id), project.as_object_mut()) {
-            let data = BASE64_STANDARD.encode(data);
-            fields.insert(IMPORT.into(), json!({"id": id, "data": data}));
+        let import = match tia.packed(&id) {
+            Ok(data) => Some(json!({"id": id, "data": BASE64_STANDARD.encode(data)})),
+            // Without its data the project is still worth saving.
+            Err(_) => old.and_then(|path| import_in(path, &id)),
+        };
+        if let (Some(import), Some(fields)) = (import, project.as_object_mut()) {
+            fields.insert(IMPORT.into(), import);
         }
     }
     let content = serde_json::to_string(&project).map_err(text)?;
     Ok((project, content))
 }
 
+/// The import `id` as it stands in a project file.
+fn import_in(path: &Path, id: &str) -> Option<Value> {
+    let mut project: Value = serde_json::from_str(&read(path).ok()?).ok()?;
+    let import = project.as_object_mut()?.remove(IMPORT)?;
+    (field(&import, "id") == id).then_some(import)
+}
+
+/// What was taken out of a project file.
+struct Unpacked {
+    project: Value,
+    json: String,
+    /// Why the import from TIA Portal in the file could not be used.
+    problem: Option<String>,
+}
+
 /// Takes the import out of the file and keeps it where the application reads it.
-fn unpack(content: &str, tia: &TiaService) -> Result<(Value, String), String> {
+fn unpack(content: &str, tia: &TiaService) -> Result<Unpacked, String> {
     let mut project: Value = serde_json::from_str(content).map_err(text)?;
     let import = project.as_object_mut().and_then(|p| p.remove(IMPORT));
-    if let Some(import) = import {
+    let problem = import.and_then(|import| {
         let data = BASE64_STANDARD.decode(field(&import, "data"));
         let kept = data.map_err(text).and_then(|data| {
             tia.adopt(field(&import, "id"), &data)
                 .map_err(|e| e.message)
         });
-        if let Err(e) = kept {
-            tracing::warn!(error = %e, "the import from TIA Portal in this file was not read");
-        }
+        kept.err()
+    });
+    if let Some(e) = &problem {
+        tracing::warn!(error = %e, "the import from TIA Portal in this file was not read");
     }
-    let content = serde_json::to_string(&project).map_err(text)?;
-    Ok((project, content))
+    let json = serde_json::to_string(&project).map_err(text)?;
+    Ok(Unpacked {
+        project,
+        json,
+        problem,
+    })
 }
 
 fn write(path: &Path, content: &str) -> Result<(), String> {
-    let folder = path.parent().ok_or("the file has no folder")?;
-    let name = path.file_name().ok_or("the file has no name")?;
-    let mut part = name.to_os_string();
-    part.push(".part");
-    let part = folder.join(part);
-    // The old file stays until the new one is complete.
-    let done = std::fs::write(&part, content).and_then(|()| std::fs::rename(&part, path));
-    done.map_err(|e| {
-        let _ = std::fs::remove_file(&part);
-        format!("{}: {e}", path.display())
-    })
+    storage::replace(path, content.as_bytes(), true)
+}
+
+/// Tells about the backup when the file itself is damaged.
+fn damaged(path: &Path, error: &str) -> String {
+    let mut backup = path.as_os_str().to_os_string();
+    backup.push(".bak");
+    let backup = PathBuf::from(backup);
+    if backup.is_file() {
+        format!("{error}. {} is from the save before", backup.display())
+    } else {
+        error.to_string()
+    }
 }
 
 fn read(path: &Path) -> Result<String, String> {
@@ -290,11 +323,16 @@ pub async fn open<R: Runtime>(
             }
         }
     };
-    let (project, json) = unpack(&read(&path)?, tia)?;
+    let unpacked = unpack(&read(&path)?, tia).map_err(|e| damaged(&path, &e))?;
+    let project = unpacked.project;
     let files = app.state::<Files>();
     let (name, id) = (field(&project, "name"), field(&project, "id"));
     files.remember(&folder, &path, Kind::Project, name, id);
-    Ok(Some(Opened { path, json }))
+    Ok(Some(Opened {
+        path,
+        json: unpacked.json,
+        import_problem: unpacked.problem,
+    }))
 }
 
 /// Writes the project into its file. `None` when it has none and the user gave up, or
@@ -306,9 +344,10 @@ pub async fn save<R: Runtime>(
     ask: Ask,
 ) -> Result<Option<PathBuf>, String> {
     let folder = data_folder(app)?;
-    let (project, content) = pack(content, tia)?;
+    let known: Value = serde_json::from_str(content).map_err(text)?;
+    let known = app.state::<Files>().path_of(&folder, field(&known, "id"));
+    let (project, content) = pack(content, tia, known.as_deref())?;
     let (name, id) = (field(&project, "name"), field(&project, "id"));
-    let known = app.state::<Files>().path_of(&folder, id);
     let path = match (known, ask) {
         (Some(path), Ask::IfNew | Ask::Never) => path,
         (None, Ask::Never) => return Ok(None),
@@ -408,6 +447,11 @@ pub async fn save_gsd<R: Runtime>(
     for (name, content) in files {
         // Only the name of a file, whatever the import says.
         let name = Path::new(&name).file_name().ok_or("a file has no name")?;
+        let ending = Path::new(name).extension().and_then(|e| e.to_str());
+        if !ending.is_some_and(|e| GSD_ENDINGS.contains(&e.to_ascii_lowercase().as_str())) {
+            tracing::warn!(name = %name.to_string_lossy(), "not a GSD file, so it was not written");
+            continue;
+        }
         let path = folder.join(name);
         if !path.exists() {
             std::fs::write(&path, content).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -472,15 +516,21 @@ mod tests {
         let project = json!({"id": "p1", "name": "Moj", "programs": [
             {"kind": "main", "program": {"metadata": {MIRROR: id}}}
         ]});
-        let (_, content) = pack(&project.to_string(), &one).unwrap();
+        let (_, content) = pack(&project.to_string(), &one, None).unwrap();
         let file = here.join("Moj.plcproj");
         write(&file, &content).unwrap();
 
         let two = service(&there);
         assert!(two.mirror_index(&id).is_err());
-        let (value, json) = unpack(&read(&file).unwrap(), &two).unwrap();
-        assert_eq!(value, project);
-        assert!(!json.contains(IMPORT));
+        // Not known here yet: the file keeps its import even when it is saved.
+        let (_, again) = pack(&project.to_string(), &two, Some(&file)).unwrap();
+        assert_eq!(again, content);
+        let (_, without) = pack(&project.to_string(), &two, None).unwrap();
+        assert!(!without.contains(IMPORT));
+        let unpacked = unpack(&read(&file).unwrap(), &two).unwrap();
+        assert_eq!(unpacked.project, project);
+        assert_eq!(unpacked.problem, None);
+        assert!(!unpacked.json.contains(IMPORT));
         assert_eq!(two.mirror_index(&id).unwrap().name, "Linia");
 
         // Data that are not what their name says are not taken, but the project opens.
@@ -488,7 +538,9 @@ mod tests {
             &format!("\"id\":\"{id}\""),
             "\"id\":\"00000000000000000000000000000000\"",
         );
-        assert_eq!(unpack(&bad, &two).unwrap().0["name"], "Moj");
+        let unpacked = unpack(&bad, &two).unwrap();
+        assert_eq!(unpacked.project["name"], "Moj");
+        assert!(unpacked.problem.is_some());
         assert!(two
             .mirror_index("00000000000000000000000000000000")
             .is_err());

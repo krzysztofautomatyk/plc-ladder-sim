@@ -6,10 +6,11 @@
 
 <script lang="ts">
   /** A new block, or name, number and folder of one that is there: as in TIA Portal. */
+  import { t } from "../../shared/i18n/index.svelte";
   import { untrack } from "svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
   import Icon from "../../shared/components/Icon.svelte";
-  import { freeName, freeNumber } from "./blocks";
+  import { freeName, freeNumber } from "../../shared/project/siemensBlocks";
   import { siemens } from "./siemens.svelte";
 
   let { question, onClose }: { question: BlockQuestion; onClose: () => void } = $props();
@@ -30,8 +31,8 @@
     return freeNumber(kind === "DB" ? [1, ...taken] : taken);
   });
   const KINDS = [
-    { id: "FC", title: "Funkcja (FC)", text: "Program w LAD, wywoływany z OB1 albo z innego bloku.", icon: "layers" },
-    { id: "DB", title: "Blok danych (DB)", text: "Zmienne z wartością początkową, Retain i dostępem z HMI/OPC UA.", icon: "table" },
+    { id: "FC", title: t("Funkcja (FC)"), text: t("Program w LAD, wywoływany z OB1 albo z innego bloku."), icon: "layers" },
+    { id: "DB", title: t("Blok danych (DB)"), text: t("Zmienne z wartością początkową, Retain i dostępem z HMI/OPC UA."), icon: "table" },
   ] as const;
 
   async function submit() {
@@ -47,10 +48,10 @@
   }
 </script>
 
-<Dialog title={old ? `Właściwości: ${old.name} [${old.kind}${old.number}]` : "Dodaj nowy blok"} width={520} {onClose} onSubmit={submit}>
+<Dialog title={old ? t("Właściwości: {0} [{1}{2}]", old.name, old.kind, old.number) : t("Dodaj nowy blok")} width={520} {onClose} onSubmit={submit}>
   <div class="body">
     {#if !old}
-      <div class="kinds" role="radiogroup" aria-label="Rodzaj bloku">
+      <div class="kinds" role="radiogroup" aria-label={t("Rodzaj bloku")}>
         {#each KINDS as k (k.id)}
           <label class:chosen={kind === k.id}>
             <input type="radio" name="{uid}-kind" value={k.id} bind:group={kind} />
@@ -61,7 +62,7 @@
       </div>
     {/if}
     <label class="field">
-      Nazwa
+      {t("Nazwa")}
       <input
         data-autofocus
         value={name}
@@ -75,15 +76,15 @@
       />
     </label>
     <div class="field">
-      Numer
+      {t("Numer")}
       <span class="number">
-        <label><input type="radio" name="{uid}-number" checked={!manual} disabled={!!old} onchange={() => (manual = false)} /> automatyczny</label>
-        <label><input type="radio" name="{uid}-number" checked={manual} onchange={() => (manual = true)} /> ręczny</label>
+        <label><input type="radio" name="{uid}-number" checked={!manual} disabled={!!old} onchange={() => (manual = false)} /> {t("automatyczny")}</label>
+        <label><input type="radio" name="{uid}-number" checked={manual} onchange={() => (manual = true)} /> {t("ręczny")}</label>
         <span class="prefix">{kind}</span>
         <input
           class="digits"
           inputmode="numeric"
-          aria-label="Numer bloku"
+          aria-label={t("Numer bloku")}
           disabled={!manual}
           value={manual ? wanted : String(free)}
           oninput={(e) => {
@@ -95,17 +96,17 @@
       </span>
     </div>
     <label class="field">
-      Grupa
+      {t("Grupa")}
       <select bind:value={group}>
-        <option value="">Program blocks</option>
+        <option value="">{t("Program blocks")}</option>
         {#each siemens.groups as g (g)}<option value={g}>{g.replaceAll("/", " / ")}</option>{/each}
       </select>
     </label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </div>
   {#snippet footer()}
-    <button type="button" class="tia-btn" onclick={onClose}>Anuluj</button>
-    <button type="submit" class="tia-btn tia-btn-primary">{old ? "Zapisz" : "Dodaj"}</button>
+    <button type="button" class="tia-btn" onclick={onClose}>{t("Anuluj")}</button>
+    <button type="submit" class="tia-btn tia-btn-primary">{old ? t("Zapisz") : t("Dodaj")}</button>
   {/snippet}
 </Dialog>
 

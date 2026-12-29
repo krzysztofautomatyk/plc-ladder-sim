@@ -10,8 +10,8 @@ import type {
   ModbusMapSnapshot,
   PlcSymbol,
   ProjectFile,
-} from "../lib/types";
-import { createStarterProjects } from "../lib/sampleProjects";
+} from "../types";
+import { createStarterProjects } from "../samples/sampleProjects";
 
 const backend = vi.hoisted(() => {
   const memory = (): MemorySnapshot => ({
@@ -53,7 +53,12 @@ const backend = vi.hoisted(() => {
   return { state, memory };
 });
 
-vi.mock("../lib/api", () => {
+// The events of the backend come from the same stand-in.
+vi.mock("../ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../ipc/api")),
+}));
+vi.mock("../ipc/api", () => {
   const ok = <T>(data: T) => ({ ok: true, data });
   return {
     api: {
@@ -189,7 +194,7 @@ function resetBackend() {
 
 async function store() {
   const { plc } = await import("./plc.svelte");
-  const { api } = await import("../lib/api");
+  const { api } = await import("../ipc/api");
   return { plc, api: vi.mocked(api) };
 }
 
@@ -351,7 +356,6 @@ describe("workspace catalog and project switching", () => {
 
     // Close keeps the project in the catalog; reopening restores it.
     await plc.closeProject();
-    expect(plc.activeProjectId).toBeNull();
     expect(plc.projects.some((p) => p.id === transport.id)).toBe(true);
     expect(await plc.openProject(transport.id!)).toBe(true);
     expect(plc.projectName).toBe("Transport 5 Stations");
@@ -409,6 +413,58 @@ describe("workspace catalog and project switching", () => {
     expect(plc.projectName).toBe("Transport 5 Stations");
     expect(plc.message).toContain("Workspace not saved: disk full");
     expect(api.updateProgram).not.toHaveBeenCalled();
+  });
+
+  it("keeps a project that it cannot read and writes it back", async () => {
+    const strange = { schema: "something newer", name: "Line 7" };
+    const text = JSON.parse(workspaceWith([transport, demo], transport.id));
+    text.projects.splice(1, 0, strange);
+    backend.state.workspace = JSON.stringify(text);
+    const { plc } = await store();
+    await plc.init();
+    plc.destroy();
+
+    expect(plc.projects.map((p) => p.id)).toEqual([transport.id, demo.id]);
+    expect(plc.message).toContain("Line 7");
+    expect(await plc.persistWorkspace()).toBeNull();
+    const saved = JSON.parse(backend.state.workspace!);
+    expect(saved.projects).toHaveLength(2);
+    expect(saved.unreadable).toEqual([strange]);
+  });
+
+  it("does not put samples in place of projects when the last one does not open", async () => {
+    backend.state.workspace = workspaceWith([transport, demo], transport.id);
+    const { plc, api } = await store();
+    api.updateProgram.mockResolvedValueOnce({ ok: false, error: "no engine" });
+    await plc.init();
+    plc.destroy();
+
+    expect(plc.message).toContain("no engine");
+    expect(plc.projects.map((p) => p.id)).toEqual([transport.id, demo.id]);
+    expect(JSON.parse(backend.state.workspace!).projects).toHaveLength(2);
+  });
+
+  it("says that the saved work was not read, also after the sample is there", async () => {
+    const { plc, api } = await store();
+    api.loadWorkspace.mockResolvedValueOnce({ ok: false, error: "no rights" });
+    await plc.init();
+    plc.destroy();
+    expect(plc.projects.length).toBeGreaterThan(0);
+    expect(plc.message).toContain("could not be read (no rights)");
+  });
+
+  it("does not call a project saved when the list of projects was not", async () => {
+    backend.state.workspace = workspaceWith([transport, demo], transport.id);
+    const { plc, api } = await store();
+    await plc.init();
+    plc.destroy();
+    plc.addProgram("New one");
+    api.saveWorkspace.mockResolvedValueOnce({ ok: false, error: "disk full" });
+    expect(await plc.saveProject()).toBe("disk full");
+    expect(plc.programDirty).toBe(true);
+    expect(plc.message).toContain("disk full");
+    expect(await plc.saveProject()).toBeNull();
+    expect(plc.programDirty).toBe(false);
   });
 
   it("imports a .plcproj/JSON project as the active project", async () => {

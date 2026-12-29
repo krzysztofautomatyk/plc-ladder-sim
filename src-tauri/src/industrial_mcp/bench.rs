@@ -38,6 +38,10 @@ impl ScanEvents for Recorder {
     }
     fn memory(&self, _: &MemorySnapshot) {}
     fn fault(&self, _: &ScanTickEvent) {}
+    /// It measures the time between scans, so it needs them all.
+    fn every_scan(&self) -> bool {
+        true
+    }
 }
 
 /// Reads commands from standard input: `reset` starts a new measurement, `report`

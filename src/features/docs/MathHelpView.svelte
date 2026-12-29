@@ -1,15 +1,16 @@
 <script lang="ts">
+  import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
 </script>
 
 <div class="lad-paper">
   <div class="tia-page-header">
     <div>
-      <h1>Mathematical operations</h1>
-      <p>IEC-style blocks available in the ladder palette (drag into a network).</p>
+      <h1>{t("Mathematical operations")}</h1>
+      <p>{t("IEC-style blocks available in the ladder palette (drag into a network).")}</p>
     </div>
     <button type="button" class="tia-btn tia-btn-primary" onclick={() => plc.setView("ladder")}
-      >Open ladder editor</button
+      >{t("Open ladder editor")}</button
     >
   </div>
 
@@ -17,55 +18,54 @@
     <table class="tia-table">
       <thead>
         <tr>
-          <th>Block</th>
-          <th>Operation</th>
-          <th>Operands</th>
-          <th>Notes</th>
+          <th>{t("Block")}</th>
+          <th>{t("Operation")}</th>
+          <th>{t("Operands")}</th>
+          <th>{t("Notes")}</th>
         </tr>
       </thead>
       <tbody>
         <tr>
-          <td><strong>ADD</strong></td>
-          <td>dest = a + b</td>
-          <td>R / MR / IW words</td>
-          <td>Overflow → PLC FAULT/STOP</td>
+          <td><strong>{t("ADD")}</strong></td>
+          <td>{t("dest = a + b")}</td>
+          <td>{t("R / MR / IW words")}</td>
+          <td>{t("Overflow → PLC FAULT/STOP")}</td>
         </tr>
         <tr>
-          <td><strong>SUB</strong></td>
-          <td>dest = a − b</td>
-          <td>R / MR / IW</td>
-          <td>Checked arithmetic</td>
+          <td><strong>{t("SUB")}</strong></td>
+          <td>{t("dest = a − b")}</td>
+          <td>{t("R / MR / IW")}</td>
+          <td>{t("Checked arithmetic")}</td>
         </tr>
         <tr>
-          <td><strong>MUL</strong></td>
-          <td>dest = a × b</td>
-          <td>R / MR / IW</td>
-          <td>Overflow → FAULT</td>
+          <td><strong>{t("MUL")}</strong></td>
+          <td>{t("dest = a × b")}</td>
+          <td>{t("R / MR / IW")}</td>
+          <td>{t("Overflow → FAULT")}</td>
         </tr>
         <tr>
-          <td><strong>DIV</strong></td>
-          <td>dest = a ÷ b</td>
-          <td>R / MR / IW</td>
-          <td>Divide-by-zero → FAULT</td>
+          <td><strong>{t("DIV")}</strong></td>
+          <td>{t("dest = a ÷ b")}</td>
+          <td>{t("R / MR / IW")}</td>
+          <td>{t("Divide-by-zero → FAULT")}</td>
         </tr>
         <tr>
           <td><strong>MOVE</strong></td>
-          <td>dest := source</td>
-          <td>Words or bits</td>
-          <td>Executes when power flow TRUE</td>
+          <td>{t("dest := source")}</td>
+          <td>{t("Words or bits")}</td>
+          <td>{t("Executes when power flow TRUE")}</td>
         </tr>
         <tr>
-          <td><strong>CMP</strong></td>
+          <td><strong>{t("CMP")}</strong></td>
           <td>== &lt;&gt; &gt; &gt;= &lt; &lt;=</td>
-          <td>Two addresses</td>
-          <td>Result AND-ed into power rail</td>
+          <td>{t("Two addresses")}</td>
+          <td>{t("Result AND-ed into power rail")}</td>
         </tr>
       </tbody>
     </table>
 
     <p style="margin-top:16px;font-size:12px;color:var(--tia-muted);line-height:1.5">
-      Demo network 4: set <code>R40</code> ≥ <code>R41</code> (Watch / process image), then RUN — MOVE copies
-      to <code>R42</code> and sets <code>Q3</code>.
+      {t("Demo network 4: set")} <code>R40</code> ≥ <code>R41</code> {t("(Watch / process image), then RUN — MOVE copies to")} <code>R42</code> {t("and sets")} <code>Q3</code>.
     </p>
   </div>
 </div>

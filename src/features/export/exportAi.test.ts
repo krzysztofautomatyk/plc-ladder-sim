@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const exportForAi = vi.fn();
 const downloadText = vi.fn();
-vi.mock("../../shared/lib/api", () => ({ api: { exportForAi }, listenScanTick: vi.fn(), listenMemory: vi.fn(), listenFault: vi.fn() }));
+// The events of the backend come from the same stand-in.
+vi.mock("../../shared/ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../../shared/ipc/api")),
+}));
+vi.mock("../../shared/ipc/api", () => ({ api: { exportForAi }, listenScanTick: vi.fn(), listenMemory: vi.fn(), listenFault: vi.fn() }));
 vi.mock("../../shared/lib/downloadText", () => ({ downloadText }));
 
 const load = async () => ({

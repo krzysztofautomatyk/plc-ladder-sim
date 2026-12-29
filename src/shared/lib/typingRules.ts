@@ -4,6 +4,8 @@
  * passes; the form checks it when it takes the value.
  */
 
+import { t } from "../i18n/index.svelte";
+
 /** `head` is the text up to the caret: an edit in the middle passes when its beginning is good. */
 export type Accepts = (text: string, head: string) => boolean;
 
@@ -41,7 +43,7 @@ export function wholeNumber(text: string, min: number, max: number): number | nu
 }
 
 export const rangeText = (min: number, max: number) =>
-  min === max ? `Tu może być tylko ${min}.` : `Liczba całkowita od ${min} do ${max}.`;
+  min === max ? t("Tu może być tylko {0}.", min) : t("Liczba całkowita od {0} do {1}.", min, max);
 
 /** Program version: up to four numbers with dots, e.g. 1.0.0. */
 export const VERSION_RULE: TypingRule = {

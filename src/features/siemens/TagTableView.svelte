@@ -1,15 +1,16 @@
 <script lang="ts">
   /** PLC tags with the columns of TIA Portal. Every change counts at once. */
+  import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
-  import { uid } from "../../shared/lib/demoProgram";
-  import type { DataType, PlcSymbol } from "../../shared/lib/types";
+  import { uid } from "../../shared/samples/demoProgram";
+  import type { DataType, PlcSymbol } from "../../shared/types";
   import { plc } from "../../shared/stores/plc.svelte";
-  import { addressError } from "../ladder/lib/elementFields";
-  import { freeIndex, takenIndexes } from "../ladder/lib/freeAddress";
-  import { readMemoryValue } from "../ladder/lib/memoryRead";
-  import { parseSiemens } from "../ladder/lib/siemensAddress";
+  import { addressError } from "../../shared/ladder/elementFields";
+  import { freeIndex, takenIndexes } from "../../shared/ladder/address/freeAddress";
+  import { readMemoryValue } from "../../shared/ladder/memoryRead";
+  import { parseSiemens } from "../../shared/ladder/address/siemensAddress";
   import AccessCells from "./AccessCells.svelte";
-  import { DEFAULT_TABLE, freeName, isPlcTag, nameError, placeText, TYPES, valueText, withAccess } from "./blocks";
+  import { DEFAULT_TABLE, freeName, isPlcTag, nameError, placeText, TYPES, valueText, withAccess } from "../../shared/project/siemensBlocks";
   import { siemens } from "./siemens.svelte";
   import ValueCell from "./ValueCell.svelte";
 
@@ -44,13 +45,13 @@
 
   function move(tag: PlcSymbol, text: string) {
     const a = parseSiemens(text);
-    if (!a || a.area === "holding") return "Przykłady: %I0.0, %Q0.1, %M10.2, %MW20, %IW64, %QW64";
-    if (a.bit != null) return "Tag dostaje całe słowo, nie jego bit.";
+    if (!a || a.area === "holding") return t("Przykłady: %I0.0, %Q0.1, %M10.2, %MW20, %IW64, %QW64");
+    if (a.bit != null) return t("Tag dostaje całe słowo, nie jego bit.");
     const bit = ["discrete", "coil", "memory_bit"].includes(a.area);
     const error = addressError(a, bit ? "bit" : "word", plc.memoryConfig);
     if (error) return error;
     const other = plc.symbols.find((t) => t.id !== tag.id && isPlcTag(t) && t.area === a.area && t.index === a.index);
-    if (other) return `Ten adres ma już tag ${other.name}.`;
+    if (other) return t("Ten adres ma już tag {0}.", other.name);
     const data_type: DataType = bit ? "bool" : tag.data_type === "bool" ? "int" : tag.data_type;
     return siemens.change(tag, { area: a.area, index: a.index, data_type });
   }
@@ -59,51 +60,51 @@
 <div class="lad-paper">
   <div class="tia-page-header">
     <div>
-      <h1>{table === null ? "PLC tags" : table || DEFAULT_TABLE} <span class="count">[{tags.length}]</span></h1>
-      <p>Wejścia, wyjścia i markery. Zmienne z wartością początkową dodaj w bloku danych (DB).</p>
+      <h1>{table === null ? t("PLC tags") : table || DEFAULT_TABLE()} <span class="count">[{tags.length}]</span></h1>
+      <p>{t("Wejścia, wyjścia i markery. Zmienne z wartością początkową dodaj w bloku danych (DB).")}</p>
     </div>
     <div class="tia-actions">
-      <button type="button" class="tia-btn tia-btn-primary" onclick={add}><Icon name="plus" size={13} /> Dodaj tag</button>
+      <button type="button" class="tia-btn tia-btn-primary" onclick={add}><Icon name="plus" size={13} /> {t("Dodaj tag")}</button>
     </div>
   </div>
   <div class="tia-table-wrap">
     <table class="tia-table wide">
       <thead>
         <tr>
-          <th style="min-width:150px">Name</th>
-          {#if table === null}<th>Tag table</th>{/if}
-          <th style="min-width:80px">Data type</th>
-          <th style="min-width:100px">Address</th>
-          <th>Monitor value</th>
-          <th class="tick">Accessible from HMI/OPC UA/Web API</th>
-          <th class="tick">Writable from HMI/OPC UA/Web API</th>
-          <th class="tick">Visible in HMI engineering</th>
-          <th style="min-width:200px">Comment</th>
+          <th style="min-width:150px">{t("Name")}</th>
+          {#if table === null}<th>{t("Tag table")}</th>{/if}
+          <th style="min-width:80px">{t("Data type")}</th>
+          <th style="min-width:100px">{t("Address")}</th>
+          <th>{t("Monitor value")}</th>
+          <th class="tick">{t("Accessible from HMI/OPC UA/Web API")}</th>
+          <th class="tick">{t("Writable from HMI/OPC UA/Web API")}</th>
+          <th class="tick">{t("Visible in HMI engineering")}</th>
+          <th style="min-width:200px">{t("Comment")}</th>
           <th></th>
         </tr>
       </thead>
       <tbody>
         {#each tags as tag (tag.id)}
           <tr>
-            <td><ValueCell value={tag.name} label="Nazwa tagu" accept={(t) => rename(tag, t)} /></td>
+            <td><ValueCell value={tag.name} label={t("Nazwa tagu")} accept={(t) => rename(tag, t)} /></td>
             {#if table === null}
               <td>
-                <select value={tag.siemens?.table ?? ""} aria-label={`${tag.name}: tabela`} onchange={(e) => tell(siemens.setAccess(tag, { table: e.currentTarget.value }))}>
-                  <option value="">{DEFAULT_TABLE}</option>
+                <select value={tag.siemens?.table ?? ""} aria-label={t("{0}: tabela", tag.name)} onchange={(e) => tell(siemens.setAccess(tag, { table: e.currentTarget.value }))}>
+                  <option value="">{DEFAULT_TABLE()}</option>
                   {#each siemens.tables as t (t)}<option value={t}>{t}</option>{/each}
                 </select>
               </td>
             {/if}
             <td>
               {#if isBit(tag)}
-                Bool
+                {t("Bool")}
               {:else}
-                <select value={tag.data_type} aria-label={`${tag.name}: typ`} onchange={(e) => tell(siemens.change(tag, { data_type: e.currentTarget.value as DataType }))}>
+                <select value={tag.data_type} aria-label={t("{0}: typ", tag.name)} onchange={(e) => tell(siemens.change(tag, { data_type: e.currentTarget.value as DataType }))}>
                   {#each TYPES.filter((t) => t.id !== "bool") as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
                 </select>
               {/if}
             </td>
-            <td><ValueCell mono value={placeText(tag)} label={`${tag.name}: adres`} accept={(t) => move(tag, t)} /></td>
+            <td><ValueCell mono value={placeText(tag)} label={t("{0}: adres", tag.name)} accept={(t) => move(tag, t)} /></td>
             <td><code class:live={running}>{valueText(readMemoryValue(plc.memory, { area: tag.area, index: tag.index }), tag.data_type)}</code></td>
             <AccessCells
                   name={tag.name}
@@ -113,11 +114,11 @@
                     if (error) plc.message = error;
                   }}
                 />
-            <td><ValueCell value={tag.comment} label={`${tag.name}: komentarz`} accept={(t) => siemens.change(tag, { comment: t })} /></td>
-            <td><button type="button" class="tia-btn" aria-label={`Usuń ${tag.name}`} title="Usuń tag" onclick={() => tell(siemens.removeTags([tag]))}>×</button></td>
+            <td><ValueCell value={tag.comment} label={t("{0}: komentarz", tag.name)} accept={(t) => siemens.change(tag, { comment: t })} /></td>
+            <td><button type="button" class="tia-btn" aria-label={t("Usuń {0}", tag.name)} title={t("Usuń tag")} onclick={() => tell(siemens.removeTags([tag]))}>×</button></td>
           </tr>
         {:else}
-          <tr><td colspan="10" class="empty">Ta tabela nie ma jeszcze tagów. Kliknij „Dodaj tag”.</td></tr>
+          <tr><td colspan="10" class="empty">{t("Ta tabela nie ma jeszcze tagów. Kliknij „Dodaj tag”.")}</td></tr>
         {/each}
       </tbody>
     </table>

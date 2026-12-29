@@ -4,8 +4,9 @@
  * accepts only a package with a valid signature. Nothing is installed without a
  * click of the user.
  */
-import { api } from "../../shared/lib/api";
-import type { UpdateInfo } from "../../shared/lib/types";
+import { t } from "../../shared/i18n/index.svelte";
+import { api } from "../../shared/ipc/api";
+import type { UpdateInfo } from "../../shared/types";
 import { unsaved } from "../../shared/stores/unsaved.svelte";
 
 export type UpdatePolicy = "manual" | "notify" | "download";
@@ -75,7 +76,7 @@ export class Updates {
     const res = await api.checkUpdate();
     if (!res.ok) {
       this.step = before;
-      if (byUser) this.error = `Nie udało się sprawdzić aktualizacji: ${res.error}`;
+      if (byUser) this.error = t("Nie udało się sprawdzić aktualizacji: {0}", res.error);
       return;
     }
     if (!res.data) {
@@ -102,7 +103,7 @@ export class Updates {
       this.step = "ready";
     } else {
       this.step = "available";
-      this.error = `Nie udało się pobrać aktualizacji: ${res.error}`;
+      this.error = t("Nie udało się pobrać aktualizacji: {0}", res.error);
     }
   }
 
@@ -121,7 +122,7 @@ export class Updates {
     const res = await api.installUpdate();
     if (!res.ok) {
       this.step = "ready";
-      this.error = `Nie udało się zainstalować: ${res.error}`;
+      this.error = t("Nie udało się zainstalować: {0}", res.error);
       await api.setUnsavedChanges(unsaved.anyDirty);
     }
   }

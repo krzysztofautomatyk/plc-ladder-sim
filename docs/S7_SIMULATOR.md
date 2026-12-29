@@ -5,6 +5,11 @@ i prób. Nie zastępuje testu na sterowniku ani odbioru programu Safety.
 
 ## Jak używać
 
+Bez TIA Portal: **Pomoc → Przykład S7: linia pakowania** zakłada projekt z programem w LAD, SCL i GRAPH, instalacją
+i wizualizacją. Kliknij **Uruchom**, a potem **Rozruch linii**. Przykład powstaje w `src-tauri/src/s7/example.rs`.
+
+Z własnym projektem:
+
 1. Otwórz projekt z importem z TIA Portal i kliknij **Symuluj program**, a potem **Uruchom**.
 2. Otwórz dowolny blok. Przewody i piny pokazują wartości, w SCL i STL stoją one obok linii, a w GRAPH świeci aktywny krok.
    Gdy blok jest wywoływany w wielu miejscach, wybierz wywołanie z listy **Podgląd wywołania**.
@@ -32,10 +37,13 @@ także sterować symulacją i zmieniać wartości startowe ([INDUSTRIAL_MCP.md](
 - Komunikacji i diagnostyki (TCON, TSEND, RDREC, DeviceStates i podobne). Kończą się od razu, bez błędu i bez danych.
 - Stałych sprzętowych, poza adresami modułów: mają wartość 0.
 - `GET_ERROR`, OB80 i czasu nadzoru cyklu, przerwań opóźnionych, pamięci trwałej po zaniku zasilania, pasywacji F-I/O.
+- Pozostałych OB zdarzeń (na przykład OB82, OB83, OB86): sprzęt niczego nie zgłasza. Raport zgodności je wymienia.
 - Bloków, których TIA Portal nie wydało. Wywoływane są z nich tylko te FC bez parametrów, które znają odsyłacze.
 
 Błąd programu, na przykład indeks poza tablicą, zatrzymuje CPU i wyłącza wyjścia. Gdy projekt ma OB121, CPU działa dalej,
 a błąd jest na liście zdarzeń. Pętla bez końca także zatrzymuje CPU.
+
+Co z tego sprawdzono i czym, mówi [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Instalacja
 
@@ -172,7 +180,7 @@ Blok wykonuje się na dwa sposoby. Oglądany idzie instrukcja po instrukcji i za
 kod spłaszczony do małych kroków z jednym bitem pod ręką (`lean`, `fast`). Testy liczą każdy cykl oboma sposobami i porównują
 całą pamięć, więc zmiana w jednym z nich, której nie ma w drugim, kończy się błędem.
 
-To, co tworzą edytory, jest w `src/features/mirror/edited.blocks.json`: pisze go test okna, a wykonuje test symulatora.
+To, co tworzą edytory, jest w `src/features/mirror/blocks/edited.blocks.json`: pisze go test okna, a wykonuje test symulatora.
 
 Podstawą zachowania są podręczniki Siemensa: STEP 7 (pomoc do instrukcji LAD, FBD, SCL, STL i GRAPH), *SIMATIC Safety –
 Configuring and Programming* oraz SINAMICS G120 (wpisy 109757227 i 109817921). Wyników nie porównano z PLCSIM ani ze sterownikiem.

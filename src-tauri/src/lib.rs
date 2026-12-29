@@ -14,6 +14,7 @@ mod industrial_mcp;
 mod logbuf;
 mod plc;
 mod s7;
+mod storage;
 mod tia;
 mod updates;
 mod xlsx;
@@ -178,6 +179,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::update_program,
             commands::check_program,
+            commands::grade_exercise,
             commands::load_demo_program,
             commands::start_simulation,
             commands::stop_simulation,
@@ -290,6 +292,7 @@ pub fn run() {
             tia::commands::tia_add_access,
             tia::commands::leave_windows,
             tia::commands::tia_decide,
+            s7::commands::s7_example,
             s7::commands::s7_load,
             s7::commands::s7_unload,
             s7::commands::s7_status,

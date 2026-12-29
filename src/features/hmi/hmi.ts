@@ -1,6 +1,7 @@
 /** Reading and changing a visualization, all without side effects. */
+import { t } from "../../shared/i18n/index.svelte";
 import type { PlantPicture, PlantPlan } from "../sim7/plant";
-import type { S7Said } from "../sim7/types";
+import type { S7Said } from "../../shared/types/s7";
 import library from "./library.json";
 import type { Hmi, HmiItem, HmiScreen, HmiSymbol, Look, Rule } from "./types";
 
@@ -33,46 +34,46 @@ export function parseHmi(text: string): { hmi: Hmi } | { error: string } {
   try {
     raw = JSON.parse(text);
   } catch (e) {
-    return { error: `To nie jest poprawny plik JSON: ${e instanceof Error ? e.message : String(e)}` };
+    return { error: t("To nie jest poprawny plik JSON: {0}", e instanceof Error ? e.message : String(e)) };
   }
-  if (!object(raw)) return { error: "Wizualizacja musi być obiektem." };
+  if (!object(raw)) return { error: t("Wizualizacja musi być obiektem.") };
   const { screens = [], symbols = [] } = raw;
-  if (!Array.isArray(screens) || !Array.isArray(symbols)) return { error: "„screens” i „symbols” muszą być listami." };
-  if (screens.length > MOST.screens || symbols.length > MOST.symbols) return { error: `Najwyżej ${MOST.screens} ekranów i ${MOST.symbols} symboli.` };
+  if (!Array.isArray(screens) || !Array.isArray(symbols)) return { error: t("„screens” i „symbols” muszą być listami.") };
+  if (screens.length > MOST.screens || symbols.length > MOST.symbols) return { error: t("Najwyżej {0} ekranów i {1} symboli.", MOST.screens, MOST.symbols) };
   for (const s of symbols) {
     if (!object(s) || typeof s.id !== "string" || !s.id || typeof s.svg !== "string" || !number(s.w) || !number(s.h) || s.w <= 0 || s.h <= 0) {
-      return { error: "Symbol musi mieć id, w, h i svg." };
+      return { error: t("Symbol musi mieć id, w, h i svg.") };
     }
-    if (bytesOf(s.svg) > MOST.svg) return { error: `Symbol „${s.id}”: rysunek jest większy niż ${MOST.svg / 1024} kB.` };
-    if (rulesWrong(s.rules)) return { error: `Symbol „${s.id}”: złe reguły.` };
-    if (s.params !== undefined && !(Array.isArray(s.params) && s.params.every((p) => typeof p === "string"))) return { error: `Symbol „${s.id}”: „params” musi być listą nazw.` };
+    if (bytesOf(s.svg) > MOST.svg) return { error: t("Symbol „{0}”: rysunek jest większy niż {1} kB.", s.id, MOST.svg / 1024) };
+    if (rulesWrong(s.rules)) return { error: t("Symbol „{0}”: złe reguły.", s.id) };
+    if (s.params !== undefined && !(Array.isArray(s.params) && s.params.every((p) => typeof p === "string"))) return { error: t("Symbol „{0}”: „params” musi być listą nazw.", s.id) };
   }
   for (const s of screens) {
-    if (!object(s) || typeof s.id !== "string" || !s.id || !number(s.width) || !number(s.height)) return { error: "Ekran musi mieć id, width i height." };
-    if (s.width < 100 || s.height < 100 || s.width > 10_000 || s.height > 10_000) return { error: `Ekran „${s.id}”: wymiary od 100 do 10000.` };
+    if (!object(s) || typeof s.id !== "string" || !s.id || !number(s.width) || !number(s.height)) return { error: t("Ekran musi mieć id, width i height.") };
+    if (s.width < 100 || s.height < 100 || s.width > 10_000 || s.height > 10_000) return { error: t("Ekran „{0}”: wymiary od 100 do 10000.", s.id) };
     const { items = [] } = s;
     let marks = 0;
-    if (!Array.isArray(items) || items.length > MOST.items) return { error: `Ekran „${s.id}”: najwyżej ${MOST.items} elementów.` };
+    if (!Array.isArray(items) || items.length > MOST.items) return { error: t("Ekran „{0}”: najwyżej {1} elementów.", s.id, MOST.items) };
     for (const i of items) {
-      if (!object(i) || typeof i.id !== "string" || !i.id || !number(i.x ?? 0) || !number(i.y ?? 0) || rulesWrong(i.rules)) return { error: `Ekran „${s.id}”: element bez id, bez miejsca albo ze złymi regułami.` };
-      if (i.points !== undefined && !(Array.isArray(i.points) && i.points.every((p) => Array.isArray(p) && number(p[0]) && number(p[1])))) return { error: `Element „${i.id}”: złe punkty.` };
-      if (i.with !== undefined && !(object(i.with) && Object.values(i.with).every((v) => typeof v === "string"))) return { error: `Element „${i.id}”: złe parametry.` };
+      if (!object(i) || typeof i.id !== "string" || !i.id || !number(i.x ?? 0) || !number(i.y ?? 0) || rulesWrong(i.rules)) return { error: t("Ekran „{0}”: element bez id, bez miejsca albo ze złymi regułami.", s.id) };
+      if (i.points !== undefined && !(Array.isArray(i.points) && i.points.every((p) => Array.isArray(p) && number(p[0]) && number(p[1])))) return { error: t("Element „{0}”: złe punkty.", i.id) };
+      if (i.with !== undefined && !(object(i.with) && Object.values(i.with).every((v) => typeof v === "string"))) return { error: t("Element „{0}”: złe parametry.", i.id) };
       if (i.kind === "signals") {
         const { signals = [] } = i;
-        if (!Array.isArray(signals) || signals.length > MOST.group || signals.some((m) => !object(m) || typeof m.to !== "string" || !m.to.trim())) return { error: `Element „${i.id}”: grupa ma od 1 do ${MOST.group} sygnałów, a każdy z nich ma nazwę.` };
-        if (i.columns !== undefined && !(number(i.columns) && i.columns >= 1 && i.columns <= MOST.group)) return { error: `Element „${i.id}”: złe „columns”.` };
+        if (!Array.isArray(signals) || signals.length > MOST.group || signals.some((m) => !object(m) || typeof m.to !== "string" || !m.to.trim())) return { error: t("Element „{0}”: grupa ma od 1 do {1} sygnałów, a każdy z nich ma nazwę.", i.id, MOST.group) };
+        if (i.columns !== undefined && !(number(i.columns) && i.columns >= 1 && i.columns <= MOST.group)) return { error: t("Element „{0}”: złe „columns”.", i.id) };
         marks += signals.length;
-        if (marks > MOST.marks) return { error: `Ekran „${s.id}”: najwyżej ${MOST.marks} sygnałów.` };
+        if (marks > MOST.marks) return { error: t("Ekran „{0}”: najwyżej {1} sygnałów.", s.id, MOST.marks) };
       }
       i.x ??= 0;
       i.y ??= 0;
       i.kind ??= "symbol";
     }
     const twice = firstTwice(items.map((i) => (i as { id: string }).id));
-    if (twice) return { error: `Ekran „${s.id}”: dwa elementy mają id „${twice}”.` };
+    if (twice) return { error: t("Ekran „{0}”: dwa elementy mają id „{1}”.", s.id, twice) };
   }
   const twice = firstTwice(screens.map((s) => s.id)) ?? firstTwice(symbols.map((s) => s.id));
-  if (twice) return { error: `Id „${twice}” jest użyte dwa razy.` };
+  if (twice) return { error: t("Id „{0}” jest użyte dwa razy.", twice) };
   return { hmi: { ...raw, format: 1, screens, symbols } as Hmi };
 }
 
@@ -363,10 +364,10 @@ export function readSceneFile(text: string, plan: (text: string) => { error: str
   try {
     raw = JSON.parse(text);
   } catch {
-    return { error: "To nie jest poprawny plik JSON." };
+    return { error: t("To nie jest poprawny plik JSON.") };
   }
-  if (!object(raw) || raw.schema !== "plc-scene") return { error: "To nie jest plik z wizualizacją i sygnałami (plc-scene)." };
-  if (raw.version !== 1 && raw.version !== 2) return { error: "Plik pochodzi z nowszej wersji aplikacji." };
+  if (!object(raw) || raw.schema !== "plc-scene") return { error: t("To nie jest plik z wizualizacją i sygnałami (plc-scene).") };
+  if (raw.version !== 1 && raw.version !== 2) return { error: t("Plik pochodzi z nowszej wersji aplikacji.") };
   const out = { plant: raw.plant ? JSON.stringify(raw.plant) : null, hmi: raw.hmi ? JSON.stringify(raw.hmi) : null };
   if (out.plant) {
     const found = plan(out.plant);
@@ -376,5 +377,5 @@ export function readSceneFile(text: string, plan: (text: string) => { error: str
     const found = parseHmi(out.hmi);
     if ("error" in found) return found;
   }
-  return out.plant || out.hmi ? out : { error: "Plik jest pusty." };
+  return out.plant || out.hmi ? out : { error: t("Plik jest pusty.") };
 }

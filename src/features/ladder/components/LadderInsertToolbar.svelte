@@ -3,28 +3,29 @@
    * Instructions in groups. A click inserts after the selected element; dragging
    * shows where the instruction can go. The bar wraps, so nothing is cut off.
    */
-  import type { ElementType } from "../elements/_shared/types";
-  import { getRegistryEntry } from "../elements";
-  import { COIL_TYPES, CONTACT_TYPES, COUNTER_TYPES, TIMER_TYPES, TYPE_NAMES } from "../lib/elementFields";
+  import { t } from "../../../shared/i18n/index.svelte";
+  import type { ElementType } from "../../../shared/ladder/elements/_shared/types";
+  import { getRegistryEntry } from "../../../shared/ladder/elements";
+  import { COIL_TYPES, CONTACT_TYPES, COUNTER_TYPES, TIMER_TYPES, TYPE_NAMES } from "../../../shared/ladder/elementFields";
   import { ladder } from "../lib/ladderEditing.svelte";
   import { shortcutFor } from "../lib/shortcuts";
 
   const drawn: { title: string; kinds: readonly ElementType[] }[] = [
-    { title: "Styki", kinds: CONTACT_TYPES },
-    { title: "Cewki", kinds: COIL_TYPES },
+    { title: t("Styki"), kinds: CONTACT_TYPES },
+    { title: t("Cewki"), kinds: COIL_TYPES },
   ];
   const named: { title: string; kinds: readonly ElementType[] }[] = [
-    { title: "Timery", kinds: TIMER_TYPES },
-    { title: "Liczniki", kinds: COUNTER_TYPES },
-    { title: "Obliczenia", kinds: ["math", "move", "compare"] },
+    { title: t("Timery"), kinds: TIMER_TYPES },
+    { title: t("Liczniki"), kinds: COUNTER_TYPES },
+    { title: t("Obliczenia"), kinds: ["math", "move", "convert", "compare"] },
   ];
 
-  const TEXTS: Partial<Record<ElementType, string>> = { math: "MATH", move: "MOVE", compare: "CMP" };
+  const TEXTS: Partial<Record<ElementType, string>> = { math: "MATH", move: "MOVE", convert: "CONV", compare: "CMP" };
 
   const ink = "var(--text)";
   const hint = (kind: ElementType) => {
     const key = shortcutFor(kind);
-    return `${TYPE_NAMES[kind]}${key ? ` (klawisz ${key.toUpperCase()})` : ""}. Kliknij albo przeciągnij na schemat.`;
+    return t("{0}{1}. Kliknij albo przeciągnij na schemat.", TYPE_NAMES()[kind], key ? t(" (klawisz {0})", key.toUpperCase()) : "");
   };
 </script>
 
@@ -37,7 +38,7 @@
     class="tool"
     class:txt={!!text}
     title={hint(kind)}
-    aria-label={TYPE_NAMES[kind]}
+    aria-label={TYPE_NAMES()[kind]}
     onpointerdown={(e) => ladder.dragInstruction(e, kind)}
     onclick={() => ladder.insert(kind)}
   >
@@ -61,7 +62,7 @@
 {/snippet}
 
 <div class="ins-wrap">
-<div class="ins-bar" role="toolbar" aria-label="Instrukcje">
+<div class="ins-bar" role="toolbar" aria-label={t("Instrukcje")}>
   {#each drawn as g (g.title)}
     <div class="grp" role="group" aria-label={g.title}>
       <span class="cap">{g.title}</span>
@@ -71,22 +72,22 @@
     </div>
   {/each}
 
-  <div class="grp" role="group" aria-label="Gałęzie">
-    <span class="cap">Gałęzie</span>
+  <div class="grp" role="group" aria-label={t("Gałęzie")}>
+    <span class="cap">{t("Gałęzie")}</span>
     <div class="tools">
       <button
         type="button"
         class="tool txt"
-        title="Dodaje gałąź równoległą do zaznaczonych elementów (klawisz O)"
-        onclick={() => ladder.addBranch()}>Gałąź<kbd>O</kbd></button
+        title={t("Dodaje gałąź równoległą do zaznaczonych elementów (klawisz O)")}
+        onclick={() => ladder.addBranch()}>{t("Gałąź")}<kbd>O</kbd></button
       >
       <button
         type="button"
         class="tool txt"
-        title="Wstawia gotowy blok: dwa styki równolegle"
-        onclick={() => ladder.insertBlock()}>Blok</button
+        title={t("Wstawia gotowy blok: dwa styki równolegle")}
+        onclick={() => ladder.insertBlock()}>{t("Blok")}</button
       >
-      {@render tool("wire", "Przewód")}
+      {@render tool("wire", t("Przewód"))}
     </div>
   </div>
 
@@ -99,20 +100,20 @@
     </div>
   {/each}
 
-  <div class="grp" role="group" aria-label="Sieć">
-    <span class="cap">Sieć</span>
+  <div class="grp" role="group" aria-label={t("Sieć")}>
+    <span class="cap">{t("Sieć")}</span>
     <div class="tools">
       <button
         type="button"
         class="tool txt"
-        title="Wstawia nową sieć pod wybraną (klawisz N)"
-        onclick={() => ladder.addNetwork("below")}>＋ Nowa<kbd>N</kbd></button
+        title={t("Wstawia nową sieć pod wybraną (klawisz N)")}
+        onclick={() => ladder.addNetwork("below")}>{t("＋ Nowa")}<kbd>N</kbd></button
       >
       <button
         type="button"
         class="tool txt"
-        title="Start/stop, miganie, dwie pompy na zmianę, licznik i sieci zapisane przez Ciebie (klawisz G)"
-        onclick={() => ladder.openDialog("templates")}>Gotowe…<kbd>G</kbd></button
+        title={t("Start/stop, miganie, dwie pompy na zmianę, licznik i sieci zapisane przez Ciebie (klawisz G)")}
+        onclick={() => ladder.openDialog("templates")}>{t("Gotowe…")}<kbd>G</kbd></button
       >
     </div>
   </div>

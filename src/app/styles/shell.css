@@ -1,0 +1,190 @@
+/* ── Shell ─────────────────────────────────────────────────────────────── */
+.app-shell {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 36px 44px minmax(0, 1fr) 26px;
+  background: var(--bg-app);
+  color: var(--text);
+  user-select: none;
+}
+
+.app-menubar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px;
+  background: var(--bg-chrome);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--text-strong);
+  letter-spacing: -0.01em;
+  margin-right: 12px;
+  white-space: nowrap;
+}
+
+.app-brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: linear-gradient(145deg, #3b82f6, #1d4ed8);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.35);
+}
+
+.app-brand small {
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.app-menu-root {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.app-menu-btn {
+  border: none;
+  background: transparent;
+  padding: 5px 10px;
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.app-menu-btn:hover,
+.app-menu-btn.open {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+
+.app-menu-drop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 800;
+  min-width: 270px;
+  padding: 6px;
+  background: var(--bg-card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+}
+
+.app-menu-drop button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-start;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 7px 10px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.app-menu-drop button:hover:not(:disabled) {
+  background: var(--accent);
+  color: #fff;
+}
+
+.app-menu-drop button:disabled {
+  color: var(--text-faint);
+}
+
+.app-menu-drop .shortcut {
+  margin-left: auto;
+  padding-left: 24px;
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+.app-menu-drop button:hover:not(:disabled) .shortcut {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.app-menu-drop .check-mark {
+  margin-left: auto;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.app-menu-drop button:hover .check-mark {
+  color: #fff;
+}
+
+.menu-sep {
+  height: 1px;
+  margin: 5px 6px;
+  background: var(--border-subtle);
+}
+
+.menu-title {
+  padding: 5px 10px 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.menubar-spacer {
+  flex: 1;
+}
+
+.menubar-context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.menubar-context strong {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.menubar-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-card);
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+.menubar-chip.saved {
+  color: var(--green-text);
+  border-color: color-mix(in srgb, var(--green) 35%, var(--border));
+}
+
+.menubar-chip.dirty {
+  color: var(--amber-text);
+  border-color: color-mix(in srgb, var(--amber) 45%, var(--border));
+}

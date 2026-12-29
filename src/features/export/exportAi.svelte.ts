@@ -1,5 +1,6 @@
 /** The program as one Markdown file for an AI chat: ChatGPT, Claude, Gemini and others. */
-import { api } from "../../shared/lib/api";
+import { localeTag, t } from "../../shared/i18n/index.svelte";
+import { api } from "../../shared/ipc/api";
 import { downloadText } from "../../shared/lib/downloadText";
 import { plc } from "../../shared/stores/plc.svelte";
 import { mirror } from "../mirror/mirror.svelte";
@@ -12,8 +13,8 @@ const MUCH = 150_000;
 export const tokensOf = (text: string) => Math.round(text.length / PER_TOKEN / 1000) * 1000 || 1000;
 
 export function sizeText(tokens: number): string {
-  const size = `około ${tokens.toLocaleString("pl-PL")} tokenów`;
-  return tokens > MUCH ? `${size}. To dużo jak na jedną rozmowę: jeśli AI odmówi, wyeksportuj pojedynczy blok` : size;
+  const size = t("około {0} tokenów", tokens.toLocaleString(localeTag()));
+  return tokens > MUCH ? t("{0}. To dużo jak na jedną rozmowę: jeśli AI odmówi, wyeksportuj pojedynczy blok", size) : size;
 }
 
 class ExportAi {
@@ -39,13 +40,13 @@ class ExportAi {
     });
     this.busy = false;
     if (!res.ok || !res.data) {
-      this.error = res.error ?? "Nie udało się przygotować pliku.";
+      this.error = res.error ?? t("Nie udało się przygotować pliku.");
       return false;
     }
     const { name, text, blocks, missing } = res.data;
     if (!(await downloadText(name, text))) return false;
-    const gaps = missing ? ` Bez kodu: ${missing} (chronione albo nieudostępnione przez TIA Portal).` : "";
-    plc.message = `Eksport dla AI: bloki ${blocks}, ${sizeText(tokensOf(text))}.${gaps}`;
+    const gaps = missing ? t(" Bez kodu: {0} (chronione albo nieudostępnione przez TIA Portal).", missing) : "";
+    plc.message = t("Eksport dla AI: bloki {0}, {1}.{2}", blocks, sizeText(tokensOf(text)), gaps);
     this.open = false;
     return true;
   }

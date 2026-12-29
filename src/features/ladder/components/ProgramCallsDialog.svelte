@@ -1,9 +1,10 @@
 <script lang="ts">
   /** Edit ordered program calls of one program unit (cycle/bad-call validation live). */
+  import { t } from "../../../shared/i18n/index.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
-  import { validateProgramGraph } from "../../../shared/lib/projectPrograms";
+  import { validateProgramGraph } from "../../../shared/project/projectPrograms";
 
   interface Props {
     programId: string;
@@ -28,12 +29,12 @@
 
   /** The graph messages are shared with the English Main view and the logs. */
   const POLISH: [RegExp, string][] = [
-    [/^Cyclic call: (.+)$/, "Programy wywołują się w kółko: $1"],
-    [/^Program (".+") is called more than once$/, "Program $1 jest wywoływany więcej niż raz"],
-    [/^Program (".+") is not called from Main$/, "Program $1 nie jest wywoływany z Main, więc nie działa"],
-    [/^(.+) calls (".+") more than once$/, "$1 wywołuje $2 więcej niż raz"],
-    [/^(.+) calls missing program (".+")$/, "$1 wywołuje program $2, którego nie ma"],
-    [/^(.+) cannot call Main \(entry point\)$/, "$1 nie może wywołać Main"],
+    [/^Cyclic call: (.+)$/, t("Programy wywołują się w kółko: $1")],
+    [/^Program (".+") is called more than once$/, t("Program $1 jest wywoływany więcej niż raz")],
+    [/^Program (".+") is not called from Main$/, t("Program $1 nie jest wywoływany z Main, więc nie działa")],
+    [/^(.+) calls (".+") more than once$/, t("$1 wywołuje $2 więcej niż raz")],
+    [/^(.+) calls missing program (".+")$/, t("$1 wywołuje program $2, którego nie ma")],
+    [/^(.+) cannot call Main \(entry point\)$/, t("$1 nie może wywołać Main")],
   ];
   function inPolish(error: string): string {
     const rule = POLISH.find(([pattern]) => pattern.test(error));
@@ -47,9 +48,9 @@
   }
 </script>
 
-<Dialog title={`Wywołania programu ${unit?.name ?? ""}`} width={500} {onClose}>
+<Dialog title={t("Wywołania programu {0}", unit?.name ?? "")} width={500} {onClose}>
       <p class="calls-hint">
-        Zaznaczone programy wykonują się po sieciach tego programu, w kolejności zaznaczania.
+        {t("Zaznaczone programy wykonują się po sieciach tego programu, w kolejności zaznaczania.")}
       </p>
       <div class="call-picks">
         {#each candidates as p (p.id)}
@@ -64,18 +65,18 @@
           >
             <span class="pick-check">{selected ? (order > 0 ? order : "✓") : ""}</span>
             <span class="pick-body">
-              <strong>{p.name}{p.id === unit?.id ? " (ten program)" : ""}</strong>
-              <small>sieci: {p.program.rungs.length} · wywołania: {p.calls.length}</small>
+              <strong>{p.name}{p.id === unit?.id ? t(" (ten program)") : ""}</strong>
+              <small>{t("sieci: {0} · wywołania: {1}", p.program.rungs.length, p.calls.length)}</small>
             </span>
             {#if p.kind === "main"}
-              <span class="pick-badge error">nie można wywołać</span>
+              <span class="pick-badge error">{t("nie można wywołać")}</span>
             {/if}
           </button>
         {/each}
       </div>
       {#if errors.length}
         <div class="call-errors" role="alert">
-          <div class="err-title"><Icon name="warning" size={14} /> Błędne wywołania</div>
+          <div class="err-title"><Icon name="warning" size={14} /> {t("Błędne wywołania")}</div>
           <ul>
             {#each errors as err}
               <li>{inPolish(err)}</li>
@@ -84,8 +85,8 @@
         </div>
       {/if}
   {#snippet footer()}
-    <span class="calls-count">Wywołania: {unit?.calls.length ?? 0}</span>
-    <button type="button" class="tia-btn tia-btn-primary" onclick={onClose}>Gotowe</button>
+    <span class="calls-count">{t("Wywołania: {0}", unit?.calls.length ?? 0)}</span>
+    <button type="button" class="tia-btn tia-btn-primary" onclick={onClose}>{t("Gotowe")}</button>
   {/snippet}
 </Dialog>
 

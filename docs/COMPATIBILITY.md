@@ -1,0 +1,47 @@
+# Zgodność z prawdziwym sterownikiem
+
+Symulator służy do nauki i do prób logiki. **Żadnego wyniku z tej strony nie porównano z PLCSIM ani ze sterownikiem S7.**
+Zachowanie wzięto z normy IEC 61131-3 i z pomocy STEP 7, a testy pilnują, żeby się nie zmieniło. Program na maszynę
+sprawdza się w PLCSIM albo na sterowniku.
+
+Znaczenie kolumny „Podstawa”:
+
+- **test**: jest test w Rust, który opisuje oczekiwane zachowanie,
+- **opis**: różnica jest znana i opisana, ale nikt jej nie usuwa,
+- **brak**: symulator tego nie robi.
+
+## Zwykły edytor LAD
+
+| Element | Zachowanie | Podstawa |
+| --- | --- | --- |
+| Kolejność skanu | wejścia raz na początku, sieci od góry, wyjścia na końcu; wymuszenia na wejściach i wyjściach | test |
+| Bit w słowie (`HR0.3`) | zmienia się tylko ten bit, także gdy słowo jest wymuszone albo pisze je klient Modbus | test |
+| TON, TOF, RTO | w skanie ze zboczem `ET` = 0, czas liczy się od następnego skanu | test |
+| `ET` w rejestrze | jedno słowo bez znaku: najwyżej 65 535 ms, dłuższe czasy odmierza dokładnie, ale pokazuje 65 535 | opis |
+| Rozdzielczość czasu | jeden skan; timer kończy w pierwszym skanie po upływie `PT` | opis |
+| TP | impuls ma zawsze długość `PT`; nowy zaczyna się dopiero po końcu poprzedniego i nowym zboczu | test |
+| CTUD | zbocza `CU` i `CD` w jednym skanie znoszą się; `R` ma pierwszeństwo przed `LD` | test |
+| INT, DINT, REAL | DINT i REAL zajmują dwa rejestry, starsze słowo pierwsze; REAL → INT zaokrągla do parzystej | test |
+| CTU, CTD | `Q` porównuje się w każdym skanie: CTU `CV >= PV`, CTD `CV = 0`, także przed pierwszym `LD` | test |
+| Dzielenie przez zero, wynik poza zakresem | CPU przechodzi w FAULT i wyłącza wyjścia; S7-1500 liczy dalej z `ENO` = 0 | test |
+
+## Symulator S7 (kopia projektu TIA)
+
+| Element | Zachowanie | Podstawa |
+| --- | --- | --- |
+| Liczby całkowite | przekroczenie zakresu zawija jak w S7-1500 | test |
+| Zaokrąglanie | do parzystej (`ROUND`, konwersja REAL → INT) | test |
+| Timery i liczniki IEC | czas od zegara CPU, nie od liczby cykli | test |
+| Tryb ręczny | instrukcja **Krok** wykonuje jeden cykl i nie wstrzymuje okna programu | test |
+| OB121 | błąd programu wywołuje OB121 i CPU działa dalej | test |
+| OB zdarzeń sprzętu | nie wykonują się, raport zgodności je wymienia | test |
+| Priorytety OB | OB cykliczne wykonują się między cyklami, nie przerywają OB1 w środku | opis |
+| Czas cyklu | zależy od komputera, nie od CPU w projekcie | opis |
+| Safety | uproszczona zwykła logika; nie jest programem bezpieczeństwa | opis |
+| Komunikacja, diagnostyka, `GET_ERROR`, OB80, pamięć trwała | nie ma | brak |
+
+## Jak dopisać wynik porównania
+
+Porównanie wymaga Windows, TIA Portal i PLCSIM z licencją. Ten sam program i te same wejścia uruchamia się w obu, a w
+tabeli zapisuje się wersję PLCSIM, datę i różnicę. Do repozytorium trafia tylko program napisany na potrzeby próby, nigdy
+dane z zakładu.

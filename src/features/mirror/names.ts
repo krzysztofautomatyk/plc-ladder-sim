@@ -1,7 +1,7 @@
 /** Names of the variables of the imported project, as far as they are known, while one types. */
-import { childrenOf, roots, type TreeNode } from "./dbTree";
+import { childrenOf, roots, type TreeNode } from "./data/dbTree";
 import { mirror } from "./mirror.svelte";
-import type { MirrorMember } from "./types";
+import type { MirrorMember } from "../../shared/types/mirror";
 
 /** Members of a type or a block of the project, which is loaded when it is needed. */
 export function membersOf(name: string): MirrorMember[] | null | undefined {

@@ -1,0 +1,117 @@
+<script lang="ts">
+  /** Everything that opens above the shell: dialogs, the message at the bottom and the file inputs. */
+  import { t } from "../../shared/i18n/index.svelte";
+  import ExercisesDialog from "../../features/exercises/ExercisesDialog.svelte";
+  import ExportAiDialog from "../../features/export/ExportAiDialog.svelte";
+  import { exportAi } from "../../features/export/exportAi.svelte";
+  import { ElementPropertiesDialog } from "../../features/ladder";
+  import LadderDialogs from "../../features/ladder/components/LadderDialogs.svelte";
+  import ProgramCallsDialog from "../../features/ladder/components/ProgramCallsDialog.svelte";
+  import UsageSearchDialog from "../../features/ladder/components/UsageSearchDialog.svelte";
+  import { ladder } from "../../features/ladder/lib/ladderEditing.svelte";
+  import UpdateDialog from "../../features/updates/UpdateDialog.svelte";
+  import { updates } from "../../features/updates/updates.svelte";
+  import DialogHost from "../../shared/components/DialogHost.svelte";
+  import Icon from "../../shared/components/Icon.svelte";
+  import { plc } from "../../shared/stores/plc.svelte";
+  import { unsaved } from "../../shared/stores/unsaved.svelte";
+  import AboutDialog from "../dialogs/AboutDialog.svelte";
+  import NewProjectDialog from "../projects/NewProjectDialog.svelte";
+  import QuitDialog from "../dialogs/QuitDialog.svelte";
+  import SavedFileNotice from "../dialogs/SavedFileNotice.svelte";
+  import UnsavedChangesDialog from "../dialogs/UnsavedChangesDialog.svelte";
+  import { quitApplication } from "../dialogs/closeGuard";
+  import { newProject } from "../../features/projects/newProject.svelte";
+  import { shell } from "./shell.svelte";
+
+  let toastDismissed = $state("");
+
+  function take(e: Event, use: (file: File) => Promise<unknown>) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) void use(file);
+    input.value = "";
+  }
+
+  async function confirmQuit() {
+    shell.quitOpen = false;
+    await quitApplication();
+  }
+</script>
+
+{#if plc.message && plc.message !== toastDismissed}
+  <div class="toast-message" role="status" title={plc.message}>
+    <span>{plc.message}</span>
+    <button type="button" title={t("Dismiss message")} aria-label={t("Dismiss message")} onclick={() => (toastDismissed = plc.message)}>
+      <Icon name="x" size={12} />
+    </button>
+  </div>
+{/if}
+
+<input
+  bind:this={shell.blockInput}
+  type="file"
+  accept="application/json,.json"
+  hidden
+  onchange={(e) => take(e, (file) => plc.importJsonFile(file))}
+/>
+<input
+  bind:this={shell.projectInput}
+  type="file"
+  accept=".plcproj,application/json,.json"
+  hidden
+  onchange={(e) => take(e, (file) => plc.importProjectFile(file))}
+/>
+
+{#if plc.dialogOpen && plc.editingElement}
+  <ElementPropertiesDialog
+    element={plc.editingElement}
+    label={plc.labelFor(plc.editingElement.id)}
+    subtitle={t("{0}, Network {1}", plc.program.name, plc.program.rungs.findIndex((r) => r.id === plc.editingRungId) + 1)}
+    onClose={() => plc.closeElementEditor()}
+    onApply={(el, label, tags) => ladder.applyDialog(el, label, tags)}
+  />
+{/if}
+
+<LadderDialogs />
+
+{#if shell.callsOf}
+  <ProgramCallsDialog programId={shell.callsOf} onClose={() => (shell.callsOf = null)} />
+{/if}
+
+{#if shell.usageSearchOpen}
+  <UsageSearchDialog onClose={() => (shell.usageSearchOpen = false)} />
+{/if}
+
+<SavedFileNotice />
+
+{#if updates.open}
+  <UpdateDialog />
+{/if}
+
+{#if exportAi.open}
+  <ExportAiDialog />
+{/if}
+
+{#if shell.exercisesOpen}
+  <ExercisesDialog onClose={() => (shell.exercisesOpen = false)} />
+{/if}
+
+{#if shell.aboutOpen}
+  <AboutDialog onClose={() => (shell.aboutOpen = false)} />
+{/if}
+
+{#if shell.quitOpen}
+  <QuitDialog
+    labels={unsaved.dirtyLabels}
+    onCancel={() => (shell.quitOpen = false)}
+    onConfirm={() => void confirmQuit()}
+  />
+{/if}
+
+{#if newProject.asking}<NewProjectDialog />{/if}
+<DialogHost />
+
+{#if unsaved.question}
+  <UnsavedChangesDialog labels={unsaved.question} onAnswer={(discard) => unsaved.answer(discard)} />
+{/if}

@@ -3,11 +3,12 @@
    * A project that an AI client proposes: the networks as they will look, tags,
    * initial values and the Modbus table. Nothing is loaded before "Zastosuj".
    */
+  import { localeTag, t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { mcp } from "../../shared/stores/mcp.svelte";
-  import type { LadderElement, McpProposal } from "../../shared/lib/types";
+  import type { LadderElement, McpProposal } from "../../shared/types";
   import { downloadText } from "../../shared/lib/downloadText";
-  import { formatAddress } from "../ladder/lib/addressFormat";
+  import { formatAddress } from "../../shared/ladder/address/addressFormat";
   import LadderNetwork from "../ladder/components/LadderNetwork.svelte";
   import { registerCsv, registerRows, TABLE_NAMES } from "../modbus/registerTable";
 
@@ -25,11 +26,11 @@
   const tabs = $derived(
     (
       [
-        ["ladder", "Drabinka", proposal.program?.rungs.length ?? 0],
-        ["text", "Sieci jako tekst", proposal.networks.length],
-        ["tags", "Tagi", proposal.tags?.length ?? 0],
-        ["values", "Wartości początkowe", proposal.seeds.length],
-        ["modbus", "Mapa Modbus", registers.length],
+        ["ladder", t("Drabinka"), proposal.program?.rungs.length ?? 0],
+        ["text", t("Sieci jako tekst"), proposal.networks.length],
+        ["tags", t("Tagi"), proposal.tags?.length ?? 0],
+        ["values", t("Wartości początkowe"), proposal.seeds.length],
+        ["modbus", t("Mapa Modbus"), registers.length],
       ] as [Tab, string, number][]
     ).filter(([id, , count]) => count > 0 || (id === "modbus" && proposal.map !== null)),
   );
@@ -46,10 +47,10 @@
   const effects = $derived(
     [
       proposal.program &&
-        `zastąpi program „${plc.program.name}”${running ? " i zatrzyma symulację" : ""}`,
-      proposal.tags && (proposal.program ? "zastąpi całą tabelę tagów" : "doda lub zmieni tagi"),
-      proposal.seeds.length > 0 && "ustawi wartości początkowe",
-      proposal.map && "zastąpi mapę Modbus",
+        t("zastąpi program „{0}”{1}", plc.program.name, running ? t(" i zatrzyma symulację") : ""),
+      proposal.tags && (proposal.program ? t("zastąpi całą tabelę tagów") : t("doda lub zmieni tagi")),
+      proposal.seeds.length > 0 && t("ustawi wartości początkowe"),
+      proposal.map && t("zastąpi mapę Modbus"),
     ].filter(Boolean),
   );
 
@@ -62,7 +63,7 @@
     if (errors === null) return;
     failures = errors;
     if (errors.length > 0) return;
-    plc.message = `Zastosowano: ${title}. ${program ? "Kliknij ▶ RUN." : ""}`;
+    plc.message = t("Zastosowano: {0}. {1}", title, program ? t("Kliknij ▶ RUN.") : "");
     if (program) plc.setView("ladder");
     else if (map) plc.setView("modbus");
   }
@@ -75,32 +76,32 @@
   const label = (_id: string, el?: LadderElement) => (el ? plc.labelForElement(el, tags) : "");
 </script>
 
-<section class="proposal" aria-label="Propozycja AI">
+<section class="proposal" aria-label={t("Propozycja AI")}>
   <header>
     <div>
       <strong>{proposal.title}</strong>
       <small>
-        {proposal.id} · klient „{proposal.client}” · {new Date(proposal.at).toLocaleTimeString()}
+        {t("{0} · klient „{1}” · {2}", proposal.id, proposal.client, new Date(proposal.at).toLocaleTimeString(localeTag()))}
       </small>
     </div>
     <span class="tia-badge warn"
-      >{plc.applying ? "WGRYWANIE…" : mcp.outdated ? "NIEAKTUALNA" : "CZEKA NA TWOJĄ DECYZJĘ"}</span
+      >{plc.applying ? t("WGRYWANIE…") : mcp.outdated ? t("NIEAKTUALNA") : t("CZEKA NA TWOJĄ DECYZJĘ")}</span
     >
   </header>
   <p class="summary">{proposal.summary}</p>
   {#if proposal.program}
     <p>
-      Program: <strong>{proposal.program.name}</strong>
+      {t("Program:")} <strong>{proposal.program.name}</strong>
       {#if proposal.program.description}<small class="summary">{proposal.program.description}</small>{/if}
     </p>
   {/if}
   {#if proposal.map?.identity_fallback}
-    <p class="bad">Mapa Modbus przepuszcza też adresy spoza listy, wprost do pamięci PLC.</p>
+    <p class="bad">{t("Mapa Modbus przepuszcza też adresy spoza listy, wprost do pamięci PLC.")}</p>
   {/if}
 
   {#if proposal.warnings.length > 0}
     <div class="warnings">
-      <strong>Uwagi z kontroli ({proposal.warnings.length})</strong>
+      <strong>{t("Uwagi z kontroli ({0})", proposal.warnings.length)}</strong>
       <ul>
         {#each proposal.warnings as w}<li><code>{w.at}</code> {w.message}</li>{/each}
       </ul>
@@ -122,7 +123,7 @@
         type="button"
         class="tia-btn"
         onclick={() => downloadText(`mapa-modbus-${proposal.id}.csv`, registerCsv(registers))}
-        >⬇ Pobierz CSV</button
+        >{t("⬇ Pobierz CSV")}</button
       >
     {/if}
   </div>
@@ -148,13 +149,13 @@
           <li>
             {#if proposal.program?.rungs[i]?.comment}<small>{proposal.program.rungs[i].comment}</small>{/if}
             <code>{text}</code>
-            {#if proposal.program?.rungs[i]?.enabled === false}<em>(sieć wyłączona)</em>{/if}
+            {#if proposal.program?.rungs[i]?.enabled === false}<em>{t("(sieć wyłączona)")}</em>{/if}
           </li>
         {/each}
       </ol>
     {:else if shown === "tags"}
       <table class="tia-table">
-        <thead><tr><th>Nazwa</th><th>Adres</th><th>Typ</th><th>Opis</th></tr></thead>
+        <thead><tr><th>{t("Nazwa")}</th><th>{t("Adres")}</th><th>{t("Typ")}</th><th>{t("Opis")}</th></tr></thead>
         <tbody>
           {#each proposal.tags ?? [] as t (t.id)}
             <tr><td>{t.name}</td><td>{t.address_display}</td><td>{t.data_type}</td><td>{t.comment}</td></tr>
@@ -163,7 +164,7 @@
       </table>
     {:else if shown === "values"}
       <table class="tia-table">
-        <thead><tr><th>Adres</th><th>Tag</th><th>Wartość</th></tr></thead>
+        <thead><tr><th>{t("Adres")}</th><th>{t("Tag")}</th><th>{t("Wartość")}</th></tr></thead>
         <tbody>
           {#each proposal.seeds as s}
             <tr>
@@ -177,53 +178,53 @@
     {:else if shown === "modbus"}
       <table class="tia-table">
         <thead>
-          <tr><th>Tabela</th><th>Adres</th><th>SCADA</th><th>PLC</th><th>Tag</th><th>Dostęp</th><th>Opis</th></tr>
+          <tr><th>{t("Tabela")}</th><th>{t("Adres")}</th><th>{t("SCADA")}</th><th>{t("PLC")}</th><th>{t("Tag")}</th><th>{t("Dostęp")}</th><th>{t("Opis")}</th></tr>
         </thead>
         <tbody>
           {#each registers.slice(0, 300) as r}
             <tr>
-              <td>{TABLE_NAMES[r.table]}</td><td>{r.address}</td><td>{r.reference}</td><td>{r.plc}</td>
-              <td>{r.tag}</td><td>{r.writable ? "odczyt i zapis" : "odczyt"}</td><td>{r.comment}</td>
+              <td>{TABLE_NAMES()[r.table]}</td><td>{r.address}</td><td>{r.reference}</td><td>{r.plc}</td>
+              <td>{r.tag}</td><td>{r.writable ? t("odczyt i zapis") : t("odczyt")}</td><td>{r.comment}</td>
             </tr>
           {/each}
         </tbody>
       </table>
-      {#if registers.length > 300}<p>Pokazano 300 z {registers.length}. Całość jest w pliku CSV.</p>{/if}
+      {#if registers.length > 300}<p>{t("Pokazano 300 z {0}. Całość jest w pliku CSV.", registers.length)}</p>{/if}
     {/if}
   </div>
 
   {#if mcp.outdated}
     <div class="warnings" role="alert">
-      <strong>Tę propozycję zastąpiła nowsza.</strong>
+      <strong>{t("Tę propozycję zastąpiła nowsza.")}</strong>
       <button type="button" class="tia-btn tia-btn-primary" onclick={() => mcp.showNext()}
-        >Pokaż nowszą</button
+        >{t("Pokaż nowszą")}</button
       >
     </div>
   {/if}
   {#if changedSince}
-    <p class="bad">Program w PLC zmienił się od czasu tej propozycji.</p>
+    <p class="bad">{t("Program w PLC zmienił się od czasu tej propozycji.")}</p>
   {/if}
   {#if failures.length > 0}
     <div class="bad" role="alert">
-      Nie wszystko się udało. Propozycja nadal czeka:
+      {t("Nie wszystko się udało. Propozycja nadal czeka:")}
       <ul>{#each failures as f}<li>{f}</li>{/each}</ul>
     </div>
   {/if}
   <footer>
-    <span class="effects">Zastosowanie {effects.join(", ")}.</span>
+    <span class="effects">{t("Zastosowanie {0}.", effects.join(", "))}</span>
     {#if proposal.program}
       <label class="effects">
         <input type="checkbox" bind:checked={clearMemory} />
-        Wyczyść pamięć przed wgraniem, tak jak w teście AI. Bez tego M, R i MR zachowają stare wartości.
+        {t("Wyczyść pamięć przed wgraniem, tak jak w teście AI. Bez tego M, R i MR zachowają stare wartości.")}
       </label>
     {/if}
-    <input bind:value={note} maxlength="300" placeholder="Uwaga dla AI (nieobowiązkowa)" />
-    <button type="button" class="tia-btn tia-btn-run" disabled={busy || mcp.outdated} onclick={apply}>✓ Zastosuj</button>
+    <input bind:value={note} maxlength="300" placeholder={t("Uwaga dla AI (nieobowiązkowa)")} />
+    <button type="button" class="tia-btn tia-btn-run" disabled={busy || mcp.outdated} onclick={apply}>{t("✓ Zastosuj")}</button>
     <button
       type="button"
       class="tia-btn tia-btn-stop"
       disabled={busy || mcp.outdated}
-      onclick={reject}>✗ Odrzuć</button
+      onclick={reject}>{t("✗ Odrzuć")}</button
     >
   </footer>
 </section>

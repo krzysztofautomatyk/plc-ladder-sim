@@ -1,0 +1,311 @@
+//! A program goes to TIA Portal and comes back.
+
+use super::*;
+use crate::plc::notation::format_rung;
+
+#[test]
+fn a_program_comes_back_as_it_went() {
+    let project = everything();
+    let back = round_trip(&project);
+    assert_eq!(back.kept, 0, "{:#?}", back.findings.0);
+    assert_eq!(
+        compare(&project, &back.project)["different"],
+        serde_json::json!([])
+    );
+    assert_eq!(back.project.tags.len(), 4);
+    assert_eq!(back.project.seeds, project.seeds);
+    let main = &back.project.programs[0];
+    assert_eq!((main.id.as_str(), main.calls.len()), ("main", 2));
+    assert_eq!(
+        back.project.programs[1].program.rungs[0].comment,
+        "Sieć 0\nopis"
+    );
+    // A second time nothing changes any more.
+    let again = round_trip(&back.project);
+    assert_eq!(
+        networks(&again.project.programs[2]),
+        networks(&back.project.programs[2])
+    );
+}
+
+#[test]
+fn what_the_editor_does_not_know_goes_back_unchanged() {
+    let source = r#"<FlgNet xmlns="x"><Parts><Access Scope="LocalVariable" UId="21"><Symbol><Component Name="In1" /></Symbol></Access><Part Name="Contact" UId="22" /><Part Name="Coil" UId="23" /></Parts><Wires><Wire UId="24"><Powerrail /><NameCon UId="22" Name="in" /></Wire><Wire UId="25"><IdentCon UId="21" /><NameCon UId="22" Name="operand" /></Wire></Wires></FlgNet>"#;
+    let block = format!(
+        r#"<Document><SW.Blocks.FC ID="0"><AttributeList><Interface><Sections xmlns="i"><Section Name="Input"><Member Name="In1" Datatype="Bool" /></Section></Sections></Interface><Name>Obcy</Name><Number>7</Number><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList><ObjectList><SW.Blocks.CompileUnit ID="1" CompositionName="CompileUnits"><AttributeList><NetworkSource>{source}</NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList></SW.Blocks.CompileUnit></ObjectList></SW.Blocks.FC></Document>"#
+    );
+    let back = import("PLC_1", &[("Obcy".into(), block)], &Tree::default());
+    assert_eq!((back.networks, back.kept), (0, 1));
+    assert!(back
+        .findings
+        .0
+        .iter()
+        .any(|f| f.at == "Obcy, network 1" && f.message.contains("In1")));
+    let package = export(&back.project, &Target::default());
+    assert!(!package.findings.failed(), "{:?}", package.findings.0);
+    let xml = &package
+        .blocks
+        .iter()
+        .find(|b| b.name == "Obcy")
+        .unwrap()
+        .xml;
+    assert!(xml.contains(source), "{xml}");
+    assert!(xml.contains(r#"<Member Name="In1" Datatype="Bool" />"#));
+    assert!(xml.contains("<Number>7</Number>"));
+}
+
+#[test]
+fn calls_keep_their_place() {
+    let mut project = everything();
+    let main = &mut project.programs[0];
+    main.program
+        .metadata
+        .insert("callat:p1".into(), "main_r0".into());
+    let back = round_trip(&project);
+    let main = &back.project.programs[0];
+    let motor = &back.project.programs[1].id;
+    let anchor = main.program.metadata.get(&format!("callat:{motor}"));
+    assert_eq!(anchor, Some(&main.program.rungs[0].id));
+    assert_eq!(
+        main.program
+            .metadata
+            .keys()
+            .filter(|k| k.starts_with("callat:"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn what_tia_portal_would_not_take_is_an_error() {
+    for (logic, part) in [
+        ("%MW20 -> %Q0.0", "whole word"),
+        ("%I0.0 -> %I0.1", "cannot write"),
+        ("%MW20 > 40000 -> %Q0.0", "32767"),
+        ("IEC_Timer_5_DB.Q -> %Q0.0", "no timer"),
+        (
+            "%I0.0 & TON(T0, 1s) -> MOVE(IEC_Timer_0_DB.ET, %MW2)",
+            "Time",
+        ),
+        ("%I0.0 & CTU(C0, 40000) -> %Q0.0", "32767"),
+    ] {
+        let mut project = everything();
+        project.programs = vec![unit("main", "Main", &[], &[logic])];
+        project.tags.clear();
+        let found = export(&project, &Target::default()).findings;
+        let hit = found
+            .0
+            .iter()
+            .any(|f| f.level == Level::Error && f.message.contains(part));
+        assert!(hit, "{logic}: {:?}", found.0);
+    }
+}
+
+#[test]
+fn a_bit_inside_a_used_word_is_a_warning() {
+    let mut project = everything();
+    project.programs = vec![unit("main", "Main", &[], &["%M20.0 -> MOVE(1, %MW20)"])];
+    let found = export(&project, &Target::default()).findings;
+    assert!(!found.failed());
+    assert!(found
+        .0
+        .iter()
+        .any(|f| f.message.contains("%M20.0 is a part of %MW20")));
+}
+
+#[test]
+fn members_of_a_data_block_become_tags_with_a_dot() {
+    let block = r#"<Document><SW.Blocks.GlobalDB ID="0"><AttributeList><Interface><Sections xmlns="i"><Section Name="Static"><Member Name="Run" Datatype="Bool" /><Member Name="Set" Datatype="Struct"><Member Name="Speed" Datatype="Int"><StartValue>-5</StartValue></Member></Member><Member Name="Temp" Datatype="Real" /></Section></Sections></Interface><MemoryLayout>Optimized</MemoryLayout><Name>Motor1</Name><Number>4</Number></AttributeList></SW.Blocks.GlobalDB></Document>"#;
+    let back = import(
+        "PLC_1",
+        &[("Motor1".into(), block.into())],
+        &Tree::default(),
+    );
+    let names: Vec<&str> = back.project.tags.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["Motor1.Run", "Motor1.Set.Speed"]);
+    assert_eq!(back.project.seeds[0].value, (-5i16) as u16);
+    // `Temp` cannot be shown, but it is still there after the way back.
+    let package = export(&back.project, &Target::default());
+    let xml = &package
+        .blocks
+        .iter()
+        .find(|b| b.name == "Motor1")
+        .unwrap()
+        .xml;
+    assert!(xml.contains(r#"Name="Temp" Datatype="Real""#), "{xml}");
+
+    // Edited here: one member new, one changed, one deleted. `Temp` still stays.
+    let mut project = back.project;
+    project
+        .tags
+        .push(tag("Motor1.New", "%M300.0", DataType::Bool));
+    project.tags.retain(|t| t.name != "Motor1.Run");
+    let speed = project.tags.iter_mut().find(|t| t.name.ends_with("Speed"));
+    let speed = speed.unwrap();
+    speed.data_type = DataType::UInt;
+    speed.siemens = Some(SiemensTag {
+        retain: true,
+        writable: false,
+        setpoint: true,
+        ..SiemensTag::default()
+    });
+    project.seeds[0].value = 1500;
+    let package = export(&project, &Target::default());
+    assert!(!package.findings.failed(), "{:?}", package.findings.0);
+    let xml = &package
+        .blocks
+        .iter()
+        .find(|b| b.name == "Motor1")
+        .unwrap()
+        .xml;
+    assert!(xml.contains(r#"Name="Temp" Datatype="Real""#), "{xml}");
+    assert!(
+        !xml.contains(r#"Name="Run""#) && xml.contains(r#"Name="New""#),
+        "{xml}"
+    );
+    let again = import("PLC_1", &[("Motor1".into(), xml.clone())], &Tree::default()).project;
+    let of = |project: &Project| {
+        let tag = project
+            .tags
+            .iter()
+            .find(|t| t.name.ends_with("Speed"))
+            .unwrap();
+        (tag.data_type, tag.siemens.clone())
+    };
+    assert_eq!(of(&again), of(&project));
+    assert!(again.seeds.iter().any(|s| s.value == 1500));
+    // Without the block of TIA Portal it is built from the tags, structures as well.
+    project.programs[0].program.metadata.clear();
+    let package = export(&project, &Target::default());
+    let xml = &package
+        .blocks
+        .iter()
+        .find(|b| b.name == "Motor1")
+        .unwrap()
+        .xml;
+    let nested = r#"<Member Name="Set" Datatype="Struct" Remanence="Retain"><Member Name="Speed""#;
+    assert!(xml.contains(nested), "{xml}");
+}
+
+#[test]
+fn numbers_folders_and_access_go_there_and_back() {
+    let project = with_tree();
+    let package = export(&project, &Target::default());
+    assert!(!package.findings.failed(), "{:?}", package.findings.0);
+    let block = |name: &str| package.blocks.iter().find(|b| b.name == name).unwrap();
+    assert_eq!(block("Motor").group, "Pompy/Silniki");
+    assert_eq!(block("Receptura").group, "Pompy");
+    for (name, number) in [
+        ("Motor", 10),
+        ("Receptura", 20),
+        ("Pusty_blok", 21),
+        ("IEC_Timer_0_DB", 30),
+        ("Data_block_1", 1),
+    ] {
+        let number = format!("<Number>{number}</Number>");
+        assert!(block(name).xml.contains(&number), "{name}");
+    }
+    let out = |name: &str| package.tags.iter().find(|t| t.name == name).unwrap();
+    assert!(!out("Start").visible && out("Start").accessible);
+    assert_eq!(out("Silnik").table, "Napędy");
+    // A block without optimized access is retentive as a whole.
+    let words = &block("Data_block_1").xml;
+    assert_eq!(
+        words.matches("Retain").count(),
+        words.matches("<Member ").count()
+    );
+
+    let files: Vec<(String, String)> = package
+        .blocks
+        .iter()
+        .map(|b| (b.name.clone(), b.xml.clone()))
+        .collect();
+    let tree = Tree {
+        groups: vec!["Pompy".into(), "Pompy/Silniki".into(), "Pusta".into()],
+        blocks: package
+            .blocks
+            .iter()
+            .map(|b| (b.name.clone(), b.group.clone()))
+            .collect(),
+        default_table: String::new(),
+    };
+    let back = import("PLC_1", &files, &tree).project;
+    let main = &back.programs[0].program.metadata;
+    for (key, value) in [
+        ("tia:groups", "Pompy\nPompy/Silniki\nPusta"),
+        ("tia:dbnumber:Receptura", "20"),
+        ("tia:dbnumber:Pusty_blok", "21"),
+        ("tia:dbnumber:IEC_Timer_0_DB", "30"),
+        ("tia:dbgroup:Receptura", "Pompy"),
+    ] {
+        assert_eq!(main.get(key).map(String::as_str), Some(value), "{key}");
+    }
+    let motor = back.programs.iter().find(|u| u.name == "Motor").unwrap();
+    assert_eq!(motor.program.metadata["tia:group"], "Pompy/Silniki");
+    assert_eq!(motor.program.metadata["tia:number"], "10");
+    let member = back
+        .tags
+        .iter()
+        .find(|t| t.name == "Receptura.Czas")
+        .unwrap();
+    assert!(member.siemens.as_ref().unwrap().setpoint);
+    assert_eq!(member.address_display, "Receptura.Czas");
+    let limit = back.tags.iter().find(|t| t.name == "Limit").unwrap();
+    let limit = limit.siemens.as_ref().unwrap();
+    assert!(limit.retain && !limit.writable && limit.accessible);
+}
+
+#[test]
+fn automatic_tags_have_names_of_their_own() {
+    let a = Address {
+        area: MemArea::MemoryBit,
+        index: 85,
+        bit: None,
+        high: None,
+    };
+    assert_eq!(crate::tia::export::automatic_name(&a), "Tag_M10_5");
+}
+
+#[test]
+fn pulses_and_numbers_below_zero_go_there_and_back() {
+    let mut project = everything();
+    let logic = [
+        "%I0.0 & TP(T5, 2s) -> %Q2.0",
+        "TRUE -> SUB.INT(%MW20, -5, %MW22), MOVE.INT(-100, %MW24)",
+        "LT.INT(%MW22, -1) -> %Q2.1",
+    ];
+    project.programs.push(unit("p3", "Znak", &[], &logic));
+    project.programs[0].calls.push("p3".into());
+    let back = round_trip(&project);
+    assert_eq!(back.kept, 0, "{:#?}", back.findings.0);
+    let same = compare(&project, &back.project);
+    assert_eq!(same["different"], serde_json::json!([]));
+    let znak = back
+        .project
+        .programs
+        .iter()
+        .find(|u| u.name == "Znak")
+        .unwrap();
+    let text = format_rung(&znak.program.rungs[1], &|_| None);
+    assert!(text.contains("SUB.INT(") && text.contains("-5"), "{text}");
+}
+
+/// Refused with a reason, not sent as something else.
+#[test]
+fn what_the_transfer_cannot_carry_stops_it() {
+    for (text, part) in [
+        ("%I0.0 & CTUD(C5, 2, down=%I0.1) -> %Q2.0", "CTUD"),
+        ("TRUE -> CONV.INT.REAL(%MW20, %MW22)", "CONV"),
+        ("TRUE -> ADD.REAL(%MW20, 1, %MW22)", "REAL"),
+        ("GT.DINT(%MW20, 1) -> %Q2.0", "DINT"),
+        ("TRUE -> MOVE.REAL(1.5, %MW22)", "REAL"),
+    ] {
+        let mut project = everything();
+        project.programs.push(unit("p3", "Nowe", &[], &[text]));
+        project.programs[0].calls.push("p3".into());
+        let package = export(&project, &Target::default());
+        assert!(package.findings.failed(), "{text}");
+        let said = package.findings.0.iter().any(|f| f.message.contains(part));
+        assert!(said, "{text}: {:?}", package.findings.0);
+    }
+}

@@ -41,7 +41,7 @@ Quality gates (from `AGENTS.md` and `.github/copilot-instructions.md`): frontend
 
 **Frontend location:** co-located with the pure module under test.
 - `src/features/ladder/lib/*.test.ts` (addressFormat, ladderEdit, ladderLayout, ladderMove, memoryRead, shortcuts, strokeColors)
-- `src/features/ladder/elements/_shared/id.test.ts`
+- `src/shared/ladder/elements/_shared/id.test.ts`
 - `src/shared/lib/*.test.ts` (demoProgram, waterTankProgram, waterTankModbusMap, waterTankModbusMapExport)
 
 Total frontend test files: 12.
@@ -75,7 +75,7 @@ src-tauri/src/plc/
 
 ## Test Structure
 
-**Frontend suite organization (example from `src/features/ladder/lib/ladderEdit.test.ts`):**
+**Frontend suite organization (example from `src/shared/ladder/ladderEdit.test.ts`):**
 ```typescript
 import { describe, it, expect } from "vitest";
 import { insertBeforeCoils, isCoilNode, makeParallelGroup } from "./ladderEdit";
@@ -131,7 +131,7 @@ mod tests {
 
 **Frontend:**
 - No mocking library is wired in; `vi.mock` / `vi.fn` are not used in the current tests.
-- Backend boundary is avoided by design: `src/shared/lib/api.ts` already provides a browser mock (`mockInvoke`) used at runtime when Tauri is absent. Prefer testing pure modules over mocking IPC.
+- Backend boundary is avoided by design: `src/shared/ipc/api.ts` already provides a browser mock (`mockInvoke`) used at runtime when Tauri is absent. Prefer testing pure modules over mocking IPC.
 
 **Backend:**
 - No mock crate. Dependencies are exercised directly; `PlcMemory` is constructed in-process.
@@ -148,7 +148,7 @@ mod tests {
 
 **Frontend test data:**
 - Inline factories in each test file (`contact`, `coil`).
-- Demo program fixture provided by production code: `src/shared/lib/demoProgram.ts`, tested in `demoProgram.test.ts`. Water tank fixtures in `src/shared/lib/waterTankProgram.ts` and `waterTankModbusMap.ts`.
+- Demo program fixture provided by production code: `src/shared/samples/demoProgram.ts`, tested in `demoProgram.test.ts`. Water tank fixtures in `src/shared/lib/waterTankProgram.ts` and `waterTankModbusMap.ts`.
 
 **Backend test data:**
 - `demo_program()` from `src-tauri/src/plc/compiler.rs` is reused as a fixture in engine tests.
@@ -163,8 +163,8 @@ mod tests {
 
 **Frontend coverage scope** (`vitest.config.ts`):
 - `src/features/ladder/lib/**/*.ts`
-- `src/features/ladder/elements/_shared/id.ts`
-- `src/shared/lib/demoProgram.ts`
+- `src/shared/ladder/elements/_shared/id.ts`
+- `src/shared/samples/demoProgram.ts`
 - Excludes `src/**/*.test.ts` and `src/**/*.d.ts`.
 
 **View Coverage:**

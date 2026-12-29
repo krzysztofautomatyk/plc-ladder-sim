@@ -4,15 +4,16 @@
  * Water Tank keeps its hand-written operator table (with reserved HR 122…150),
  * while every other project is described by the rules in `plc.modbusMap`.
  */
-import { formatAddress, isSiemens } from "../ladder/lib/addressFormat";
+import { perLanguage, t } from "../../shared/i18n/index.svelte";
+import { formatAddress, isSiemens } from "../../shared/ladder/address/addressFormat";
 import type {
   MemArea,
   MemorySnapshot,
   ModbusMapSnapshot,
   ModbusTable,
   PlcSymbol,
-} from "../../shared/lib/types";
-import type { RegisterAccess } from "../../shared/lib/waterTankModbusMap";
+} from "../../shared/types";
+import type { RegisterAccess } from "../../shared/samples/waterTankModbusMap";
 import { reference } from "./registerTable";
 
 type BitArea = "discrete" | "coil" | "memory_bit";
@@ -51,12 +52,12 @@ export interface ProjectRegisterRow {
   forceHolding?: number;
 }
 
-export const REGISTER_TABLE_LONG: Record<ModbusTable, string> = {
-  coil: "0x Coils (FC01/FC05/FC15)",
-  discrete: "1x Discrete Inputs (FC02)",
-  input_reg: "3x Input Registers (FC04)",
-  holding: "4x Holding Registers (FC03/FC06/FC16)",
-};
+export const REGISTER_TABLE_LONG = perLanguage((): Record<ModbusTable, string> => ({
+  coil: t("0x Coils (FC01/FC05/FC15)"),
+  discrete: t("1x Discrete Inputs (FC02)"),
+  input_reg: t("3x Input Registers (FC04)"),
+  holding: t("4x Holding Registers (FC03/FC06/FC16)"),
+}));
 
 const TABLE_ORDER: ModbusTable[] = ["coil", "discrete", "input_reg", "holding"];
 const AREA_PREFIX: Record<MemArea, string> = {
@@ -117,7 +118,7 @@ export function buildProjectRegisterRows(
     const type = e.mapping_type ?? "direct";
     const writable = !e.is_write_protected;
     const access: RegisterAccess = writable ? "R/W" : "R";
-    const tableLabel = REGISTER_TABLE_LONG[e.modbus_table];
+    const tableLabel = REGISTER_TABLE_LONG()[e.modbus_table];
 
     if (type === "bit_to_register") {
       const area = e.plc_area;
@@ -131,7 +132,7 @@ export function buildProjectRegisterRows(
           tag: addressLabel(area, index),
           meaning: tag
             ? `${tag.name}${tag.comment ? ` — ${tag.comment}` : ""}`
-            : "— rezerwa",
+            : t("— rezerwa"),
         });
       }
       const first = byAddress.get(`${area}:${e.plc_start}`);
@@ -144,10 +145,10 @@ export function buildProjectRegisterRows(
             : { kind: "pack_m", start: e.plc_start };
       const dataType =
         area === "discrete"
-          ? "WORD (16-bit packed discrete inputs)"
+          ? t("WORD (16-bit packed discrete inputs)")
           : area === "coil"
-            ? "WORD (16-bit packed coils)"
-            : "WORD (16-bit packed memory bits)";
+            ? t("WORD (16-bit packed coils)")
+            : t("WORD (16-bit packed memory bits)");
       rows.push({
         key: `${e.modbus_table}:${e.modbus_start}`,
         hr: e.modbus_start,
@@ -184,7 +185,7 @@ export function buildProjectRegisterRows(
           symbol,
           plc: `${addressLabel(area, e.plc_start)}.${bit}`,
           access,
-          dataType: "BOOL (bit from 16-bit register)",
+          dataType: t("BOOL (bit from 16-bit register)"),
           description: e.comment || symbol,
           live: { kind: "word_bit", area, index: e.plc_start, bit },
         });
@@ -209,9 +210,9 @@ export function buildProjectRegisterRows(
               : { kind: "reserved" };
       const dataType =
         area === "holding"
-          ? "INT (16-bit holding register)"
+          ? t("INT (16-bit holding register)")
           : isWordArea(area)
-            ? "WORD (16-bit register)"
+            ? t("WORD (16-bit register)")
             : "BOOL";
       rows.push({
         key: `${e.modbus_table}:${address}`,
@@ -356,7 +357,7 @@ export function exportProjectRegisterMapJson(
 
   const range = rangeLabel(rows);
   const config: ProjectRegisterMapExportConfig = {
-    title: `${device} Modbus Register Map${range ? ` (${range})` : ""}`,
+    title: t("{0} Modbus Register Map{1}", device, range ? ` (${range})` : ""),
     device,
     protocol: "Modbus TCP",
     port,

@@ -1,0 +1,174 @@
+//! Loading, checking, importing and exporting the program.
+
+use super::*;
+use crate::plc::exercise::{self, Step, Verdict};
+
+#[derive(Debug, Serialize)]
+pub struct ProgramInfo {
+    pub name: String,
+    pub version: String,
+    pub hash: String,
+    pub instruction_count: usize,
+}
+
+/// Compile and load ladder program JSON into the engine.
+#[tauri::command]
+pub fn update_program(
+    state: State<'_, AppState>,
+    program: LadderProgram,
+) -> CommandResult<ProgramInfo> {
+    match compile(program) {
+        Ok(compiled) => {
+            let info = ProgramInfo {
+                name: compiled.name.clone(),
+                version: compiled.version.clone(),
+                hash: compiled.hash.clone(),
+                instruction_count: compiled.instructions.len(),
+            };
+            state.audit.record(
+                "operator",
+                "UPDATE_PROGRAM",
+                format!(
+                    "name={} version={} hash={} instr={}",
+                    info.name, info.version, info.hash, info.instruction_count
+                ),
+                &info.hash,
+            );
+            state.engine.load_program(compiled);
+            info!(hash = %info.hash, "program updated");
+            CommandResult::ok(info)
+        }
+        Err(e) => {
+            state.audit.record(
+                "operator",
+                "UPDATE_PROGRAM_FAILED",
+                e.to_string(),
+                state.memory.program_hash(),
+            );
+            CommandResult::err(e.to_string())
+        }
+    }
+}
+
+/// Whether the program compiles, without loading it. Changes nothing, so there is
+/// no audit entry.
+#[tauri::command]
+pub fn check_program(program: LadderProgram) -> CommandResult<()> {
+    match compile(program) {
+        Ok(_) => CommandResult::ok(()),
+        Err(e) => CommandResult::err(e.to_string()),
+    }
+}
+
+/// How a program does in an exercise. It runs on a copy, so nothing here changes.
+#[tauri::command(async)]
+pub fn grade_exercise(program: LadderProgram, steps: Vec<Step>) -> CommandResult<Verdict> {
+    let graded = compile(program)
+        .map_err(|e| e.to_string())
+        .and_then(|compiled| exercise::grade(compiled, &steps));
+    match graded {
+        Ok(verdict) => CommandResult::ok(verdict),
+        Err(e) => CommandResult::err(e),
+    }
+}
+
+/// Load built-in demo program.
+#[tauri::command]
+pub fn load_demo_program(state: State<'_, AppState>) -> CommandResult<ProgramInfo> {
+    let program = demo_program();
+    update_program(state, program)
+}
+
+/// Export program as JSON string.
+#[tauri::command]
+pub fn export_program_json(state: State<'_, AppState>) -> CommandResult<String> {
+    match state.engine.program_snapshot() {
+        Some(p) => match serde_json::to_string_pretty(&p.source) {
+            Ok(s) => {
+                state.audit.record(
+                    "operator",
+                    "EXPORT_JSON",
+                    format!("bytes={}", s.len()),
+                    p.hash,
+                );
+                CommandResult::ok(s)
+            }
+            Err(e) => CommandResult::err(e.to_string()),
+        },
+        None => CommandResult::err("no program loaded"),
+    }
+}
+
+/// Import program from JSON string.
+#[tauri::command]
+pub fn import_program_json(state: State<'_, AppState>, json: String) -> CommandResult<ProgramInfo> {
+    match serde_json::from_str::<LadderProgram>(&json) {
+        Ok(program) => update_program(state, program),
+        Err(e) => CommandResult::err(format!("invalid JSON: {e}")),
+    }
+}
+
+/// Export compiled bytecode as base64.
+#[tauri::command]
+pub fn export_program_bytecode(state: State<'_, AppState>) -> CommandResult<String> {
+    match state.engine.program_snapshot() {
+        Some(p) => match export_bytecode(&p) {
+            Ok(bytes) => {
+                // Hex-encode the compiled bincode bytecode. Integrity is anchored
+                // by the program's SHA-256 hash carried inside the package.
+                let hex = hex::encode(&bytes);
+                state.audit.record(
+                    "operator",
+                    "EXPORT_BYTECODE",
+                    format!("len={}", bytes.len()),
+                    p.hash,
+                );
+                CommandResult::ok(hex)
+            }
+            Err(e) => CommandResult::err(e.to_string()),
+        },
+        None => CommandResult::err("no program loaded"),
+    }
+}
+
+/// Import bytecode from hex string.
+#[tauri::command]
+pub fn import_program_bytecode(
+    state: State<'_, AppState>,
+    hex_data: String,
+) -> CommandResult<ProgramInfo> {
+    match hex::decode(hex_data.trim()) {
+        Ok(bytes) => match import_bytecode(&bytes) {
+            Ok(compiled) => {
+                // Re-compile from source for consistency of debug map
+                match compile(compiled.source) {
+                    Ok(c) => {
+                        let info = ProgramInfo {
+                            name: c.name.clone(),
+                            version: c.version.clone(),
+                            hash: c.hash.clone(),
+                            instruction_count: c.instructions.len(),
+                        };
+                        state.engine.load_program(c);
+                        state.audit.record(
+                            "operator",
+                            "IMPORT_BYTECODE",
+                            format!("hash={}", info.hash),
+                            &info.hash,
+                        );
+                        CommandResult::ok(info)
+                    }
+                    Err(e) => CommandResult::err(e.to_string()),
+                }
+            }
+            Err(e) => CommandResult::err(e.to_string()),
+        },
+        Err(e) => CommandResult::err(format!("hex decode: {e}")),
+    }
+}
+
+/// Return currently loaded compiled program (source AST for editor).
+#[tauri::command]
+pub fn get_program(state: State<'_, AppState>) -> CommandResult<Option<LadderProgram>> {
+    CommandResult::ok(state.engine.program_snapshot().map(|p| p.source))
+}

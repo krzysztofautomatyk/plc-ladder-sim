@@ -4,11 +4,12 @@
  * draft: a sync replaces the rows only when the backend content differs from
  * the one seen last.
  */
+import { t } from "../../shared/i18n/index.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
 import { unsaved } from "../../shared/stores/unsaved.svelte";
-import { formatAddress, isSiemens } from "../ladder/lib/addressFormat";
-import { INPUT_REGISTERS } from "../ladder/lib/elementFields";
-import type { MemArea, MemoryConfig, PlcSymbol } from "../../shared/lib/types";
+import { formatAddress, isSiemens } from "../../shared/ladder/address/addressFormat";
+import { INPUT_REGISTERS } from "../../shared/ladder/elementFields";
+import type { MemArea, MemoryConfig, PlcSymbol } from "../../shared/types";
 
 export function displayFor(area: MemArea, index: number) {
   return formatAddress({ area, index });
@@ -116,7 +117,7 @@ export class SymbolDraft {
 export const symbolDraft = new SymbolDraft();
 
 unsaved.register("tags", {
-  label: "Tagi PLC (niezapisane)",
+  get label() { return t("Tagi PLC (niezapisane)"); },
   isDirty: () => symbolDraft.isDirty(),
   reload: () => symbolDraft.load(plc.symbols),
 });

@@ -6,9 +6,10 @@
  * seen last. Contents are compared, not objects: a refused server action makes
  * the store fetch a new, equal map, which must not undo unsaved edits.
  */
+import { t } from "../../shared/i18n/index.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
 import { unsaved } from "../../shared/stores/unsaved.svelte";
-import { INPUT_REGISTERS } from "../ladder/lib/elementFields";
+import { INPUT_REGISTERS } from "../../shared/ladder/elementFields";
 import type {
   MappingType,
   MemArea,
@@ -17,7 +18,7 @@ import type {
   ModbusMapSnapshot,
   ModbusTable,
   WriteProtectMode,
-} from "../../shared/lib/types";
+} from "../../shared/types";
 
 export function defaultLength(t: MappingType): number {
   switch (t) {
@@ -171,7 +172,7 @@ export class ModbusDraft {
 export const modbusDraft = new ModbusDraft();
 
 unsaved.register("modbusMap", {
-  label: "Mapa Modbus (niezapisana)",
+  get label() { return t("Mapa Modbus (niezapisana)"); },
   isDirty: () => modbusDraft.hasMapEdits(),
   reload: () => modbusDraft.loadMap(plc.modbusMap),
 });

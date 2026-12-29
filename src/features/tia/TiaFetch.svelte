@@ -1,9 +1,10 @@
 <script lang="ts">
   /** From TIA Portal to here: a new project, or the program of the open one. */
+  import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { dialogs } from "../../shared/stores/dialogs.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import { tia } from "../../shared/stores/tia.svelte";
+  import { tia } from "./tia.svelte";
   import TiaFindings from "./TiaFindings.svelte";
 
   let { onDone }: { onDone: (note: string) => Promise<void> } = $props();
@@ -15,9 +16,9 @@
     if (!content) return;
     if (replace) {
       const agreed = await dialogs.confirm({
-        title: `Zastąpić program w „${plc.projectName}”?`,
-        text: "Programy, tagi i wartości początkowe zostaną zastąpione danymi z TIA Portal. Obecny stan zostanie na liście projektów jako kopia „przed TIA”.",
-        confirmLabel: "Zastąp",
+        title: t("Zastąpić program w „{0}”?", plc.projectName),
+        text: t("Programy, tagi i wartości początkowe zostaną zastąpione danymi z TIA Portal. Obecny stan zostanie na liście projektów jako kopia „przed TIA”."),
+        confirmLabel: t("Zastąp"),
       });
       if (!agreed) return;
       const error = await plc.replaceFromTia(content);
@@ -28,8 +29,8 @@
     } else {
       await plc.newProject(tia.project?.project || content.name, "siemens", content);
     }
-    tia.note("ok", `Program jest w aplikacji, w projekcie „${plc.projectName}”`);
-    await onDone("Pobrano z TIA Portal do aplikacji");
+    tia.note("ok", t("Program jest w aplikacji, w projekcie „{0}”", plc.projectName));
+    await onDone(t("Pobrano z TIA Portal do aplikacji"));
     const beside = tia.beside;
     tia.imported = null;
     plc.setView("ladder");
@@ -39,42 +40,42 @@
 
 {#if tia.target}
   <section class="card">
-    <h2><span class="number">2</span> Program z {tia.cpu}</h2>
+    <h2><span class="number">2</span> {t("Program z {0}", tia.cpu)}</h2>
     {#if !tia.imported}
-      <p>Pobiorę bloki, tagi i komentarze. Projekt w TIA Portal się nie zmieni.</p>
+      <p>{t("Pobiorę bloki, tagi i komentarze. Projekt w TIA Portal się nie zmieni.")}</p>
       <div class="row">
         <button type="button" class="tia-btn tia-btn-primary big" disabled={busy} onclick={() => tia.read()}>
-          <Icon name="download" size={14} /> Pobierz program
+          <Icon name="download" size={14} /> {t("Pobierz program")}
         </button>
       </div>
     {:else}
       {@const found = tia.imported}
       <div class="numbers">
-        <span><strong>{found.project.programs.length}</strong> bloków</span>
-        <span><strong>{found.project.tags.length}</strong> tagów</span>
-        <span><strong>{found.networks}</strong> sieci w edytorze</span>
-        {#if found.kept}<span class="kept"><strong>{found.kept}</strong> sieci zachowanych bez symulacji</span>{/if}
+        <span><strong>{found.project.programs.length}</strong> {t("bloków")}</span>
+        <span><strong>{found.project.tags.length}</strong> {t("tagów")}</span>
+        <span><strong>{found.networks}</strong> {t("sieci w edytorze")}</span>
+        {#if found.kept}<span class="kept"><strong>{found.kept}</strong> {t("sieci zachowanych bez symulacji")}</span>{/if}
       </div>
       <TiaFindings list={found.findings} />
       {#if found.uncompiled}
         <p class="notice">
-          Program w TIA Portal nie jest skompilowany, a TIA Portal wydaje tylko skompilowane bloki.
+          {t("Program w TIA Portal nie jest skompilowany, a TIA Portal wydaje tylko skompilowane bloki.")}
           <button type="button" class="tia-btn" disabled={busy} onclick={() => tia.read(true)}
-            >Skompiluj w TIA Portal i pobierz ponownie</button
+            >{t("Skompiluj w TIA Portal i pobierz ponownie")}</button
           >
         </p>
       {/if}
       <label class="check">
         <input type="checkbox" bind:checked={tia.beside} />
-        <span>Ustaw TIA Portal obok aplikacji</span>
+        <span>{t("Ustaw TIA Portal obok aplikacji")}</span>
       </label>
       <div class="row">
         <button type="button" class="tia-btn tia-btn-primary big" disabled={busy} onclick={() => take(false)}>
-          <Icon name="file-plus" size={14} /> Otwórz jako nowy projekt
+          <Icon name="file-plus" size={14} /> {t("Otwórz jako nowy projekt")}
         </button>
         {#if siemens}
           <button type="button" class="tia-btn" disabled={busy} onclick={() => take(true)}
-            >Zastąp program w „{plc.projectName}”</button
+            >{t("Zastąp program w „{0}”", plc.projectName)}</button
           >
         {/if}
       </div>

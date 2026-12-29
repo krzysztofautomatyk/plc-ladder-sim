@@ -4,11 +4,16 @@
  * way the effect in the view does.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MemoryConfig } from "../../shared/lib/types";
+import type { MemoryConfig } from "../../shared/types";
 
 const backend = vi.hoisted(() => ({ config: {} as unknown }));
 
-vi.mock("../../shared/lib/api", () => {
+// The events of the backend come from the same stand-in.
+vi.mock("../../shared/ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../../shared/ipc/api")),
+}));
+vi.mock("../../shared/ipc/api", () => {
   // Tauri always delivers a new object.
   const ok = <T>(data: T) => ({ ok: true, data: structuredClone(data) });
   const info = () =>
@@ -73,7 +78,7 @@ const snapshot = (value: unknown) => JSON.parse(JSON.stringify(value));
 async function freshStore() {
   const { plc } = await import("../../shared/stores/plc.svelte");
   const { unsaved } = await import("../../shared/stores/unsaved.svelte");
-  const { api } = await import("../../shared/lib/api");
+  const { api } = await import("../../shared/ipc/api");
   const { allocationDraft: draft } = await import("./allocationDraft.svelte");
   /** What the view does when it is mounted. */
   const open = () => draft.sync(plc.memoryConfig);

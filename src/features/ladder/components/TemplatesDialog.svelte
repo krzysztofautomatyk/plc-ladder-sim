@@ -1,14 +1,15 @@
 <script lang="ts">
   /** Ready networks: choose one, give it addresses, see it, insert it. */
+  import { t } from "../../../shared/i18n/index.svelte";
   import { untrack } from "svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
-  import { readValue, tagSymbol } from "../lib/elementFields";
-  import type { FreePrefix } from "../lib/freeAddress";
-  import { withFreeNumbers } from "../lib/ladderClipboard";
+  import { readValue, tagSymbol } from "../../../shared/ladder/elementFields";
+  import type { FreePrefix } from "../../../shared/ladder/address/freeAddress";
+  import { withFreeNumbers } from "../../../shared/ladder/ladderClipboard";
   import { ladder } from "../lib/ladderEditing.svelte";
   import { deleteTemplate, saveAsTemplate } from "../lib/saveTemplate";
-  import { fillTemplate, READY_NETWORKS, templateFields, type LadderTemplate } from "../lib/templates";
+  import { fillTemplate, READY_NETWORKS, templateFields, type LadderTemplate } from "../../../shared/ladder/templates";
   import LadderNetwork from "./LadderNetwork.svelte";
   import ValueInput from "./shared/ValueInput.svelte";
 
@@ -42,14 +43,14 @@
     tried = true;
     const bad = fields.find((f) => filled.errors[f.key]);
     if (bad) document.getElementById(`${uid}-${bad.key}`)?.focus();
-    else ladder.insertTemplate(`Wstawiono „${chosen.name}”`, filled.rungs, chosen.labels, filled.tags);
+    else ladder.insertTemplate(t("Wstawiono „{0}”", chosen.name), filled.rungs, chosen.labels, filled.tags);
   }
 
   /** Same words as at a field of an instruction. */
   function whyNot(kind: (typeof fields)[number]["kind"], label: string, text: string): string {
     const probe = /\S\s$/.test(text) ? `${text}x` : text;
     const read = readValue({ kind, label }, probe, ladder.fieldContext());
-    return "error" in read ? read.error : "Tej wartości nie można tu wpisać.";
+    return "error" in read ? read.error : t("Tej wartości nie można tu wpisać.");
   }
 
   const usual = (key: string): FreePrefix[] => {
@@ -64,13 +65,13 @@
   <button type="button" class="item" aria-pressed={t.id === chosen.id} onclick={() => choose(t)}>{t.name}</button>
 {/snippet}
 
-<Dialog title="Gotowe sieci" width={860} {onClose} onSubmit={insert}>
+<Dialog title={t("Gotowe sieci")} width={860} {onClose} onSubmit={insert}>
   <div class="cols">
-    <nav aria-label="Lista gotowych sieci">
+    <nav aria-label={t("Lista gotowych sieci")}>
       {#each READY_NETWORKS as t (t.id)}{@render item(t)}{/each}
-      <span class="cap">Twoje</span>
+      <span class="cap">{t("Twoje")}</span>
       {#each plc.templates as t (t.id)}{@render item(t)}{:else}
-        <p class="muted">Zaznacz sieć w programie i zapisz ją, a będzie tu w każdym projekcie.</p>
+        <p class="muted">{t("Zaznacz sieć w programie i zapisz ją, a będzie tu w każdym projekcie.")}</p>
       {/each}
       <button
         type="button"
@@ -79,7 +80,7 @@
         onclick={async () => {
           const made = await saveAsTemplate();
           if (made) choose(made);
-        }}>Zapisz wybraną sieć…</button
+        }}>{t("Zapisz wybraną sieć…")}</button
       >
     </nav>
 
@@ -112,8 +113,8 @@
           </div>
         {/each}
       </div>
-      <p class="muted">Adresy są już wolne. Nowy tag dopiszesz po spacji, np. <code>I5 Start</code>.</p>
-      <div class="preview" aria-label="Podgląd">
+      <p class="muted">{t("Adresy są już wolne. Nowy tag dopiszesz po spacji, np.")} <code>I5 Start</code>.</p>
+      <div class="preview" aria-label={t("Podgląd")}>
         {#each filled.rungs as rung, i (rung.id)}
           <LadderNetwork
             {rung}
@@ -131,15 +132,15 @@
           class="tia-btn remove"
           onclick={async () => {
             if (await deleteTemplate(chosen)) choose(READY_NETWORKS[0]!);
-          }}>Usuń z listy…</button
+          }}>{t("Usuń z listy…")}</button
         >
       {/if}
     </div>
   </div>
 
   {#snippet footer()}
-    <button type="button" class="tia-btn" onclick={onClose}>Anuluj</button>
-    <button type="submit" class="tia-btn tia-btn-primary" disabled={tried && wrong}>Wstaw</button>
+    <button type="button" class="tia-btn" onclick={onClose}>{t("Anuluj")}</button>
+    <button type="submit" class="tia-btn tia-btn-primary" disabled={tried && wrong}>{t("Wstaw")}</button>
   {/snippet}
 </Dialog>
 

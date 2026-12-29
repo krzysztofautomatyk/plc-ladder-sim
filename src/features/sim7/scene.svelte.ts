@@ -2,9 +2,10 @@
  * The plant around the simulated CPU and its visualization: two texts of the open project that
  * change together, with a history of their own. An AI client changes them as well.
  */
-import { api } from "../../shared/lib/api";
+import { t } from "../../shared/i18n/index.svelte";
+import { api } from "../../shared/ipc/api";
 import { plc } from "../../shared/stores/plc.svelte";
-import type { S7Offered } from "./types";
+import type { S7Offered } from "../../shared/types/s7";
 
 export interface SceneTexts {
   plant: string;
@@ -116,8 +117,8 @@ class SceneStore {
     if (id === plc.activeProjectId) {
       const { plant, hmi } = this.texts;
       await this.set(offer.texts);
-      const what = [plant !== offer.texts.plant ? "sygnały i instalację" : "", hmi !== offer.texts.hmi ? "wizualizację" : ""].filter(Boolean).join(" i ");
-      if (what) plc.message = `Klient MCP (${offer.client}) zmienił ${what}.`;
+      const what = [plant !== offer.texts.plant ? t("sygnały i instalację") : "", hmi !== offer.texts.hmi ? t("wizualizację") : ""].filter(Boolean).join(" i ");
+      if (what) plc.message = t("Klient MCP ({0}) zmienił {1}.", offer.client, what);
     } else plc.setScene(id, offer.texts.plant, offer.texts.hmi);
     await api.s7SceneClose(id, offer.to, true);
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { MemorySnapshot, ModbusMapSnapshot, PlcSymbol } from "../../shared/lib/types";
-import { createWaterTankModbusMap } from "../../shared/lib/waterTankModbusMap";
+import type { MemorySnapshot, ModbusMapSnapshot, PlcSymbol } from "../../shared/types";
+import { createWaterTankModbusMap } from "../../shared/samples/waterTankModbusMap";
 import {
   buildProjectRegisterRows,
   exportProjectRegisterMapJson,

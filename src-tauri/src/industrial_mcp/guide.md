@@ -27,14 +27,21 @@ A network is one line of text: conditions, `->`, outputs. All networks run from 
 | `R1 > R2` | comparison of words: `==` `!=` `>` `>=` `<` `<=` |
 | `TON(T0, 2s)` | on-delay: passes power when it has had it for 2 s |
 | `TOF(T1, 500ms)` | off-delay: passes power, and for 500 ms after it is gone |
+| `TP(T3, 1s)` | pulse: a rising edge gives power for 1 s, however long the condition is |
 | `RTO(T2, 10s, reset=M1)` | on-delay that keeps its time without power |
 | `CTU(C0, 5, reset=I3)` | counts rising edges; passes power from 5 on |
 | `CTD(C1, 5, load=I4)` | counts down from 5 after `load` was on; passes power at 0 |
+| `CTUD(C2, 5, down=I1, reset=I2, load=I3, zero=M4)` | counts up with the power and down with `down`; `load` sets the count to 5; passes power from 5 on, and `zero` is on at 0 |
+| `GT.REAL(R0, 3.5) -> Q0` | comparison of other numbers than words: `EQ` `NE` `GT` `GE` `LT` `LE` with `.INT`, `.DINT` or `.REAL` |
 | `TRUE` | no condition |
 
 A timer or counter passes on its own output, not the power in front of it. Each number T0 to T255 and C0 to C255 may be used by one block only. `done=M5` also writes the output to a bit.
 
 After `->`, separated by commas: `Q0` (coil), `!Q0` (inverted coil), `SET(M0)`, `RESET(M0)`, `MOVE(source, destination)`, `ADD(a, b, destination)`, `SUB`, `MUL`, `DIV`. MOVE and math work in every scan while they have power; put `P(...)` in front to do them once.
+
+## Number types
+
+Without a type, MOVE, math and comparisons work on words from 0 to 65535. Add `.INT` (-32768 to 32767), `.DINT` (32 bits with a sign) or `.REAL` (32-bit floating point) for other numbers: `ADD.INT(R0, -5, R1)`, `MUL.REAL(R10, 0.5, R12)`, `MOVE.DINT(100000, R14)`. `CONV.INT.REAL(IW4, R10)` turns one type into another and rounds to a whole number where needed. DINT and REAL take two registers, the upper word first: `R10` means R10 and R11, so use every second one. A result that the type cannot hold, and a division by zero, stop the PLC with a fault. The transfer to TIA Portal carries words and INT only, and not CTUD and CONV.
 
 ## Addresses
 
@@ -84,7 +91,7 @@ With `s7_control` you may operate the simulation: `load`, then `run`. Try on a c
 ## What goes wrong most often
 
 - **Constants are whole numbers.** `R1 > 100` and `MOVE(5, R1)` take 0 to 65535. A value that the user should be able to change belongs into a register with a tag, for example `Level_High` at R107, and 100 in `initialValues`.
-- **Words are unsigned, 0 to 65535, and errors stop the PLC.** A result below 0 or above 65535, or a division by 0, ends in FAULT with all outputs off. Compare before SUB; order MUL and DIV with care; scale values so that they fit.
+- **Words are unsigned, 0 to 65535, and errors stop the PLC.** Boxes with a type take other numbers (see above). A result that does not fit its type, or a division by 0, ends in FAULT with all outputs off. Compare before SUB; order MUL and DIV with care; scale values so that they fit.
 - **One coil per bit.** Two networks with `-> Q0` fight and the last one wins. Collect the conditions in one network, or use SET and RESET.
 - **Order matters.** A network sees what the networks above it wrote in this scan and what the ones below wrote in the scan before.
 - **SET stays.** M, R and MR keep their values over STOP; only Q is cleared, and timers and counters start from zero at RUN.

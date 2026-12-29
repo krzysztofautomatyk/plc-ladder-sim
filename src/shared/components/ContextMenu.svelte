@@ -1,43 +1,37 @@
-<script lang="ts" module>
-  export interface MenuItem {
-    label: string;
-    run: () => void;
-    keys?: string;
-    disabled?: boolean;
-    danger?: boolean;
-    /** One of a few choices; the current one has a mark. */
-    checked?: boolean;
-  }
-  export interface MenuSection {
-    title?: string;
-    items: MenuItem[];
-  }
-  export interface MenuRequest {
-    x: number;
-    y: number;
-    label: string;
-    sections: MenuSection[];
-  }
-</script>
-
 <script lang="ts">
   /** Menu at a point of the window. Arrows walk, Enter runs, Escape closes. */
   import { onMount } from "svelte";
+  import Icon from "./Icon.svelte";
+  import { inside, walk, type MenuItem, type MenuRequest } from "./menu";
 
-  let { x, y, label, sections, onClose }: MenuRequest & { onClose: () => void } = $props();
+  let {
+    x,
+    y,
+    label,
+    sections,
+    onClose,
+    onSide,
+    keep = "",
+  }: MenuRequest & {
+    onClose: () => void;
+    /** Left and right arrow; the menu bar goes to its neighbour. */
+    onSide?: (step: -1 | 1) => void;
+    /** A press on these elements does not close the menu; they close it themselves. */
+    keep?: string;
+  } = $props();
 
   let root = $state<HTMLDivElement>();
-  // svelte-ignore state_referenced_locally (moved once the size is known)
-  let at = $state({ x, y });
+  let size = $state({ width: 0, height: 0 });
   let before: HTMLElement | null = null;
+  const at = $derived({
+    x: size.width ? inside(x, size.width, window.innerWidth) : x,
+    y: size.height ? inside(y, size.height, window.innerHeight) : y,
+  });
 
   onMount(() => {
     before = document.activeElement as HTMLElement | null;
     const box = root!.getBoundingClientRect();
-    at = {
-      x: Math.max(6, Math.min(x, window.innerWidth - box.width - 6)),
-      y: Math.max(6, Math.min(y, window.innerHeight - box.height - 6)),
-    };
+    size = { width: box.width, height: box.height };
     root!.focus({ preventScroll: true });
   });
 
@@ -48,22 +42,19 @@
 
   function choose(item: MenuItem) {
     close();
-    item.run();
+    void item.run();
   }
 
   function onKey(e: KeyboardEvent) {
     e.stopPropagation();
     const items = [...root!.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-    const i = items.indexOf(document.activeElement as HTMLButtonElement);
-    const go: Record<string, number> = {
-      ArrowDown: i + 1,
-      ArrowUp: i < 0 ? items.length - 1 : i - 1,
-      Home: 0,
-      End: items.length - 1,
-    };
-    if (e.key in go) {
+    const next = walk(e.key, items.indexOf(document.activeElement as HTMLButtonElement), items.length);
+    if (next !== null) {
       e.preventDefault();
-      items[(go[e.key]! + items.length) % items.length]?.focus();
+      items[next]?.focus();
+    } else if (onSide && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      onSide(e.key === "ArrowLeft" ? -1 : 1);
     } else if (e.key === "Escape" || e.key === "Tab") {
       e.preventDefault();
       close();
@@ -73,7 +64,8 @@
 
 <svelte:window
   onpointerdowncapture={(e) => {
-    if (!root?.contains(e.target as Node)) onClose();
+    const target = e.target as Element | null;
+    if (!root?.contains(target) && !(keep && target?.closest?.(keep))) onClose();
   }}
   onblur={onClose}
   onresize={onClose}
@@ -92,15 +84,17 @@
   {#each sections.filter((s) => s.items.length) as section, i (i)}
     {#if i > 0}<div class="menu-sep"></div>{/if}
     {#if section.title}<div class="menu-title">{section.title}</div>{/if}
-    {#each section.items as item (item.label)}
+    {#each section.items as item, n (n)}
       <button
         type="button"
         role={item.checked === undefined ? "menuitem" : "menuitemradio"}
         aria-checked={item.checked}
         class:danger={item.danger}
         disabled={item.disabled}
+        title={item.title}
         onclick={() => choose(item)}
       >
+        {#if item.icon}<Icon name={item.icon} size={14} />{/if}
         {item.label}
         {#if item.checked}<span class="check-mark">✓</span>{/if}
         {#if item.keys}<span class="shortcut">{item.keys}</span>{/if}
@@ -119,7 +113,7 @@
     outline: none;
   }
   .menu button {
-    padding-block: 5px;
+    padding-block: 6px;
   }
   .menu button:focus-visible {
     background: var(--accent);

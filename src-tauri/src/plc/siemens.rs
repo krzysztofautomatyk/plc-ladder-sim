@@ -29,7 +29,12 @@ const BANK: u16 = 512;
 
 fn address(area: MemArea, index: u32, bit: Option<u8>) -> Option<Address> {
     let index = u16::try_from(index).ok()?;
-    Some(Address { area, index, bit })
+    Some(Address {
+        area,
+        index,
+        bit,
+        high: None,
+    })
 }
 
 /// Digits only: `parse` alone would take `+5`.

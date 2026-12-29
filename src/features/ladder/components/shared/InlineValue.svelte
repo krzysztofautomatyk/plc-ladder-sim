@@ -3,11 +3,13 @@
    * One value typed on the diagram. Enter accepts, Tab goes on to the next value
    * of the network (Shift+Tab back), Escape leaves the old one. Refused text stays with its reason.
    */
-  import type { LadderElement } from "../../../../shared/lib/types";
+  import { t } from "../../../../shared/i18n/index.svelte";
+  import type { LadderElement } from "../../../../shared/types";
   import { plc } from "../../../../shared/stores/plc.svelte";
-  import { COIL_TYPES, fieldsOf, fieldText, refusal } from "../../lib/elementFields";
-  import { isSiemens } from "../../lib/addressFormat";
-  import type { FreePrefix } from "../../lib/freeAddress";
+  import { COIL_TYPES, fieldsOf, fieldText, refusal, takesConstant } from "../../../../shared/ladder/elementFields";
+  import { typeOfField } from "../../../../shared/ladder/numberTypes";
+  import { isSiemens } from "../../../../shared/ladder/address/addressFormat";
+  import type { FreePrefix } from "../../../../shared/ladder/address/freeAddress";
   import { ladder } from "../../lib/ladderEditing.svelte";
   import ValueInput from "./ValueInput.svelte";
 
@@ -64,7 +66,7 @@
     const reason = ladder.commitInline(text);
     if (!reason) return;
     ladder.cancelInline();
-    plc.message = `Nie zmieniono wartości. ${reason}`;
+    plc.message = t("Nie zmieniono wartości. {0}", reason);
   }
 </script>
 
@@ -79,6 +81,8 @@
         }
       }
       kind={def.kind}
+      type={typeOfField(element, field)}
+      constants={takesConstant(field)}
       label={def.label}
       inline
       invalid={!!error}

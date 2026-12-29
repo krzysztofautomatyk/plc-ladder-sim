@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Warning that the audit log does not do its job, above every view. */
+  import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import AuditNoticeBlock from "./AuditNoticeBlock.svelte";
 
@@ -22,8 +23,8 @@
         <button
           type="button"
           class="tia-btn audit-hide"
-          aria-label="Hide audit log warning"
-          onclick={hide}>Hide</button
+          aria-label={t("Hide audit log warning")}
+          onclick={hide}>{t("Hide")}</button
         >
       {/snippet}
     </AuditNoticeBlock>

@@ -6,9 +6,10 @@
    * shown live. 16- and 32-bit data registers share one R pool (each 32-bit
    * register uses two words). Validated + persisted via the backend.
    */
+  import { t } from "../../shared/i18n/index.svelte";
   import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import type { MemoryConfig } from "../../shared/lib/types";
+  import type { MemoryConfig } from "../../shared/types";
   import { allocationDraft as draft, DEFAULT_ALLOCATION } from "./allocationDraft.svelte";
 
   type FieldKey = keyof MemoryConfig;
@@ -24,14 +25,14 @@
   }
 
   const ROWS: Row[] = [
-    { key: "inputs", label: "Inputs", prefix: "I", kind: "bit", internal: false, note: "Discrete inputs (Modbus 1x)" },
-    { key: "outputs", label: "Outputs", prefix: "Q", kind: "bit", internal: false, note: "Coils / outputs (Modbus 0x)" },
-    { key: "markers", label: "Markers", prefix: "M", kind: "bit", internal: true, note: "Marker bits — Modbus only via explicit matrix rule" },
-    { key: "data16", label: "Data registers 16-bit", prefix: "R", kind: "word", internal: false, note: "Holding R (Modbus 4x). User data; avoid R2048+ / R3072+ (T/C banks)" },
-    { key: "data32", label: "Data registers 32-bit (reserved)", prefix: "RD", kind: "dword", internal: false, note: "Reserves 2×R words in the pool — RD prefix not yet ladder-addressable" },
-    { key: "internal16", label: "Internal registers", prefix: "MR", kind: "word", internal: true, note: "Internal words — Modbus only via explicit matrix rule" },
-    { key: "timers", label: "Timers", prefix: "T", kind: "instance", internal: true, note: "TON/TOF/RTO instances → status at R2048+2n" },
-    { key: "counters", label: "Counters", prefix: "C", kind: "instance", internal: true, note: "CTU/CTD instances → status at R3072+2n" },
+    { key: "inputs", label: t("Inputs"), prefix: "I", kind: "bit", internal: false, note: t("Discrete inputs (Modbus 1x)") },
+    { key: "outputs", label: t("Outputs"), prefix: "Q", kind: "bit", internal: false, note: t("Coils / outputs (Modbus 0x)") },
+    { key: "markers", label: t("Markers"), prefix: "M", kind: "bit", internal: true, note: t("Marker bits — Modbus only via explicit matrix rule") },
+    { key: "data16", label: t("Data registers 16-bit"), prefix: "R", kind: "word", internal: false, note: t("Holding R (Modbus 4x). User data; avoid R2048+ / R3072+ (T/C banks)") },
+    { key: "data32", label: t("Data registers 32-bit (reserved)"), prefix: "RD", kind: "dword", internal: false, note: t("Reserves 2×R words in the pool — RD prefix not yet ladder-addressable") },
+    { key: "internal16", label: t("Internal registers"), prefix: "MR", kind: "word", internal: true, note: t("Internal words — Modbus only via explicit matrix rule") },
+    { key: "timers", label: t("Timers"), prefix: "T", kind: "instance", internal: true, note: t("TON/TOF/RTO/TP instances → status at R2048+2n") },
+    { key: "counters", label: t("Counters"), prefix: "C", kind: "instance", internal: true, note: t("CTU/CTD instances → status at R3072+2n") },
   ];
 
   $effect(() => {
@@ -60,7 +61,7 @@
 
   function rangeText(r: Row): string {
     const n = draft.values[r.key];
-    if (!n || n < 1) return "— (none allocated)";
+    if (!n || n < 1) return t("— (none allocated)");
     if (r.kind === "dword") {
       const base = draft.values.data16 ?? 0;
       const lastWord = base + 2 * n - 1;
@@ -88,14 +89,14 @@
 <div class="alloc-view">
   <div class="tia-page-header">
     <div>
-      <h1>Memory allocation</h1>
-      <p>Size each address space; the range updates live. 16/32-bit registers share the R pool.</p>
+      <h1>{t("Memory allocation")}</h1>
+      <p>{t("Size each address space; the range updates live. 16/32-bit registers share the R pool.")}</p>
     </div>
     <div class="tia-actions">
-      <button type="button" class="tia-btn" onclick={reset}>Reset to default</button>
-      <button type="button" class="tia-btn" onclick={revert} disabled={!dirty}>Revert</button>
+      <button type="button" class="tia-btn" onclick={reset}>{t("Reset to default")}</button>
+      <button type="button" class="tia-btn" onclick={revert} disabled={!dirty}>{t("Revert")}</button>
       <button type="button" class="tia-btn tia-btn-primary" onclick={save} disabled={anyError || !dirty}>
-        Save
+        {t("Save")}
       </button>
     </div>
   </div>
@@ -105,7 +106,7 @@
       role="status"
       style="margin:0;padding:8px 12px;background:var(--amber-soft);font-size:12px;border:1px solid var(--tia-border);border-top:none"
     >
-      Unsaved changes: the saved allocation stays in use until you press Save.
+      {t("Unsaved changes: the saved allocation stays in use until you press Save.")}
     </p>
   {/if}
 
@@ -114,11 +115,11 @@
       <table class="tia-table alloc-table">
         <thead>
           <tr>
-            <th>Area</th>
-            <th class="c-count">Count</th>
-            <th class="c-max">Max</th>
-            <th>Range</th>
-            <th>Description</th>
+            <th>{t("Area")}</th>
+            <th class="c-count">{t("Count")}</th>
+            <th class="c-max">{t("Max")}</th>
+            <th>{t("Range")}</th>
+            <th>{t("Description")}</th>
           </tr>
         </thead>
         <tbody>
@@ -127,13 +128,13 @@
               <td>
                 <span class="prefix">{r.prefix}</span>
                 {r.label}
-                {#if r.internal}<span class="badge-int" title="Not on Modbus identity fallback">internal</span>{/if}
+                {#if r.internal}<span class="badge-int" title={t("Not on Modbus identity fallback")}>{t("internal")}</span>{/if}
               </td>
               <td class="c-count">
                 <NumberInput
                   max={maxOf(r.key)}
                   label={`${r.label} (${r.prefix})`}
-                  hint={r.key === "data16" || r.key === "data32" ? "R i RD dzielą jedną pulę." : ""}
+                  hint={r.key === "data16" || r.key === "data32" ? t("R i RD dzielą jedną pulę.") : ""}
                   value={draft.values[r.key]}
                   oninput={(n) => (draft.values[r.key] = n)}
                 />
@@ -148,14 +149,14 @@
 
       <div class="pool" class:err={poolOver}>
         <div class="pool-head">
-          <strong>R register pool</strong>
-          <span class="mono">{poolWords} / {plc.registerPool} words ({poolPct}%)</span>
+          <strong>{t("R register pool")}</strong>
+          <span class="mono">{poolWords} {t("/ {0} words ({1}%)", plc.registerPool, poolPct)}</span>
         </div>
         <div class="bar"><div class="fill" style="width:{poolPct}%"></div></div>
         {#if poolOver}
           <div class="pool-msg">
-            16-bit + 32-bit registers exceed the {plc.registerPool}-word R pool. Reduce
-            <span class="mono">R</span> or <span class="mono">RD</span>.
+            {t("16-bit + 32-bit registers exceed the {0}-word R pool. Reduce", plc.registerPool)}
+            <span class="mono">R</span> {t("or")} <span class="mono">{t("RD")}</span>.
           </div>
         {/if}
       </div>
@@ -166,40 +167,37 @@
     </section>
 
     <aside class="alloc-help">
-      <h2>Help</h2>
+      <h2>{t("Help")}</h2>
       <p>
-        Allocate how many elements of each area the program may use. The <em>Range</em> column
-        shows the valid addresses; addresses outside the allocation are rejected in the ladder
-        editor.
+        {t("Allocate how many elements of each area the program may use. The")} <em>{t("Range")}</em> {t("column shows the valid addresses; addresses outside the allocation are rejected in the ladder editor.")}
       </p>
       <dl>
-        <dt><span class="prefix">I</span> Inputs</dt>
-        <dd>Discrete inputs <span class="mono">I0…</span>. Readable on Modbus (1x / FC02).</dd>
-        <dt><span class="prefix">Q</span> Outputs</dt>
-        <dd>Coils <span class="mono">Q0…</span>. Read/write on Modbus (0x / FC01,05,15).</dd>
-        <dt><span class="prefix">M</span> Markers <span class="badge-int">internal</span></dt>
-        <dd>Working bits <span class="mono">M0…</span>. On Modbus only via Translation Matrix (not identity).</dd>
-        <dt><span class="prefix">R</span> Data registers 16-bit</dt>
+        <dt><span class="prefix">I</span> {t("Inputs")}</dt>
+        <dd>{t("Discrete inputs")} <span class="mono">I0…</span>{t(". Readable on Modbus (1x / FC02).")}</dd>
+        <dt><span class="prefix">Q</span> {t("Outputs")}</dt>
+        <dd>{t("Coils")} <span class="mono">Q0…</span>{t(". Read/write on Modbus (0x / FC01,05,15).")}</dd>
+        <dt><span class="prefix">M</span> {t("Markers")} <span class="badge-int">{t("internal")}</span></dt>
+        <dd>{t("Working bits")} <span class="mono">M0…</span>{t(". On Modbus only via Translation Matrix (not identity).")}</dd>
+        <dt><span class="prefix">R</span> {t("Data registers 16-bit")}</dt>
         <dd>
-          Holding words <span class="mono">R0…</span> (Modbus 4x). Engine reserves
-          <span class="mono">R2048+</span> for timers and <span class="mono">R3072+</span> for counters.
+          {t("Holding words")} <span class="mono">R0…</span> {t("(Modbus 4x). Engine reserves")}
+          <span class="mono">R2048+</span> {t("for timers and")} <span class="mono">R3072+</span> {t("for counters.")}
         </dd>
-        <dt><span class="prefix">RD</span> Data registers 32-bit (reserved)</dt>
+        <dt><span class="prefix">{t("RD")}</span> {t("Data registers 32-bit (reserved)")}</dt>
         <dd>
-          Reserves two R words each in the pool above the 16-bit range. Ladder <span class="mono">RD</span>
-          addressing is not implemented yet — use as pool reservation only.
+          {t("Reserves two R words each in the pool above the 16-bit range. Ladder")} <span class="mono">{t("RD")}</span>
+          {t("addressing is not implemented yet — use as pool reservation only.")}
         </dd>
-        <dt><span class="prefix">MR</span> Internal registers <span class="badge-int">internal</span></dt>
-        <dd>Internal words <span class="mono">MR0…</span>. On Modbus only via Translation Matrix.</dd>
-        <dt><span class="prefix">T</span> Timers</dt>
-        <dd>Instances <span class="mono">T0…</span>; status image <span class="mono">R2048+2n</span> (ET), next word Q.</dd>
-        <dt><span class="prefix">C</span> Counters</dt>
-        <dd>Instances <span class="mono">C0…</span>; status image <span class="mono">R3072+2n</span> (CV), next word Q.</dd>
+        <dt><span class="prefix">{t("MR")}</span> {t("Internal registers")} <span class="badge-int">{t("internal")}</span></dt>
+        <dd>{t("Internal words")} <span class="mono">{t("MR0…")}</span>{t(". On Modbus only via Translation Matrix.")}</dd>
+        <dt><span class="prefix">T</span> {t("Timers")}</dt>
+        <dd>{t("Instances")} <span class="mono">T0…</span>{t("; status image")} <span class="mono">R2048+2n</span> {t("(ET), next word Q.")}</dd>
+        <dt><span class="prefix">C</span> {t("Counters")}</dt>
+        <dd>{t("Instances")} <span class="mono">C0…</span>{t("; status image")} <span class="mono">R3072+2n</span> {t("(CV), next word Q.")}</dd>
       </dl>
       <p class="tip">
-        The <strong>R pool</strong> is shared by 16- and 32-bit registers:
-        <span class="mono">data16 + 2 × data32 ≤ {plc.registerPool}</span>. Counts are capped at the
-        physical process-image sizes shown in the <em>Max</em> column.
+        {t("The")} <strong>{t("R pool")}</strong> {t("is shared by 16- and 32-bit registers:")}
+        <span class="mono">{t("data16 + 2 × data32 ≤ {0}", plc.registerPool)}</span>{t(". Counts are capped at the physical process-image sizes shown in the")} <em>{t("Max")}</em> {t("column.")}
       </p>
     </aside>
   </div>

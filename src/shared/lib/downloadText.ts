@@ -2,9 +2,10 @@
  * Saves text as a file. The app writes it into the Downloads folder and says
  * where; a download of the webview would end there without a word.
  */
+import { t } from "../i18n/index.svelte";
 import { isTauri } from "@tauri-apps/api/core";
 import { savedFile } from "../stores/savedFile.svelte";
-import { api } from "./api";
+import { api } from "../ipc/api";
 
 /** `true` once the file is there. */
 export async function downloadText(filename: string, content: string): Promise<boolean> {
@@ -17,7 +18,7 @@ export async function downloadText(filename: string, content: string): Promise<b
     savedFile.show(res.data);
     return true;
   }
-  savedFile.fail(filename, res.error ?? "save_text_file failed");
+  savedFile.fail(filename, res.error ?? t("save_text_file failed"));
   return false;
 }
 

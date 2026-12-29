@@ -4,9 +4,10 @@
  * rules as the Modbus draft: a sync replaces the counts only when the backend
  * content differs from the one seen last.
  */
+import { t } from "../../shared/i18n/index.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
 import { unsaved } from "../../shared/stores/unsaved.svelte";
-import type { MemoryConfig } from "../../shared/lib/types";
+import type { MemoryConfig } from "../../shared/types";
 
 /** The fields as the form holds them: an emptied number input gives `null`. */
 export type AllocationValues = { [K in keyof MemoryConfig]: number | null };
@@ -65,7 +66,7 @@ export class AllocationDraft {
 export const allocationDraft = new AllocationDraft();
 
 unsaved.register("allocation", {
-  label: "Przydział pamięci (niezapisany)",
+  get label() { return t("Przydział pamięci (niezapisany)"); },
   isDirty: () => allocationDraft.isDirty(),
   reload: () => allocationDraft.load(plc.memoryConfig),
 });

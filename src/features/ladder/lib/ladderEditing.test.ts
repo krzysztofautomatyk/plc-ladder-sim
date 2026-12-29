@@ -1,8 +1,13 @@
 /** Commands of the ladder editor on a real store with a refused backend. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Address, LadderElement, Rung } from "../../../shared/lib/types";
+import type { Address, LadderElement, Rung } from "../../../shared/types";
 
-vi.mock("../../../shared/lib/api", () => ({
+// The events of the backend come from the same stand-in.
+vi.mock("../../../shared/ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../../../shared/ipc/api")),
+}));
+vi.mock("../../../shared/ipc/api", () => ({
   api: new Proxy({}, { get: () => vi.fn(async () => ({ ok: false, error: "offline" })) }),
   listenScanTick: vi.fn(), listenMemory: vi.fn(), listenFault: vi.fn(),
 }));
@@ -258,7 +263,7 @@ describe("larger commands", () => {
 
   it("replace an address in all programs and in Watch at once", async () => {
     const { plc, ladder, all } = await open(rung("r", c("a", 3), q("q")));
-    const { planReplace } = await import("./addressReplace");
+    const { planReplace } = await import("../../../shared/ladder/address/addressReplace");
     plc.mainProgram.program = { ...plc.mainProgram.program, rungs: [rung("m", c("mc", 3))] };
     plc.watchTables = [];
     plc.symbols = [];
@@ -277,7 +282,7 @@ describe("larger commands", () => {
 
   it("put copies below their original", async () => {
     const { plc, ladder } = await open(rung("r", c("a"), q("q")), rung("s", c("x")));
-    const { planCopies } = await import("./shiftedCopies");
+    const { planCopies } = await import("../../../shared/ladder/shiftedCopies");
     ladder.select("a");
     const source = { rungs: ladder.sourceNetworks(), labels: {} };
     const steps = { "discrete:0": 1, "coil:0": 1 };

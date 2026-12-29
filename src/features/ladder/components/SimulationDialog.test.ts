@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "svelte/server";
-import type { LadderElement } from "../../../shared/lib/types";
+import type { LadderElement } from "../../../shared/types";
 import SimulationDialog from "./SimulationDialog.svelte";
 
 describe("SimulationDialog", () => {

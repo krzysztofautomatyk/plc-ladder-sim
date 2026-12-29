@@ -1,10 +1,11 @@
 <script lang="ts">
   /** A whole project of TIA Portal: devices, networks and all blocks, to look at here. */
+  import { localeTag, t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import { tia } from "../../shared/stores/tia.svelte";
-  import { projectFiles } from "../../app/projectFiles.svelte";
-  import { api } from "../../shared/lib/api";
+  import { tia } from "./tia.svelte";
+  import { projectFiles } from "../projects/projectFiles.svelte";
+  import { api } from "../../shared/ipc/api";
   import { mirror } from "../mirror/mirror.svelte";
   import { refreshImport } from "./refresh";
 
@@ -47,77 +48,75 @@
 
 {#if mirror.index?.path}
   <section class="card">
-    <h2><Icon name="refresh" size={15} /> Odśwież „{mirror.index.name}”</h2>
-    <p>Pobiorę tylko bloki zmienione od ostatniego importu ({new Date(mirror.index.readAt).toLocaleString()}). Reszta zostaje.</p>
-    <label class="check"><input type="checkbox" bind:checked={hardware} disabled={busy} /> <span>Odczytaj też urządzenia i sieci</span></label>
-    <label class="check"><input type="checkbox" bind:checked={panelsAgain} disabled={busy} /> <span>Odczytaj też panele HMI, około 3 minuty na panel</span></label>
+    <h2><Icon name="refresh" size={15} /> {t("Odśwież „{0}”", mirror.index.name)}</h2>
+    <p>{t("Pobiorę tylko bloki zmienione od ostatniego importu ({0}). Reszta zostaje.", new Date(mirror.index.readAt).toLocaleString(localeTag()))}</p>
+    <label class="check"><input type="checkbox" bind:checked={hardware} disabled={busy} /> <span>{t("Odczytaj też urządzenia i sieci")}</span></label>
+    <label class="check"><input type="checkbox" bind:checked={panelsAgain} disabled={busy} /> <span>{t("Odczytaj też panele HMI, około 3 minuty na panel")}</span></label>
     <div class="row">
       <button type="button" class="tia-btn tia-btn-primary" disabled={busy} onclick={() => void refreshImport(hardware, panelsAgain)}>
-        <Icon name="refresh" size={14} /> Odśwież zmienione
+        <Icon name="refresh" size={14} /> {t("Odśwież zmienione")}
       </button>
     </div>
   </section>
 {/if}
 <section class="card">
-  <h2><span class="number">1</span> Skąd importować</h2>
+  <h2><span class="number">1</span> {t("Skąd importować")}</h2>
   {#each sessions as s (s.processId)}
     <label class="check">
       <input type="radio" name="tia-origin" checked={source === s.processId} disabled={busy} onchange={() => (chosen = s.processId)} />
-      <span>Otwarty w TIA Portal V{s.version}: <strong>{s.project.split(/[\\/]/).at(-1)}</strong></span>
+      <span>{t("Otwarty w TIA Portal V{0}:", s.version)} <strong>{s.project.split(/[\\/]/).at(-1)}</strong></span>
     </label>
   {/each}
   {#if file}
     <label class="check">
       <input type="radio" name="tia-origin" checked={source === "file"} disabled={busy} onchange={() => (chosen = "file")} />
-      <span>Z pliku: <strong>{nameOf(file)}</strong> <small title={file}>{file}</small></span>
+      <span>{t("Z pliku:")} <strong>{nameOf(file)}</strong> <small title={file}>{file}</small></span>
     </label>
   {/if}
   <div class="row">
     <button type="button" class="tia-btn" class:tia-btn-primary={!sessions.length && !file} disabled={busy} onclick={pick}>
-      <Icon name="folder-open" size={14} /> Wybierz projekt z dysku…
+      <Icon name="folder-open" size={14} /> {t("Wybierz projekt z dysku…")}
     </button>
-    <span class="muted">TIA Portal otworzy go w tle, bez okna.</span>
+    <span class="muted">{t("TIA Portal otworzy go w tle, bez okna.")}</span>
   </div>
   {#if projectFiles.tia.length}
     <div class="recent">
-      <strong>Ostatnio wybrane</strong>
+      <strong>{t("Ostatnio wybrane")}</strong>
       {#each projectFiles.tia.slice(0, 6) as r (r.path)}
         <span>
           <button type="button" class="file" disabled={busy || !r.found} title={r.path} onclick={() => use(r.path)}>
-            <Icon name="clock" size={13} /> <b>{r.name}</b> <small>{r.found ? r.path : "nie ma już tego pliku"}</small>
+            <Icon name="clock" size={13} /> <b>{r.name}</b> <small>{r.found ? r.path : t("nie ma już tego pliku")}</small>
           </button>
-          <button type="button" class="tia-btn" aria-label={`Usuń ${r.name} z listy`} onclick={() => void projectFiles.forget(r.path)}>×</button>
+          <button type="button" class="tia-btn" aria-label={t("Usuń {0} z listy", r.name)} onclick={() => void projectFiles.forget(r.path)}>×</button>
         </span>
       {/each}
     </div>
   {/if}
 </section>
 <section class="card">
-  <h2><span class="number">2</span> Import</h2>
+  <h2><span class="number">2</span> {t("Import")}</h2>
   <p>
-    Wczytam urządzenia, podsieci, topologię, wszystkie bloki (LAD, FBD, STL, SCL, GRAPH), typy, tagi i tabele. Duży projekt trwa
-    kilkanaście minut. To podgląd 1:1: symulator tych bloków nie wykonuje.
+    {t("Wczytam urządzenia, podsieci, topologię, wszystkie bloki (LAD, FBD, STL, SCL, GRAPH), typy, tagi i tabele. Duży projekt trwa kilkanaście minut. To podgląd 1:1: symulator tych bloków nie wykonuje.")}
   </p>
   <label class="check">
     <input type="checkbox" bind:checked={compile} disabled={busy} />
     <span>
-      Skompiluj bloki, których TIA Portal bez tego nie wyda.
-      {source === "file" ? "Plik na dysku się nie zmieni." : "Otwarty projekt może być potem niezapisany; o zapisie decydujesz w TIA Portal."}
+      {t("Skompiluj bloki, których TIA Portal bez tego nie wyda. {0}", source === "file" ? t("Plik na dysku się nie zmieni.") : t("Otwarty projekt może być potem niezapisany; o zapisie decydujesz w TIA Portal."))}
     </span>
   </label>
-  <label class="check"><input type="checkbox" bind:checked={panels} disabled={busy} /> <span>Ekrany, zmienne i listy tekstów paneli HMI, około 3 minuty na panel</span></label>
+  <label class="check"><input type="checkbox" bind:checked={panels} disabled={busy} /> <span>{t("Ekrany, zmienne i listy tekstów paneli HMI, około 3 minuty na panel")}</span></label>
   <label class="check">
     <input type="checkbox" bind:checked={drives} disabled={busy} />
-    <span>Dane napędów (prędkości, rampy, limity). TIA Portal otwiera każdy napęd osobno, więc trwa to kilkanaście sekund na sztukę.</span>
+    <span>{t("Dane napędów (prędkości, rampy, limity). TIA Portal otwiera każdy napęd osobno, więc trwa to kilkanaście sekund na sztukę.")}</span>
   </label>
   <div class="row">
     {#if siemens}
       <button type="button" class="tia-btn tia-btn-primary big" disabled={busy || !ready} onclick={() => run(false)}>
-        <Icon name="download" size={14} /> Importuj do „{plc.projectName}”
+        <Icon name="download" size={14} /> {t("Importuj do „{0}”", plc.projectName)}
       </button>
     {/if}
     <button type="button" class="tia-btn" class:tia-btn-primary={!siemens} class:big={!siemens} disabled={busy || !ready} onclick={() => run(true)}>
-      <Icon name="file-plus" size={14} /> Importuj jako nowy projekt
+      <Icon name="file-plus" size={14} /> {t("Importuj jako nowy projekt")}
     </button>
   </div>
 </section>

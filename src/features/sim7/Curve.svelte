@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../../shared/i18n/index.svelte";
   /** The last values of one variable. */
   let { points }: { points: number[] } = $props();
   const WIDTH = 220;
@@ -18,7 +19,7 @@
 </script>
 
 {#if points.length > 1}
-  <svg width={WIDTH} height={HEIGHT} role="img" aria-label="Od {low} do {high}"><title>od {low} do {high}</title><path d={path} /></svg>
+  <svg width={WIDTH} height={HEIGHT} role="img" aria-label={t("Od {0} do {1}", low, high)}><title>{t("od {0} do {1}", low, high)}</title><path d={path} /></svg>
 {/if}
 
 <style>

@@ -1,3 +1,5 @@
+> Zapis z grudnia 2026, sprzed podziału plików. Aktualna mapa: `docs/STRUCTURE.md`, zasady działania: `docs/ARCHITECTURE.md`.
+
 ---
 last_mapped_commit: 64820c2a0f8fbc287048d51513832e4fdd7bb257
 last_mapped_at: 2026-12-24
@@ -54,14 +56,14 @@ plc-ladder-sim/
 **`src/app/`:**
 - Purpose: Application shell and global styling.
 - Contains: `App.svelte` (nav tree, view switch on `plc.view`), `app.css`.
-- Key files: `src/app/App.svelte`, `src/app/app.css`.
+- Key files: `src/app/App.svelte`, `src/app/styles/`.
 
 **`src/shared/lib/`:**
 - Purpose: Framework-agnostic helpers and IPC types.
 - Contains: `api.ts` (invoke and event wrappers, browser mock), `types.ts`
   (all shared interfaces, `AppView`, `PaletteKind`), `copyToClipboard.ts`,
   `demoProgram.ts`, `waterTankProgram.ts`, `waterTankModbusMap.ts`.
-- Key files: `src/shared/lib/api.ts`, `src/shared/lib/types.ts`.
+- Key files: `src/shared/ipc/api.ts`, `src/shared/types/`.
 
 **`src/shared/stores/`:**
 - Purpose: Reactive application state.
@@ -80,9 +82,9 @@ plc-ladder-sim/
   - `elements/`: instruction packages (see below).
   - `index.ts`: public barrel for the feature.
 - Key files: `src/features/ladder/components/LadderEditor.svelte`,
-  `src/features/ladder/lib/ladderEdit.ts`, `src/features/ladder/elements/index.ts`.
+  `src/shared/ladder/ladderEdit.ts`, `src/shared/ladder/elements/index.ts`.
 
-**`src/features/ladder/elements/`:**
+**`src/shared/ladder/elements/`:**
 - Purpose: One folder per IEC instruction.
 - Contains: 17 instruction folders plus `_shared/`.
   - Contacts/coils: `contact-no`, `contact-nc`, `contact-rising`, `contact-falling`,
@@ -119,7 +121,6 @@ plc-ladder-sim/
   - `symbols.rs`: PLC tag table.
   - `mod.rs`: declares the eight modules above (`compiler`, `engine`, `memconfig`,
     `memory`, `modbus`, `modbus_map`, `symbols`).
-  - `water_tank_compile_test.rs`: one-line placeholder, not declared in `mod.rs`.
 
 **`programs/`:**
 - Purpose: Example ladder programs for import.
@@ -162,12 +163,12 @@ plc-ladder-sim/
 **Core Logic:**
 - `src-tauri/src/plc/compiler.rs`, `src-tauri/src/plc/engine.rs`, `src-tauri/src/plc/memory.rs`.
 - `src-tauri/src/plc/modbus.rs`, `src-tauri/src/plc/modbus_map.rs`.
-- `src/features/ladder/lib/ladderEdit.ts`, `src/shared/stores/plc.svelte.ts`.
+- `src/shared/ladder/ladderEdit.ts`, `src/shared/stores/plc.svelte.ts`.
 
 **Testing:**
 - Rust: inline `#[cfg(test)] mod tests` in `src-tauri/src/plc/*.rs`, `audit.rs`, `logbuf.rs`.
-- TypeScript: colocated `*.test.ts`, for example `src/features/ladder/lib/ladderEdit.test.ts`,
-  `src/shared/lib/waterTankModbusMap.test.ts`, `src/shared/lib/demoProgram.test.ts`.
+- TypeScript: colocated `*.test.ts`, for example `src/shared/ladder/ladderEdit.test.ts`,
+  `src/shared/lib/waterTankModbusMap.test.ts`, `src/shared/samples/demoProgram.test.ts`.
 
 ## Naming Conventions
 
@@ -195,35 +196,35 @@ plc-ladder-sim/
 ## Where to Add New Code
 
 **New ladder instruction (IEC element):**
-- Package: `src/features/ladder/elements/<name>/` with `definition.ts`, `glyph.svelte`, `index.ts`.
-- Register: one line in `src/features/ladder/elements/_shared/registry.ts`.
-- Element type and types: extend `LadderElement` in `src/shared/lib/types.ts` and
+- Package: `src/shared/ladder/elements/<name>/` with `definition.ts`, `glyph.svelte`, `index.ts`.
+- Register: one line in `src/shared/ladder/elements/_shared/registry.ts`.
+- Element type and types: extend `LadderElement` in `src/shared/types/` and
   `src-tauri/src/plc/compiler.rs` (semantics and bytecode).
 - Tests: Rust test in `src-tauri/src/plc/compiler.rs` or `engine.rs` for execution
   semantics; TS test beside `definition.ts` if logic is added.
 - Guide: `.github/prompts/new-ladder-instruction.prompt.md`.
 
 **New ladder edit operation:**
-- Implementation: `src/features/ladder/lib/ladderEdit.ts` (pure function).
-- Test: `src/features/ladder/lib/ladderEdit.test.ts`.
+- Implementation: `src/shared/ladder/ladderEdit.ts` (pure function).
+- Test: `src/shared/ladder/ladderEdit.test.ts`.
 - Wire to store: `src/shared/stores/plc.svelte.ts`.
 
 **New UI view:**
 - Component: `src/features/<area>/<Name>View.svelte`.
-- Navigation: add an `AppView` value in `src/shared/lib/types.ts`, a nav entry and
+- Navigation: add an `AppView` value in `src/shared/types/`, a nav entry and
   a branch in `src/app/App.svelte`.
 - Store state and actions: `src/shared/stores/plc.svelte.ts`.
 
 **New Tauri command:**
 - Handler: `src-tauri/src/commands.rs` (return `CommandResult<T>`).
 - Registration: add to `tauri::generate_handler![...]` in `src-tauri/src/lib.rs`.
-- Frontend wrapper: `src/shared/lib/api.ts` plus mock branch in `mockInvoke`.
+- Frontend wrapper: `src/shared/ipc/api.ts` plus mock branch in `mockInvoke`.
 - Capability: verify `src-tauri/capabilities/default.json` is still minimal.
 
 **New PLC runtime behaviour:**
 - Memory access: `src-tauri/src/plc/memory.rs`.
 - Scan semantics: `src-tauri/src/plc/engine.rs`.
-- Modbus mapping: `src-tauri/src/plc/modbus_map.rs` and `src/shared/lib/waterTankModbusMap.ts`.
+- Modbus mapping: `src-tauri/src/plc/modbus_map.rs` and `src/shared/samples/waterTankModbusMap.ts`.
 
 **New shared utility (frontend):**
 - `src/shared/lib/<camelCase>.ts` with colocated `*.test.ts`.

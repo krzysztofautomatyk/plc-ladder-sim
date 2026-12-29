@@ -1,4 +1,4 @@
-//! Runs `tia-bridge/TiaBridge.cs`, the worker that talks to TIA Portal.
+//! Runs the program of `tia-bridge/`, the worker that talks to TIA Portal.
 //!
 //! The source is a part of the application. It is compiled here, with the compiler
 //! of Windows and against the Openness of the installed TIA Portal, because the
@@ -11,7 +11,19 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const SOURCE: &str = include_str!("../../tia-bridge/TiaBridge.cs");
+/// One C# file for the compiler, cut into parts in the repository. Joined, they have to stay
+/// the same bytes: the worker is rebuilt, and TIA Portal asks again, when they change.
+const SOURCE: &str = concat!(
+    include_str!("../../tia-bridge/10-program.cs"),
+    include_str!("../../tia-bridge/20-sessions.cs"),
+    include_str!("../../tia-bridge/30-inventory.cs"),
+    include_str!("../../tia-bridge/40-whole-project.cs"),
+    include_str!("../../tia-bridge/50-devices.cs"),
+    include_str!("../../tia-bridge/60-tools.cs"),
+    include_str!("../../tia-bridge/70-online.cs"),
+    include_str!("../../tia-bridge/80-import.cs"),
+    include_str!("../../tia-bridge/90-new-project.cs"),
+);
 /// Longer than any project should need; TIA Portal may also wait for the user.
 const LIMIT: Duration = Duration::from_secs(15 * 60);
 

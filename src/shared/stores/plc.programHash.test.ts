@@ -3,7 +3,7 @@
  * must update it (and the version) with what the backend returned.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LadderProgram, SimStatus } from "../lib/types";
+import type { LadderProgram, SimStatus } from "../types";
 
 const startup = vi.hoisted(
   (): SimStatus => ({
@@ -23,7 +23,12 @@ const startup = vi.hoisted(
   })
 );
 
-vi.mock("../lib/api", () => {
+// The events of the backend come from the same stand-in.
+vi.mock("../ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../ipc/api")),
+}));
+vi.mock("../ipc/api", () => {
   const unused = () => vi.fn(async () => ({ ok: false, error: "not mocked" }));
   // A different hash per call shows which response reached the status.
   const info = (hash: string, version: string) =>
@@ -58,7 +63,7 @@ vi.mock("../lib/api", () => {
 /** A fresh store, holding the startup status, with the mocks it was built against. */
 async function freshStore() {
   const { plc } = await import("./plc.svelte");
-  const { api } = await import("../lib/api");
+  const { api } = await import("../ipc/api");
   plc.status = { ...startup };
   return { plc, api: vi.mocked(api) };
 }

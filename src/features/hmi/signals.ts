@@ -1,35 +1,36 @@
 /** What the drawing makes of the signals of a project, without side effects. */
+import { perLanguage, t } from "../../shared/i18n/index.svelte";
 import type { PlantPlan } from "../sim7/plant";
 import { isAssumed, same } from "../sim7/signals";
-import type { S7Effects, S7Reading, S7Signal } from "../sim7/types";
+import type { S7Effects, S7Reading, S7Signal } from "../../shared/types/s7";
 import { CELL, freeId, HEAD, MOST, snap } from "./hmi";
 import type { Hmi, HmiItem, Mark } from "./types";
 
 export const keyOf = (name: string) => name.trim().toLowerCase();
 export const plain = (name: string) => name.trim().replace(/^"|"$/g, "");
 
-export const WHAT: Record<string, string> = {
-  estop: "wyłącznik awaryjny",
-  rope: "linka bezpieczeństwa",
-  enabling: "przycisk zezwalający",
-  curtain: "kurtyna świetlna",
-  bypass: "obejście (muting)",
-  gate: "osłona lub bramka",
-  sto: "bezpieczne odłączenie momentu (STO)",
-  power: "zasilanie obwodu safety",
-  status: "stan modułu F",
-};
-export const SHAPES: Record<S7Signal["shape"], string> = { input: "wejście", output: "wyjście", value: "wartość", net: "komunikacja" };
+export const WHAT = perLanguage((): Record<string, string> => ({
+  estop: t("wyłącznik awaryjny"),
+  rope: t("linka bezpieczeństwa"),
+  enabling: t("przycisk zezwalający"),
+  curtain: t("kurtyna świetlna"),
+  bypass: t("obejście (muting)"),
+  gate: t("osłona lub bramka"),
+  sto: t("bezpieczne odłączenie momentu (STO)"),
+  power: t("zasilanie obwodu safety"),
+  status: t("stan modułu F"),
+}));
+export const SHAPES = perLanguage((): Record<S7Signal["shape"], string> => ({ input: t("wejście"), output: t("wyjście"), value: t("wartość"), net: "komunikacja" }));
 
 /** How sure it is that a signal is about safety. */
 export type Sure = "" | "config" | "name" | "confirmed" | "stale";
-export const SURE: Record<Sure, string> = {
+export const SURE = perLanguage((): Record<Sure, string> => ({
   "": "",
-  config: "z konfiguracji sprzętu (moduł F)",
-  name: "przypuszczalnie, tylko z nazwy lub opisu",
-  confirmed: "potwierdzone przez człowieka",
-  stale: "potwierdzone dla innego adresu, sprawdź ponownie",
-};
+  config: t("z konfiguracji sprzętu (moduł F)"),
+  name: t("przypuszczalnie, tylko z nazwy lub opisu"),
+  confirmed: t("potwierdzone przez człowieka"),
+  stale: t("potwierdzone dla innego adresu, sprawdź ponownie"),
+}));
 
 export function sureOf(signal: S7Signal | undefined, mark: Mark | undefined): Sure {
   const said = mark?.confirmed?.trim();
@@ -39,27 +40,27 @@ export function sureOf(signal: S7Signal | undefined, mark: Mark | undefined): Su
 export const confirmation = (signal: S7Signal, day: Date) => `${day.toISOString().slice(0, 10)} ${signal.address}`;
 
 export type Layer = "safety" | S7Signal["shape"];
-export const LAYERS: [Layer, string][] = [
+export const LAYERS = perLanguage((): [Layer, string][] => [
   ["safety", "Safety"],
-  ["input", "Wejścia"],
-  ["output", "Wyjścia"],
-  ["value", "Wartości"],
-  ["net", "Komunikacja"],
-];
+  ["input", t("Wejścia")],
+  ["output", t("Wyjścia")],
+  ["value", t("Wartości")],
+  ["net", t("Komunikacja")],
+]);
 export const layerOf = (signal: S7Signal | undefined, sure: Sure): Layer => (sure ? "safety" : (signal?.shape ?? "input"));
 
 /** What is unusual about a signal now, in words. */
 export function unusual(signal: S7Signal | undefined, one: S7Reading | null, two: S7Reading | null, start: string | undefined): string[] {
   const out: string[] = [];
   if (one?.forced || two?.forced) out.push("wymuszony");
-  if (one && two && one.value !== two.value) out.push("kanały mają różne wartości");
+  if (one && two && one.value !== two.value) out.push(t("kanały mają różne wartości"));
   if (one && signal?.safety === "config" && one.type === "Bool") {
     const low = one.value === "FALSE" || two?.value === "FALSE";
-    if (low && ["estop", "rope", "curtain", "gate"].includes(signal.what)) out.push("wejście safety ma 0 (przy styku rozwiernym: obwód otwarty)");
-    if (low && signal.what === "sto") out.push("moment odłączony");
-    if (one.value === "TRUE" && signal.what === "bypass") out.push("obejście włączone");
+    if (low && ["estop", "rope", "curtain", "gate"].includes(signal.what)) out.push(t("wejście safety ma 0 (przy styku rozwiernym: obwód otwarty)"));
+    if (low && signal.what === "sto") out.push(t("moment odłączony"));
+    if (one.value === "TRUE" && signal.what === "bypass") out.push(t("obejście włączone"));
   }
-  if (one && start !== undefined && !same(one.value, start)) out.push(`inna wartość niż początkowa (${start})`);
+  if (one && start !== undefined && !same(one.value, start)) out.push(t("inna wartość niż początkowa ({0})", start));
   return out;
 }
 
@@ -87,7 +88,7 @@ export function spotsOf(hmi: Hmi): Map<string, Spot> {
 export function matching(all: S7Signal[], search: string): S7Signal[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   return all.filter((s) => {
-    const text = `${s.name} ${s.second} ${s.address} ${s.comment} ${s.device} ${WHAT[s.what] ?? ""}`.toLowerCase();
+    const text = `${s.name} ${s.second} ${s.address} ${s.comment} ${s.device} ${WHAT()[s.what] ?? ""}`.toLowerCase();
     return words.every((w) => text.includes(w));
   });
 }
@@ -96,7 +97,7 @@ export function matching(all: S7Signal[], search: string): S7Signal[] {
 export function byDevice(all: S7Signal[]): { name: string; signals: S7Signal[] }[] {
   const out = new Map<string, S7Signal[]>();
   for (const s of all) {
-    const key = s.unit || s.device || "Inne";
+    const key = s.unit || s.device || t("Inne");
     const there = out.get(key);
     if (there) there.push(s);
     else out.set(key, [s]);

@@ -1,8 +1,8 @@
 /** The scene of a project: saved in it, with a history of its own, and changed by an AI client. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const calls = vi.hoisted(() => ({ offered: vi.fn(), close: vi.fn(), save: vi.fn() }));
-vi.mock("../../shared/lib/api", async (original) => {
-  const real = await original<typeof import("../../shared/lib/api")>();
+vi.mock("../../shared/ipc/api", async (original) => {
+  const real = await original<typeof import("../../shared/ipc/api")>();
   return { ...real, api: { ...real.api, s7SceneOffered: calls.offered, s7SceneClose: calls.close, saveWorkspace: calls.save } };
 });
 import { plc } from "../../shared/stores/plc.svelte";

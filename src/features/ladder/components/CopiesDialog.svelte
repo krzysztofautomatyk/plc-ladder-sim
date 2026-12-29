@@ -1,14 +1,15 @@
 <script lang="ts">
   /** Copies of the chosen networks, each on the next addresses. */
+  import { t } from "../../../shared/i18n/index.svelte";
   import { untrack } from "svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
   import NumberInput from "../../../shared/components/NumberInput.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
-  import { formatAddress } from "../lib/addressFormat";
-  import { operandsOf } from "../lib/addressMap";
-  import { symbolAt } from "../lib/elementFields";
+  import { formatAddress } from "../../../shared/ladder/address/addressFormat";
+  import { operandsOf } from "../../../shared/ladder/address/addressMap";
+  import { symbolAt } from "../../../shared/ladder/elementFields";
   import { ladder } from "../lib/ladderEditing.svelte";
-  import { MAX_COPIES, planCopies, suggestSteps, type Steps } from "../lib/shiftedCopies";
+  import { MAX_COPIES, planCopies, suggestSteps, type Steps } from "../../../shared/ladder/shiftedCopies";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -37,21 +38,21 @@
 </script>
 
 <Dialog
-  title="Kopie z kolejnymi adresami"
-  subtitle={numbers.length === 1 ? `Network ${numbers[0]} · ${rungs[0]!.comment || "bez opisu"}` : `Sieci: ${numbers.join(", ")}`}
+  title={t("Kopie z kolejnymi adresami")}
+  subtitle={numbers.length === 1 ? t("Network {0} · {1}", numbers[0], rungs[0]!.comment || t("bez opisu")) : t("Sieci: {0}", numbers.join(", "))}
   width={620}
   {onClose}
   onSubmit={insert}
 >
   <label class="count">
-    Ile kopii
-    <NumberInput value={copies} min={1} max={MAX_COPIES} label="Ile kopii" oninput={(n) => (copies = n)} onEnter={insert} class="num" />
+    {t("Ile kopii")}
+    <NumberInput value={copies} min={1} max={MAX_COPIES} label={t("Ile kopii")} oninput={(n) => (copies = n)} onEnter={insert} class="num" />
   </label>
 
   {#if operands.length}
     <table>
       <thead>
-        <tr><th>Adres</th><th>Tag</th><th>Co ile</th><th>W kopiach</th></tr>
+        <tr><th>{t("Adres")}</th><th>{t("Tag")}</th><th>{t("Co ile")}</th><th>{t("W kopiach")}</th></tr>
       </thead>
       <tbody>
         {#each operands as o (o.key)}
@@ -64,27 +65,27 @@
                 value={steps[o.key]}
                 min={0}
                 max={999}
-                label={`Co ile zmienia się ${address}`}
+                label={t("Co ile zmienia się {0}", address)}
                 oninput={(n) => (own = { ...own, [o.key]: n })}
                 onEnter={insert}
                 class="num"
               />
             </td>
-            <td>{#if steps[o.key]}<code>{shownTargets(o.key)}</code>{:else}<span class="muted">wspólny</span>{/if}</td>
+            <td>{#if steps[o.key]}<code>{shownTargets(o.key)}</code>{:else}<span class="muted">{t("wspólny")}</span>{/if}</td>
           </tr>
         {/each}
       </tbody>
     </table>
-    <p class="muted">Co ile: 0 zostawia ten sam adres we wszystkich kopiach. Timery i liczniki dostają wolne numery.</p>
+    <p class="muted">{t("Co ile: 0 zostawia ten sam adres we wszystkich kopiach. Timery i liczniki dostają wolne numery.")}</p>
   {:else}
-    <p class="muted">Te sieci nie mają adresów do przesunięcia.</p>
+    <p class="muted">{t("Te sieci nie mają adresów do przesunięcia.")}</p>
   {/if}
 
   {#each plan.errors as error (error)}<p class="error" role="alert">{error}</p>{/each}
   {#each plan.notes as note (note)}<p class="warn">{note}</p>{/each}
 
   {#if plan.tags.length || !withTags}
-    <label class="check"><input type="checkbox" bind:checked={withTags} />Utwórz tagi dla nowych adresów</label>
+    <label class="check"><input type="checkbox" bind:checked={withTags} />{t("Utwórz tagi dla nowych adresów")}</label>
     {#if plan.tags.length}
       <p class="muted tags">
         {plan.tags.slice(0, 12).map((t) => `${t.address_display} ${t.name}`).join(", ")}{plan.tags.length > 12 ? "…" : ""}
@@ -93,8 +94,8 @@
   {/if}
 
   {#snippet footer()}
-    <button type="button" class="tia-btn" onclick={onClose}>Anuluj</button>
-    <button type="submit" class="tia-btn tia-btn-primary" disabled={plan.errors.length > 0}>Dodaj kopie ({copies})</button>
+    <button type="button" class="tia-btn" onclick={onClose}>{t("Anuluj")}</button>
+    <button type="submit" class="tia-btn tia-btn-primary" disabled={plan.errors.length > 0}>{t("Dodaj kopie ({0})", copies)}</button>
   {/snippet}
 </Dialog>
 

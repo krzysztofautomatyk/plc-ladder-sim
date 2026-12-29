@@ -2,10 +2,11 @@
   /**
    * PLC tags table — TIA-style symbol table for bits & registers.
    */
+  import { t } from "../../shared/i18n/index.svelte";
   import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import type { DataType, MemArea, PlcSymbol } from "../../shared/lib/types";
-  import { uid } from "../../shared/lib/demoProgram";
+  import type { DataType, MemArea, PlcSymbol } from "../../shared/types";
+  import { uid } from "../../shared/samples/demoProgram";
   import { displayFor, lastIndex, symbolDraft as draft } from "./symbolDraft.svelte";
 
   const dirty = $derived(draft.isDirty());
@@ -54,12 +55,12 @@
 <div class="lad-paper">
   <div class="tia-page-header">
     <div>
-      <h1>PLC tags</h1>
-      <p>Named bits and registers: I / Q / M / R / MR / IW (canonical R = holding; MW alias accepted in ladder).</p>
+      <h1>{t("PLC tags")}</h1>
+      <p>{t("Named bits and registers: I / Q / M / R / MR / IW (canonical R = holding; MW alias accepted in ladder).")}</p>
     </div>
     <div class="tia-actions">
-      <button type="button" class="tia-btn" onclick={addRow}>+ Tag</button>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => draft.save()}>Save table</button>
+      <button type="button" class="tia-btn" onclick={addRow}>{t("+ Tag")}</button>
+      <button type="button" class="tia-btn tia-btn-primary" onclick={() => draft.save()}>{t("Save table")}</button>
     </div>
   </div>
 
@@ -68,7 +69,7 @@
       role="status"
       style="margin:0;padding:8px 12px;background:var(--amber-soft);font-size:12px;border:1px solid var(--tia-border);border-top:none"
     >
-      Unsaved changes: the ladder keeps using the saved tags until you press Save table.
+      {t("Unsaved changes: the ladder keeps using the saved tags until you press Save table.")}
     </p>
   {/if}
 
@@ -76,12 +77,12 @@
     <table class="tia-table">
       <thead>
         <tr>
-          <th style="width:14%">Label ≤10</th>
-          <th style="width:12%">Data type</th>
-          <th style="width:12%">Area</th>
-          <th style="width:10%">Address</th>
-          <th style="width:12%">Display</th>
-          <th>Comment</th>
+          <th style="width:14%">{t("Label ≤10")}</th>
+          <th style="width:12%">{t("Data type")}</th>
+          <th style="width:12%">{t("Area")}</th>
+          <th style="width:10%">{t("Address")}</th>
+          <th style="width:12%">{t("Display")}</th>
+          <th>{t("Comment")}</th>
           <th style="width:60px"></th>
         </tr>
       </thead>
@@ -92,7 +93,7 @@
               <input
                 bind:value={r.name}
                 maxlength="10"
-                title="Short label max 10 characters"
+                title={t("Short label max 10 characters")}
                 style="font-family:var(--font-mono);font-weight:700"
               />
             </td>
@@ -104,10 +105,10 @@
                   draft.rows = [...draft.rows];
                 }}
               >
-                <option value="bool" disabled={isWord(r.area)}>Bool</option>
-                <option value="word" disabled={!isWord(r.area)}>Word</option>
-                <option value="int" disabled={!isWord(r.area)}>Int</option>
-                <option value="d_int" disabled={!isWord(r.area)}>DInt</option>
+                <option value="bool" disabled={isWord(r.area)}>{t("Bool")}</option>
+                <option value="word" disabled={!isWord(r.area)}>{t("Word")}</option>
+                <option value="int" disabled={!isWord(r.area)}>{t("Int")}</option>
+                <option value="d_int" disabled={!isWord(r.area)}>{t("DInt")}</option>
               </select>
             </td>
             <td>
@@ -115,26 +116,26 @@
                 value={r.area}
                 onchange={(e) => onAreaChange(r, e.currentTarget.value as MemArea)}
               >
-                <option value="discrete">I (Input)</option>
-                <option value="coil">Q (Output)</option>
-                <option value="holding">R (Holding)</option>
-                <option value="input_reg">IW (Input register)</option>
-                <option value="memory_bit">M (Marker)</option>
-                <option value="memory_word">MR (Internal register)</option>
+                <option value="discrete">{t("I (Input)")}</option>
+                <option value="coil">{t("Q (Output)")}</option>
+                <option value="holding">{t("R (Holding)")}</option>
+                <option value="input_reg">{t("IW (Input register)")}</option>
+                <option value="memory_bit">{t("M (Marker)")}</option>
+                <option value="memory_word">{t("MR (Internal register)")}</option>
               </select>
             </td>
             <td>
               <NumberInput
                 max={lastIndex(r.area, plc.memoryConfig)}
-                label={`Address of ${r.name}`}
-                hint="Zakres ustawia Memory allocation."
+                label={t("Address of {0}", r.name)}
+                hint={t("Zakres ustawia Memory allocation.")}
                 value={r.index}
                 oninput={(n) => onIndexChange(r, n)}
               />
             </td>
             <td><code>{r.address_display || displayFor(r.area, r.index)}</code></td>
             <td>
-              <input bind:value={r.comment} placeholder="Full description…" title="Full description" />
+              <input bind:value={r.comment} placeholder={t("Full description…")} title={t("Full description")} />
             </td>
             <td>
               <button type="button" class="tia-btn" onclick={() => removeRow(r.id)}>×</button>

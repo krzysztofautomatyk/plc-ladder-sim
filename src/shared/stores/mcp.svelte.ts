@@ -2,8 +2,16 @@
  * The MCP server as the window knows it. The token of a new client lives only
  * here, until the user closes its panel or the app.
  */
-import { api } from "../lib/api";
-import type { CommandResult, McpCheck, McpDecision, McpProposal, McpRole, McpStatus } from "../lib/types";
+import { t } from "../i18n/index.svelte";
+import { api } from "../ipc/api";
+import type {
+  CommandResult,
+  McpCheck,
+  McpDecision,
+  McpProposal,
+  McpRole,
+  McpStatus,
+} from "../types";
 
 const REFRESH_MS = 2000;
 
@@ -114,7 +122,7 @@ class McpStore {
     try {
       const res = await action();
       if (res.ok && res.data) return res.data;
-      this.error = res.error ?? "Nieznany błąd";
+      this.error = res.error ?? t("Nieznany błąd");
       return null;
     } finally {
       this.busy = false;

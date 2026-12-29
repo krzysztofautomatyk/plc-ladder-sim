@@ -13,6 +13,7 @@
 
 <script lang="ts">
   /** A question with two answers. The safe one has the focus. */
+  import { t } from "../i18n/index.svelte";
   import Dialog from "./Dialog.svelte";
 
   let {
@@ -20,7 +21,7 @@
     text,
     items = [],
     confirmLabel,
-    cancelLabel = "Anuluj",
+    cancelLabel = t("Anuluj"),
     danger = false,
     onAnswer,
   }: ConfirmRequest & { onAnswer: (yes: boolean) => void } = $props();

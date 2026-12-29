@@ -10,4 +10,4 @@ export {
   getDefinition,
   getRegistryEntry,
   paletteGroups,
-} from "./elements";
+} from "../../shared/ladder/elements";

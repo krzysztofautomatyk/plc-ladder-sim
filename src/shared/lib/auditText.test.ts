@@ -14,7 +14,7 @@ import type {
   AuditStatus,
   AuditWriteCause,
   CommandResult,
-} from "./types";
+} from "../types";
 
 const PATH = "/data/audit_trail.jsonl";
 

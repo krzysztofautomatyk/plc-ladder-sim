@@ -1,6 +1,7 @@
 /** What an AI client changes in the imported project and its simulation, shown in the window. */
-import { api } from "../../shared/lib/api";
-import type { McpStatus } from "../../shared/lib/types";
+import { t } from "../../shared/i18n/index.svelte";
+import { api } from "../../shared/ipc/api";
+import type { McpStatus } from "../../shared/types";
 import { plc } from "../../shared/stores/plc.svelte";
 import { mirror } from "../mirror/mirror.svelte";
 import { s7 } from "../sim7/s7.svelte";
@@ -27,7 +28,7 @@ export async function followClient(status: Pick<McpStatus, "import" | "simulated
       mirror.forget();
       const shown = mirror.current;
       if (shown !== null) void mirror.load(shown);
-      plc.message = "Klient MCP (AI) zmienił wartości startowe w projekcie.";
+      plc.message = t("Klient MCP (AI) zmienił wartości startowe w projekcie.");
     }
     await s7.meet();
   } finally {

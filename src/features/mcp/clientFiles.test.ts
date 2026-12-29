@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { claudeCommand, instruction, mcpJson, scopeText, TOKEN_PLACEHOLDER, type ClientAccess } from "./clientFiles";
+import {
+  claudeCommand,
+  mcpJson,
+  scopeText,
+  TOKEN_PLACEHOLDER,
+  type ClientAccess,
+} from "./clientFiles";
+import { instruction } from "./instruction";
 
 const access = (over: Partial<ClientAccess> = {}): ClientAccess => ({
   id: "claude",

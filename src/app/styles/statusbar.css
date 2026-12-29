@@ -1,0 +1,84 @@
+/* ── Status bar ─────────────────────────────────────────────────────────── */
+.statusbar {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 0 4px;
+  background: var(--bg-chrome);
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  height: 100%;
+  border-right: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+/* Takes less room, down to its icon, before anything else is cut. */
+.status-item.shrinks {
+  flex: 0 1 auto;
+  min-width: 34px;
+  overflow: hidden;
+}
+.status-item.shrinks strong,
+.status-item.shrinks .status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status-item:last-child {
+  border-right: none;
+}
+.status-item strong {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.status-item .mono {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  flex-shrink: 0;
+}
+.status-dot.green {
+  background: var(--green-bright);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 20%, transparent);
+}
+.status-dot.red {
+  background: var(--red);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 20%, transparent);
+}
+.status-dot.amber {
+  background: var(--amber);
+}
+.status-run {
+  color: var(--green-text);
+  font-weight: 700;
+}
+.status-stop {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.status-fault {
+  color: var(--red-text);
+  font-weight: 700;
+}
+.status-spacer {
+  flex: 1;
+  min-width: 4px;
+}
+.status-item.clock {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}

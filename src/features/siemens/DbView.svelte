@@ -1,14 +1,15 @@
 <script lang="ts">
   /** A data block with the columns of TIA Portal. Every change counts at once. */
+  import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
-  import type { PlcSymbol, SiemensTag } from "../../shared/lib/types";
+  import type { PlcSymbol, SiemensTag } from "../../shared/types";
   import { dialogs } from "../../shared/stores/dialogs.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import { readCounterCv, readCounterQ, readMemoryValue, readTimerEt, readTimerQ } from "../ladder/lib/memoryRead";
+  import { readCounterCv, readCounterQ, readMemoryValue, readTimerEt, readTimerQ } from "../../shared/ladder/memoryRead";
   import AccessCells from "./AccessCells.svelte";
   import BlockDialog from "./BlockDialog.svelte";
-  import { accessOf, DATA_BLOCK, DB_SOURCE, offsetText, parseValue, TYPES, valueText, type Member } from "./blocks";
-  import { DECLARED, hasStart, startOfType, typeOf } from "./dataTypes";
+  import { accessOf, DATA_BLOCK, DB_SOURCE, offsetText, parseValue, TYPES, valueText, type Member } from "../../shared/project/siemensBlocks";
+  import { DECLARED, hasStart, startOfType, typeOf } from "../../shared/ladder/dataTypes";
   import { siemens } from "./siemens.svelte";
   import ValueCell from "./ValueCell.svelte";
 
@@ -19,8 +20,8 @@
   /** The simulator has only registers in this block. */
   const calculated = $derived(TYPES.filter((t) => !standard || t.id !== "bool").map((t) => t.name));
   const lists = $derived([
-    { title: "Liczone w symulatorze", types: calculated },
-    ...DECLARED.map((g, i) => (standard && i === 0 ? { ...g, types: ["Bool", ...g.types] } : g)),
+    { title: t("Liczone w symulatorze"), types: calculated },
+    ...DECLARED().map((g, i) => (standard && i === 0 ? { ...g, types: ["Bool", ...g.types] } : g)),
   ]);
   const OTHER = "?";
   let changing = $state(false);
@@ -41,12 +42,12 @@
     const mem = plc.memory;
     return of.timer
       ? [
-          { name: "ET", type: "Time", value: `T#${readTimerEt(mem, of.number)}ms`, about: "Czas, który upłynął" },
-          { name: "Q", type: "Bool", value: readTimerQ(mem, of.number) ? "TRUE" : "FALSE", about: "Wyjście timera" },
+          { name: "ET", type: "Time", value: `T#${readTimerEt(mem, of.number)}ms`, about: t("Czas, który upłynął") },
+          { name: "Q", type: "Bool", value: readTimerQ(mem, of.number) ? "TRUE" : "FALSE", about: t("Wyjście timera") },
         ]
       : [
-          { name: "CV", type: "Int", value: String(readCounterCv(mem, of.number)), about: "Stan licznika" },
-          { name: "Q", type: "Bool", value: readCounterQ(mem, of.number) ? "TRUE" : "FALSE", about: "Wyjście licznika (QU albo QD)" },
+          { name: "CV", type: "Int", value: String(readCounterCv(mem, of.number)), about: t("Stan licznika") },
+          { name: "Q", type: "Bool", value: readCounterQ(mem, of.number) ? "TRUE" : "FALSE", about: t("Wyjście licznika (QU albo QD)") },
         ];
   });
 
@@ -60,7 +61,7 @@
   function setStart(tag: PlcSymbol, text: string): string {
     const value = parseValue(text, tag.data_type);
     if (value === null) {
-      return tag.data_type === "bool" ? "TRUE albo FALSE" : tag.data_type === "int" ? "Od -32768 do 32767" : "Od 0 do 65535, także 16#FF";
+      return tag.data_type === "bool" ? t("TRUE albo FALSE") : tag.data_type === "int" ? t("Od -32768 do 32767") : t("Od 0 do 65535, także 16#FF");
     }
     siemens.setStart(tag, value);
     return "";
@@ -74,13 +75,13 @@
     select.value = typeName(m);
     if (type === OTHER) {
       const typed = await dialogs.prompt({
-        title: `Typ zmiennej ${m.name}`,
-        label: "Typ danych",
+        title: t("Typ zmiennej {0}", m.name),
+        label: t("Typ danych"),
         value: typeName(m),
-        placeholder: "Array[0..9] of Real",
-        hint: 'Np. Array[0..9] of Real, String[20], WString[50] albo "Moj_typ" – typ PLC z projektu w TIA Portal, w cudzysłowie.',
-        confirmLabel: "Ustaw",
-        check: (text) => (typeOf(text) ? null : "Nie ma takiego typu. Przykład: Array[0..9] of Real"),
+        placeholder: t("Array[0..9] of Real"),
+        hint: t("Np. Array[0..9] of Real, String[20], WString[50] albo \"Moj_typ\" – typ PLC z projektu w TIA Portal, w cudzysłowie."),
+        confirmLabel: t("Ustaw"),
+        check: (text) => (typeOf(text) ? null : t("Nie ma takiego typu. Przykład: Array[0..9] of Real")),
       });
       type = typed && typeOf(typed);
     }
@@ -99,9 +100,9 @@
     const uses = m.tag ? siemens.uses([m.tag]) : [];
     if (uses.length) {
       const agreed = await dialogs.confirm({
-        title: `Usunąć ${m.name}?`,
-        text: `Zmiennej używają: ${uses.slice(0, 5).join("; ")}. Zostanie tam adres bez nazwy.`,
-        confirmLabel: "Usuń",
+        title: t("Usunąć {0}?", m.name),
+        text: t("Zmiennej używają: {0}. Zostanie tam adres bez nazwy.", uses.slice(0, 5).join("; ")),
+        confirmLabel: t("Usuń"),
         danger: true,
       });
       if (!agreed) return;
@@ -112,36 +113,35 @@
 
 <div class="lad-paper">
   {#if !block}
-    <p class="empty">Tego bloku danych już nie ma. Wybierz inny w drzewie projektu.</p>
+    <p class="empty">{t("Tego bloku danych już nie ma. Wybierz inny w drzewie projektu.")}</p>
   {:else}
     <div class="tia-page-header">
       <div>
-        <h1>{block.name} <span class="number">[DB{block.number}]</span></h1>
+        <h1>{block.name} <span class="number">{t("[DB{0}]", block.number)}</span></h1>
         <p>
           {#if block.instance}
-            Pamięć {block.instance.timer ? "timera (IEC_TIMER)" : "licznika (IEC_COUNTER)"}. Powstała razem z blokiem w programie
-            i znika razem z nim.
+            {t("Pamięć {0}. Powstała razem z blokiem w programie i znika razem z nim.", block.instance.timer ? t("timera (IEC_TIMER)") : t("licznika (IEC_COUNTER)"))}
           {:else if standard}
-            Dostęp standardowy: zmienne mają stałe adresy %DB1.DBW. Retain obejmuje cały blok.
+            {t("Dostęp standardowy: zmienne mają stałe adresy %DB1.DBW. Retain obejmuje cały blok.")}
           {:else}
-            Dostęp zoptymalizowany: zmienne mają nazwy, a nie adresy. W programie wpisz np. {block.name}.{members.find((m) => m.tag)?.name ?? "Zmienna"}.
+            {t("Dostęp zoptymalizowany: zmienne mają nazwy, a nie adresy. W programie wpisz np. {0}.{1}.", block.name, members.find((m) => m.tag)?.name ?? t("Zmienna"))}
           {/if}
         </p>
       </div>
       {#if !block.instance}
         <div class="tia-actions">
           {#if !standard}
-            <button type="button" class="tia-btn" onclick={() => (changing = true)}><Icon name="edit" size={13} /> Nazwa, numer, grupa</button>
+            <button type="button" class="tia-btn" onclick={() => (changing = true)}><Icon name="edit" size={13} /> {t("Nazwa, numer, grupa")}</button>
           {/if}
           <button
             type="button"
             class="tia-btn"
             disabled={!members.some((m) => m.tag)}
-            title="Wartości początkowe stają się aktualnymi, jak po wgraniu bloku"
-            onclick={() => siemens.initialize(block.name)}><Icon name="refresh" size={13} /> Wpisz wartości początkowe</button
+            title={t("Wartości początkowe stają się aktualnymi, jak po wgraniu bloku")}
+            onclick={() => siemens.initialize(block.name)}><Icon name="refresh" size={13} /> {t("Wpisz wartości początkowe")}</button
           >
           <button type="button" class="tia-btn tia-btn-primary" onclick={() => tell(siemens.addMember(block.name))}
-            ><Icon name="plus" size={13} /> Dodaj zmienną</button
+            ><Icon name="plus" size={13} /> {t("Dodaj zmienną")}</button
           >
         </div>
       {/if}
@@ -150,7 +150,7 @@
     <div class="tia-table-wrap">
       {#if block.instance}
         <table class="tia-table">
-          <thead><tr><th>Name</th><th>Data type</th><th>Monitor value</th><th>Comment</th></tr></thead>
+          <thead><tr><th>{t("Name")}</th><th>{t("Data type")}</th><th>{t("Monitor value")}</th><th>{t("Comment")}</th></tr></thead>
           <tbody>
             {#each memory as m (m.name)}
               <tr><td><strong>{m.name}</strong></td><td>{m.type}</td><td><code>{m.value}</code></td><td>{m.about}</td></tr>
@@ -161,17 +161,17 @@
         <table class="tia-table wide">
           <thead>
             <tr>
-              <th style="min-width:150px">Name</th>
-              <th style="min-width:80px">Data type</th>
-              {#if standard}<th>Offset</th>{/if}
-              <th style="min-width:90px">Start value</th>
-              <th>Monitor value</th>
-              <th class="tick" title="Zachowuje wartość po zaniku zasilania">Retain</th>
-              <th class="tick">Accessible from HMI/OPC UA/Web API</th>
-              <th class="tick">Writable from HMI/OPC UA/Web API</th>
-              <th class="tick">Visible in HMI engineering</th>
-              <th class="tick" title="Nastawa: wartość można porównać i przepisać między projektem a sterownikiem">Setpoint</th>
-              <th style="min-width:200px">Comment</th>
+              <th style="min-width:150px">{t("Name")}</th>
+              <th style="min-width:80px">{t("Data type")}</th>
+              {#if standard}<th>{t("Offset")}</th>{/if}
+              <th style="min-width:90px">{t("Start value")}</th>
+              <th>{t("Monitor value")}</th>
+              <th class="tick" title={t("Zachowuje wartość po zaniku zasilania")}>{t("Retain")}</th>
+              <th class="tick">{t("Accessible from HMI/OPC UA/Web API")}</th>
+              <th class="tick">{t("Writable from HMI/OPC UA/Web API")}</th>
+              <th class="tick">{t("Visible in HMI engineering")}</th>
+              <th class="tick" title={t("Nastawa: wartość można porównać i przepisać między projektem a sterownikiem")}>{t("Setpoint")}</th>
+              <th style="min-width:200px">{t("Comment")}</th>
               <th></th>
             </tr>
           </thead>
@@ -181,51 +181,51 @@
               {@const type = typeName(m)}
               {@const set = (change: Partial<SiemensTag>) => tell(siemens.setMemberAccess(block.name, m, change))}
               <tr>
-                <td><ValueCell value={m.name} label="Nazwa" accept={(t) => siemens.rename(block.name, m, t)} /></td>
+                <td><ValueCell value={m.name} label={t("Nazwa")} accept={(t) => siemens.rename(block.name, m, t)} /></td>
                 <td>
-                  <select class="type" value={type} title={type} aria-label={`${m.name}: typ`} onchange={(e) => chooseType(m, e.currentTarget)}>
+                  <select class="type" value={type} title={type} aria-label={t("{0}: typ", m.name)} onchange={(e) => chooseType(m, e.currentTarget)}>
                     {#if !lists.some((l) => l.types.includes(type))}<option value={type}>{type}</option>{/if}
                     {#each lists as list (list.title)}
                       <optgroup label={list.title}>
                         {#each list.types as t (t)}<option value={t}>{t}</option>{/each}
                       </optgroup>
                     {/each}
-                    <optgroup label="Złożone">
-                      <option value={OTHER}>Array, String[n], typ PLC…</option>
+                    <optgroup label={t("Złożone")}>
+                      <option value={OTHER}>{t("Array, String[n], typ PLC…")}</option>
                     </optgroup>
                   </select>
                 </td>
-                {#if standard}<td><code title={m.tag ? undefined : "Offset nada TIA Portal"}>{m.tag ? offsetText(m.tag) : "…"}</code></td>{/if}
+                {#if standard}<td><code title={m.tag ? undefined : t("Offset nada TIA Portal")}>{m.tag ? offsetText(m.tag) : "…"}</code></td>{/if}
                 <td>
                   {#if m.tag}
-                    <ValueCell mono value={valueText(siemens.startOf(m.tag), m.tag.data_type)} label={`${m.name}: wartość początkowa`} accept={(t) => setStart(m.tag, t)} />
+                    <ValueCell mono value={valueText(siemens.startOf(m.tag), m.tag.data_type)} label={t("{0}: wartość początkowa", m.name)} accept={(t) => setStart(m.tag, t)} />
                   {:else if hasStart(type)}
                     <ValueCell
                       mono
                       value={m.declared.start ?? ""}
-                      placeholder="domyślna"
-                      label={`${m.name}: wartość początkowa`}
+                      placeholder={t("domyślna")}
+                      label={t("{0}: wartość początkowa", m.name)}
                       accept={(t) => setDeclaredStart(m, type, t)}
                     />
                   {:else}
-                    <span class="muted" title="Wartości elementów ustaw w TIA Portal; zostaną tam przy następnym transferze">w TIA Portal</span>
+                    <span class="muted" title={t("Wartości elementów ustaw w TIA Portal; zostaną tam przy następnym transferze")}>{t("w TIA Portal")}</span>
                   {/if}
                 </td>
                 <td>
                   {#if m.tag}<code class:live={running}>{now(m.tag)}</code>
-                  {:else}<span class="muted" title={`Symulator nie liczy typu ${type}`}>—</span>{/if}
+                  {:else}<span class="muted" title={t("Symulator nie liczy typu {0}", type)}>—</span>{/if}
                 </td>
                 <td class="tick">
-                  <input type="checkbox" checked={access.retain} aria-label={`${m.name}: Retain`} onchange={(e) => set({ retain: e.currentTarget.checked })} />
+                  <input type="checkbox" checked={access.retain} aria-label={t("{0}: Retain", m.name)} onchange={(e) => set({ retain: e.currentTarget.checked })} />
                 </td>
                 <AccessCells name={m.name} of={m.tag ?? m.declared} {set} />
                 <td class="tick">
-                  <input type="checkbox" checked={access.setpoint} aria-label={`${m.name}: Setpoint`} onchange={(e) => set({ setpoint: e.currentTarget.checked })} />
+                  <input type="checkbox" checked={access.setpoint} aria-label={t("{0}: Setpoint", m.name)} onchange={(e) => set({ setpoint: e.currentTarget.checked })} />
                 </td>
                 <td>
                   <ValueCell
                     value={(m.tag ?? m.declared).comment ?? ""}
-                    label={`${m.name}: komentarz`}
+                    label={t("{0}: komentarz", m.name)}
                     accept={(t) => {
                       if (m.tag) return siemens.change(m.tag, { comment: t });
                       siemens.setDeclared(block.name, m, { comment: t });
@@ -233,17 +233,17 @@
                     }}
                   />
                 </td>
-                <td><button type="button" class="tia-btn" aria-label={`Usuń ${m.name}`} title="Usuń zmienną" onclick={() => remove(m)}>×</button></td>
+                <td><button type="button" class="tia-btn" aria-label={t("Usuń {0}", m.name)} title={t("Usuń zmienną")} onclick={() => remove(m)}>×</button></td>
               </tr>
             {/each}
             {#each foreign as f (f.name)}
-              <tr class="foreign" title="Tej zmiennej nie można tu edytować. Wraca do TIA Portal bez zmian.">
+              <tr class="foreign" title={t("Tej zmiennej nie można tu edytować. Wraca do TIA Portal bez zmian.")}>
                 <td>{f.name}</td>
-                <td colspan={standard ? 11 : 10}>{f.type} — tylko w TIA Portal, wróci tam bez zmian</td>
+                <td colspan={standard ? 11 : 10}>{t("{0} — tylko w TIA Portal, wróci tam bez zmian", f.type)}</td>
               </tr>
             {/each}
             {#if !members.length && !foreign.length}
-              <tr><td colspan="12" class="empty">Blok jest pusty. Kliknij „Dodaj zmienną”.</td></tr>
+              <tr><td colspan="12" class="empty">{t("Blok jest pusty. Kliknij „Dodaj zmienną”.")}</td></tr>
             {/if}
           </tbody>
         </table>
@@ -252,11 +252,9 @@
     {#if !block.instance}
       <p class="note">
         {#if members.some((m) => m.declared)}
-          Zmienne ze znakiem „—” w Monitor value mają typ, którego symulator nie liczy: trafiają do TIA Portal, ale tutaj nie użyjesz
-          ich w programie.
+          {t("Zmienne ze znakiem „—” w Monitor value mają typ, którego symulator nie liczy: trafiają do TIA Portal, ale tutaj nie użyjesz ich w programie.")}
         {/if}
-        Retain, dostęp i Setpoint trafiają do TIA Portal i działają w sterowniku. Symulator ich nie odtwarza: pamięta wszystkie wartości do
-        wyczyszczenia pamięci.
+        {t("Retain, dostęp i Setpoint trafiają do TIA Portal i działają w sterowniku. Symulator ich nie odtwarza: pamięta wszystkie wartości do wyczyszczenia pamięci.")}
       </p>
     {/if}
   {/if}

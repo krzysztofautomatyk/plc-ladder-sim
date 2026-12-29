@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MirrorDevice, MirrorIndex, MirrorItem, MirrorPart } from "./types";
+import type { MirrorDevice, MirrorIndex, MirrorItem, MirrorPart } from "../../shared/types/mirror";
 
 const io = (name: string, address: string, cables: [string, string][]): MirrorDevice => ({
   name,
@@ -52,16 +52,16 @@ const INDEX: MirrorIndex = {
 };
 
 const loads = vi.hoisted(() => ({ index: vi.fn(), item: vi.fn(), calls: vi.fn(), uses: vi.fn() }));
-vi.mock("../../shared/lib/api", async (original) => {
-  const real = await original<typeof import("../../shared/lib/api")>();
+vi.mock("../../shared/ipc/api", async (original) => {
+  const real = await original<typeof import("../../shared/ipc/api")>();
   return { ...real, api: { ...real.api, tiaMirrorIndex: loads.index, tiaMirrorItem: loads.item, tiaMirrorCalls: loads.calls, tiaMirrorUses: loads.uses, saveWorkspace: vi.fn(async () => ({ ok: true, data: "x" })) } };
 });
 
 import { plc } from "../../shared/stores/plc.svelte";
-import { pieces } from "./codeText";
-import { addressText, deviceFacts, titleOf, topology } from "./hardware";
-import { areasOf } from "./pictures.svelte";
-import { intoCall, outOfCall, touches } from "./operands";
+import { pieces } from "./blocks/codeText";
+import { addressText, deviceFacts, titleOf, topology } from "./hardware/hardware";
+import { areasOf } from "./hardware/pictures.svelte";
+import { intoCall, outOfCall, touches } from "./blocks/operands";
 import { MIRROR, mirror, reasonOf } from "./mirror.svelte";
 
 describe("devices", () => {

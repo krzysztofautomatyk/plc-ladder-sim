@@ -1,0 +1,35 @@
+/* The groups of the project navigator and the + button above each of them. */
+.nav-panel .group-add-fab {
+  position: absolute;
+  right: 12px;
+  margin-top: -25px;
+  display: inline-grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 0;
+}
+.nav-panel .group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The button lies above the row, so the row leaves room for it. */
+.nav-panel .fab-room {
+  flex: 0 0 22px;
+}
+.nav-panel .group-add-fab[hidden] {
+  display: none;
+}
+.nav-panel .group-add-fab:hover {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.nav-panel .nav-group {
+  position: relative;
+}

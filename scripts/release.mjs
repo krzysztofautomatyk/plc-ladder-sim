@@ -3,7 +3,10 @@
  *
  *   node scripts/release.mjs build     installers of this system, signed, into release-assets/
  *   node scripts/release.mjs upload    release-assets/ into a draft release (or an existing one)
- *   node scripts/release.mjs publish   make the draft the latest release
+ *   node scripts/release.mjs publish   publish the draft; the latest release once it has signed packages
+ *
+ * `build --unsigned` and `upload --unsigned` are for a computer without the signing
+ * key: installers only, no packages for the updates inside the application.
  *
  * Each system adds its own files and its own entries of latest.json, so a Mac can
  * complete a release that is published already. See docs/RELEASES.md.
@@ -16,6 +19,7 @@ import { pathToFileURL } from "node:url";
 
 const REPOSITORY = "krzysztofautomatyk/plc-ladder-sim";
 const OUT = "release-assets";
+const UNSIGNED = process.argv.includes("--unsigned");
 const BUNDLES = /\.(exe|msi|AppImage|deb|rpm|dmg|app\.tar\.gz)(\.sig)?$/;
 
 /** GitHub puts dots where a file name has spaces; a Mac bundle gets version and processor. */
@@ -76,7 +80,7 @@ function signingEnv() {
 
 function build() {
   const v = version();
-  const env = signingEnv();
+  const env = UNSIGNED ? process.env : signingEnv();
   npm("npm", ["ci"], env);
   npm("npm", ["run", "licenses"], env);
   mkdirSync(OUT, { recursive: true });
@@ -90,7 +94,7 @@ function build() {
     rmSync(base, { recursive: true, force: true });
     npm(
       "npx",
-      ["tauri", "build", "--config", "src-tauri/tauri.release.conf.json", ...(target ? ["--target", target] : [])],
+      ["tauri", "build", ...(UNSIGNED ? [] : ["--config", "src-tauri/tauri.release.conf.json"]), ...(target ? ["--target", target] : [])],
       env,
     );
     for (const folder of readdirSync(base)) {
@@ -126,7 +130,8 @@ function upload() {
       .filter((f) => f.endsWith(".sig"))
       .map((f) => [f.slice(0, -4), readFileSync(join(OUT, f), "utf8").trim()]),
   );
-  if (Object.keys(signatures).length === 0) throw new Error(`no signed packages of ${v} in ${OUT}/`);
+  if (files.length === 0) throw new Error(`no installers of ${v} in ${OUT}/`);
+  if (Object.keys(signatures).length === 0 && !UNSIGNED) throw new Error(`no signed packages of ${v} in ${OUT}/`);
 
   let found = release(tag);
   if (!found) {
@@ -171,11 +176,15 @@ function upload() {
   const sumsFile = join(tmpdir(), "SHA256SUMS.txt");
   writeFileSync(sumsFile, `${sums}\n`);
   run("gh", ["release", "upload", tag, "-R", REPOSITORY, "--clobber", sumsFile]);
-  console.log(`${tag}: ${Object.keys(latest.platforms).sort().join(", ")}`);
+  console.log(`${tag}: ${Object.keys(latest?.platforms ?? {}).sort().join(", ") || "no signed packages yet"}`);
 }
 
 function publish() {
-  run("gh", ["release", "edit", `v${version()}`, "-R", REPOSITORY, "--draft=false", "--latest"]);
+  const tag = `v${version()}`;
+  // Installed applications read latest.json of the latest release: without it they would find no update at all.
+  const signed = release(tag)?.assets.some((a) => a.name === "latest.json") ?? false;
+  run("gh", ["release", "edit", tag, "-R", REPOSITORY, "--draft=false", `--latest=${signed}`]);
+  if (!signed) console.log(`${tag} has no signed packages yet, so it is not marked as the latest release.`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

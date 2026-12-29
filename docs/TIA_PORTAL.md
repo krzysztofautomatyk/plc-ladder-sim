@@ -62,7 +62,9 @@ Zbiornik liczy sam program, więc działa od razu po **Start PLC**, także w PLC
 | `%I0.0`, `%Q0.0`, `%M0.0`, `%IW64`, `%QW64`, `%MW10` | tagi PLC (bez nazwy: `Tag_I0_0`) |
 | `%DB1.DBW4` | zmienna w `Data_block_1` o dostępie standardowym |
 | tag `Motor.Predkosc` | zmienna `Predkosc` w DB `Motor` |
-| TON, TOF, RTO, CTU, CTD | TON, TOF, TONR, CTU, CTD z DB instancji `IEC_Timer_0_DB` itd. |
+| TON, TOF, RTO, TP, CTU, CTD | TON, TOF, TONR, TP, CTU, CTD z DB instancji `IEC_Timer_0_DB` itd. |
+| MATH, MOVE i CMP typu INT | te same instrukcje typu Int |
+| CTUD, CONV, liczby DINT i REAL | nie przenoszą się: transfer mówi, w której sieci stoją |
 | styk zbocza | P/N z pamięcią w `PLC_Sim_Edges` |
 
 ## Cały projekt do przeglądania
@@ -175,7 +177,7 @@ Nic nie znika po cichu; każdy taki element jest na liście po pobraniu.
 
 ## Różnice między symulatorem a S7
 
-- Słowa są tu bez znaku (0–65535). Wartości ujemne typu Int symulator liczy inaczej.
+- Słowa są tu bez znaku (0–65535), dopóki w bloku nie wybierzesz typu INT.
 - `%M20.0` i `%MW20` to tutaj osobna pamięć, a w S7 wspólna. Plan ostrzega, gdy program używa obu.
 - Przepełnienie i dzielenie przez 0 zatrzymują symulator, a S7 nie.
 - CTD: w S7 wyjście Q jest włączone już przed pierwszym LD.
@@ -183,7 +185,7 @@ Nic nie znika po cichu; każdy taki element jest na liście po pobraniu.
 ## Budowa
 
 `src-tauri/src/tia/` zawiera model, zapis i odczyt SimaticML oraz plan. Z TIA Portal rozmawia
-osobny proces `TiaBridge.exe`. Jego źródło (`src-tauri/tia-bridge/TiaBridge.cs`) jest częścią aplikacji,
+osobny proces `TiaBridge.exe`. Jego źródło (części w `src-tauri/tia-bridge/`) jest częścią aplikacji,
 a kompiluje je na komputerze użytkownika kompilator z .NET Framework względem zainstalowanego Openness,
 więc aplikacja nie rozpowszechnia bibliotek Siemensa. Proces przyjmuje jedno polecenie na wejściu
 standardowym, nie otwiera portu i kończy się po odpowiedzi.

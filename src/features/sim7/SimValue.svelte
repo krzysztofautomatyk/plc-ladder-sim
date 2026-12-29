@@ -1,5 +1,6 @@
 <script lang="ts">
   /** The value of a variable in the simulated CPU: click a bit to turn it, anything else to type. */
+  import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { s7 } from "./s7.svelte";
 
@@ -24,19 +25,19 @@
 {#if now}
   <span class="value" class:forced={now.forced}>
     {#if bit}
-      <button type="button" class="bit" class:on aria-pressed={on} title="{name}: kliknij, aby przełączyć" onclick={() => void s7.write(name, on ? "FALSE" : "TRUE")}>{now.value}</button>
+      <button type="button" class="bit" class:on aria-pressed={on} title={t("{0}: kliknij, aby przełączyć", name)} onclick={() => void s7.write(name, on ? "FALSE" : "TRUE")}>{now.value}</button>
     {:else if typing !== null}
       <!-- svelte-ignore a11y_autofocus -->
-      <input autofocus aria-label="Nowa wartość {name}" bind:value={typing} onkeydown={key} onblur={() => void done()} />
+      <input autofocus aria-label={t("Nowa wartość {0}", name)} bind:value={typing} onkeydown={key} onblur={() => void done()} />
     {:else}
-      <button type="button" class="number" title="{name} ({now.type}): kliknij, aby zmienić" onclick={() => (typing = now.value)}>{now.value}</button>
+      <button type="button" class="number" title={t("{0} ({1}): kliknij, aby zmienić", name, now.type)} onclick={() => (typing = now.value)}>{now.value}</button>
     {/if}
     <button
       type="button"
       class="hold"
       aria-pressed={now.forced}
-      title={now.forced ? "Wymuszona: kliknij, aby zwolnić" : "Wymuś tę wartość: wraca na początku i na końcu każdego cyklu, ale w trakcie cyklu program może ją zmienić"}
-      aria-label={now.forced ? `Zwolnij ${name}` : `Wymuś ${name}`}
+      title={now.forced ? t("Wymuszona: kliknij, aby zwolnić") : t("Wymuś tę wartość: wraca na początku i na końcu każdego cyklu, ale w trakcie cyklu program może ją zmienić")}
+      aria-label={now.forced ? t("Zwolnij {0}", name) : t("Wymuś {0}", name)}
       onclick={() => void s7.force(name, now.forced ? null : now.value)}><Icon name="lock" size={11} /></button
     >
   </span>

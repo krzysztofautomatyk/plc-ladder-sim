@@ -4,18 +4,18 @@
  * keep the user's Modbus map while a client may be writing through it.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createWaterTankModbusMap } from "../lib/waterTankModbusMap";
+import { createWaterTankModbusMap } from "../samples/waterTankModbusMap";
 import {
   createWaterTankSymbols,
   WATER_TANK_MEMORY_SEED,
-} from "../lib/waterTankProgram";
+} from "../samples/waterTankProgram";
 import type {
   LadderElement,
   ModbusMapSnapshot,
   ModbusStatus,
   PlcSymbol,
   RungNode,
-} from "../lib/types";
+} from "../types";
 
 const backend = vi.hoisted(() => {
   const state = {
@@ -58,7 +58,12 @@ const backend = vi.hoisted(() => {
   return { state, reset };
 });
 
-vi.mock("../lib/api", () => {
+// The events of the backend come from the same stand-in.
+vi.mock("../ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../ipc/api")),
+}));
+vi.mock("../ipc/api", () => {
   const { state } = backend;
   const ok = <T>(data: T) => ({ ok: true, data });
   const status = () => ok({ ...state.status });
@@ -110,7 +115,7 @@ vi.mock("../lib/api", () => {
 /** A fresh store together with the mocks it was built against. */
 async function freshStore() {
   const { plc } = await import("./plc.svelte");
-  const { api } = await import("../lib/api");
+  const { api } = await import("../ipc/api");
   return { plc, api: vi.mocked(api) };
 }
 

@@ -3,9 +3,14 @@
  * event, and the check at start-up ends before the window exists.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AuditReport, AuditStatus, CommandResult, SimStatus } from "../lib/types";
+import type { AuditReport, AuditStatus, CommandResult, SimStatus } from "../types";
 
-vi.mock("../lib/api", () => ({
+// The events of the backend come from the same stand-in.
+vi.mock("../ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../ipc/api")),
+}));
+vi.mock("../ipc/api", () => ({
   api: { getAuditStatus: vi.fn(), exportAudit: vi.fn() },
   listenScanTick: vi.fn(),
   listenMemory: vi.fn(),
@@ -45,7 +50,7 @@ const openStores: Array<() => void> = [];
 /** A store on a fake clock, switched on after the imports. It is not asking yet. */
 async function freshStore() {
   const { plc } = await import("./plc.svelte");
-  const { api } = await import("../lib/api");
+  const { api } = await import("../ipc/api");
   vi.useFakeTimers();
   openStores.push(() => plc.destroy());
   const ask = vi.mocked(api.getAuditStatus);

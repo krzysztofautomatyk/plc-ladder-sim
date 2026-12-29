@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MirrorGraph } from "../mirror/types";
-import type { S7Probe, S7Status } from "./types";
+import type { MirrorGraph } from "../../shared/types/mirror";
+import type { S7Probe, S7Status } from "../../shared/types/s7";
 
 const calls = vi.hoisted(() => ({ load: vi.fn(), status: vi.fn(), control: vi.fn(), read: vi.fn(), write: vi.fn(), force: vi.fn(), probes: vi.fn(), live: vi.fn(), settings: vi.fn(), notes: vi.fn() }));
-vi.mock("../../shared/lib/api", async (original) => {
-  const real = await original<typeof import("../../shared/lib/api")>();
+vi.mock("../../shared/ipc/api", async (original) => {
+  const real = await original<typeof import("../../shared/ipc/api")>();
   return {
     ...real,
     api: {
@@ -15,7 +15,7 @@ vi.mock("../../shared/lib/api", async (original) => {
   };
 });
 import { plc } from "../../shared/stores/plc.svelte";
-import { layoutGraph } from "../mirror/graphLayout";
+import { layoutGraph } from "../mirror/blocks/graphLayout";
 import { besideLines, netOf, pinKey, sortValues, within } from "./live";
 import { numberOf, s7 } from "./s7.svelte";
 import { errorText, eventText } from "./words";

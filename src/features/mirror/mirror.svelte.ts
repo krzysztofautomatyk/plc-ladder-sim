@@ -1,11 +1,12 @@
 /** The imported project of TIA Portal that belongs to the open project, and what is open of it. */
+import { t } from "../../shared/i18n/index.svelte";
 import { SvelteMap } from "svelte/reactivity";
-import { api } from "../../shared/lib/api";
+import { api } from "../../shared/ipc/api";
 import { plc } from "../../shared/stores/plc.svelte";
-import { deviceFacts, titleOf, type DeviceFacts } from "./hardware";
-import { cpuTags, ioList, ioModules, moduleOf, parseAddress, withAddress } from "./io";
-import { pictures } from "./pictures.svelte";
-import { intoCall, outOfCall } from "./operands";
+import { deviceFacts, titleOf, type DeviceFacts } from "./hardware/hardware";
+import { cpuTags, ioList, ioModules, moduleOf, parseAddress, withAddress } from "./hardware/io";
+import { pictures } from "./hardware/pictures.svelte";
+import { intoCall, outOfCall } from "./blocks/operands";
 import { inLanguage } from "./texts";
 import type {
   MirrorCall,
@@ -18,7 +19,7 @@ import type {
   MirrorPlace,
   MirrorTag,
   MirrorUse,
-} from "./types";
+} from "../../shared/types/mirror";
 
 const LANGUAGE = "plc-sim-import-language";
 const remembered = () => (typeof localStorage === "undefined" ? "" : (localStorage.getItem(LANGUAGE) ?? ""));
@@ -51,10 +52,10 @@ export function reasonOf(item: MirrorItem): string {
   const safety = item.language?.startsWith("F_");
   if (/inconsistent/i.test(error)) {
     return safety
-      ? "Blok Safety nie jest skompilowany, a program Safety chroni hasło. Skompiluj go w TIA Portal po podaniu hasła i zaimportuj projekt ponownie."
-      : "Blok nie jest skompilowany. Skompiluj go w TIA Portal i zaimportuj projekt ponownie.";
+      ? t("Blok Safety nie jest skompilowany, a program Safety chroni hasło. Skompiluj go w TIA Portal po podaniu hasła i zaimportuj projekt ponownie.")
+      : t("Blok nie jest skompilowany. Skompiluj go w TIA Portal i zaimportuj projekt ponownie.");
   }
-  if (/not permitted/i.test(error)) return "Blok jest chroniony albo utworzony przez system Safety, więc TIA Portal go nie udostępnia.";
+  if (/not permitted/i.test(error)) return t("Blok jest chroniony albo utworzony przez system Safety, więc TIA Portal go nie udostępnia.");
   return error.split("\n").at(-1)!.trim();
 }
 
@@ -157,7 +158,7 @@ class MirrorStore {
     if (res.ok && res.data) {
       this.index = res.data;
       this.draw(id);
-    } else this.error = "Na tym komputerze nie ma danych importu z TIA Portal. Zaimportuj projekt jeszcze raz.";
+    } else this.error = t("Na tym komputerze nie ma danych importu z TIA Portal. Zaimportuj projekt jeszcze raz.");
   }
 
   // -- texts and addresses --------------------------------------------------------
@@ -248,7 +249,7 @@ class MirrorStore {
     }
     const start = [...this.items.values()].find((i) => i.class === "OB" && i.number === 1);
     if (start) this.openItem(start);
-    else this.open({ key: "net", label: "Devices & networks" });
+    else this.open({ key: "net", label: t("Devices & networks") });
   }
 
   /** The same import with something added; its blocks and what is open stay. */
@@ -456,7 +457,7 @@ class MirrorStore {
     if (res.ok && res.data) this.bodies.set(id, res.data);
     else {
       this.asked.delete(id);
-      this.error = res.error ?? "Nie udało się odczytać bloku.";
+      this.error = res.error ?? t("Nie udało się odczytać bloku.");
     }
   }
 }

@@ -8,8 +8,8 @@ import type {
   PlcSymbol,
   ProjectFile,
   SimStatus,
-} from "../lib/types";
-import { defaultWatchColors, parseProjectFile, watchTablesContent } from "../lib/watchTables";
+} from "../types";
+import { defaultWatchColors, parseProjectFile, watchTablesContent } from "../project/watchTables";
 
 const backend = vi.hoisted(() => {
   const state = {
@@ -23,7 +23,12 @@ const backend = vi.hoisted(() => {
   return { state };
 });
 
-vi.mock("../lib/api", () => {
+// The events of the backend come from the same stand-in.
+vi.mock("../ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../ipc/api")),
+}));
+vi.mock("../ipc/api", () => {
   const ok = <T>(data: T) => ({ ok: true, data });
   const status = (): SimStatus => ({
     running: false,
@@ -224,7 +229,7 @@ function savedDoc(): ProjectFile {
 
 async function fresh() {
   const { plc } = await import("./plc.svelte");
-  const { api } = await import("../lib/api");
+  const { api } = await import("../ipc/api");
   return { plc, api: vi.mocked(api) };
 }
 

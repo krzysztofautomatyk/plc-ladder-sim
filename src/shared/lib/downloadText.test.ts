@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const saveTextFile = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true }));
-vi.mock("./api", () => ({ api: { saveTextFile } }));
+vi.mock("../ipc/api", () => ({ api: { saveTextFile } }));
 
 beforeEach(() => {
   vi.resetAllMocks();

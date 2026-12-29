@@ -4,18 +4,20 @@
    * address or the name of a tag and is checked while it is typed. The rules are
    * the same as for typing on the diagram: `elementFields`.
    */
+  import { t } from "../../../shared/i18n/index.svelte";
   import { untrack } from "svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
-  import type { CmpOp, LadderElement, MathOp } from "../../../shared/lib/types";
+  import type { CmpOp, LadderElement, MathOp, NumType } from "../../../shared/types";
   import { plc } from "../../../shared/stores/plc.svelte";
-  import { getRegistryEntry } from "../elements";
-  import { formatAddress } from "../lib/addressFormat";
+  import { getRegistryEntry } from "../../../shared/ladder/elements";
+  import { formatAddress } from "../../../shared/ladder/address/addressFormat";
   import {
     convertElement,
     fieldsOf,
     fieldText,
     refusal,
     symbolAt,
+    takesConstant,
     timeText,
     TYPE_NAMES,
     typeFamily,
@@ -23,8 +25,9 @@
     writeFields,
     type FieldDef,
     type NewTag,
-  } from "../lib/elementFields";
-  import { COMPARE_OPS, MATH_OPS, TYPE_HELP } from "../lib/elementHelp";
+  } from "../../../shared/ladder/elementFields";
+  import { COMPARE_OPS, MATH_OPS, NUM_TYPE_HELP, TYPE_HELP } from "../../../shared/ladder/elementHelp";
+  import { NUM_NAMES, NUM_TYPES, operandText, typeOfField } from "../../../shared/ladder/numberTypes";
   import { ladder } from "../lib/ladderEditing.svelte";
   import ValueInput from "./shared/ValueInput.svelte";
 
@@ -51,7 +54,7 @@
 
   const fields = $derived(fieldsOf(draft.type));
   const family = $derived(typeFamily(draft.type));
-  const ops = $derived(draft.type === "math" ? MATH_OPS : draft.type === "compare" ? COMPARE_OPS : []);
+  const ops = $derived(draft.type === "math" ? MATH_OPS() : draft.type === "compare" ? COMPARE_OPS() : []);
   const result = $derived(writeFields(draft, texts, ladder.fieldContext()));
 
   const errorOf = (f: FieldDef) => refused[f.key] || (touched[f.key] ? (result.errors[f.key] ?? "") : "");
@@ -68,13 +71,34 @@
     }
     if (f.kind !== "bit" && f.kind !== "word") return "";
     const address = (result.element as unknown as Record<string, Parameters<typeof formatAddress>[0]>)[f.key]!;
+    if (address.area === "constant") return t("stała");
     const fresh = result.tags.find(
       (t) => t.address.area === address.area && t.address.index === address.index,
     );
-    if (fresh) return `${formatAddress(address)} · nowy tag ${fresh.name}`;
+    if (fresh) return t("{0} · nowy tag {1}", formatAddress(address), fresh.name);
     const tag = symbolAt(plc.symbols, address);
-    const name = tag ? [tag.name, tag.comment].filter(Boolean).join(" · ") : "Brak tagu. Dopisz nazwę po spacji, aby go utworzyć";
-    return `${formatAddress(address)} · ${name}`;
+    const name = tag ? [tag.name, tag.comment].filter(Boolean).join(" · ") : t("Brak tagu. Dopisz nazwę po spacji, aby go utworzyć");
+    return `${operandText(address, typeOfField(draft, f.key))} · ${name}`;
+  }
+
+  /** Which number types the instruction has: one, or two for a conversion. */
+  const numberChoices = $derived.by((): { key: string; label: string; value: NumType }[] => {
+    if (draft.type === "convert") {
+      return [
+        { key: "from", label: t("Typ IN"), value: draft.from },
+        { key: "to", label: t("Typ OUT"), value: draft.to },
+      ];
+    }
+    return draft.type === "math" || draft.type === "move" || draft.type === "compare"
+      ? [{ key: "data_type", label: t("Typ liczb"), value: draft.data_type ?? "word" }]
+      : [];
+  });
+
+  /** The typed texts stay and are read again as the new type. */
+  function setNumberType(key: string, type: NumType) {
+    draft = { ...draft, [key]: type } as LadderElement;
+    refused = {};
+    for (const f of fields) if (f.kind === "word") touched[f.key] = true;
   }
 
   function setType(type: LadderElement["type"]) {
@@ -114,10 +138,10 @@
   const ink = "currentColor";
 </script>
 
-<Dialog title={TYPE_NAMES[draft.type]} {subtitle} width={480} {onClose} onSubmit={apply}>
+<Dialog title={TYPE_NAMES()[draft.type]} {subtitle} width={480} {onClose} onSubmit={apply}>
   {#if family.length > 1}
     <!-- svelte-ignore a11y_interactive_supports_focus (the buttons inside take the focus) -->
-    <div class="types" role="radiogroup" aria-label="Typ" onkeydown={onRadioKey}>
+    <div class="types" role="radiogroup" aria-label={t("Typ")} onkeydown={onRadioKey}>
       {#each family as type (type)}
         {@const entry = getRegistryEntry(type)}
         {@const Glyph = entry.Glyph}
@@ -125,8 +149,8 @@
           type="button"
           role="radio"
           aria-checked={type === draft.type}
-          aria-label={TYPE_NAMES[type]}
-          title={TYPE_NAMES[type]}
+          aria-label={TYPE_NAMES()[type]}
+          title={TYPE_NAMES()[type]}
           tabindex={type === draft.type ? 0 : -1}
           onclick={() => setType(type)}
         >
@@ -139,11 +163,11 @@
       {/each}
     </div>
   {/if}
-  <p class="help">{TYPE_HELP[draft.type]}</p>
+  <p class="help">{TYPE_HELP()[draft.type]}</p>
 
   {#if ops.length}
     <!-- svelte-ignore a11y_interactive_supports_focus (the buttons inside take the focus) -->
-    <div class="types ops" role="radiogroup" aria-label="Działanie" onkeydown={onRadioKey}>
+    <div class="types ops" role="radiogroup" aria-label={t("Działanie")} onkeydown={onRadioKey}>
       {#each ops as o (o.op)}
         {@const on = "op" in draft && draft.op === o.op}
         <button
@@ -159,6 +183,22 @@
       {/each}
     </div>
   {/if}
+
+  {#each numberChoices as choice (choice.key)}
+    <div class="field">
+      <label for="{uid}-{choice.key}">{choice.label}</label>
+      <div>
+        <select
+          id="{uid}-{choice.key}"
+          value={choice.value}
+          onchange={(e) => setNumberType(choice.key, e.currentTarget.value as NumType)}
+        >
+          {#each NUM_TYPES as type (type)}<option value={type}>{NUM_NAMES[type]}</option>{/each}
+        </select>
+        <small>{NUM_TYPE_HELP()[choice.value]}</small>
+      </div>
+    </div>
+  {/each}
 
   {#each fields as f, i (f.key)}
     {@const error = errorOf(f)}
@@ -176,13 +216,15 @@
             }
           }
           kind={f.kind}
+          type={typeOfField(draft, f.key)}
+          constants={takesConstant(f.key)}
           label={f.label}
           autofocus={i === 0}
           invalid={!!error}
           describedBy="{uid}-{f.key}-note"
           onblur={() => (refused[f.key] = "")}
           onRefuse={(text) => (refused[f.key] = refusal(draft, f.key, text, ladder.fieldContext()))}
-          placeholder={f.optional ? "puste" : ""}
+          placeholder={f.optional ? t("puste") : ""}
         />
         <small id="{uid}-{f.key}-note" class:error={!!error}>{error || meaning(f)}</small>
       </div>
@@ -191,36 +233,36 @@
 
   {#if draft.type !== "wire"}
     <div class="field">
-      <label for="{uid}-caption">Podpis</label>
+      <label for="{uid}-caption">{t("Podpis")}</label>
       <div>
         <input id="{uid}-caption" type="text" maxlength="10" bind:value={caption} autocomplete="off" spellcheck="false" />
-        <small>Do 10 znaków. Puste pole: nazwa tagu.</small>
+        <small>{t("Do 10 znaków. Puste pole: nazwa tagu.")}</small>
       </div>
     </div>
     <details>
-      <summary>Jak wpisać adres?</summary>
+      <summary>{t("Jak wpisać adres?")}</summary>
       <dl>
         <dt>I0, Q1, M2</dt>
-        <dd>wejście, wyjście, bit pamięci</dd>
-        <dt>R10, MR5, IW4</dt>
-        <dd>rejestr, rejestr wewnętrzny, rejestr wejściowy</dd>
-        <dt>R10.3, MR5.0</dt>
-        <dd>pojedynczy bit rejestru (0–15)</dd>
+        <dd>{t("wejście, wyjście, bit pamięci")}</dd>
+        <dt>{t("R10, MR5, IW4")}</dt>
+        <dd>{t("rejestr, rejestr wewnętrzny, rejestr wejściowy")}</dd>
+        <dt>{t("R10.3, MR5.0")}</dt>
+        <dd>{t("pojedynczy bit rejestru (0–15)")}</dd>
         <dt>T0, C1</dt>
-        <dd>wyjście timera, wyjście licznika</dd>
-        <dt>TV0, CV1</dt>
-        <dd>zmierzony czas, stan licznika</dd>
-        <dt>Start</dt>
-        <dd>nazwa z tablicy tagów</dd>
-        <dt>I5 Start</dt>
-        <dd>adres i jego nowy tag, do 10 znaków</dd>
+        <dd>{t("wyjście timera, wyjście licznika")}</dd>
+        <dt>{t("TV0, CV1")}</dt>
+        <dd>{t("zmierzony czas, stan licznika")}</dd>
+        <dt>{t("Start")}</dt>
+        <dd>{t("nazwa z tablicy tagów")}</dd>
+        <dt>{t("I5 Start")}</dt>
+        <dd>{t("adres i jego nowy tag, do 10 znaków")}</dd>
       </dl>
     </details>
   {/if}
 
   {#snippet footer()}
-    <button type="button" class="tia-btn" onclick={onClose}>Anuluj</button>
-    <button type="submit" class="tia-btn tia-btn-primary">Zastosuj</button>
+    <button type="button" class="tia-btn" onclick={onClose}>{t("Anuluj")}</button>
+    <button type="submit" class="tia-btn tia-btn-primary">{t("Zastosuj")}</button>
   {/snippet}
 </Dialog>
 
@@ -271,6 +313,7 @@
     padding-top: 7px;
     font-weight: 600;
   }
+  .field select,
   .field input {
     width: 100%;
     box-sizing: border-box;

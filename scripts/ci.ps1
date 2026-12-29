@@ -8,6 +8,7 @@ npm run build
 npm test
 npm run test:e2e
 npm run check
+npm run structure
 npm audit
 Set-Location src-tauri
 cargo fmt --all -- --check

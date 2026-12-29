@@ -18,7 +18,7 @@ Verification legend: items marked *(verified)* were confirmed by reading the cit
 
 **Water-tank demo content lives in shared runtime code:**
 - Issue: Demo and lab-specific programs and maps are compiled into the shared library code path.
-- Files: `src/shared/lib/waterTankProgram.ts` (558 lines), `src/shared/lib/waterTankModbusMap.ts` (491 lines), `src-tauri/src/plc/compiler.rs` (test at ~line 801 parses water-tank JSON).
+- Files: `src/shared/lib/waterTankProgram.ts` (558 lines), `src/shared/samples/waterTankModbusMap.ts` (491 lines), `src-tauri/src/plc/compiler.rs` (test at ~line 801 parses water-tank JSON).
 - Impact: Lab content and core code evolve together, so a map or program change can ripple into the engine tests and the generic UI.
 - Fix approach: Keep demo data in data files or a `demo/` feature folder and load it through the same public API that user programs use.
 
@@ -99,10 +99,10 @@ No confirmed bugs were reproduced; the items below are code-level defects visibl
 - Test coverage: Round-trip and hash stability are tested; fault paths (divide-by-zero, overflow, out-of-range) are only partly covered *(unverified; not every branch was read)*.
 
 **Rung model and ladder editing:**
-- Files: `src/features/ladder/lib/ladderEdit.ts` (344 lines), `src/features/ladder/lib/ladderMove.ts` (634 lines), `src/features/ladder/components/LadderElementHost.svelte` (441 lines)
+- Files: `src/shared/ladder/ladderEdit.ts` (344 lines), `src/features/ladder/lib/ladderMove.ts` (634 lines), `src/features/ladder/components/LadderElementHost.svelte` (441 lines)
 - Why fragile: `Rung.elements` is a `RungNode[]` mixing elements and inline `parallel` groups (`AGENTS.md` rule 4). Moves across parallel groups have many edge cases.
 - Safe modification: Edit only through the pure helpers in `ladderEdit.ts` and extend `ladderEdit.test.ts` / `ladderMove.test.ts` for each new case.
-- Test coverage: Unit tests exist for both helpers (`src/features/ladder/lib/ladderEdit.test.ts`, `ladderMove.test.ts`); component-level interaction tests were not found in the file list.
+- Test coverage: Unit tests exist for both helpers (`src/shared/ladder/ladderEdit.test.ts`, `ladderMove.test.ts`); component-level interaction tests were not found in the file list.
 
 **Per-element labels stored in metadata strings:**
 - Files: `program.metadata["lbl:<id>"]` (referenced in `AGENTS.md` rule 4); consumer code in `src/shared/stores/plc.svelte.ts`.
@@ -146,7 +146,7 @@ No confirmed bugs were reproduced; the items below are code-level defects visibl
 ## Test Coverage Gaps
 
 **Frontend components and Tauri command layer:**
-- What's not tested: Only pure helpers have `*.test.ts` files (listed under `src/features/ladder/lib/`, `src/features/ladder/elements/_shared/id.test.ts`, and `src/shared/lib/*.test.ts`). No component tests were found for `src/features/modbus/ModbusConfigView.svelte`, `src/features/memory/MemoryView.svelte`, or `src/app/App.svelte`.
+- What's not tested: Only pure helpers have `*.test.ts` files (listed under `src/features/ladder/lib/`, `src/shared/ladder/elements/_shared/id.test.ts`, and `src/shared/lib/*.test.ts`). No component tests were found for `src/features/modbus/ModbusConfigView.svelte`, `src/features/memory/MemoryView.svelte`, or `src/app/App.svelte`.
 - Files: `src/features/modbus/`, `src/features/memory/`, `src/app/App.svelte`
 - Risk: UI wiring to Tauri commands (including the write-enable toggle) can break without any test failing.
 - Priority: Medium

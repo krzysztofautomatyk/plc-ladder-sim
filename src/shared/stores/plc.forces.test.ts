@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MemorySnapshot } from "../lib/types";
+import type { MemorySnapshot } from "../types";
 
 const memory = (coils: boolean[]): MemorySnapshot => ({
   coils,
@@ -22,7 +22,12 @@ const memory = (coils: boolean[]): MemorySnapshot => ({
   fault_message: "",
 });
 
-vi.mock("../lib/api", () => {
+// The events of the backend come from the same stand-in.
+vi.mock("../ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../ipc/api")),
+}));
+vi.mock("../ipc/api", () => {
   const ok = <T>(data: T) => ({ ok: true as const, data });
   return {
     api: {
@@ -55,7 +60,7 @@ afterEach(() => {
 describe("process-image forces in the store", () => {
   it("sets, updates and releases a force and refreshes the memory image", async () => {
     const { plc } = await import("./plc.svelte");
-    const { api } = await import("../lib/api");
+    const { api } = await import("../ipc/api");
     stores.push(plc);
     const mocked = vi.mocked(api);
 
@@ -75,7 +80,7 @@ describe("process-image forces in the store", () => {
 
   it("releases all forces at once", async () => {
     const { plc } = await import("./plc.svelte");
-    const { api } = await import("../lib/api");
+    const { api } = await import("../ipc/api");
     stores.push(plc);
     const mocked = vi.mocked(api);
 

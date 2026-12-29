@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ModbusMapEntry, ModbusMapSnapshot, PlcSymbol } from "../../shared/lib/types";
+import type { ModbusMapEntry, ModbusMapSnapshot, PlcSymbol } from "../../shared/types";
 import { reference, registerCsv, registerRows } from "./registerTable";
 
 const entry = (over: Partial<ModbusMapEntry>): ModbusMapEntry => ({

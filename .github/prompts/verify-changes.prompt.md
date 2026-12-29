@@ -14,6 +14,7 @@ Frontend (repo root):
 ```bash
 npm run check   # svelte-check — expect 0 errors, 0 warnings
 npm run test    # Vitest
+npm run structure
 npm run build   # production build
 ```
 

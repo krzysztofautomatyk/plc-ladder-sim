@@ -1,0 +1,2109 @@
+[
+ {
+  "id": "start_stop",
+  "title": {
+   "pl": "Start i stop",
+   "en": "Start and stop"
+  },
+  "task": {
+   "pl": "Przycisk Start (I0) załącza silnik Q0. Silnik pracuje dalej po puszczeniu przycisku. Przycisk Stop (I1) wyłącza silnik, także wtedy, gdy ktoś trzyma Start.",
+   "en": "The Start button (I0) switches the motor Q0 on. The motor goes on when the button is let go. The Stop button (I1) switches it off, even while somebody holds Start."
+  },
+  "hint": {
+   "pl": "Styk Q0 równolegle do I0 podtrzyma silnik. Stop wstaw szeregowo za nimi, jako styk rozwierny.",
+   "en": "A contact of Q0 in parallel with I0 holds the motor. Put Stop in series behind them, as a contact that opens."
+  },
+  "tags": [
+   {
+    "address": "I0",
+    "name": "Start",
+    "comment": {
+     "pl": "Przycisk Start",
+     "en": "Start button"
+    }
+   },
+   {
+    "address": "I1",
+    "name": "Stop",
+    "comment": {
+     "pl": "Przycisk Stop",
+     "en": "Stop button"
+    }
+   },
+   {
+    "address": "Q0",
+    "name": "Motor",
+    "comment": {
+     "pl": "Silnik",
+     "en": "Motor"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "why": {
+     "pl": "Bez naciśnięcia Start silnik stoi.",
+     "en": "Without Start the motor stands still."
+    },
+    "run_ms": 200,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ]
+   },
+   {
+    "why": {
+     "pl": "Start załącza silnik.",
+     "en": "Start switches the motor on."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Silnik pracuje po puszczeniu Start.",
+     "en": "The motor goes on when Start is let go."
+    },
+    "run_ms": 500,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 0
+    },
+    "always": true
+   },
+   {
+    "why": {
+     "pl": "Stop wyłącza silnik.",
+     "en": "Stop switches the motor off."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I1": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Silnik nie rusza sam po puszczeniu Stop.",
+     "en": "The motor does not start by itself when Stop is let go."
+    },
+    "run_ms": 300,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I1": 0
+    },
+    "always": true
+   },
+   {
+    "why": {
+     "pl": "Przy obu przyciskach wygrywa Stop.",
+     "en": "With both buttons Stop wins."
+    },
+    "run_ms": 300,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 1,
+     "I1": 1
+    }
+   }
+  ],
+  "solution": [
+   {
+    "id": "start_stop_1",
+    "comment": "",
+    "elements": [
+     {
+      "type": "contact_nc",
+      "id": "start_stop_1__4",
+      "address": {
+       "area": "discrete",
+       "index": 1
+      }
+     },
+     {
+      "type": "coil",
+      "id": "start_stop_1__5",
+      "address": {
+       "area": "coil",
+       "index": 0
+      }
+     }
+    ],
+    "or_branches": [
+     [
+      {
+       "type": "contact_no",
+       "id": "start_stop_1__2",
+       "address": {
+        "area": "discrete",
+        "index": 0
+       }
+      }
+     ],
+     [
+      {
+       "type": "contact_no",
+       "id": "start_stop_1__3",
+       "address": {
+        "area": "coil",
+        "index": 0
+       }
+      }
+     ]
+    ],
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "id": "stairs",
+  "title": {
+   "pl": "Światło na schodach",
+   "en": "Light on the stairs"
+  },
+  "task": {
+   "pl": "Lampę Q0 obsługują dwa przełączniki: na dole (I0) i na górze (I1). Każde przestawienie dowolnego z nich zmienia stan lampy. Gdy oba są w położeniu 0, lampa nie świeci.",
+   "en": "Two switches work the lamp Q0: one downstairs (I0) and one upstairs (I1). Each change of either switch changes the lamp. With both at 0 the lamp is off."
+  },
+  "hint": {
+   "pl": "Lampa świeci, gdy przełączniki są w różnych położeniach. Zrób dwie gałęzie: I0 i nie I1 albo nie I0 i I1.",
+   "en": "The lamp is on when the switches differ. Make two branches: I0 and not I1, or not I0 and I1."
+  },
+  "tags": [
+   {
+    "address": "I0",
+    "name": "Sw_down",
+    "comment": {
+     "pl": "Przełącznik na dole",
+     "en": "Switch downstairs"
+    }
+   },
+   {
+    "address": "I1",
+    "name": "Sw_up",
+    "comment": {
+     "pl": "Przełącznik na górze",
+     "en": "Switch upstairs"
+    }
+   },
+   {
+    "address": "Q0",
+    "name": "Lamp",
+    "comment": {
+     "pl": "Lampa",
+     "en": "Lamp"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "why": {
+     "pl": "Oba przełączniki 0: lampa nie świeci.",
+     "en": "Both switches 0: the lamp is off."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ]
+   },
+   {
+    "why": {
+     "pl": "Przełącznik na dole załącza lampę.",
+     "en": "The switch downstairs turns the lamp on."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Przełącznik na górze ją wyłącza.",
+     "en": "The switch upstairs turns it off."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I1": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Przełącznik na dole znów ją załącza.",
+     "en": "The switch downstairs turns it on again."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 0
+    }
+   },
+   {
+    "why": {
+     "pl": "Przełącznik na górze ją wyłącza.",
+     "en": "The switch upstairs turns it off."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I1": 0
+    }
+   }
+  ],
+  "solution": [
+   {
+    "id": "stairs_1",
+    "comment": "",
+    "elements": [
+     {
+      "type": "coil",
+      "id": "stairs_1__6",
+      "address": {
+       "area": "coil",
+       "index": 0
+      }
+     }
+    ],
+    "or_branches": [
+     [
+      {
+       "type": "contact_no",
+       "id": "stairs_1__2",
+       "address": {
+        "area": "discrete",
+        "index": 0
+       }
+      },
+      {
+       "type": "contact_nc",
+       "id": "stairs_1__3",
+       "address": {
+        "area": "discrete",
+        "index": 1
+       }
+      }
+     ],
+     [
+      {
+       "type": "contact_nc",
+       "id": "stairs_1__4",
+       "address": {
+        "area": "discrete",
+        "index": 0
+       }
+      },
+      {
+       "type": "contact_no",
+       "id": "stairs_1__5",
+       "address": {
+        "area": "discrete",
+        "index": 1
+       }
+      }
+     ]
+    ],
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "id": "delay",
+  "title": {
+   "pl": "Opóźniony rozruch",
+   "en": "Delayed start"
+  },
+  "task": {
+   "pl": "Syrena ostrzega przed ruszeniem taśmy. Gdy operator włączy I0, taśma Q0 rusza dopiero po 2 sekundach. Wyłączenie I0 zatrzymuje ją od razu, a następny rozruch znów trwa pełne 2 sekundy.",
+   "en": "A horn warns before the belt moves. When the operator switches I0 on, the belt Q0 starts only after 2 seconds. Switching I0 off stops it at once, and the next start takes the full 2 seconds again."
+  },
+  "hint": {
+   "pl": "Użyj timera TON z czasem 2s przed cewką.",
+   "en": "Use a TON timer with 2s in front of the coil."
+  },
+  "tags": [
+   {
+    "address": "I0",
+    "name": "Enable",
+    "comment": {
+     "pl": "Praca",
+     "en": "Run"
+    }
+   },
+   {
+    "address": "Q0",
+    "name": "Belt",
+    "comment": {
+     "pl": "Taśma",
+     "en": "Belt"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "why": {
+     "pl": "Przez pierwsze 1,9 s taśma stoi.",
+     "en": "For the first 1.9 s the belt stands still."
+    },
+    "run_ms": 1900,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 1
+    },
+    "always": true
+   },
+   {
+    "why": {
+     "pl": "Po 2 sekundach taśma pracuje.",
+     "en": "After 2 seconds the belt runs."
+    },
+    "run_ms": 200,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ]
+   },
+   {
+    "why": {
+     "pl": "Wyłączenie zatrzymuje ją od razu.",
+     "en": "Switching off stops it at once."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 0
+    }
+   },
+   {
+    "why": {
+     "pl": "Krótkie włączenie nie wystarcza.",
+     "en": "Switching on for a moment is not enough."
+    },
+    "run_ms": 1500,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 1
+    },
+    "always": true
+   },
+   {
+    "why": {
+     "pl": "Przerwa kasuje odmierzony czas.",
+     "en": "A break clears the time."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 0
+    }
+   },
+   {
+    "why": {
+     "pl": "Czas liczy się od nowa.",
+     "en": "The time begins again."
+    },
+    "run_ms": 1500,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 1
+    },
+    "always": true
+   }
+  ],
+  "solution": [
+   {
+    "id": "delay_1",
+    "comment": "",
+    "elements": [
+     {
+      "type": "contact_no",
+      "id": "delay_1__1",
+      "address": {
+       "area": "discrete",
+       "index": 0
+      }
+     },
+     {
+      "type": "ton",
+      "id": "delay_1__2",
+      "preset_ms": 2000,
+      "timer_index": 0,
+      "done_address": null
+     },
+     {
+      "type": "coil",
+      "id": "delay_1__3",
+      "address": {
+       "area": "coil",
+       "index": 0
+      }
+     }
+    ],
+    "or_branches": [],
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "id": "fan",
+  "title": {
+   "pl": "Wentylator z wybiegiem",
+   "en": "Fan that runs on"
+  },
+  "task": {
+   "pl": "Wentylator Q0 pracuje razem z grzałką (I0), a po jej wyłączeniu chłodzi jeszcze przez 3 sekundy.",
+   "en": "The fan Q0 runs together with the heater (I0) and cools for 3 more seconds after the heater is off."
+  },
+  "hint": {
+   "pl": "Timer TOF załącza się od razu i wyłącza z opóźnieniem.",
+   "en": "A TOF timer switches on at once and off with a delay."
+  },
+  "tags": [
+   {
+    "address": "I0",
+    "name": "Heater",
+    "comment": {
+     "pl": "Grzałka pracuje",
+     "en": "Heater is on"
+    }
+   },
+   {
+    "address": "Q0",
+    "name": "Fan",
+    "comment": {
+     "pl": "Wentylator",
+     "en": "Fan"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "why": {
+     "pl": "Na początku wentylator stoi.",
+     "en": "At first the fan stands still."
+    },
+    "run_ms": 200,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "always": true
+   },
+   {
+    "why": {
+     "pl": "Wentylator rusza razem z grzałką.",
+     "en": "The fan starts with the heater."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Po wyłączeniu grzałki chłodzi przez 3 s.",
+     "en": "It cools for 3 s when the heater is off."
+    },
+    "run_ms": 2900,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 0
+    },
+    "always": true
+   },
+   {
+    "why": {
+     "pl": "Potem staje.",
+     "en": "Then it stops."
+    },
+    "run_ms": 200,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ]
+   }
+  ],
+  "solution": [
+   {
+    "id": "fan_1",
+    "comment": "",
+    "elements": [
+     {
+      "type": "contact_no",
+      "id": "fan_1__1",
+      "address": {
+       "area": "discrete",
+       "index": 0
+      }
+     },
+     {
+      "type": "tof",
+      "id": "fan_1__2",
+      "preset_ms": 3000,
+      "timer_index": 0,
+      "done_address": null
+     },
+     {
+      "type": "coil",
+      "id": "fan_1__3",
+      "address": {
+       "area": "coil",
+       "index": 0
+      }
+     }
+    ],
+    "or_branches": [],
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "id": "dose",
+  "title": {
+   "pl": "Dozownik",
+   "en": "Doser"
+  },
+  "task": {
+   "pl": "Naciśnięcie I0 otwiera zawór Q0 na dokładnie 1 sekundę. Nie ma znaczenia, czy ktoś naciśnie przycisk na chwilę, czy trzyma go dłużej. Następną dawkę daje dopiero nowe naciśnięcie.",
+   "en": "Pressing I0 opens the valve Q0 for exactly 1 second, whether somebody presses the button for a moment or holds it. Only a new press gives the next dose."
+  },
+  "hint": {
+   "pl": "Timer TP daje impuls o stałej długości.",
+   "en": "A TP timer gives a pulse of a fixed length."
+  },
+  "tags": [
+   {
+    "address": "I0",
+    "name": "Dose",
+    "comment": {
+     "pl": "Przycisk dawki",
+     "en": "Dose button"
+    }
+   },
+   {
+    "address": "Q0",
+    "name": "Valve",
+    "comment": {
+     "pl": "Zawór",
+     "en": "Valve"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "why": {
+     "pl": "Bez naciśnięcia zawór jest zamknięty.",
+     "en": "Without a press the valve is closed."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ]
+   },
+   {
+    "why": {
+     "pl": "Naciśnięcie otwiera zawór.",
+     "en": "A press opens the valve."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Zawór jest otwarty dalej po puszczeniu przycisku.",
+     "en": "The valve stays open when the button is let go."
+    },
+    "run_ms": 900,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 0
+    },
+    "always": true
+   },
+   {
+    "why": {
+     "pl": "Po 1 sekundzie zawór się zamyka.",
+     "en": "After 1 second the valve closes."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ]
+   },
+   {
+    "why": {
+     "pl": "Druga dawka: zawór się otwiera.",
+     "en": "The second dose: the valve opens."
+    },
+    "run_ms": 950,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Trzymanie przycisku nie przedłuża dawki.",
+     "en": "Holding the button does not make the dose longer."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ]
+   },
+   {
+    "why": {
+     "pl": "Trzymanie przycisku nie daje nowej dawki.",
+     "en": "Holding the button gives no new dose."
+    },
+    "run_ms": 2000,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "always": true
+   }
+  ],
+  "solution": [
+   {
+    "id": "dose_1",
+    "comment": "",
+    "elements": [
+     {
+      "type": "contact_no",
+      "id": "dose_1__1",
+      "address": {
+       "area": "discrete",
+       "index": 0
+      }
+     },
+     {
+      "type": "tp",
+      "id": "dose_1__2",
+      "preset_ms": 1000,
+      "timer_index": 0,
+      "done_address": null
+     },
+     {
+      "type": "coil",
+      "id": "dose_1__3",
+      "address": {
+       "area": "coil",
+       "index": 0
+      }
+     }
+    ],
+    "or_branches": [],
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "id": "toggle",
+  "title": {
+   "pl": "Jeden przycisk",
+   "en": "One button"
+  },
+  "task": {
+   "pl": "Jeden przycisk I0 na zmianę załącza i wyłącza lampę Q0: pierwsze naciśnięcie załącza, drugie wyłącza i tak dalej. Trzymanie przycisku niczego nie zmienia.",
+   "en": "One button I0 switches the lamp Q0 on and off in turn: the first press switches it on, the second one off, and so on. Holding the button changes nothing."
+  },
+  "hint": {
+   "pl": "Zapisz zbocze narastające I0 w M0. W drugiej sieci zmień Q0 na przeciwny stan, gdy M0 = 1, i zostaw go bez zmian, gdy M0 = 0.",
+   "en": "Keep the rising edge of I0 in M0. In a second network turn Q0 over while M0 = 1, and leave it as it is while M0 = 0."
+  },
+  "tags": [
+   {
+    "address": "I0",
+    "name": "Button",
+    "comment": {
+     "pl": "Przycisk",
+     "en": "Button"
+    }
+   },
+   {
+    "address": "M0",
+    "name": "Press",
+    "comment": {
+     "pl": "Zbocze przycisku",
+     "en": "Edge of the button"
+    }
+   },
+   {
+    "address": "Q0",
+    "name": "Lamp",
+    "comment": {
+     "pl": "Lampa",
+     "en": "Lamp"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "why": {
+     "pl": "Na początku lampa nie świeci.",
+     "en": "At first the lamp is off."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ]
+   },
+   {
+    "why": {
+     "pl": "Pierwsze naciśnięcie załącza lampę.",
+     "en": "The first press switches the lamp on."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Trzymanie przycisku niczego nie zmienia.",
+     "en": "Holding the button changes nothing."
+    },
+    "run_ms": 500,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "always": true
+   },
+   {
+    "why": {
+     "pl": "Lampa świeci po puszczeniu przycisku.",
+     "en": "The lamp stays on when the button is let go."
+    },
+    "run_ms": 200,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 0
+    },
+    "always": true
+   },
+   {
+    "why": {
+     "pl": "Drugie naciśnięcie ją wyłącza.",
+     "en": "The second press switches it off."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Lampa nie świeci po puszczeniu przycisku.",
+     "en": "The lamp stays off when the button is let go."
+    },
+    "run_ms": 200,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 0
+    },
+    "always": true
+   },
+   {
+    "why": {
+     "pl": "Trzecie naciśnięcie znów ją załącza.",
+     "en": "The third press switches it on again."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   }
+  ],
+  "solution": [
+   {
+    "id": "toggle_1",
+    "comment": "",
+    "elements": [
+     {
+      "type": "contact_rising",
+      "id": "toggle_1__1",
+      "address": {
+       "area": "discrete",
+       "index": 0
+      }
+     },
+     {
+      "type": "coil",
+      "id": "toggle_1__2",
+      "address": {
+       "area": "memory_bit",
+       "index": 0
+      }
+     }
+    ],
+    "or_branches": [],
+    "enabled": true
+   },
+   {
+    "id": "toggle_2",
+    "comment": "",
+    "elements": [
+     {
+      "type": "coil",
+      "id": "toggle_2__6",
+      "address": {
+       "area": "coil",
+       "index": 0
+      }
+     }
+    ],
+    "or_branches": [
+     [
+      {
+       "type": "contact_no",
+       "id": "toggle_2__2",
+       "address": {
+        "area": "memory_bit",
+        "index": 0
+       }
+      },
+      {
+       "type": "contact_nc",
+       "id": "toggle_2__3",
+       "address": {
+        "area": "coil",
+        "index": 0
+       }
+      }
+     ],
+     [
+      {
+       "type": "contact_nc",
+       "id": "toggle_2__4",
+       "address": {
+        "area": "memory_bit",
+        "index": 0
+       }
+      },
+      {
+       "type": "contact_no",
+       "id": "toggle_2__5",
+       "address": {
+        "area": "coil",
+        "index": 0
+       }
+      }
+     ]
+    ],
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "id": "parking",
+  "title": {
+   "pl": "Parking na 5 miejsc",
+   "en": "Car park for 5"
+  },
+  "task": {
+   "pl": "Czujnik I0 widzi samochód przy wjeździe, a I1 przy wyjeździe. Lampa Q0 „pełny” świeci, gdy na parkingu stoi 5 samochodów albo więcej. Przycisk I2 zeruje licznik.",
+   "en": "The sensor I0 sees a car at the way in, and I1 at the way out. The lamp Q0 \"full\" is on while 5 cars or more are inside. The button I2 clears the counter."
+  },
+  "hint": {
+   "pl": "Licznik CTUD liczy w górę zasilaniem sieci, a w dół wejściem CD. Wyjście przewodzi, gdy stan osiągnie PV.",
+   "en": "A CTUD counter counts up with the power of the network and down with the input CD. It conducts when the count reaches PV."
+  },
+  "tags": [
+   {
+    "address": "I0",
+    "name": "Way_in",
+    "comment": {
+     "pl": "Czujnik wjazdu",
+     "en": "Sensor at the way in"
+    }
+   },
+   {
+    "address": "I1",
+    "name": "Way_out",
+    "comment": {
+     "pl": "Czujnik wyjazdu",
+     "en": "Sensor at the way out"
+    }
+   },
+   {
+    "address": "I2",
+    "name": "Clear",
+    "comment": {
+     "pl": "Zerowanie",
+     "en": "Reset"
+    }
+   },
+   {
+    "address": "Q0",
+    "name": "Full",
+    "comment": {
+     "pl": "Lampa „pełny”",
+     "en": "Lamp \"full\""
+    }
+   }
+  ],
+  "steps": [
+   {
+    "why": {
+     "pl": "Pusty parking: lampa „pełny” nie świeci.",
+     "en": "Empty car park: the lamp \"full\" is off."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ]
+   },
+   {
+    "why": {
+     "pl": "Wjeżdża samochód nr 1.",
+     "en": "Car no. 1 drives in."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Samochód minął czujnik wjazdu.",
+     "en": "The car has passed the sensor."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 0
+    }
+   },
+   {
+    "why": {
+     "pl": "Wjeżdża samochód nr 2.",
+     "en": "Car no. 2 drives in."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Samochód minął czujnik wjazdu.",
+     "en": "The car has passed the sensor."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 0
+    }
+   },
+   {
+    "why": {
+     "pl": "Wjeżdża samochód nr 3.",
+     "en": "Car no. 3 drives in."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Samochód minął czujnik wjazdu.",
+     "en": "The car has passed the sensor."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 0
+    }
+   },
+   {
+    "why": {
+     "pl": "Wjeżdża samochód nr 4.",
+     "en": "Car no. 4 drives in."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Samochód minął czujnik wjazdu.",
+     "en": "The car has passed the sensor."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 0
+    }
+   },
+   {
+    "why": {
+     "pl": "Wjeżdża samochód nr 5.",
+     "en": "Car no. 5 drives in."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Samochód minął czujnik wjazdu.",
+     "en": "The car has passed the sensor."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 0
+    }
+   },
+   {
+    "why": {
+     "pl": "Jeden wyjechał: jest wolne miejsce.",
+     "en": "One has left: there is room."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I1": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Samochód minął czujnik wyjazdu.",
+     "en": "The car has passed the sensor."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I1": 0
+    }
+   },
+   {
+    "why": {
+     "pl": "Wjazd następnego zapełnia parking.",
+     "en": "The next one fills the car park."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Przycisk zerowania opróżnia licznik.",
+     "en": "The reset button clears the counter."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 0,
+     "I2": 1
+    }
+   }
+  ],
+  "solution": [
+   {
+    "id": "parking_1",
+    "comment": "",
+    "elements": [
+     {
+      "type": "contact_no",
+      "id": "parking_1__1",
+      "address": {
+       "area": "discrete",
+       "index": 0
+      }
+     },
+     {
+      "type": "ctud",
+      "id": "parking_1__2",
+      "preset": 5,
+      "counter_index": 0,
+      "down_address": {
+       "area": "discrete",
+       "index": 1
+      },
+      "reset_address": {
+       "area": "discrete",
+       "index": 2
+      },
+      "load_address": null,
+      "done_address": null,
+      "zero_address": null
+     },
+     {
+      "type": "coil",
+      "id": "parking_1__3",
+      "address": {
+       "area": "coil",
+       "index": 0
+      }
+     }
+    ],
+    "or_branches": [],
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "id": "blink",
+  "title": {
+   "pl": "Miganie",
+   "en": "Blinking"
+  },
+  "task": {
+   "pl": "Gdy I0 = 1, lampa Q0 miga: pół sekundy świeci, pół sekundy nie świeci. Zaczyna od świecenia. Gdy I0 = 0, lampa nie świeci.",
+   "en": "While I0 = 1 the lamp Q0 blinks: half a second on, half a second off. It begins with on. While I0 = 0 the lamp is off."
+  },
+  "hint": {
+   "pl": "Dwa timery TON po 500 ms: T0 startuje, gdy T1 nie zadziałał, a T1 po T0. Lampa świeci, gdy I0 = 1 i T0 jeszcze nie zadziałał.",
+   "en": "Two TON timers of 500 ms: T0 starts while T1 is not done, and T1 after T0. The lamp is on while I0 = 1 and T0 is not done yet."
+  },
+  "tags": [
+   {
+    "address": "I0",
+    "name": "Enable",
+    "comment": {
+     "pl": "Miganie włączone",
+     "en": "Blinking on"
+    }
+   },
+   {
+    "address": "Q0",
+    "name": "Lamp",
+    "comment": {
+     "pl": "Lampa",
+     "en": "Lamp"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "why": {
+     "pl": "Lampa świeci w pierwszej połowie sekundy.",
+     "en": "The lamp is on in the first half of a second."
+    },
+    "run_ms": 250,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "I0": 1
+    }
+   },
+   {
+    "why": {
+     "pl": "Lampa gaśnie w drugiej połowie sekundy.",
+     "en": "The lamp is off in the second half of a second."
+    },
+    "run_ms": 500,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ]
+   },
+   {
+    "why": {
+     "pl": "Lampa świeci w pierwszej połowie sekundy.",
+     "en": "The lamp is on in the first half of a second."
+    },
+    "run_ms": 500,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ]
+   },
+   {
+    "why": {
+     "pl": "Lampa gaśnie w drugiej połowie sekundy.",
+     "en": "The lamp is off in the second half of a second."
+    },
+    "run_ms": 500,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ]
+   },
+   {
+    "why": {
+     "pl": "Po wyłączeniu I0 lampa nie świeci.",
+     "en": "With I0 off the lamp is off."
+    },
+    "run_ms": 1200,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "I0": 0
+    }
+   }
+  ],
+  "solution": [
+   {
+    "id": "blink_1",
+    "comment": "",
+    "elements": [
+     {
+      "type": "contact_no",
+      "id": "blink_1__1",
+      "address": {
+       "area": "discrete",
+       "index": 0
+      }
+     },
+     {
+      "type": "contact_nc",
+      "id": "blink_1__2",
+      "address": {
+       "area": "holding",
+       "index": 2051
+      }
+     },
+     {
+      "type": "ton",
+      "id": "blink_1__3",
+      "preset_ms": 500,
+      "timer_index": 0,
+      "done_address": null
+     },
+     {
+      "type": "coil",
+      "id": "blink_1__4",
+      "address": {
+       "area": "memory_bit",
+       "index": 0
+      }
+     }
+    ],
+    "or_branches": [],
+    "enabled": true
+   },
+   {
+    "id": "blink_2",
+    "comment": "",
+    "elements": [
+     {
+      "type": "contact_no",
+      "id": "blink_2__1",
+      "address": {
+       "area": "memory_bit",
+       "index": 0
+      }
+     },
+     {
+      "type": "ton",
+      "id": "blink_2__2",
+      "preset_ms": 500,
+      "timer_index": 1,
+      "done_address": null
+     },
+     {
+      "type": "coil",
+      "id": "blink_2__3",
+      "address": {
+       "area": "memory_bit",
+       "index": 1
+      }
+     }
+    ],
+    "or_branches": [],
+    "enabled": true
+   },
+   {
+    "id": "blink_3",
+    "comment": "",
+    "elements": [
+     {
+      "type": "contact_no",
+      "id": "blink_3__1",
+      "address": {
+       "area": "discrete",
+       "index": 0
+      }
+     },
+     {
+      "type": "contact_nc",
+      "id": "blink_3__2",
+      "address": {
+       "area": "memory_bit",
+       "index": 0
+      }
+     },
+     {
+      "type": "coil",
+      "id": "blink_3__3",
+      "address": {
+       "area": "coil",
+       "index": 0
+      }
+     }
+    ],
+    "or_branches": [],
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "id": "tank",
+  "title": {
+   "pl": "Zbiornik z histerezą",
+   "en": "Tank with hysteresis"
+  },
+  "task": {
+   "pl": "R0 to poziom wody w procentach, liczba INT. Pompa Q0 rusza, gdy poziom spadnie poniżej 20, i napełnia zbiornik, aż poziom przekroczy 80. Czujnik bywa źle ustawiony i podaje wtedy małe liczby ujemne: też oznaczają pusty zbiornik.",
+   "en": "R0 is the level in percent, a number of the type INT. The pump Q0 starts when the level falls below 20 and fills the tank until the level is above 80. A sensor that is set badly gives small numbers below zero: they mean an empty tank as well."
+  },
+  "hint": {
+   "pl": "Dwa porównania typu INT: „mniejsze niż 20” ustawia pompę (SET), „większe niż 80” ją kasuje (RESET).",
+   "en": "Two comparisons of the type INT: \"less than 20\" sets the pump (SET), \"greater than 80\" resets it (RESET)."
+  },
+  "tags": [
+   {
+    "address": "R0",
+    "name": "Level",
+    "comment": {
+     "pl": "Poziom w %",
+     "en": "Level in %"
+    }
+   },
+   {
+    "address": "Q0",
+    "name": "Pump",
+    "comment": {
+     "pl": "Pompa",
+     "en": "Pump"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "why": {
+     "pl": "Przy 50 % pompa stoi.",
+     "en": "At 50 % the pump stands still."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "R0": 50
+    }
+   },
+   {
+    "why": {
+     "pl": "Poniżej 20 % pompa rusza.",
+     "en": "Below 20 % the pump starts."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "R0": 19
+    }
+   },
+   {
+    "why": {
+     "pl": "Przy 50 % napełnia dalej.",
+     "en": "At 50 % it goes on filling."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "R0": 50
+    }
+   },
+   {
+    "why": {
+     "pl": "Przy 80 % jeszcze pracuje.",
+     "en": "At 80 % it still runs."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "R0": 80
+    }
+   },
+   {
+    "why": {
+     "pl": "Powyżej 80 % staje.",
+     "en": "Above 80 % it stops."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "R0": 81
+    }
+   },
+   {
+    "why": {
+     "pl": "Przy 50 % stoi dalej.",
+     "en": "At 50 % it stays off."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "R0": 50
+    }
+   },
+   {
+    "why": {
+     "pl": "Poziom ujemny oznacza pusty zbiornik.",
+     "en": "A level below zero means an empty tank."
+    },
+    "run_ms": 100,
+    "expect": [
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "R0": 65533
+    }
+   }
+  ],
+  "solution": [
+   {
+    "id": "tank_1",
+    "comment": "",
+    "elements": [
+     {
+      "type": "compare",
+      "id": "tank_1__1",
+      "op": "lt",
+      "a": {
+       "area": "holding",
+       "index": 0
+      },
+      "b": {
+       "area": "constant",
+       "index": 20
+      },
+      "data_type": "int"
+     },
+     {
+      "type": "coil_set",
+      "id": "tank_1__2",
+      "address": {
+       "area": "coil",
+       "index": 0
+      }
+     }
+    ],
+    "or_branches": [],
+    "enabled": true
+   },
+   {
+    "id": "tank_2",
+    "comment": "",
+    "elements": [
+     {
+      "type": "compare",
+      "id": "tank_2__1",
+      "op": "gt",
+      "a": {
+       "area": "holding",
+       "index": 0
+      },
+      "b": {
+       "area": "constant",
+       "index": 80
+      },
+      "data_type": "int"
+     },
+     {
+      "type": "coil_reset",
+      "id": "tank_2__2",
+      "address": {
+       "area": "coil",
+       "index": 0
+      }
+     }
+    ],
+    "or_branches": [],
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "id": "scaling",
+  "title": {
+   "pl": "Skalowanie pomiaru",
+   "en": "Scaling a measurement"
+  },
+  "task": {
+   "pl": "R0 to surowa wartość z przetwornika: 0 do 27648 (INT). Zapisz w R10 temperaturę od 0,0 do 100,0 °C jako REAL. Lampa Q0 świeci powyżej 90,0 °C.",
+   "en": "R0 is the raw value of a converter: 0 to 27648 (INT). Write the temperature from 0.0 to 100.0 °C to R10 as a REAL. The lamp Q0 is on above 90.0 °C."
+  },
+  "hint": {
+   "pl": "CONV z INT do REAL, potem DIV przez 276.48 i porównanie REAL. Liczba REAL zajmuje dwa rejestry, więc po R10 wolny jest dopiero R12.",
+   "en": "CONV from INT to REAL, then DIV by 276.48 and a comparison of REAL. A REAL takes two registers, so after R10 the next free one is R12."
+  },
+  "tags": [
+   {
+    "address": "R0",
+    "name": "Raw",
+    "comment": {
+     "pl": "Wartość z przetwornika",
+     "en": "Value of the converter"
+    }
+   },
+   {
+    "address": "R10",
+    "name": "Temp",
+    "comment": {
+     "pl": "Temperatura w °C",
+     "en": "Temperature in °C"
+    }
+   },
+   {
+    "address": "Q0",
+    "name": "Hot",
+    "comment": {
+     "pl": "Za gorąco",
+     "en": "Too hot"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "why": {
+     "pl": "0 z przetwornika to 0,0 °C.",
+     "en": "0 of the converter is 0.0 °C."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "R10",
+      "type": "real",
+      "from": -0.01,
+      "to": 0.01
+     },
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "R0": 0
+    }
+   },
+   {
+    "why": {
+     "pl": "13824 to 50,0 °C.",
+     "en": "13824 is 50.0 °C."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "R10",
+      "type": "real",
+      "from": 49.9,
+      "to": 50.1
+     },
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "R0": 13824
+    }
+   },
+   {
+    "why": {
+     "pl": "Małe wartości nie giną w zaokrągleniu.",
+     "en": "Small values do not get lost in rounding."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "R10",
+      "type": "real",
+      "from": 0.02,
+      "to": 0.03
+     },
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "R0": 7
+    }
+   },
+   {
+    "why": {
+     "pl": "89,7 °C to jeszcze nie alarm.",
+     "en": "89.7 °C is no alarm yet."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "R10",
+      "type": "real",
+      "from": 89.6,
+      "to": 89.8
+     },
+     {
+      "at": "Q0",
+      "from": 0,
+      "to": 0
+     }
+    ],
+    "set": {
+     "R0": 24800
+    }
+   },
+   {
+    "why": {
+     "pl": "27648 to 100,0 °C i alarm.",
+     "en": "27648 is 100.0 °C and an alarm."
+    },
+    "run_ms": 50,
+    "expect": [
+     {
+      "at": "R10",
+      "type": "real",
+      "from": 99.9,
+      "to": 100.1
+     },
+     {
+      "at": "Q0",
+      "from": 1,
+      "to": 1
+     }
+    ],
+    "set": {
+     "R0": 27648
+    }
+   }
+  ],
+  "solution": [
+   {
+    "id": "scaling_1",
+    "comment": "",
+    "elements": [
+     {
+      "type": "convert",
+      "id": "scaling_1__1",
+      "from": "int",
+      "to": "real",
+      "source": {
+       "area": "holding",
+       "index": 0
+      },
+      "dest": {
+       "area": "holding",
+       "index": 12
+      }
+     }
+    ],
+    "or_branches": [],
+    "enabled": true
+   },
+   {
+    "id": "scaling_2",
+    "comment": "",
+    "elements": [
+     {
+      "type": "math",
+      "id": "scaling_2__1",
+      "op": "div",
+      "a": {
+       "area": "holding",
+       "index": 12
+      },
+      "b": {
+       "area": "constant",
+       "index": 15729,
+       "high": 17290
+      },
+      "dest": {
+       "area": "holding",
+       "index": 10
+      },
+      "data_type": "real"
+     }
+    ],
+    "or_branches": [],
+    "enabled": true
+   },
+   {
+    "id": "scaling_3",
+    "comment": "",
+    "elements": [
+     {
+      "type": "compare",
+      "id": "scaling_3__1",
+      "op": "gt",
+      "a": {
+       "area": "holding",
+       "index": 10
+      },
+      "b": {
+       "area": "constant",
+       "index": 0,
+       "high": 17076
+      },
+      "data_type": "real"
+     },
+     {
+      "type": "coil",
+      "id": "scaling_3__2",
+      "address": {
+       "area": "coil",
+       "index": 0
+      }
+     }
+    ],
+    "or_branches": [],
+    "enabled": true
+   }
+  ]
+ }
+]

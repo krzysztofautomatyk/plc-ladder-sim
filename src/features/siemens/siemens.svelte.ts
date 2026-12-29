@@ -1,8 +1,9 @@
 /** Changes of the blocks, folders, data blocks and tag tables of a project for Siemens. */
-import { collectProgramUsage } from "../ladder/lib/addressUsage";
+import { t } from "../../shared/i18n/index.svelte";
+import { collectProgramUsage } from "../../shared/ladder/address/addressUsage";
 import { symbolDraft } from "../symbols/symbolDraft.svelte";
-import { uid } from "../../shared/lib/demoProgram";
-import type { DataType, PlcSymbol, SiemensTag } from "../../shared/lib/types";
+import { uid } from "../../shared/samples/demoProgram";
+import type { DataType, PlcSymbol, SiemensTag } from "../../shared/types";
 import { plc } from "../../shared/stores/plc.svelte";
 import {
   DATA_BLOCK,
@@ -32,8 +33,8 @@ import {
   type Block,
   type Declared,
   type Member,
-} from "./blocks";
-import { startOfType } from "./dataTypes";
+} from "../../shared/project/siemensBlocks";
+import { startOfType } from "../../shared/ladder/dataTypes";
 
 class SiemensProject {
   /** The data block on the screen. */
@@ -81,7 +82,7 @@ class SiemensProject {
 
   addGroup(parent: string, name: string): string {
     const siblings = this.children(parent);
-    const error = nameError(name, siblings) || (name.includes("/") ? "Nazwa grupy nie może mieć ukośnika." : "");
+    const error = nameError(name, siblings) || (name.includes("/") ? t("Nazwa grupy nie może mieć ukośnika.") : "");
     if (error) return error;
     this.keepGroups([...this.groups, parent ? `${parent}/${name.trim()}` : name.trim()]);
     void this.save();
@@ -142,9 +143,9 @@ class SiemensProject {
   // -- blocks ------------------------------------------------------------------------
 
   numberError(kind: Block["kind"], number: number | null, key = ""): string {
-    if (number === null || !Number.isInteger(number) || number < 1 || number > 59999) return "Numer od 1 do 59999.";
+    if (number === null || !Number.isInteger(number) || number < 1 || number > 59999) return t("Numer od 1 do 59999.");
     const other = this.blocks.find((b) => b.kind === kind && b.number === number && b.key !== key);
-    return other ? `${kind}${number} to już ${other.name}.` : "";
+    return other ? t("{0}{1} to już {2}.", kind, number, other.name) : "";
   }
 
   otherNames(key = ""): string[] {
@@ -176,7 +177,7 @@ class SiemensProject {
 
   async changeBlock(key: string, name: string, number: number): Promise<string> {
     const block = this.blocks.find((b) => b.key === key);
-    if (!block) return "Nie ma już tego bloku.";
+    if (!block) return t("Nie ma już tego bloku.");
     const clean = name.trim();
     const error = nameError(clean, this.otherNames(key)) || this.numberError(block.kind, number, key);
     if (error) return error;
@@ -219,7 +220,7 @@ class SiemensProject {
   uses(tags: PlcSymbol[]): string[] {
     const places = new Set(tags.map((t) => `${t.area}:${t.index}`));
     const found = collectProgramUsage(plc.programs).usages.filter((u) => places.has(`${u.address.area}:${u.address.index}`));
-    return [...new Set(found.map((u) => `${u.programName}, sieć ${u.network}`))];
+    return [...new Set(found.map((u) => t("{0}, sieć {1}", u.programName, u.network)))];
   }
 
   async removeDb(name: string): Promise<string> {
@@ -284,7 +285,7 @@ class SiemensProject {
     return (
       parts.map((p) => nameError(p, [])).find(Boolean) ||
       nameError(parts.join("_"), []) ||
-      ([...own, ...others].some((o) => o.toLowerCase() === name.trim().toLowerCase()) ? "Ta nazwa jest już zajęta." : "")
+      ([...own, ...others].some((o) => o.toLowerCase() === name.trim().toLowerCase()) ? t("Ta nazwa jest już zajęta.") : "")
     );
   }
 
@@ -332,7 +333,7 @@ class SiemensProject {
     if (member.tag) {
       const { tag } = member;
       const used = this.uses([tag]);
-      if (used.length) return `Zmiennej używają sieci (${used[0]}), a symulator nie liczy typu ${type}. Najpierw usuń ją z programu.`;
+      if (used.length) return t("Zmiennej używają sieci ({0}), a symulator nie liczy typu {1}. Najpierw usuń ją z programu.", used[0], type);
       const old = this.startOf(tag);
       const error = await symbolDraft.edit((tags) => tags.filter((t) => t.id !== tag.id));
       if (error) return error;
@@ -346,7 +347,7 @@ class SiemensProject {
       this.declare(db, member.name, withAccess(value, single ? counter : {}));
     } else if (own) {
       const place = freePlace(db, own.id, plc.symbols);
-      if (!place) return "W pamięci symulatora nie ma już miejsca na taką zmienną.";
+      if (!place) return t("W pamięci symulatora nie ma już miejsca na taką zmienną.");
       const { declared } = member;
       const tag: PlcSymbol = {
         id: uid("tag"),
@@ -415,7 +416,7 @@ class SiemensProject {
 
   async addMember(db: string, type: DataType = "int"): Promise<string> {
     const place = freePlace(db, type, plc.symbols);
-    if (!place) return "W pamięci symulatora nie ma już miejsca na taką zmienną.";
+    if (!place) return t("W pamięci symulatora nie ma już miejsca na taką zmienną.");
     const own = this.members(db).map((m) => m.name);
     const plain = freeName("Zmienna", own);
     const name = db === DATA_BLOCK ? freeName("Zmienna", [...own, ...plc.symbols.map((t) => t.name)]) : `${db}.${plain}`;
@@ -438,12 +439,12 @@ class SiemensProject {
   async retype(db: string, tag: PlcSymbol, type: DataType): Promise<string> {
     if ((type === "bool") === (tag.data_type === "bool")) return this.change(tag, { data_type: type });
     const used = this.uses([tag]);
-    if (used.length) return `Zmiennej używają sieci (${used[0]}), a Bool leży w innej pamięci. Najpierw usuń ją z programu.`;
+    if (used.length) return t("Zmiennej używają sieci ({0}), a Bool leży w innej pamięci. Najpierw usuń ją z programu.", used[0]);
     const place = freePlace(db, type, plc.symbols);
     if (!place) {
       return db === DATA_BLOCK
-        ? "Data_block_1 ma tylko zmienne 16-bitowe. Bool dodaj w osobnym bloku danych."
-        : "W pamięci symulatora nie ma już miejsca na taką zmienną.";
+        ? t("Data_block_1 ma tylko zmienne 16-bitowe. Bool dodaj w osobnym bloku danych.")
+        : t("W pamięci symulatora nie ma już miejsca na taką zmienną.");
     }
     this.dropStart([tag]);
     return this.change(tag, { data_type: type, ...place });
@@ -481,7 +482,7 @@ class SiemensProject {
   async initialize(db: string) {
     const values = membersOf(db, plc.symbols).map((t) => ({ area: t.area, index: t.index, value: this.startOf(t) }));
     const errors = await plc.putValues(values);
-    plc.message = errors.length ? errors.join(" · ") : `${db}: wartości początkowe wpisane`;
+    plc.message = errors.length ? errors.join(" · ") : t("{0}: wartości początkowe wpisane", db);
   }
 
   // -- tag tables ---------------------------------------------------------------------------

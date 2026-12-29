@@ -1,5 +1,6 @@
 /** Online monitor stroke palette for ladder glyphs. */
 
+
 export const COL_GREEN = "var(--wire-hot)";
 export const COL_OFF = "var(--wire)";
 

@@ -1,0 +1,31 @@
+/** Texts of the exercises and of the example for the S7. The tasks themselves are in `exercises.json`. */
+
+/** Polish text of the code → English. */
+export const english: Record<string, string> = {
+  "Ćwiczenia…": "Exercises…",
+  "Ćwiczenia": "Exercises",
+  "Ćwiczenie": "Exercise",
+  "Ćwiczenie: {0}": "Exercise: {0}",
+  " (rozwiązanie)": " (solution)",
+  "{0} — rozwiązanie": "{0} — solution",
+  "Wróć do zadania": "Back to the task",
+  "Pokaż rozwiązanie": "Show the solution",
+  "Otwiera gotowy program w osobnym projekcie. Twój zostaje bez zmian.": "Opens the finished program in a project of its own. Yours stays as it is.",
+  "Lista ćwiczeń": "All exercises",
+  "Nie da się sprawdzić: {0}": "It cannot be checked: {0}",
+  "Dobrze! Program przeszedł wszystkie kroki ({0}).": "Well done! The program has passed all steps ({0}).",
+  "Następne: {0}": "Next: {0}",
+  "Krok {0} z {1}.": "Step {0} of {1}.",
+  "Zrobione: {0} z {1}. Każde ma własny projekt; program sprawdza symulator.": "Done: {0} of {1}. Each has a project of its own; the simulator checks the program.",
+  "zrobione": "done",
+  "Po {0} s program zatrzymał się z błędem: {1}": "After {0} s the program stopped with a fault: {1}",
+  "Program nie przeszedł kroku {0}.": "The program did not pass step {0}.",
+  "{0} Po {1} s {2} = {3}, a powinno być {4}.": "{0} After {1} s {2} = {3}, but it should be {4}.",
+  "Sprawdzanie działa tylko w aplikacji na komputerze.": "The check works only in the desktop application.",
+  "Linia pakowania": "Packing line",
+  "— program S7-1500 w LAD, SCL i GRAPH z instalacją i wizualizacją": "— an S7-1500 program in LAD, SCL and GRAPH with a plant and a visualization",
+  "Przykład S7: linia pakowania": "S7 example: packing line",
+  "Nowy projekt z gotowym programem S7-1500, instalacją i wizualizacją": "A new project with a finished S7-1500 program, a plant and a visualization",
+  "Ten przykład działa tylko w aplikacji na komputerze.": "This example works only in the desktop application.",
+  "Przykład jest gotowy. Kliknij Uruchom, a potem Rozruch linii.": "The example is ready. Click Run, then Line start-up.",
+};

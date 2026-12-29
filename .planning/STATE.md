@@ -166,6 +166,7 @@ Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 | 261227-lad | Edytor LAD jak w TIA Portal: zaznaczanie, przeciąganie, schowek, edycja na schemacie, spójne okna, menu sieci i błędy przy elemencie | 2026-12-27 | 356c5ac | [261227-lad-edytor-lad-jak-tia](./quick/261227-lad-edytor-lad-jak-tia/) |
 | 261227-szy | Szybsze programowanie w LAD: Watch z drabinki, tagi w trakcie pisania, zamiana adresu, gotowe sieci, kopie, „Dlaczego nie działa?” i wykres | 2026-12-27 | f97cd15 | [261227-szy-szybkie-programowanie-lad](./quick/261227-szy-szybkie-programowanie-lad/) |
 | 261228-aim | AI przez MCP czyta projekt S7, testuje na kopii i z osobnym dostępem steruje symulacją; eksport programu dla AI | 2026-12-28 | feat/ai-full-access | [261228-aim-pelny-dostep-ai](./quick/261228-aim-pelny-dostep-ai/) |
+| 261229-ulp | Etapy 1, 2, 3, 5 i 6 planu ulepszeń: menu, zapisy, timery, dwa języki, podział dużych plików, TP/CTUD/REAL, przykład S7, ćwiczenia, mapa struktury | 2026-12-29 | — | [261229-ulp-ulepszenia-i-struktura](./quick/261229-ulp-ulepszenia-i-struktura/) |
 
 ### Roadmap Evolution
 

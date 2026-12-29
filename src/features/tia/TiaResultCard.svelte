@@ -1,8 +1,9 @@
 <script lang="ts">
   /** How a transfer ended, and what can be done next. */
+  import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import { tia } from "../../shared/stores/tia.svelte";
+  import { tia } from "./tia.svelte";
   import TiaFindings from "./TiaFindings.svelte";
 
   const r = $derived(tia.result);
@@ -14,45 +15,45 @@
     <div class="top">
       <span class="sign"><Icon name={r.errors ? "warning" : "check"} size={22} /></span>
       <div>
-        <h2>{r.errors ? "Przeniesiono, ale TIA Portal zgłasza błędy" : "Gotowe. Program jest w TIA Portal"}</h2>
-        <p class="muted">Projekt <strong>{r.project}</strong>, sterownik {r.cpu}</p>
+        <h2>{r.errors ? t("Przeniesiono, ale TIA Portal zgłasza błędy") : t("Gotowe. Program jest w TIA Portal")}</h2>
+        <p class="muted">{t("Projekt")} <strong>{r.project}</strong>{t(", sterownik {0}", r.cpu)}</p>
       </div>
     </div>
     <div class="numbers">
-      <span><strong>{count("created")}</strong> utworzono</span>
-      <span><strong>{count("replaced")}</strong> zastąpiono</span>
-      <span><strong>{count("unchanged")}</strong> bez zmian</span>
-      <span class:wrong={r.errors > 0}><strong>{r.errors}</strong> błędów kompilacji</span>
+      <span><strong>{count("created")}</strong> {t("utworzono")}</span>
+      <span><strong>{count("replaced")}</strong> {t("zastąpiono")}</span>
+      <span><strong>{count("unchanged")}</strong> {t("bez zmian")}</span>
+      <span class:wrong={r.errors > 0}><strong>{r.errors}</strong> {t("błędów kompilacji")}</span>
       {#if r.verified?.equal !== undefined}
         <span class:wrong={!!r.verified.different?.length}>
-          <strong>{r.verified.equal}</strong> sieci zgodnych po odczycie
+          <strong>{r.verified.equal}</strong> {t("sieci zgodnych po odczycie")}
         </span>
       {/if}
     </div>
     {#if r.path}
-      <p>Plik projektu: <code>{r.path}</code></p>
+      <p>{t("Plik projektu:")} <code>{r.path}</code></p>
     {:else if !r.saved}
-      <p class="notice">Projekt w TIA Portal nie jest jeszcze zapisany. Zapisz go tam (Ctrl+S).</p>
+      <p class="notice">{t("Projekt w TIA Portal nie jest jeszcze zapisany. Zapisz go tam (Ctrl+S).")}</p>
     {/if}
     {#if r.verified?.different?.length}
-      <p class="notice">Po odczycie z TIA Portal inne są: {r.verified.different.join("; ")}</p>
+      <p class="notice">{t("Po odczycie z TIA Portal inne są: {0}", r.verified.different.join("; "))}</p>
     {/if}
     <TiaFindings list={r.messages.map((m) => ({ level: m.level, at: m.path, message: m.text }))} />
     <div class="row">
       {#if r.path}
         <button type="button" class="tia-btn tia-btn-primary" disabled={!!tia.busy} onclick={() => tia.sideBySide(true)}>
-          <Icon name="maximize" size={13} /> Otwórz w TIA Portal obok aplikacji
+          <Icon name="maximize" size={13} /> {t("Otwórz w TIA Portal obok aplikacji")}
         </button>
         <button type="button" class="tia-btn" disabled={!!tia.busy} onclick={() => tia.showFolder()}>
-          <Icon name="folder-open" size={13} /> Pokaż w folderze
+          <Icon name="folder-open" size={13} /> {t("Pokaż w folderze")}
         </button>
       {:else if tia.session?.withWindow}
         <button type="button" class="tia-btn tia-btn-primary" disabled={!!tia.busy} onclick={() => tia.sideBySide(false)}>
-          <Icon name="maximize" size={13} /> Pokaż TIA Portal obok aplikacji
+          <Icon name="maximize" size={13} /> {t("Pokaż TIA Portal obok aplikacji")}
         </button>
       {/if}
-      <button type="button" class="tia-btn" onclick={() => plc.setView("ladder")}>Zobacz program</button>
-      <button type="button" class="tia-btn" disabled={!!tia.busy} onclick={() => tia.open("home")}>Zakończ</button>
+      <button type="button" class="tia-btn" onclick={() => plc.setView("ladder")}>{t("Zobacz program")}</button>
+      <button type="button" class="tia-btn" disabled={!!tia.busy} onclick={() => tia.open("home")}>{t("Zakończ")}</button>
     </div>
   </section>
 {/if}

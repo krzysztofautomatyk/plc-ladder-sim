@@ -5,8 +5,8 @@
  * methods the way the effects in the view do.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ModbusMapEntry, ModbusMapSnapshot, ModbusStatus } from "../../shared/lib/types";
-import { createWaterTankModbusMap } from "../../shared/lib/waterTankModbusMap";
+import type { ModbusMapEntry, ModbusMapSnapshot, ModbusStatus } from "../../shared/types";
+import { createWaterTankModbusMap } from "../../shared/samples/waterTankModbusMap";
 import type { ModbusDraft } from "./modbusDraft.svelte";
 
 const backend = vi.hoisted(() => {
@@ -42,7 +42,12 @@ const backend = vi.hoisted(() => {
   return { state, rule, reset };
 });
 
-vi.mock("../../shared/lib/api", () => {
+// The events of the backend come from the same stand-in.
+vi.mock("../../shared/ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../../shared/ipc/api")),
+}));
+vi.mock("../../shared/ipc/api", () => {
   const { state } = backend;
   // Tauri always delivers a new object.
   const ok = <T>(data: T) => ({ ok: true, data: structuredClone(data) });
@@ -89,7 +94,7 @@ vi.mock("../../shared/lib/api", () => {
 /** What the view does when it is mounted. */
 async function openView() {
   const { plc } = await import("../../shared/stores/plc.svelte");
-  const { api } = await import("../../shared/lib/api");
+  const { api } = await import("../../shared/ipc/api");
   const { ModbusDraft, normalizeEntry } = await import("./modbusDraft.svelte");
   const draft = new ModbusDraft();
   const sync = () => {

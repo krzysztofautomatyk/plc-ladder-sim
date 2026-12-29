@@ -1,14 +1,15 @@
 <script lang="ts">
   /** What is being done now, and everything that was done, with the time. */
+  import { localeTag, t } from "../../shared/i18n/index.svelte";
   import { tick } from "svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { copyToClipboard } from "../../shared/lib/copyToClipboard";
   import { downloadText } from "../../shared/lib/downloadText";
-  import { tia } from "../../shared/stores/tia.svelte";
+  import { tia } from "./tia.svelte";
 
   let list = $state<HTMLElement>();
   let copied = $state(false);
-  const time = (at: number) => new Date(at).toLocaleTimeString();
+  const time = (at: number) => new Date(at).toLocaleTimeString(localeTag());
   const MARKS = { title: "", step: "…", ok: "✓", info: "·", warning: "!", error: "✕" };
 
   // The newest line stays in sight.
@@ -26,12 +27,12 @@
 {#if tia.log.length}
   <section class="card">
     <div class="head">
-      <h2><Icon name="terminal" size={14} /> Przebieg</h2>
-      <button type="button" class="tia-btn" onclick={copy}>{copied ? "✓ Skopiowano" : "Kopiuj"}</button>
+      <h2><Icon name="terminal" size={14} /> {t("Przebieg")}</h2>
+      <button type="button" class="tia-btn" onclick={copy}>{copied ? t("✓ Skopiowano") : t("Kopiuj")}</button>
       <button type="button" class="tia-btn" onclick={() => downloadText("tia-portal-log.txt", tia.logText())}
-        >Zapisz log</button
+        >{t("Zapisz log")}</button
       >
-      <button type="button" class="tia-btn" disabled={!!tia.busy} onclick={() => (tia.log = [])}>Wyczyść</button>
+      <button type="button" class="tia-btn" disabled={!!tia.busy} onclick={() => (tia.log = [])}>{t("Wyczyść")}</button>
     </div>
     <ol bind:this={list}>
       {#each tia.log as line, i}

@@ -1,3 +1,5 @@
+> Zapis z grudnia 2026, sprzed podziału plików. Aktualna mapa: `docs/STRUCTURE.md`, zasady działania: `docs/ARCHITECTURE.md`.
+
 ---
 last_mapped_commit: 64820c2a0f8fbc287048d51513832e4fdd7bb257
 last_mapped_at: 2026-12-24
@@ -51,7 +53,7 @@ in Rust.
 **Key Characteristics:**
 - Thin IPC boundary: every backend command returns `CommandResult<T>`
   (`{ ok, data | error }`), defined in `src-tauri/src/commands.rs` (`ok`/`err`
-  helpers near line 37) and mirrored in `src/shared/lib/types.ts`.
+  helpers near line 37) and mirrored in `src/shared/types/`.
 - Compile-then-run: the ladder JSON (`LadderProgram`) is compiled to bytecode
   (`plc/compiler.rs::compile`) on `update_program`; the engine executes only the
   compiled `CompiledProgram`.
@@ -78,7 +80,7 @@ in Rust.
 - Purpose: One folder per UI area.
 - Location: `src/features/{ladder,watch,symbols,modbus,memory,audit,diagnostics,docs}/`
 - Contains: Svelte views/components and pure TypeScript helpers.
-- Depends on: `src/shared/`, `src/features/ladder/elements/` (ladder only).
+- Depends on: `src/shared/`, `src/shared/ladder/elements/` (ladder only).
 - Used by: `src/app/App.svelte`.
 
 **Frontend shared layer:**
@@ -106,8 +108,8 @@ in Rust.
 **Instruction packages:**
 - Purpose: One package per IEC instruction (`definition.ts`, `glyph.svelte`,
   `index.ts`).
-- Location: `src/features/ladder/elements/<name>/`, registry in
-  `src/features/ladder/elements/_shared/registry.ts`.
+- Location: `src/shared/ladder/elements/<name>/`, registry in
+  `src/shared/ladder/elements/_shared/registry.ts`.
 - Depends on: `shared/lib/types.ts`.
 - Used by: `createElement` used from the store, palette and host components.
 
@@ -141,8 +143,8 @@ in Rust.
 
 1. User edits ladder in `src/features/ladder/components/LadderEditor.svelte`,
    which calls store methods in `src/shared/stores/plc.svelte.ts`.
-2. Store mutates the model through `src/features/ladder/lib/ladderEdit.ts`.
-3. Store calls `api.updateProgram` (`src/shared/lib/api.ts`), which invokes
+2. Store mutates the model through `src/shared/ladder/ladderEdit.ts`.
+3. Store calls `api.updateProgram` (`src/shared/ipc/api.ts`), which invokes
    `update_program` (`src-tauri/src/commands.rs:80`).
 4. Command calls `plc::compiler::compile` (`compiler.rs:372`), which returns a
    `CompiledProgram` with a SHA-256 `program_hash`.
@@ -195,7 +197,7 @@ in Rust.
 
 **`LadderProgram` / `Rung` / `RungNode`:**
 - Purpose: Persisted editable ladder model (JSON import/export).
-- Examples: `src/shared/lib/types.ts`, `src-tauri/src/plc/compiler.rs` (`LadderProgram` line ~210, `Rung` ~191).
+- Examples: `src/shared/types/`, `src-tauri/src/plc/compiler.rs` (`LadderProgram` line ~210, `Rung` ~191).
 - Pattern: Mirror types on both sides; Rust is the executor, TypeScript the editor.
   Per-element labels are stored in `program.metadata["lbl:<id>"]`.
 
@@ -206,8 +208,8 @@ in Rust.
 
 **`ElementDefinition` / registry entries:**
 - Purpose: UI descriptor for each instruction (kind, labels, help, `create()`).
-- Examples: `src/features/ladder/elements/ton/definition.ts`,
-  `src/features/ladder/elements/_shared/registry.ts`.
+- Examples: `src/shared/ladder/elements/ton/definition.ts`,
+  `src/shared/ladder/elements/_shared/registry.ts`.
 - Pattern: Registry-by-folder; adding an instruction means one folder plus one
   registry line.
 
@@ -219,12 +221,12 @@ in Rust.
 
 **`ModbusMap` rules:**
 - Purpose: Decide what each Modbus address exposes and whether it is writable.
-- Examples: `src-tauri/src/plc/modbus_map.rs`, `src/shared/lib/waterTankModbusMap.ts`.
+- Examples: `src-tauri/src/plc/modbus_map.rs`, `src/shared/samples/waterTankModbusMap.ts`.
 - Pattern: Declarative rule table, mirrored by the frontend map view.
 
 **`CommandResult<T>`:**
 - Purpose: Uniform IPC result envelope.
-- Examples: `src-tauri/src/commands.rs:37-44`, `src/shared/lib/types.ts`.
+- Examples: `src-tauri/src/commands.rs:37-44`, `src/shared/types/`.
 
 ## Entry Points
 
@@ -266,7 +268,6 @@ in Rust.
   relationship (shared store ↔ ladder feature) but no import cycle among modules
   that load each other at init time.
 - **Unsafe code:** Forbidden crate-wide (`#![forbid(unsafe_code)]` in `src-tauri/src/lib.rs`).
-- **Dead file:** `src-tauri/src/plc/water_tank_compile_test.rs` is a one-line comment
   file and is not declared in `src-tauri/src/plc/mod.rs`, so it is not compiled.
 
 ## Anti-Patterns
@@ -276,7 +277,7 @@ in Rust.
 **What happens:** Components mutating `Rung.elements` or `or_branches` inline.
 **Why it's wrong:** Bypasses invariants (coils only on output rail, parallel group
 shape) enforced by helpers.
-**Do this instead:** Use `src/features/ladder/lib/ladderEdit.ts` helpers and the
+**Do this instead:** Use `src/shared/ladder/ladderEdit.ts` helpers and the
 store methods in `src/shared/stores/plc.svelte.ts`.
 
 ### Panicking or unchecked indexing in the scan path
@@ -300,7 +301,7 @@ components (`src/features/ladder/components/`), keep `glyph.svelte` pure.
 **What happens:** `src-tauri/src/plc/README.md` says element UI lives in
 `src/features/ladder/components/elements/`.
 **Why it's wrong:** That directory does not exist; element UI is in
-`src/features/ladder/elements/<name>/`.
+`src/shared/ladder/elements/<name>/`.
 **Do this instead:** Follow the registry rules in `docs/ARCHITECTURE.md`.
 
 ## Error Handling

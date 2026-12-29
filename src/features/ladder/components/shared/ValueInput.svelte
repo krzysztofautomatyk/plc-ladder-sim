@@ -3,19 +3,26 @@
    * Text box for one value of an instruction. For addresses it lists matching
    * tags and the first free address: ↓ and ↑ choose, Enter takes the chosen one.
    */
+  import { t } from "../../../../shared/i18n/index.svelte";
   import { onMount } from "svelte";
   import { plc } from "../../../../shared/stores/plc.svelte";
-  import { suggestAddresses, type Suggestion } from "../../lib/addressSuggest";
-  import { addressError, newTagError, symbolAt, type FieldKind } from "../../lib/elementFields";
-  import { addressRule, fieldRule } from "../../lib/fieldTyping";
-  import { parseVarString } from "../../lib/addressFormat";
-  import { freeAddress, freePrefixes, takenIndexes, type FreePrefix } from "../../lib/freeAddress";
+  import { suggestAddresses, type Suggestion } from "../../../../shared/ladder/address/addressSuggest";
+  import { addressError, newTagError, symbolAt, type FieldKind } from "../../../../shared/ladder/elementFields";
+  import { addressRule, fieldRule } from "../../../../shared/ladder/fieldTyping";
+  import type { NumType } from "../../../../shared/types";
+  import { isDouble } from "../../../../shared/ladder/numberTypes";
+  import { parseVarString } from "../../../../shared/ladder/address/addressFormat";
+  import { freeAddress, freePrefixes, takenIndexes, type FreePrefix } from "../../../../shared/ladder/address/freeAddress";
   import { onlyAllowed } from "../../../../shared/lib/onlyAllowed";
 
   interface Props {
     value: string;
     /** "any" is an address of either size. */
     kind: FieldKind | "any";
+    /** Number type of a word. */
+    type?: NumType;
+    /** A number can stand in place of the address. */
+    constants?: boolean;
     label: string;
     id?: string;
     invalid?: boolean;
@@ -37,6 +44,8 @@
   let {
     value = $bindable(),
     kind,
+    type = "word",
+    constants = true,
     label,
     id,
     invalid = false,
@@ -60,7 +69,7 @@
   const rule = $derived(
     kind === "any"
       ? addressRule(kind, plc.symbols, plc.memoryConfig)
-      : fieldRule(kind, plc.symbols, plc.memoryConfig),
+      : fieldRule(kind, plc.symbols, plc.memoryConfig, type, constants),
   );
 
   const list = $derived.by((): Suggestion[] => {
@@ -70,8 +79,8 @@
     const prefixes = freePrefixes(query, kind, usual);
     const taken = prefixes.length ? takenIndexes(plc.programs, plc.symbols) : null;
     const free = prefixes.flatMap((p): Suggestion[] => {
-      const address = freeAddress(p, taken!, plc.memoryConfig);
-      return address ? [{ address, name: "pierwszy wolny", comment: "", free: true }] : [];
+      const address = freeAddress(p, taken!, plc.memoryConfig, isDouble(type));
+      return address ? [{ address, name: t("pierwszy wolny"), comment: "", free: true }] : [];
     });
     return [...free, ...suggestAddresses(query, plc.symbols, kind)];
   });
@@ -160,10 +169,10 @@
     }}
   />
   {#if canName && !list.length}
-    <span class="tip"><code>{canName}</code> spacja nazwa = nowy tag</span>
+    <span class="tip"><code>{canName}</code> {t("spacja nazwa = nowy tag")}</span>
   {/if}
   {#if list.length}
-    <ul id="{uid}-list" role="listbox" aria-label="Tagi">
+    <ul id="{uid}-list" role="listbox" aria-label={t("Tagi")}>
       {#each list as s, i (s.address + s.name)}
         <!-- svelte-ignore a11y_click_events_have_key_events (the arrow keys of the input do the same) -->
         <li

@@ -3,9 +3,14 @@
  * accept connections makes no event.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CommandResult, ModbusStatus } from "../lib/types";
+import type { CommandResult, ModbusStatus } from "../types";
 
-vi.mock("../lib/api", () => ({
+// The events of the backend come from the same stand-in.
+vi.mock("../ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../ipc/api")),
+}));
+vi.mock("../ipc/api", () => ({
   api: { getModbusStatus: vi.fn(), stopModbus: vi.fn() },
   listenScanTick: vi.fn(),
   listenMemory: vi.fn(),
@@ -33,7 +38,7 @@ const openStores: Array<() => void> = [];
 /** A store on a fake clock that knows the server as running. It is not asking yet. */
 async function freshStore() {
   const { plc } = await import("./plc.svelte");
-  const { api } = await import("../lib/api");
+  const { api } = await import("../ipc/api");
   vi.useFakeTimers();
   openStores.push(() => plc.destroy());
   plc.modbus = status();

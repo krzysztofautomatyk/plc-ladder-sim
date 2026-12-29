@@ -10,14 +10,19 @@ import type {
   PlcSymbol,
   ScanTickEvent,
   SimStatus,
-} from "../../shared/lib/types";
+} from "../../shared/types";
 
 /** Handlers the store registered for the engine events. */
 const listeners = vi.hoisted(
   () => ({}) as Record<"tick" | "memory" | "fault", (payload: unknown) => void>
 );
 
-vi.mock("../../shared/lib/api", () => {
+// The events of the backend come from the same stand-in.
+vi.mock("../../shared/ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../../shared/ipc/api")),
+}));
+vi.mock("../../shared/ipc/api", () => {
   const unused = () => vi.fn(async () => ({ ok: false, error: "not mocked" }));
   const ok = () => vi.fn(async () => ({ ok: true, data: null }));
   const listen = (name: keyof typeof listeners) =>
@@ -78,7 +83,7 @@ async function freshView() {
   // Imported after `resetModules`, so that renderer and view share one runtime.
   const { render } = await import("svelte/server");
   const { plc } = await import("../../shared/stores/plc.svelte");
-  const { api } = await import("../../shared/lib/api");
+  const { api } = await import("../../shared/ipc/api");
   const { default: MemoryView } = await import("./MemoryView.svelte");
   await plc.init();
 

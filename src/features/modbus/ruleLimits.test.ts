@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import type { MemoryConfig, ModbusMapEntry } from "../../shared/lib/types";
+import type { MemoryConfig, ModbusMapEntry } from "../../shared/types";
 
-vi.mock("../../shared/lib/api", () => ({ api: {}, listenScanTick: vi.fn(), listenMemory: vi.fn(), listenFault: vi.fn() }));
+// The events of the backend come from the same stand-in.
+vi.mock("../../shared/ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../../shared/ipc/api")),
+}));
+vi.mock("../../shared/ipc/api", () => ({ api: {}, listenScanTick: vi.fn(), listenMemory: vi.fn(), listenFault: vi.fn() }));
 const { areaFits, fittingRule, ruleMaxima, tableFits } = await import("./modbusDraft.svelte");
 const { lastIndex } = await import("../symbols/symbolDraft.svelte");
 

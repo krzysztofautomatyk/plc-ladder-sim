@@ -3,6 +3,7 @@
    * Edit → Search usage: find where a bit, word or tag is used in any PLC
    * program and jump straight to that network (and highlight the element).
    */
+  import { t } from "../../../shared/i18n/index.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
@@ -10,7 +11,7 @@
     collectProgramUsage,
     searchProgramUsage,
     type AddressUsage,
-  } from "../lib/addressUsage";
+  } from "../../../shared/ladder/address/addressUsage";
 
   interface Props {
     onClose: () => void;
@@ -39,7 +40,7 @@
 
   function jump(u: AddressUsage) {
     if (plc.jumpToRung(u.programId, u.rungId, u.elementId)) {
-      plc.message = `${u.addressDisplay} → ${u.programName}, Network ${u.network}`;
+      plc.message = t("{0} → {1}, Network {2}", u.addressDisplay, u.programName, u.network);
       onClose();
     }
   }
@@ -52,10 +53,10 @@
   }
 </script>
 
-<Dialog title="Szukaj użycia" width={680} {onClose}>
+<Dialog title={t("Szukaj użycia")} width={680} {onClose}>
   <div class="usage-body">
       <label class="usage-field">
-        <span>Adres lub nazwa tagu</span>
+        <span>{t("Adres lub nazwa tagu")}</span>
         <div class="usage-input-wrap">
           <Icon name="search" size={14} />
           <input
@@ -63,25 +64,23 @@
             type="search"
             bind:value={query}
             onkeydown={onInputKey}
-            placeholder="np. Q0, R20, R1.3, T2, Start_PB"
-            aria-label="Adres lub nazwa tagu"
+            placeholder={t("np. Q0, R20, R1.3, T2, Start_PB")}
+            aria-label={t("Adres lub nazwa tagu")}
             autocomplete="off"
             spellcheck="false"
           />
         </div>
       </label>
       <p class="usage-hint">
-        Wpisz bit, rejestr lub tag. Kliknij wynik (lub naciśnij Enter), aby otworzyć
-        program i przejść od razu do sieci, w której adres jest użyty.
+        {t("Wpisz bit, rejestr lub tag. Kliknij wynik (lub naciśnij Enter), aby otworzyć program i przejść od razu do sieci, w której adres jest użyty.")}
       </p>
 
       {#if trimmed}
         <div class="usage-count" role="status">
           {#if results.length === 0}
-            Brak użyć dla „{trimmed}” w programach projektu.
+            {t("Brak użyć dla „{0}” w programach projektu.", trimmed)}
           {:else}
-            {results.length} {results.length === 1 ? "użycie" : results.length < 5 ? "użycia" : "użyć"}
-            dla „{trimmed}”
+            {t("{0} {1} dla „{2}”", results.length, results.length === 1 ? t("użycie") : results.length < 5 ? t("użycia") : t("użyć"), trimmed)}
           {/if}
         </div>
       {/if}
@@ -91,7 +90,7 @@
           <button
             type="button"
             class="usage-row"
-            title={`${u.programName} · Network ${u.network}${u.rungComment ? ` — ${u.rungComment}` : ""}`}
+            title={t("{0} · Network {1}{2}", u.programName, u.network, u.rungComment ? ` — ${u.rungComment}` : "")}
             data-usage-program={u.programId}
             data-usage-rung={u.rungId}
             data-usage-element={u.elementId}
@@ -101,35 +100,33 @@
             <span class="usage-main">
               <span class="usage-top">
                 <strong>{u.programName}</strong>
-                <span class="usage-net">Network {u.network}</span>
-                {#if !u.rungEnabled}<span class="usage-off">wyłączona</span>{/if}
+                <span class="usage-net">{t("Network {0}", u.network)}</span>
+                {#if !u.rungEnabled}<span class="usage-off">{t("wyłączona")}</span>{/if}
               </span>
               <span class="usage-comment">
-                {u.rungComment || "(bez komentarza)"}
+                {u.rungComment || t("(bez komentarza)")}
               </span>
               <span class="usage-meta">{metaFor(u)}</span>
             </span>
-            <span class="usage-go">Otwórz ↗</span>
+            <span class="usage-go">{t("Otwórz ↗")}</span>
           </button>
         {/each}
         {#if !trimmed}
           <p class="usage-empty">
-            Wpisz adres (I / Q / M / R / MR / IW / T / C / TV / CV) albo nazwę tagu,
-            np. <code>Q0</code>, <code>R100</code>, <code>R1.3</code>, <code>T0</code>
-            lub <code>Start_PB</code>.
+            {t("Wpisz adres (I / Q / M / R / MR / IW / T / C / TV / CV) albo nazwę tagu, np.")} <code>Q0</code>, <code>R100</code>, <code>R1.3</code>, <code>T0</code>
+            {t("lub")} <code>Start_PB</code>.
           </p>
         {:else if results.length === 0}
           <p class="usage-empty">
-            Sprawdź pisownię adresu lub tagu. Wyszukiwanie obejmuje wszystkie programy
-            i wszystkie sieci w projekcie.
+            {t("Sprawdź pisownię adresu lub tagu. Wyszukiwanie obejmuje wszystkie programy i wszystkie sieci w projekcie.")}
           </p>
         {/if}
       </div>
     </div>
 
   {#snippet footer()}
-    <span class="usage-footer-hint">Enter = pierwsze trafienie · Esc = zamknij</span>
-    <button type="button" class="tia-btn" onclick={onClose}>Zamknij</button>
+    <span class="usage-footer-hint">{t("Enter = pierwsze trafienie · Esc = zamknij")}</span>
+    <button type="button" class="tia-btn" onclick={onClose}>{t("Zamknij")}</button>
   {/snippet}
 </Dialog>
 

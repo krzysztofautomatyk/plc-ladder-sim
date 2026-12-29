@@ -1,6 +1,6 @@
 /** The TIA Portal view: nothing is replaced without consent, and errors say what to do. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { TiaDifferences, TiaPreview, TiaRequest, TiaResult, TiaRow } from "../../shared/lib/types";
+import type { TiaDifferences, TiaPreview, TiaRequest, TiaResult, TiaRow } from "../../shared/types";
 
 const api = {
   tiaStatus: vi.fn(),
@@ -19,7 +19,12 @@ const api = {
   tiaSideBySide: vi.fn(),
   tiaDefaultFolder: vi.fn(async () => ({ ok: true, data: "C:\\TIA" })),
 };
-vi.mock("../../shared/lib/api", () => ({
+// The events of the backend come from the same stand-in.
+vi.mock("../../shared/ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../../shared/ipc/api")),
+}));
+vi.mock("../../shared/ipc/api", () => ({
   api,
   listenTiaStage: vi.fn(async () => () => {}),
   listenScanTick: vi.fn(),
@@ -52,7 +57,7 @@ const result: TiaResult = {
 
 async function view() {
   const { render } = await import("svelte/server");
-  const { tia } = await import("../../shared/stores/tia.svelte");
+  const { tia } = await import("./tia.svelte");
   const { plc } = await import("../../shared/stores/plc.svelte");
   const { default: TiaView } = await import("./TiaView.svelte");
   plc.controller = "siemens";

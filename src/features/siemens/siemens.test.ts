@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../shared/lib/api", async (original) => {
-  const real = await original<typeof import("../../shared/lib/api")>();
+vi.mock("../../shared/ipc/api", async (original) => {
+  const real = await original<typeof import("../../shared/ipc/api")>();
   return {
     ...real,
     api: {
@@ -13,11 +13,15 @@ vi.mock("../../shared/lib/api", async (original) => {
   };
 });
 
-import { formatAddress, parseVarString, setNotation } from "../ladder/lib/addressFormat";
-import { stationContent, stationWatchTable } from "../../shared/lib/siemensStation";
-import { parseProjectFile } from "../../shared/lib/watchTables";
+import {
+  formatAddress,
+  parseVarString,
+  setNotation,
+} from "../../shared/ladder/address/addressFormat";
+import { stationContent, stationWatchTable } from "../../shared/samples/siemensStation";
+import { parseProjectFile } from "../../shared/project/watchTables";
 import { plc } from "../../shared/stores/plc.svelte";
-import { accessOf, membersOf, parseValue, valueText } from "./blocks";
+import { accessOf, membersOf, parseValue, valueText } from "../../shared/project/siemensBlocks";
 import { siemens } from "./siemens.svelte";
 
 const block = (name: string) => siemens.blocks.find((b) => b.name === name)!;

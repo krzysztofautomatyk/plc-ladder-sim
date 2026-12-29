@@ -10,6 +10,7 @@ use zip::{ZipArchive, ZipWriter};
 
 const MAX_PART: u64 = 64 * 1024 * 1024;
 const MAX_ROWS: usize = 100_000;
+const MAX_CELLS: usize = 5_000_000;
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct Sheet {
@@ -168,6 +169,8 @@ pub fn read(data: &[u8]) -> Result<Vec<Sheet>, String> {
     let book = part(&mut zip, "xl/workbook.xml")?;
     let links = part(&mut zip, "xl/_rels/workbook.xml.rels")?;
     let mut out = Vec::new();
+    // One cell far to the right makes a whole row, so what is counted is what is made.
+    let mut room = MAX_CELLS;
     for sheet in book.all("sheets").flat_map(|s| s.all("sheet")) {
         let id = sheet
             .attrs
@@ -205,6 +208,9 @@ pub fn read(data: &[u8]) -> Result<Vec<Sheet>, String> {
                     _ => value.to_string(),
                 };
                 if cells.len() <= at {
+                    room = room
+                        .checked_sub(at + 1 - cells.len())
+                        .ok_or("the workbook has too many cells")?;
                     cells.resize(at + 1, String::new());
                 }
                 if let Some(slot) = cells.get_mut(at) {

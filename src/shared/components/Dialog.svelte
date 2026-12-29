@@ -9,6 +9,7 @@
    * Escape and × close it, Enter submits it when it has `onSubmit`, Tab stays
    * inside, and the focus goes back to where it was.
    */
+  import { t } from "../i18n/index.svelte";
   import { onMount, tick, type Snippet } from "svelte";
   import Icon from "./Icon.svelte";
 
@@ -31,7 +32,7 @@
   let pressedOutside = false;
 
   const FOCUSABLE =
-    'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]';
+    "button:not(:disabled):not([tabindex=\"-1\"]), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex=\"0\"]";
   const stops = () => [...(card?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
 
   onMount(() => {
@@ -91,7 +92,7 @@
       {#if subtitle}<p>{subtitle}</p>{/if}
     </div>
     {#if !alert}
-      <button type="button" class="close" aria-label="Zamknij" title="Zamknij (Esc)" onclick={onClose}
+      <button type="button" class="close" aria-label={t("Zamknij")} title={t("Zamknij (Esc)")} onclick={onClose}
         ><Icon name="x" size={16} /></button
       >
     {/if}

@@ -10,6 +10,7 @@ pub mod build;
 pub mod commands;
 pub mod drive;
 pub mod effects;
+pub mod example;
 pub mod exec;
 pub mod fast;
 pub mod find;

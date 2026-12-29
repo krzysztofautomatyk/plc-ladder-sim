@@ -5,7 +5,7 @@
  * program it accepted.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LadderProgram, ModbusStatus, PlcSymbol, SimStatus } from "../lib/types";
+import type { LadderProgram, ModbusStatus, PlcSymbol, SimStatus } from "../types";
 
 const backend = vi.hoisted(() => {
   const state = {
@@ -15,8 +15,13 @@ const backend = vi.hoisted(() => {
   return { state };
 });
 
-vi.mock("../lib/api", async () => {
-  const { createDemoProgram } = await import("../lib/demoProgram");
+// The events of the backend come from the same stand-in.
+vi.mock("../ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../ipc/api")),
+}));
+vi.mock("../ipc/api", async () => {
+  const { createDemoProgram } = await import("../samples/demoProgram");
   const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
   const ok = <T>(data: T) => ({ ok: true, data });
   const info = () => ok({ name: "p", version: "1", hash: "hash", instruction_count: 1 });
@@ -89,7 +94,7 @@ let downloaded: Blob | null = null;
 async function freshStore() {
   const { plc } = await import("./plc.svelte");
   const { unsaved } = await import("./unsaved.svelte");
-  const { api } = await import("../lib/api");
+  const { api } = await import("../ipc/api");
   const source = (id: "tags" | "modbusMap", label: string) => {
     const state = { dirty: false, reload: vi.fn(() => void (state.dirty = false)) };
     unsaved.register(id, { label, isDirty: () => state.dirty, reload: state.reload });

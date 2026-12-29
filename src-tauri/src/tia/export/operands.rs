@@ -1,0 +1,241 @@
+//! Addresses and names in the notation of TIA Portal.
+
+use super::*;
+
+impl Exporter<'_> {
+    pub(super) fn find_instances(&mut self) {
+        let project = self.project;
+        for unit in &project.programs {
+            for (i, rung) in unit
+                .program
+                .rungs
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.enabled)
+            {
+                self.at = place(unit, i);
+                for e in elements(rung) {
+                    use LadderElement as E;
+                    let (key, kind) = match e {
+                        E::Ton { timer_index, .. } => ((true, *timer_index), "TON"),
+                        E::Tof { timer_index, .. } => ((true, *timer_index), "TOF"),
+                        E::Tp { timer_index, .. } => ((true, *timer_index), "TP"),
+                        E::Rto { timer_index, .. } => ((true, *timer_index), "TONR"),
+                        E::Ctu { counter_index, .. } => ((false, *counter_index), "CTU"),
+                        E::Ctd { counter_index, .. } => ((false, *counter_index), "CTD"),
+                        _ => continue,
+                    };
+                    if self.instances.insert(key, kind).is_some() {
+                        let name = self.instance(key);
+                        self.error(format!("the instance {name} is used by two blocks"));
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn instance(&self, key: (bool, u16)) -> String {
+        let known = self.names.get(&key).cloned();
+        known.unwrap_or_else(|| instance_name(key.0, key.1))
+    }
+
+    // -- operands ----------------------------------------------------------
+
+    pub(super) fn data_type(&self, a: &Address) -> DataType {
+        match self.tags.get(&(a.area, a.index)) {
+            Some(tag) => tag.data_type,
+            None if is_bit(a.area) => DataType::Bool,
+            None => DataType::Int,
+        }
+    }
+
+    /// The path of names that leads to an address.
+    pub(super) fn path(&mut self, a: &Address) -> Vec<String> {
+        if let Some((timer, number, done)) = instance_of(a) {
+            let key = (timer, number);
+            let member = match (self.instances.get(&key).copied(), done) {
+                (None, _) => {
+                    let name = self.instance(key);
+                    self.error(format!("{name} is read, but no timer or counter has it"));
+                    "Q"
+                }
+                (Some("CTU"), true) => "QU",
+                (Some("CTD"), true) => "QD",
+                (_, true) => "Q",
+                (Some("CTU" | "CTD"), false) => "CV",
+                (_, false) => "ET",
+            };
+            return vec![self.instance(key), member.to_string()];
+        }
+        self.used.insert((a.area, a.index), ());
+        let name = self.tags.get(&(a.area, a.index)).map(|t| t.name.clone());
+        match (a.area, name) {
+            (MemArea::Discrete | MemArea::Coil | MemArea::InputReg, Some(name)) => vec![name],
+            (_, Some(name)) if name.contains('.') => name.split('.').map(String::from).collect(),
+            (MemArea::Holding, name) => vec![
+                DATA_BLOCK.to_string(),
+                name.unwrap_or_else(|| register_name(a.index)),
+            ],
+            (_, Some(name)) => vec![name],
+            (_, None) => vec![automatic_name(&Address {
+                bit: None,
+                ..a.clone()
+            })],
+        }
+    }
+
+    pub(super) fn symbol(&mut self, net: &mut Net, a: &Address) -> u32 {
+        let path = self.path(a);
+        let id = net.id();
+        let last = path.len().saturating_sub(1);
+        let components: String = path
+            .iter()
+            .enumerate()
+            .map(|(i, name)| {
+                let slice = a.bit.filter(|_| i == last);
+                let slice = slice.map_or(String::new(), |bit| {
+                    format!(" SliceAccessModifier=\"x{bit}\"")
+                });
+                format!("<Component Name=\"{}\"{slice} />", escape(name))
+            })
+            .collect();
+        net.accesses.push_str(&format!(
+            "<Access Scope=\"GlobalVariable\" UId=\"{id}\"><Symbol>{components}</Symbol></Access>"
+        ));
+        id
+    }
+
+    pub(super) fn literal(&mut self, net: &mut Net, data_type: &str, value: &str) -> u32 {
+        let id = net.id();
+        let (scope, data_type) = match data_type {
+            "Time" => ("TypedConstant", String::new()),
+            _ => (
+                "LiteralConstant",
+                format!("<ConstantType>{data_type}</ConstantType>"),
+            ),
+        };
+        net.accesses.push_str(&format!(
+            "<Access Scope=\"{scope}\" UId=\"{id}\"><Constant>{data_type}\
+             <ConstantValue>{value}</ConstantValue></Constant></Access>"
+        ));
+        id
+    }
+
+    /// An operand of one bit, wired to a pin.
+    pub(super) fn bit(&mut self, net: &mut Net, a: &Address, part: u32, pin: &str) {
+        let done = matches!(instance_of(a), Some((_, _, true)));
+        if !is_bit(a.area) && a.bit.is_none() && !done {
+            self.error(format!(
+                "{} is a whole word, but a bit is needed here, for example {}",
+                format_siemens(a),
+                format_siemens(&Address {
+                    bit: Some(0),
+                    ..a.clone()
+                }),
+            ));
+        }
+        let access = self.symbol(net, a);
+        net.connect(&Source::Operand(access), part, pin);
+    }
+
+    pub(super) fn only_16_bits(&mut self, data_type: NumType) {
+        if data_type.is_double() {
+            self.error(format!(
+                "a box for {} cannot be transferred yet, only those of 16 bits",
+                data_type.name()
+            ));
+        }
+    }
+
+    /// The type of a box: INT where the user chose it, else what the tags say.
+    pub(super) fn box_type(
+        &mut self,
+        data_type: NumType,
+        operands: &[&Address],
+        math: bool,
+    ) -> &'static str {
+        self.only_16_bits(data_type);
+        if data_type != NumType::Int {
+            return self.common_type(operands, math);
+        }
+        // A negative constant is a large word, which is no fault here.
+        let places: Vec<&Address> = operands
+            .iter()
+            .copied()
+            .filter(|a| a.area != MemArea::Constant)
+            .collect();
+        match self.common_type(&places, math) {
+            "Time" => "Time",
+            "Int" => "Int",
+            other => {
+                self.error(format!(
+                    "this box works on INT, but its tags have the type {other}"
+                ));
+                "Int"
+            }
+        }
+    }
+
+    /// The type in which a box works on these operands.
+    pub(super) fn common_type(&mut self, operands: &[&Address], math: bool) -> &'static str {
+        let time = |a: &Address| matches!(instance_of(a), Some((true, _, false)));
+        let mut types = BTreeSet::new();
+        for a in operands.iter().filter(|a| a.area != MemArea::Constant) {
+            types.insert(match instance_of(a) {
+                Some((true, _, false)) => "Time",
+                Some((false, _, false)) => "Int",
+                Some((_, _, true)) => "Bool",
+                None => type_name(self.data_type(a)),
+            });
+        }
+        if operands.iter().any(|a| time(a)) {
+            if types.len() > 1 || math {
+                self.error(
+                    "the elapsed time of a timer has the type Time in TIA Portal; compare it \
+                     with a constant in ms",
+                );
+            }
+            return "Time";
+        }
+        if types.contains("Bool") || types.contains("DInt") {
+            self.error("this box needs operands of 16 bits: Int, UInt or Word");
+        }
+        let large = |a: &&&Address| a.area == MemArea::Constant && a.index > 32_767;
+        let is_large = operands.iter().any(|a| large(&a));
+        match () {
+            () if types.contains("Int") => {
+                if is_large {
+                    self.error("a constant above 32767 does not fit the type Int; use UInt");
+                }
+                "Int"
+            }
+            () if types.contains("UInt") => "UInt",
+            () if types.contains("Word") && !math => "Word",
+            () if types.contains("Word") || is_large => "UInt",
+            () => "Int",
+        }
+    }
+
+    pub(super) fn value(
+        &mut self,
+        net: &mut Net,
+        a: &Address,
+        data_type: &str,
+        part: u32,
+        pin: &str,
+    ) {
+        let access = match a.area {
+            MemArea::Constant => {
+                let value = match data_type {
+                    "Time" => format!("T#{}ms", a.index),
+                    "Word" => format!("16#{:X}", a.index),
+                    "Int" => (a.index as i16).to_string(),
+                    _ => a.index.to_string(),
+                };
+                self.literal(net, data_type, &value)
+            }
+            _ => self.symbol(net, a),
+        };
+        net.connect(&Source::Operand(access), part, pin);
+    }
+}

@@ -1,20 +1,21 @@
 <script lang="ts">
   /** What is open of the imported project. */
-  import BlockView from "./BlockView.svelte";
+  import { t } from "../../shared/i18n/index.svelte";
+  import BlockView from "./blocks/BlockView.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import { saveProjectNow } from "../../app/projectActions";
-  import DeviceView from "./DeviceView.svelte";
+  import { saveProjectNow } from "../projects/projectActions";
+  import DeviceView from "./hardware/DeviceView.svelte";
   import { labelOf, mirror } from "./mirror.svelte";
-  import CallTree from "./CallTree.svelte";
-  import GsdView from "./GsdView.svelte";
-  import NetworkView from "./NetworkView.svelte";
-  import PictureDefs from "./PictureDefs.svelte";
-  import TopologyView from "./TopologyView.svelte";
+  import CallTree from "./blocks/CallTree.svelte";
+  import GsdView from "./hardware/GsdView.svelte";
+  import NetworkView from "./blocks/NetworkView.svelte";
+  import PictureDefs from "./blocks/PictureDefs.svelte";
+  import TopologyView from "./hardware/TopologyView.svelte";
   import HmiView from "./HmiView.svelte";
-  import IoView from "./IoView.svelte";
-  import PrintDialog from "./PrintDialog.svelte";
-  import { printing } from "./printing.svelte";
+  import IoView from "./hardware/IoView.svelte";
+  import PrintDialog from "./printing/PrintDialog.svelte";
+  import { printing } from "./printing/printing.svelte";
   import ReportView from "./ReportView.svelte";
   import SearchDialog from "./SearchDialog.svelte";
   import SimBar from "../sim7/SimBar.svelte";
@@ -22,11 +23,11 @@
   import SignalsPage from "../sim7/SignalsPage.svelte";
   import PlantView from "../sim7/PlantView.svelte";
   import SimView from "../sim7/SimView.svelte";
-  import TableView from "./TableView.svelte";
+  import TableView from "./data/TableView.svelte";
   import ToolsView from "../tia/ToolsView.svelte";
   import { languageName } from "./texts";
   import { refreshImport } from "../tia/refresh";
-  import { tia } from "../../shared/stores/tia.svelte";
+  import { tia } from "../tia/tia.svelte";
   import { withMod } from "../../shared/lib/keys";
 
   const active = $derived(mirror.active);
@@ -49,18 +50,18 @@
 <div class="lad-paper" bind:this={paper}>
   {#if mirror.index}
     <div class="tools">
-      <button type="button" class="find" onclick={() => (mirror.searching = true)}><Icon name="search" size={13} /> Szukaj w całym projekcie… <kbd>{withMod("F")}</kbd></button>
+      <button type="button" class="find" onclick={() => (mirror.searching = true)}><Icon name="search" size={13} /> {t("Szukaj w całym projekcie…")} <kbd>{withMod("F")}</kbd></button>
       {#if mirror.languages.length > 1}
-        <label title="Język komentarzy i tytułów">
-          Komentarze
+        <label title={t("Język komentarzy i tytułów")}>
+          {t("Komentarze")}
           <select value={mirror.language} onchange={(e) => mirror.speak(e.currentTarget.value)}>
             {#each mirror.languages as l (l)}<option value={l}>{languageName(l)}</option>{/each}
           </select>
         </label>
       {/if}
-      <label title="Na przykład %I12.3 przed nazwą tagu"><input type="checkbox" bind:checked={mirror.addresses} /> Adresy</label>
-      <button type="button" class="tia-btn" disabled={!!tia.busy || !mirror.index.path} title="Pobiera z TIA Portal tylko to, co się zmieniło" onclick={() => void refreshImport(false, false)}><Icon name="refresh" size={13} /> Odśwież zmienione</button>
-      <button type="button" class="tia-btn" onclick={() => (printing.asking = true)}><Icon name="printer" size={13} /> Drukuj / PDF…</button>
+      <label title={t("Na przykład %I12.3 przed nazwą tagu")}><input type="checkbox" bind:checked={mirror.addresses} /> {t("Adresy")}</label>
+      <button type="button" class="tia-btn" disabled={!!tia.busy || !mirror.index.path} title={t("Pobiera z TIA Portal tylko to, co się zmieniło")} onclick={() => void refreshImport(false, false)}><Icon name="refresh" size={13} /> {t("Odśwież zmienione")}</button>
+      <button type="button" class="tia-btn" onclick={() => (printing.asking = true)}><Icon name="printer" size={13} /> {t("Drukuj / PDF…")}</button>
     </div>
   {/if}
   {#if mirror.index}<SimBar />{/if}
@@ -69,30 +70,29 @@
     <div class="done" role="status">
       <Icon name="check" size={18} />
       <div>
-        <strong>Import odświeżony: {c.changed.length} zmienionych, {c.added.length} nowych, {c.removed.length} usuniętych</strong>
-        {#if c.changed.length + c.added.length + c.removed.length}<span>{[...c.changed, ...c.added, ...c.removed.map((r) => `usunięty ${r}`)].slice(0, 30).join(", ")}{c.changed.length + c.added.length + c.removed.length > 30 ? "…" : ""}</span>{/if}
+        <strong>{t("Import odświeżony: {0} zmienionych, {1} nowych, {2} usuniętych", c.changed.length, c.added.length, c.removed.length)}</strong>
+        {#if c.changed.length + c.added.length + c.removed.length}<span>{[...c.changed, ...c.added, ...c.removed.map((r) => t("usunięty {0}", r))].slice(0, 30).join(", ")}{c.changed.length + c.added.length + c.removed.length > 30 ? "…" : ""}</span>{/if}
       </div>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => void saveProjectNow()}>Zapisz projekt…</button>
-      <button type="button" class="tia-btn" aria-label="Zamknij" onclick={() => (mirror.changes = null)}>×</button>
+      <button type="button" class="tia-btn tia-btn-primary" onclick={() => void saveProjectNow()}>{t("Zapisz projekt…")}</button>
+      <button type="button" class="tia-btn" aria-label={t("Zamknij")} onclick={() => (mirror.changes = null)}>×</button>
     </div>
   {:else if mirror.fresh && mirror.index}
     <div class="done" role="status">
       <Icon name="check" size={18} />
       <div>
-        <strong>Zaimportowano „{mirror.index.name}” do projektu „{plc.projectName}”</strong>
+        <strong>{t("Zaimportowano „{0}” do projektu „{1}”", mirror.index.name, plc.projectName)}</strong>
         <span>
-          {mirror.devices.length} urządzeń, {blocks.length} bloków{refused ? `, z czego ${refused} bez zawartości (kłódka w drzewie)` : ""}. Wszystko
-          jest w drzewie po lewej.
+          {t("{0} urządzeń, {1} bloków{2}. Wszystko jest w drzewie po lewej.", mirror.devices.length, blocks.length, refused ? t(", z czego {0} bez zawartości (kłódka w drzewie)", refused) : "")}
         </span>
       </div>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => void saveProjectNow()}>Zapisz projekt…</button>
-      <button type="button" class="tia-btn" onclick={() => mirror.open({ key: "net", label: "Devices & networks" })}>Urządzenia</button>
-      <button type="button" class="tia-btn" onclick={() => mirror.open({ key: "topology", label: "Topology" })}>Topologia</button>
-      <button type="button" class="tia-btn" aria-label="Zamknij" onclick={() => (mirror.fresh = false)}>×</button>
+      <button type="button" class="tia-btn tia-btn-primary" onclick={() => void saveProjectNow()}>{t("Zapisz projekt…")}</button>
+      <button type="button" class="tia-btn" onclick={() => mirror.open({ key: "net", label: t("Devices & networks") })}>{t("Urządzenia")}</button>
+      <button type="button" class="tia-btn" onclick={() => mirror.open({ key: "topology", label: t("Topology") })}>{t("Topologia")}</button>
+      <button type="button" class="tia-btn" aria-label={t("Zamknij")} onclick={() => (mirror.fresh = false)}>×</button>
     </div>
   {/if}
   {#if !mirror.index}
-    <p class="none">{mirror.error || "Wczytywanie importu z TIA Portal…"}</p>
+    <p class="none">{mirror.error || t("Wczytywanie importu z TIA Portal…")}</p>
   {:else if active === "net"}<NetworkView />
   {:else if active === "topology"}<TopologyView />
   {:else if active === "gsd"}<GsdView />
@@ -107,8 +107,8 @@
   {:else if active === "calls"}
     <div class="tia-page-header">
       <div>
-        <h1>Call structure</h1>
-        <p>Kto kogo wywołuje, od OB w dół. Kliknij blok, aby wejść do niego z całą ścieżką.</p>
+        <h1>{t("Call structure")}</h1>
+        <p>{t("Kto kogo wywołuje, od OB w dół. Kliknij blok, aby wejść do niego z całą ścieżką.")}</p>
       </div>
     </div>
     <div class="structure">
@@ -122,7 +122,7 @@
   {:else if active.startsWith("dev:")}<DeviceView name={active.slice(4)} />
   {:else if active.startsWith("item:")}
     {#key active}{#if ofPanel}<HmiView id={Number(active.slice(5))} />{:else}<BlockView id={Number(active.slice(5))} />{/if}{/key}
-  {:else}<p class="none">Wybierz coś w drzewie projektu.</p>{/if}
+  {:else}<p class="none">{t("Wybierz coś w drzewie projektu.")}</p>{/if}
 </div>
 
 <style>

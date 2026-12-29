@@ -1,6 +1,6 @@
 /** Applying a project of an AI client: what is replaced, in which order, and what stops it. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LadderProgram, ProjectParts, PlcSymbol } from "../lib/types";
+import type { LadderProgram, ProjectParts, PlcSymbol } from "../types";
 
 const calls: string[] = [];
 const reply = (name: string, data?: unknown) =>
@@ -25,7 +25,12 @@ const make = () => ({
   getMemory: vi.fn(async () => ({ ok: false })),
 });
 let api = make();
-vi.mock("../lib/api", () => ({
+// The events of the backend come from the same stand-in.
+vi.mock("../ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../ipc/api")),
+}));
+vi.mock("../ipc/api", () => ({
   get api() {
     return api;
   },

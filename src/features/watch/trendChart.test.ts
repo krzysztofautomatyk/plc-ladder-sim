@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { append, lastEdges, MAX_SAMPLES, nextEdge, noSamples, sampleAt, spanAt, stepPath, tickStep, valueAt, valueRange, type Samples } from "./trendChart";
+import {
+  append,
+  lastEdges,
+  MAX_SAMPLES,
+  nextEdge,
+  noSamples,
+  sampleAt,
+  spanAt,
+  stepPath,
+  tickStep,
+  valueAt,
+  valueRange,
+  type Samples,
+} from "./trendChart";
 
 /** A sample every 10 ms. */
 const row = (...values: (number | null)[]): Samples => ({

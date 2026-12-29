@@ -4,15 +4,16 @@
    * the zones that take a dragged element. The wire always enters 46px below the
    * top edge, so contacts, blocks and branches line up by themselves.
    */
+  import { t } from "../../../shared/i18n/index.svelte";
   import { isModClick } from "../../../shared/lib/keys";
-  import type { LadderElement } from "../../../shared/lib/types";
-  import { formatAddress } from "../lib/addressFormat";
-  import { fieldsOf, TYPE_NAMES } from "../lib/elementFields";
+  import type { LadderElement } from "../../../shared/types";
+  import { formatAddress } from "../../../shared/ladder/address/addressFormat";
+  import { fieldsOf, TYPE_NAMES } from "../../../shared/ladder/elementFields";
   import { ladder } from "../lib/ladderEditing.svelte";
-  import type { CellSlots } from "../lib/ladderPlace";
+  import type { CellSlots } from "../../../shared/ladder/ladderPlace";
   import { resolveStrokes } from "../lib/strokeColors";
-  import { getRegistryEntry, isCoilType, isFbType } from "../elements";
-  import { provideCell } from "./shared/cellContext";
+  import { getRegistryEntry, isCoilType, isFbType } from "../../../shared/ladder/elements";
+  import { provideCell } from "../../../shared/ladder/elements/_shared/cellContext";
   import InlineValue from "./shared/InlineValue.svelte";
 
   interface Props {
@@ -73,9 +74,10 @@
   const field = $derived(
     editable && ladder.inline?.elementId === element.id ? ladder.inline.field : null,
   );
-  const name = $derived([TYPE_NAMES[element.type], label, topLabel].filter(Boolean).join(" "));
+  const name = $derived([TYPE_NAMES()[element.type], label, topLabel].filter(Boolean).join(" "));
 
   provideCell({
+    input: InlineValue,
     get element() {
       return element;
     },
@@ -176,16 +178,16 @@
   aria-pressed={editable ? selected : undefined}
   title={simulation
     ? forced
-      ? "Wymuszone. Kliknij, aby zmienić wartość; F zwalnia"
-      : "Kliknij, aby wymusić wartość"
+      ? t("Wymuszone. Kliknij, aby zmienić wartość; F zwalnia")
+      : t("Kliknij, aby wymusić wartość")
     : undefined}
 >
   {#if simulation && forced}
     <button
       type="button"
       class="force-badge"
-      title="Wymuszone. Kliknij, aby zwolnić"
-      aria-label="Zwolnij wymuszenie"
+      title={t("Wymuszone. Kliknij, aby zwolnić")}
+      aria-label={t("Zwolnij wymuszenie")}
       onclick={(e) => {
         e.stopPropagation();
         onReleaseForce?.();
@@ -210,7 +212,7 @@
         class="label top"
         class:hot={lit}
         tabindex="-1"
-        title={`${topLabel} — kliknij, aby zmienić`}
+        title={t("{0} — kliknij, aby zmienić", topLabel)}
         onclick={editAddress}>{topLabel}</button
       >
     {:else}

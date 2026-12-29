@@ -1,0 +1,61 @@
+<script lang="ts">
+  /** The state of the PLC, the servers and the project at the bottom of the window. */
+  import { onMount } from "svelte";
+  import Icon from "../../shared/components/Icon.svelte";
+  import { t } from "../../shared/i18n/index.svelte";
+  import { plc } from "../../shared/stores/plc.svelte";
+  import { projectFiles } from "../../features/projects/projectFiles.svelte";
+  import { shell } from "./shell.svelte";
+
+  let clockNow = $state(new Date());
+  onMount(() => {
+    const timer = setInterval(() => (clockNow = new Date()), 30_000);
+    return () => clearInterval(timer);
+  });
+
+  const runState = $derived(shell.runState);
+  const savedLabel = $derived(shell.dirty ? t("Unsaved changes") : t("Project Saved"));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const clockText = (d: Date) =>
+    `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+</script>
+
+<footer class="statusbar">
+  <span class="status-item" title={t("PLC run state")}>
+    <span class="status-dot" class:green={runState === "run"} class:red={runState === "fault"}></span>
+    <span class:status-run={runState === "run"} class:status-fault={runState === "fault"} class:status-stop={runState === "stop"}>
+      {t("PLC: {0}", runState.toUpperCase())}
+    </span>
+  </span>
+  <span class="status-item spare" title={t("Scan cycle time")}>
+    <Icon name="clock" size={12} /> {t("Cycle Time:")} <strong class="mono">{t("{0} ms", plc.cycleMs)}</strong>
+  </span>
+  <span class="status-item shrinks" title={plc.program.name}>
+    <Icon name="layers" size={12} /> <span class="status-label">{t("Active Program:")}</span> <strong>{plc.program.name}</strong>
+  </span>
+  <span class="status-item spare" title={t("Allocated inputs / outputs")}>
+    <Icon name="cpu" size={12} /> I/O: <strong class="mono">{shell.ioText}</strong>
+  </span>
+  {#if (plc.status?.fault_code ?? 0) > 0}
+    <span class="status-item shrinks status-fault" title={plc.status?.fault_message}>
+      <span class="status-text">{t("Fault {0}: {1}", plc.status?.fault_code, plc.status?.fault_message)}</span>
+    </span>
+  {/if}
+  <span class="status-spacer"></span>
+  <span class="status-item" title={t("Modbus TCP server state")}>
+    <span class="status-dot" class:green={plc.modbus.running}></span>
+    <span>{t("Modbus TCP: {0}", plc.modbus.running ? t("Connected (Port {0})", plc.modbus.port) : t("Disconnected (Port {0})", plc.modbus.port))}</span>
+  </span>
+  <span class="status-item" title={t("MCP AI server state")}>
+    <span class="status-dot" class:green={shell.mcpRunning} class:amber={shell.mcpWaiting}></span>
+    {t("MCP AI: {0}", shell.mcpRunning ? t("Active") : t("Inactive"))}
+  </span>
+  <span class="status-item" title={projectFiles.pathOf(plc.activeProjectId) || plc.savedProjectPath || t("Project save state")}>
+    {#if shell.dirty}
+      <span class="status-dot amber"></span> {savedLabel}
+    {:else}
+      <Icon name="check" size={12} /> {savedLabel}
+    {/if}
+  </span>
+  <span class="status-item clock">{clockText(clockNow)}</span>
+</footer>

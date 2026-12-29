@@ -1,8 +1,13 @@
 /** The panel shows a whole project before the user decides about it. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { McpProposal } from "../../shared/lib/types";
+import type { McpProposal } from "../../shared/types";
 
-vi.mock("../../shared/lib/api", () => ({
+// The events of the backend come from the same stand-in.
+vi.mock("../../shared/ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../../shared/ipc/api")),
+}));
+vi.mock("../../shared/ipc/api", () => ({
   api: {}, listenScanTick: vi.fn(), listenMemory: vi.fn(), listenFault: vi.fn(),
 }));
 

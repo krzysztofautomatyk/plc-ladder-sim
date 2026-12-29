@@ -48,10 +48,12 @@ v1 builds are **unsigned** (expect Gatekeeper / SmartScreen prompts). Details: [
 - **Graphical LAD editor** — rungs, drag-and-drop, multi-coil stack, address dialog (I/Q/M/R, `R1.x`)
 - **Bit logic** — NO / NC contacts, rising / falling edge, coil, negated coil, **SET / RESET**
 - **Parallel OR branches** on rungs
-- **Timers / counters** — TON, TOF, RTO, CTU, CTD
+- **Timers / counters** — TON, TOF, RTO, TP, CTU, CTD, CTUD
 - **Siemens projects** — S7-1200/1500 addresses, tags, OB1/FC/DB, and transfer to **TIA Portal** and back over Openness ([details](./docs/TIA_PORTAL.md))
-- **Siemens S7 simulator** — runs an imported TIA Portal program inside the app: LAD, FBD, SCL, STL and GRAPH with live values, forcing, watch curves and saved states; a simulated plant with drives, sensors and carriers; start signals and a 2D visualization of the line that you or an AI client draw and edit; editors for its blocks; tells what it leaves out ([details](./docs/S7_SIMULATOR.md))
-- **Math / MOVE / Compare**
+- **Siemens S7 simulator** — runs an imported TIA Portal program inside the app: LAD, FBD, SCL, STL and GRAPH with live values, forcing, watch curves and saved states; a simulated plant with drives, sensors and carriers; start signals and a 2D visualization of the line that you or an AI client draw and edit; editors for its blocks; tells what it leaves out; a packing line to try it on is included ([details](./docs/S7_SIMULATOR.md))
+- **Math / MOVE / Compare / CONV** — words, INT, DINT and REAL
+- **Exercises** — ten tasks from start/stop to scaling a measurement; the simulator checks the program and says what is wrong and when
+- **Polish and English** window
 - **Real-time scan** — cycle **5–100 ms**, live power-flow highlight
 - **Modbus TCP slave** — coils, discrete, holding & input registers
 - **Symbol table** + Modbus map UI
@@ -87,7 +89,8 @@ UI (Svelte 5) ──invoke/events──▶ Tauri commands
                               Modbus TCP :5020
 ```
 
-- Full layout: **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)**
+- Map of the folders, where a new thing goes: **[docs/STRUCTURE.md](./docs/STRUCTURE.md)**
+- How the parts work together: **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)**
 - Project-centric IDE, `.plcproj` lifecycle: **[docs/PROJECT_CENTRIC_IDE.md](./docs/PROJECT_CENTRIC_IDE.md)**
 - Test/security/performance report: **[docs/QUALITY_REPORT.md](./docs/QUALITY_REPORT.md)**
 - Modbus map & diagnostics: **[docs/MODBUS.md](./docs/MODBUS.md)**
@@ -100,7 +103,7 @@ UI (Svelte 5) ──invoke/events──▶ Tauri commands
 Each IEC instruction lives in its own folder:
 
 ```
-src/features/ladder/elements/contact-no/
+src/shared/ladder/elements/contact-no/
   definition.ts   # factory, labels, help
   glyph.svelte    # pure SVG graphic
   index.ts
@@ -127,6 +130,7 @@ Toggle inputs in the **Process Image** panel while RUN is active.
 
 ```bash
 npm run build                 # frontend production build
+npm run structure             # file size, imports, paths in the documentation
 cd src-tauri && cargo test    # engine / compiler tests
 ```
 

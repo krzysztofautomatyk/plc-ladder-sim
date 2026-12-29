@@ -1,5 +1,5 @@
 /** The notice about the file that was saved last, or could not be saved. */
-import type { SavedFile } from "../lib/types";
+import type { SavedFile } from "../types";
 
 const SHOWN_MS = 15_000;
 

@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
-import type { S7Effects, S7Reading, S7Signal } from "../sim7/types";
+import type { S7Effects, S7Reading, S7Signal } from "../../shared/types/s7";
 import { boxOf, bytesOf, parseHmi, readSceneFile, sceneFile, symbolsOf } from "./hmi";
-import { byDevice, confirmation, dropped, fitting, judged, linked, matching, ofDriveSignal, rooms, spotsOf, stemOf, sureOf, unusual, zonesOf } from "./signals";
+import {
+  byDevice,
+  confirmation,
+  dropped,
+  fitting,
+  judged,
+  linked,
+  matching,
+  ofDriveSignal,
+  rooms,
+  spotsOf,
+  stemOf,
+  sureOf,
+  unusual,
+  zonesOf,
+} from "./signals";
 import type { Hmi, HmiItem } from "./types";
 
 const signal = (name: string, more: Partial<S7Signal> = {}): S7Signal => ({

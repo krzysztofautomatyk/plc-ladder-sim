@@ -4,10 +4,11 @@
    * Mapping types: Direct · Bit→Register · Register→Bit
    * Write protect: per-rule flag + global Strict / Silent Drop mode.
    */
+  import { t } from "../../shared/i18n/index.svelte";
   import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import type { MappingType, MemArea, ModbusMapEntry, ModbusTable } from "../../shared/lib/types";
-  import { uid } from "../../shared/lib/demoProgram";
+  import type { MappingType, MemArea, ModbusMapEntry, ModbusTable } from "../../shared/types";
+  import { uid } from "../../shared/samples/demoProgram";
   import { copyToClipboard } from "../../shared/lib/copyToClipboard";
   import { downloadText } from "../../shared/lib/downloadText";
   import { registerCsv, registerRows } from "./registerTable";
@@ -46,7 +47,7 @@
     }));
 
     const config = {
-      title: "Modbus TCP Translation Matrix Configuration",
+      title: t("Modbus TCP Translation Matrix Configuration"),
       protocol: "Modbus TCP",
       port: draft.port,
       identity_fallback: draft.identity,
@@ -59,12 +60,12 @@
     const ok = await copyToClipboard(JSON.stringify(config, null, 2));
     if (ok) {
       copySuccess = true;
-      plc.message = "Konfiguracja reguł Modbus skopiowana do schowka jako JSON!";
+      plc.message = t("Konfiguracja reguł Modbus skopiowana do schowka jako JSON!");
       setTimeout(() => {
         copySuccess = false;
       }, 2500);
     } else {
-      plc.message = "Nie udało się skopiować do schowka";
+      plc.message = t("Nie udało się skopiować do schowka");
     }
   }
 
@@ -130,23 +131,23 @@
   const AREAS: MemArea[] = ["discrete", "coil", "memory_bit", "holding", "memory_word", "input_reg"];
   const TABLES: ModbusTable[] = ["coil", "discrete", "holding", "input_reg"];
 
-  const tableLabel = (t: ModbusTable) => {
-    switch (t) {
+  const tableLabel = (type: ModbusTable) => {
+    switch (type) {
       case "coil":
-        return "0x Coils";
+        return t("0x Coils");
       case "discrete":
-        return "1x Discrete";
+        return t("1x Discrete");
       case "holding":
-        return "4x Holding";
+        return t("4x Holding");
       case "input_reg":
-        return "3x Input";
+        return t("3x Input");
     }
   };
 
-  const typeLabel = (t: MappingType) => {
-    switch (t) {
+  const typeLabel = (type: MappingType) => {
+    switch (type) {
       case "direct":
-        return "Direct";
+        return t("Direct");
       case "bit_to_register":
         return "Bit→Reg";
       case "register_to_bit":
@@ -172,11 +173,11 @@
   };
 
   function coverageHint(e: ModbusMapEntry): string {
-    const t = e.mapping_type ?? "direct";
-    if (t === "bit_to_register") {
+    const type = e.mapping_type ?? "direct";
+    if (type === "bit_to_register") {
       return `${areaLabel(e.plc_area)}${e.plc_start}…${e.plc_start + 15} → HR/IR ${e.modbus_start}`;
     }
-    if (t === "register_to_bit") {
+    if (type === "register_to_bit") {
       return `${areaLabel(e.plc_area)}${e.plc_start} → ${tableLabel(e.modbus_table)} ${e.modbus_start}…${e.modbus_start + 15}`;
     }
     const length = e.length ?? 1;
@@ -190,86 +191,82 @@
 <div class="lad-paper">
   <div class="tia-page-header">
     <div>
-      <h1>Modbus TCP — Translation Matrix</h1>
+      <h1>{t("Modbus TCP — Translation Matrix")}</h1>
       <p>
-        Enterprise mapping engine: Direct, Bit→Register, Register→Bit rules with per-address write
-        protection. SCADA writes require both the global allow flag and a non-protected rule.
+        {t("Enterprise mapping engine: Direct, Bit→Register, Register→Bit rules with per-address write protection. SCADA writes require both the global allow flag and a non-protected rule.")}
       </p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
       <button
         type="button"
         class="tia-btn tia-btn-primary"
-        title="Live register table of the current project's saved Modbus map"
-        onclick={() => plc.setView("regmap")}>Mapa rejestrów</button
+        title={t("Live register table of the current project's saved Modbus map")}
+        onclick={() => plc.setView("regmap")}>{t("Mapa rejestrów")}</button
       >
     </div>
   </div>
 
   <div style="padding:12px;display:grid;gap:12px;max-width:1200px">
     <section
-      style="border:1px solid var(--tia-border);background:#f8fafb;padding:12px;border-radius:2px"
+      style="border:1px solid var(--tia-border);background:var(--bg-card);padding:12px;border-radius:8px"
     >
-      <h3 style="margin:0 0 10px;font-size:13px;color:var(--tia-blue-dark)">Connection</h3>
+      <h3 style="margin:0 0 10px;font-size:13px;color:var(--accent-text)">{t("Connection")}</h3>
       <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
         <label>
-          Port
+          {t("Port")}
           <NumberInput
             min={1}
             max={65535}
-            label="Port"
+            label={t("Port")}
             style="width:90px;margin-left:6px"
             value={draft.port}
             oninput={(n) => (draft.port = n)}
           />
         </label>
-        <button type="button" class="tia-btn" onclick={applyPort}>Apply port</button>
+        <button type="button" class="tia-btn" onclick={applyPort}>{t("Apply port")}</button>
         <div class="tia-sep" style="width:1px;height:24px;background:var(--tia-border)"></div>
-        <label title="Modbus is read-only until this is enabled explicitly.">
+        <label title={t("Modbus is read-only until this is enabled explicitly.")}>
           <input
             type="checkbox"
             checked={plc.modbus.write_enabled}
             onchange={(e) => plc.setModbusWriteEnabled(e.currentTarget.checked)}
           />
-          Allow SCADA writes
+          {t("Allow SCADA writes")}
         </label>
-        <label title="When a rule is write-protected: Strict returns exception 0x02; Silent Drop ACKs without mutating PLC.">
-          Write-protect mode
+        <label title={t("When a rule is write-protected: Strict returns exception 0x02; Silent Drop ACKs without mutating PLC.")}>
+          {t("Write-protect mode")}
           <select
             bind:value={draft.writeMode}
             style="margin-left:6px"
-            title="Applies when is_write_protected is true"
+            title={t("Applies when is_write_protected is true")}
           >
-            <option value="strict">Strict (exception)</option>
-            <option value="silent_drop">Silent drop</option>
+            <option value="strict">{t("Strict (exception)")}</option>
+            <option value="silent_drop">{t("Silent drop")}</option>
           </select>
         </label>
         {#if plc.modbus.running}
-          <span class="tia-badge modbus-on">LISTENING :{plc.modbus.port}</span>
+          <span class="tia-badge modbus-on">{t("LISTENING :{0}", plc.modbus.port)}</span>
           <button type="button" class="tia-btn tia-btn-stop" onclick={() => plc.stopModbus()}
-            >Disable Modbus</button
+            >{t("Disable Modbus")}</button
           >
         {:else}
-          <span class="tia-badge modbus-off">STOPPED</span>
+          <span class="tia-badge modbus-off">{t("STOPPED")}</span>
           <button type="button" class="tia-btn tia-btn-run" onclick={() => plc.startModbus()}
-            >Enable Modbus</button
+            >{t("Enable Modbus")}</button
           >
         {/if}
       </div>
       {#if plc.modbus.last_error}
         <p style="color:var(--tia-fault);margin:8px 0 0;font-size:12px">
-          Error: {plc.modbus.last_error}
+          {t("Error: {0}", plc.modbus.last_error)}
         </p>
       {/if}
       <p style="margin:10px 0 0;font-size:11px;color:var(--tia-muted)">
-        Bind: {plc.modbus.bind || "127.0.0.1"} · local SCADA only by default · writes
-        {plc.modbus.write_enabled ? "enabled" : "read-only"} · M/MR only via explicit rules (never
-        identity fallback) · Unit ID any.
+        {t("Bind: {0} · local SCADA only by default · writes {1} · M/MR only via explicit rules (never identity fallback) · Unit ID any.", plc.modbus.bind || "127.0.0.1", plc.modbus.write_enabled ? t("enabled") : t("read-only"))}
       </p>
       {#if draft.writeMode === "silent_drop"}
         <p style="margin:8px 0 0;font-size:11px;color:var(--tia-fault)">
-          Warning: Silent drop ACKs protected writes without changing PLC memory — SCADA may show
-          success while the process image is unchanged.
+          {t("Warning: Silent drop ACKs protected writes without changing PLC memory — SCADA may show success while the process image is unchanged.")}
         </p>
       {/if}
     </section>
@@ -277,43 +274,42 @@
     <section>
       <div class="tia-page-header" style="border:1px solid var(--tia-border);border-bottom:none">
         <div>
-          <h1 style="font-size:13px">Address map (translation matrix)</h1>
+          <h1 style="font-size:13px">{t("Address map (translation matrix)")}</h1>
           <p>
-            Enabled rows are compiled into an O(1) index. Overlapping Modbus addresses are rejected
-            on save.
+            {t("Enabled rows are compiled into an O(1) index. Overlapping Modbus addresses are rejected on save.")}
           </p>
         </div>
         <div class="tia-actions">
           <label style="font-size:12px;display:flex;align-items:center;gap:6px">
             <input type="checkbox" bind:checked={draft.identity} />
-            Identity fallback (unmapped → same index; never M/MR)
+            {t("Identity fallback (unmapped → same index; never M/MR)")}
           </label>
           <button
             type="button"
             class="tia-btn"
-            title="Kopiuj całą konfigurację reguł do JSON"
+            title={t("Kopiuj całą konfigurację reguł do JSON")}
             onclick={handleCopyMatrixConfig}
           >
-            {copySuccess ? "✓ Skopiowano JSON!" : "📋 Kopiuj konfigurację (JSON)"}
+            {copySuccess ? t("✓ Skopiowano JSON!") : t("📋 Kopiuj konfigurację (JSON)")}
           </button>
           <button
             type="button"
             class="tia-btn"
-            title="Tabela rejestrów zapisanej mapy, dla SCADA lub Excela"
+            title={t("Tabela rejestrów zapisanej mapy, dla SCADA lub Excela")}
             onclick={() =>
               downloadText("mapa-modbus.csv", registerCsv(registerRows(plc.modbusMap, plc.symbols)))}
-            >⬇ CSV</button
+            >{t("⬇ CSV")}</button
           >
-          <button type="button" class="tia-btn" onclick={addEntry}>+ Rule</button>
-          <button type="button" class="tia-btn tia-btn-primary" onclick={saveMap}>Save map</button>
+          <button type="button" class="tia-btn" onclick={addEntry}>{t("+ Rule")}</button>
+          <button type="button" class="tia-btn tia-btn-primary" onclick={saveMap}>{t("Save map")}</button>
         </div>
       </div>
 
       {#if saveError}
         <p
-          style="margin:0;padding:8px 12px;background:#fdecea;color:var(--tia-fault);font-size:12px;border:1px solid var(--tia-border);border-top:none"
+          style="margin:0;padding:8px 12px;background:var(--red-soft);color:var(--tia-fault);font-size:12px;border:1px solid var(--tia-border);border-top:none"
         >
-          Validation: {saveError}
+          {t("Validation: {0}", saveError)}
         </p>
       {/if}
 
@@ -322,7 +318,7 @@
           role="status"
           style="margin:0;padding:8px 12px;background:var(--amber-soft);font-size:12px;border:1px solid var(--tia-border);border-top:none"
         >
-          Unsaved changes: Modbus keeps using the saved map until you press Save map.
+          {t("Unsaved changes: Modbus keeps using the saved map until you press Save map.")}
         </p>
       {/if}
 
@@ -330,17 +326,17 @@
         <table class="tia-table">
           <thead>
             <tr>
-              <th style="width:40px">On</th>
-              <th>Type</th>
-              <th>PLC area</th>
-              <th>PLC start</th>
-              <th title="Bit offset inside PLC word (RegisterToBit)">Bit off</th>
-              <th>Modbus table</th>
-              <th>MB start</th>
-              <th title="Modbus span (Direct multi-point length)">Len</th>
-              <th title="Block Modbus writes to this rule">WProt</th>
-              <th>Symbol</th>
-              <th>Description</th>
+              <th style="width:40px">{t("On")}</th>
+              <th>{t("Type")}</th>
+              <th>{t("PLC area")}</th>
+              <th>{t("PLC start")}</th>
+              <th title={t("Bit offset inside PLC word (RegisterToBit)")}>{t("Bit off")}</th>
+              <th>{t("Modbus table")}</th>
+              <th>{t("MB start")}</th>
+              <th title={t("Modbus span (Direct multi-point length)")}>{t("Len")}</th>
+              <th title={t("Block Modbus writes to this rule")}>{t("WProt")}</th>
+              <th>{t("Symbol")}</th>
+              <th>{t("Description")}</th>
               <th style="width:50px"></th>
             </tr>
           </thead>
@@ -376,7 +372,7 @@
                 <td>
                   <NumberInput
                     max={most.plcStart}
-                    label="PLC start"
+                    label={t("PLC start")}
                     style="width:72px"
                     value={e.plc_start}
                     oninput={(n) => (e.plc_start = n)}
@@ -386,12 +382,12 @@
                   <!-- A rule exports all 16 bits, so 0 is the only offset that saves. -->
                   <NumberInput
                     max={0}
-                    label="Bit offset"
+                    label={t("Bit offset")}
                     style="width:52px"
                     value={e.plc_bit_offset}
                     oninput={(n) => (e.plc_bit_offset = n)}
                     disabled={type !== "register_to_bit" || !e.plc_bit_offset}
-                    title="Always 0: Register→Bit exports all 16 bits"
+                    title={t("Always 0: Register→Bit exports all 16 bits")}
                   />
                 </td>
                 <td>
@@ -399,15 +395,15 @@
                     value={e.modbus_table}
                     onchange={(ev) => (e.modbus_table = ev.currentTarget.value as ModbusTable)}
                   >
-                    {#each TABLES as t (t)}
-                      <option value={t} disabled={!tableFits(e, t)}>{tableLabel(t)}</option>
+                    {#each TABLES as type (type)}
+                      <option value={type} disabled={!tableFits(e, type)}>{tableLabel(type)}</option>
                     {/each}
                   </select>
                 </td>
                 <td>
                   <NumberInput
                     max={most.modbusStart}
-                    label="Modbus start"
+                    label={t("Modbus start")}
                     style="width:72px"
                     value={e.modbus_start}
                     oninput={(n) => (e.modbus_start = n)}
@@ -417,18 +413,18 @@
                   <NumberInput
                     min={1}
                     max={type === "direct" ? most.length : 16}
-                    label="Length"
+                    label={t("Length")}
                     style="width:52px"
                     value={e.length}
                     oninput={(n) => (e.length = n)}
                     disabled={type !== "direct"}
-                    title="Direct multi-point span; fixed for Bit→Reg / Reg→Bit"
+                    title={t("Direct multi-point span; fixed for Bit→Reg / Reg→Bit")}
                   />
                 </td>
                 <td style="text-align:center">
                   <input type="checkbox" bind:checked={e.is_write_protected} />
                 </td>
-                <td><input bind:value={e.symbol_name} placeholder="optional" style="min-width:80px" /></td>
+                <td><input bind:value={e.symbol_name} placeholder={t("optional")} style="min-width:80px" /></td>
                 <td><input bind:value={e.comment} style="min-width:120px" /></td>
                 <td>
                   <button type="button" class="tia-btn" onclick={() => removeEntry(e.id)}>×</button>
@@ -438,7 +434,7 @@
                 <td colspan="12" style="font-size:10px;color:var(--tia-muted);padding:2px 8px 8px">
                   {coverageHint(e)}
                   {#if e.is_write_protected}
-                    · write-protected ({draft.writeMode === "silent_drop" ? "silent drop" : "strict"})
+                    {t("· write-protected ({0})", draft.writeMode === "silent_drop" ? t("silent drop") : t("strict"))}
                   {/if}
                 </td>
               </tr>

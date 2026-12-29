@@ -1,8 +1,8 @@
 /** What a client does to the project and the simulation has to show in the window. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const calls = vi.hoisted(() => ({ index: vi.fn(), item: vi.fn(), status: vi.fn() }));
-vi.mock("../../shared/lib/api", async (original) => {
-  const real = await original<typeof import("../../shared/lib/api")>();
+vi.mock("../../shared/ipc/api", async (original) => {
+  const real = await original<typeof import("../../shared/ipc/api")>();
   const none = async () => ({ ok: true, data: [] });
   return {
     ...real,
@@ -18,7 +18,7 @@ vi.mock("../../shared/lib/api", async (original) => {
   };
 });
 import { mirror } from "../mirror/mirror.svelte";
-import type { MirrorIndex } from "../mirror/types";
+import type { MirrorIndex } from "../../shared/types/mirror";
 import { s7 } from "../sim7/s7.svelte";
 import { followClient } from "./follow";
 

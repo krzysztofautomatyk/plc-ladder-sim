@@ -85,7 +85,11 @@ try {
   });
 
   await page.goto(BASE, { waitUntil: "load" });
-  await page.evaluate(() => localStorage.clear());
+  // "source" shows the texts of the code, so the checks do not depend on the language of the computer.
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem("plc-sim-language", "source");
+  });
   await page.reload({ waitUntil: "load" });
   await page.locator(".fav-item").first().waitFor();
 
@@ -514,6 +518,34 @@ try {
     () => JSON.parse(localStorage.getItem("plc-sim-workspace") ?? "{}").theme,
   );
   check(savedTheme === "system", "selected theme is persisted in the workspace");
+
+  // ── Menu bar and small windows ───────────────────────────────────────────
+  const menuButton = (label) => page.locator(".app-menu-btn", { hasText: new RegExp(`^${label}$`) });
+  const drop = page.locator(".app-menu-drop");
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({ width, height: 700 });
+    for (const label of ["File", "Edit", "View", "Project", "Tools", "Communication", "Help"]) {
+      await menuButton(label).click();
+      const [button, menu] = [await menuButton(label).boundingBox(), await drop.boundingBox()];
+      check(Math.abs(menu.x - button.x) <= 1, `${label} opens under its button at ${width} px`);
+      check(menu.y >= button.y + button.height && menu.y + menu.height <= 700, `${label} fits into the window at ${width} px`);
+      await page.keyboard.press("Escape");
+      await drop.waitFor({ state: "detached" });
+    }
+    const overlap = await page.evaluate(() => {
+      const boxes = [...document.querySelectorAll(".statusbar .status-item")].filter((e) => e.offsetWidth).map((e) => e.getBoundingClientRect());
+      const bar = document.querySelector(".app-toolbar");
+      return boxes.some((b, i) => i && b.left < boxes[i - 1].right - 1) || boxes.at(-1).right > innerWidth || bar.scrollWidth > bar.clientWidth;
+    });
+    check(!overlap, `status bar and toolbar fit at ${width} px`);
+  }
+  await menuButton("File").click();
+  await menuButton("Tools").hover();
+  check((await drop.getAttribute("aria-label")) === "Tools", "pointing at another menu opens it");
+  await page.keyboard.press("ArrowRight");
+  check((await drop.getAttribute("aria-label")) === "Communication", "the right arrow goes to the next menu");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   // ── Result ───────────────────────────────────────────────────────────────
   if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);

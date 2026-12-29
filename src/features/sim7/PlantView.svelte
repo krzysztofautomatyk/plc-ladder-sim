@@ -1,7 +1,8 @@
 <script lang="ts">
   /** The plant around the simulated CPU: tracks with their carriers, drives and what is linked. */
+  import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
-  import { api } from "../../shared/lib/api";
+  import { api } from "../../shared/ipc/api";
   import { plc } from "../../shared/stores/plc.svelte";
   import { noteImport, unusable } from "../hmi/sceneFiles";
   import { count, DRIVE_STATES, parsePlan, problemText } from "./plant";
@@ -17,8 +18,8 @@
   $effect(() => s7.watchPlant());
 
   const wanted = $derived(search.trim().toLowerCase());
-  const tracks = $derived((plan?.tracks ?? []).map((t, i) => ({ t, i })).filter(({ t }) => !wanted || t.name.toLowerCase().includes(wanted)));
-  const longest = $derived(Math.max(1, ...(plan?.tracks ?? []).map((t) => t.length)));
+  const tracks = $derived((plan?.tracks ?? []).map((track, i) => ({ track, i })).filter(({ track }) => !wanted || track.name.toLowerCase().includes(wanted)));
+  const longest = $derived(Math.max(1, ...(plan?.tracks ?? []).map((track) => track.length)));
   const loads = $derived.by(() => {
     const all = new Map<number, { i: number; at: number }[]>();
     (picture?.carriers ?? []).forEach((c, i) => c && all.set(c[0], [...(all.get(c[0]) ?? []), { i, at: c[1] }]));
@@ -46,7 +47,7 @@
   }
   async function save() {
     const res = await api.saveTextFile(`${plan?.name ?? "instalacja"}.json`, JSON.stringify(plan, null, 2));
-    if (!res.ok) plc.message = `Nie zapisano: ${res.error}`;
+    if (!res.ok) plc.message = t("Nie zapisano: {0}", res.error);
   }
   /** A click on a track takes the chosen carrier there. */
   function place(e: MouseEvent & { currentTarget: SVGSVGElement }, track: number, length: number) {
@@ -60,61 +61,61 @@
 
 <div class="tia-page-header">
   <div>
-    <h1>Instalacja</h1>
-    <p>Napędy, czujniki i wózki, które odpowiadają programowi. {#if plan}<b>{plan.name}</b>: {count(plan)}.{/if}</p>
+    <h1>{t("Instalacja")}</h1>
+    <p>{t("Napędy, czujniki i wózki, które odpowiadają programowi.")} {#if plan}<b>{plan.name}</b>: {count(plan)}.{/if}</p>
   </div>
   <div class="tia-actions">
-    <label class="tia-btn"><Icon name="folder-open" size={13} /> Wczytaj opis…<input type="file" accept=".json" onchange={read} /></label>
+    <label class="tia-btn"><Icon name="folder-open" size={13} /> {t("Wczytaj opis…")}<input type="file" accept=".json" onchange={read} /></label>
     {#if plan}
-      {#if s7.on && plan.start?.length}<button type="button" class="tia-btn tia-btn-primary" disabled={s7.status?.state === "fault"} onclick={() => void s7.launch()}><Icon name="play" size={13} /> Rozruch linii</button>{/if}
-      <button type="button" class="tia-btn" onclick={() => (editing = JSON.stringify(plan, null, 2))}><Icon name="edit" size={13} /> Edytuj opis</button>
-      <button type="button" class="tia-btn" onclick={save}><Icon name="download" size={13} /> Zapisz do pliku…</button>
-      <button type="button" class="tia-btn" onclick={() => void s7.setPlan(null)}>Usuń</button>
+      {#if s7.on && plan.start?.length}<button type="button" class="tia-btn tia-btn-primary" disabled={s7.status?.state === "fault"} onclick={() => void s7.launch()}><Icon name="play" size={13} /> {t("Rozruch linii")}</button>{/if}
+      <button type="button" class="tia-btn" onclick={() => (editing = JSON.stringify(plan, null, 2))}><Icon name="edit" size={13} /> {t("Edytuj opis")}</button>
+      <button type="button" class="tia-btn" onclick={save}><Icon name="download" size={13} /> {t("Zapisz do pliku…")}</button>
+      <button type="button" class="tia-btn" onclick={() => void s7.setPlan(null)}>{t("Usuń")}</button>
     {:else}
-      <button type="button" class="tia-btn" onclick={() => (editing = JSON.stringify({ name: "Instalacja", spacing: 1, links: [], drives: [], pulses: [], tracks: [], carriers: [] }, null, 2))}><Icon name="plus" size={13} /> Nowy opis</button>
+      <button type="button" class="tia-btn" onclick={() => (editing = JSON.stringify({ name: "Instalacja", spacing: 1, links: [], drives: [], pulses: [], tracks: [], carriers: [] }, null, 2))}><Icon name="plus" size={13} /> {t("Nowy opis")}</button>
     {/if}
   </div>
 </div>
 
-<p class="none"><b>Model, nie dowód bezpieczeństwa.</b> Zachowanie obwodu safety jest tu opisane, a nie sprawdzone na sterowniku.</p>
+<p class="none"><b>{t("Model, nie dowód bezpieczeństwa.")}</b> {t("Zachowanie obwodu safety jest tu opisane, a nie sprawdzone na sterowniku.")}</p>
 {#if wrong}<p class="wrong" role="alert">{wrong}</p>{/if}
 {#if editing !== null}
   <section>
-    <textarea aria-label="Opis instalacji" spellcheck="false" bind:value={editing}></textarea>
+    <textarea aria-label={t("Opis instalacji")} spellcheck="false" bind:value={editing}></textarea>
     <p>
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => void take(editing ?? "")}>Zastosuj</button>
-      <button type="button" class="tia-btn" onclick={() => ((editing = null), (wrong = ""))}>Anuluj</button>
+      <button type="button" class="tia-btn tia-btn-primary" onclick={() => void take(editing ?? "")}>{t("Zastosuj")}</button>
+      <button type="button" class="tia-btn" onclick={() => ((editing = null), (wrong = ""))}>{t("Anuluj")}</button>
     </p>
   </section>
 {:else if !plan}
-  <p class="none">Ten projekt nie ma jeszcze opisu instalacji. Bez niego wejścia mają tylko wartości, które wpiszesz.</p>
+  <p class="none">{t("Ten projekt nie ma jeszcze opisu instalacji. Bez niego wejścia mają tylko wartości, które wpiszesz.")}</p>
 {:else}
-  {#if !s7.on}<p class="none">Kliknij „Symuluj program” na pasku powyżej, aby instalacja ruszyła.</p>{/if}
+  {#if !s7.on}<p class="none">{t("Kliknij „Symuluj program” na pasku powyżej, aby instalacja ruszyła.")}</p>{/if}
   {#if s7.problems.length}
     <details class="wrong">
-      <summary>{s7.problems.length} elementów opisu nie pasuje do programu i nie działa</summary>
+      <summary>{t("{0} elementów opisu nie pasuje do programu i nie działa", s7.problems.length)}</summary>
       <ul>{#each s7.problems as p, i (i)}<li><code>{p.place}</code>: {problemText(p)}: <code>{p.text}</code></li>{/each}</ul>
     </details>
   {/if}
   {#if plan.drives?.length}
     <section>
-      <h2>Napędy</h2>
+      <h2>{t("Napędy")}</h2>
       <table class="tia-table">
-        <thead><tr><th>Napęd</th><th>Stan</th><th>Prędkość</th><th>Zadana</th><th>Tor</th><th>STW1</th><th>ZSW1</th><th></th></tr></thead>
+        <thead><tr><th>{t("Napęd")}</th><th>{t("Stan")}</th><th>{t("Prędkość")}</th><th>{t("Zadana")}</th><th>{t("Tor")}</th><th>{t("STW1")}</th><th>{t("ZSW1")}</th><th></th></tr></thead>
         <tbody>
           {#each plan.drives as d, i (d.name)}
             {@const m = picture?.drives[i]}
             <tr class:run={m?.state === "running"} class:bad={m?.state === "fault"}>
               <td><b>{d.name}</b></td>
-              <td>{m ? DRIVE_STATES[m.state] : "—"}</td>
+              <td>{m ? DRIVE_STATES()[m.state] : "—"}</td>
               <td>
-                {#if m}<span class="speed"><i style:width="{Math.min(100, (Math.abs(m.speed) / (d.highest ?? 1500)) * 100)}%"></i></span> {Math.round(m.speed)} obr./min{/if}
+                {#if m}<span class="speed"><i style:width="{Math.min(100, (Math.abs(m.speed) / (d.highest ?? 1500)) * 100)}%"></i></span> {t("{0} obr./min", Math.round(m.speed))}{/if}
               </td>
               <td>{m ? Math.round(m.setpoint) : ""}</td>
               <td>{m ? `${m.metres.toFixed(2)} m/s` : ""}</td>
               <td><code>{m ? m.control.toString(16).toUpperCase().padStart(4, "0") : ""}</code></td>
               <td><code>{m ? m.status.toString(16).toUpperCase().padStart(4, "0") : ""}</code></td>
-              <td>{#if m}<button type="button" class="tia-btn" onclick={() => void s7.trip(i, m.state !== "fault")}>{m.state === "fault" ? "Usuń przyczynę" : "Wywołaj usterkę"}</button>{/if}</td>
+              <td>{#if m}<button type="button" class="tia-btn" onclick={() => void s7.trip(i, m.state !== "fault")}>{m.state === "fault" ? t("Usuń przyczynę") : t("Wywołaj usterkę")}</button>{/if}</td>
             </tr>
           {/each}
         </tbody>
@@ -123,22 +124,22 @@
   {/if}
   {#if plan.tracks?.length}
     <section>
-      <h2>Tory <input type="search" placeholder="Filtruj tory…" aria-label="Filtruj tory" bind:value={search} /></h2>
-      {#if moving !== null}<p class="none">Kliknij miejsce na torze, na które ma trafić wózek {plan.carriers?.[moving]?.name}.</p>{/if}
-      {#each tracks as { t, i } (t.name)}
+      <h2>{t("Tory")} <input type="search" placeholder={t("Filtruj tory…")} aria-label={t("Filtruj tory")} bind:value={search} /></h2>
+      {#if moving !== null}<p class="none">{t("Kliknij miejsce na torze, na które ma trafić wózek {0}.", plan.carriers?.[moving]?.name)}</p>{/if}
+      {#each tracks as { track, i } (track.name)}
         <div class="track">
-          <span title={t.drive}>{t.name}</span>
+          <span title={track.drive}>{track.name}</span>
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-          <svg viewBox="0 0 {WIDTH} 30" role="img" aria-label="Tor {t.name}" onclick={(e) => place(e, i, t.length)}>
-            <path class="rail" d="M8 20H{x(t.length)}" />
-            {#each t.sensors ?? [] as s, n (n)}<rect class="sensor" x={x(s.from)} y="22" width={Math.max(3, x(s.until) - x(s.from))} height="5"><title>{s.to}</title></rect>{/each}
-            {#each t.stops ?? [] as s, n (n)}<path class="stop" class:open={picture?.stops[i]?.[n]} d="M{x(s.at)} 8V20"><title>{s.open}</title></path>{/each}
+          <svg viewBox="0 0 {WIDTH} 30" role="img" aria-label={t("Tor {0}", track.name)} onclick={(e) => place(e, i, track.length)}>
+            <path class="rail" d="M8 20H{x(track.length)}" />
+            {#each track.sensors ?? [] as s, n (n)}<rect class="sensor" x={x(s.from)} y="22" width={Math.max(3, x(s.until) - x(s.from))} height="5"><title>{s.to}</title></rect>{/each}
+            {#each track.stops ?? [] as s, n (n)}<path class="stop" class:open={picture?.stops[i]?.[n]} d="M{x(s.at)} 8V20"><title>{s.open}</title></path>{/each}
             {#each loads.get(i) ?? [] as c (c.i)}
               <!-- svelte-ignore a11y_click_events_have_key_events -->
-              <circle class="carrier" class:second={kinds.indexOf(plan.carriers?.[c.i]?.kind ?? "") > 0} class:chosen={moving === c.i} cx={x(c.at)} cy="15" r="6" role="button" tabindex="-1" onclick={(e) => (e.stopPropagation(), (moving = moving === c.i ? null : c.i))}><title>{plan.carriers?.[c.i]?.name} {plan.carriers?.[c.i]?.kind ?? ""}: {c.at.toFixed(1)} m; kliknij, aby przestawić</title></circle>
+              <circle class="carrier" class:second={kinds.indexOf(plan.carriers?.[c.i]?.kind ?? "") > 0} class:chosen={moving === c.i} cx={x(c.at)} cy="15" r="6" role="button" tabindex="-1" onclick={(e) => (e.stopPropagation(), (moving = moving === c.i ? null : c.i))}><title>{plan.carriers?.[c.i]?.name} {t("{0}: {1} m; kliknij, aby przestawić", plan.carriers?.[c.i]?.kind ?? "", c.at.toFixed(1))}</title></circle>
             {/each}
           </svg>
-          <small>{(t.exits ?? []).map((e) => e.to).join(", ")}</small>
+          <small>{(track.exits ?? []).map((e) => e.to).join(", ")}</small>
         </div>
       {/each}
     </section>

@@ -1,0 +1,160 @@
+//! Random programs never panic and survive the export.
+
+use super::*;
+
+// --- Deterministic property/fuzz sweep ---------------------------------
+// The compiler must NEVER panic on any well-typed AST and every successful
+// compile must produce a 64-hex hash and survive a bytecode round-trip.
+
+fn lcg(state: &mut u64) -> u64 {
+    *state = state
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
+    *state
+}
+
+fn rand_addr(r: &mut u64) -> Address {
+    let area = match lcg(r) % 6 {
+        0 => MemArea::Coil,
+        1 => MemArea::Discrete,
+        2 => MemArea::Holding,
+        3 => MemArea::InputReg,
+        4 => MemArea::MemoryBit,
+        _ => MemArea::MemoryWord,
+    };
+    let index = (lcg(r) % 5000) as u16; // deliberately includes out-of-range
+    let bit = if lcg(r).is_multiple_of(2) {
+        Some((lcg(r) % 16) as u8)
+    } else {
+        None
+    };
+    Address {
+        area,
+        index,
+        bit,
+        high: None,
+    }
+}
+
+/// Operand of MOVE, MATH or CMP, where a bit number is a compile error.
+fn rand_word_addr(r: &mut u64) -> Address {
+    Address {
+        bit: None,
+        ..rand_addr(r)
+    }
+}
+
+fn maybe_addr(r: &mut u64) -> Option<Address> {
+    if lcg(r).is_multiple_of(2) {
+        Some(rand_addr(r))
+    } else {
+        None
+    }
+}
+
+/// `number`, or the next one that no element of the program has taken.
+fn free_number(used: &mut BTreeSet<u16>, mut number: u16) -> u16 {
+    while !used.insert(number) {
+        number = number.wrapping_add(1);
+    }
+    number
+}
+
+/// `timers` and `counters` hold the instance numbers of the program.
+fn rand_element(
+    r: &mut u64,
+    timers: &mut BTreeSet<u16>,
+    counters: &mut BTreeSet<u16>,
+) -> LadderElement {
+    let id = format!("e{}", lcg(r) % 100_000);
+    match lcg(r) % 13 {
+        0 => LadderElement::ContactNo {
+            id,
+            address: rand_addr(r),
+        },
+        1 => LadderElement::ContactNc {
+            id,
+            address: rand_addr(r),
+        },
+        2 => LadderElement::ContactRising {
+            id,
+            address: rand_addr(r),
+        },
+        3 => LadderElement::ContactFalling {
+            id,
+            address: rand_addr(r),
+        },
+        4 => LadderElement::Coil {
+            id,
+            address: rand_addr(r),
+        },
+        5 => LadderElement::CoilSet {
+            id,
+            address: rand_addr(r),
+        },
+        6 => LadderElement::Ton {
+            id,
+            preset_ms: (lcg(r) % 5000) as u32,
+            timer_index: free_number(timers, (lcg(r) % 60) as u16),
+            done_address: maybe_addr(r),
+        },
+        7 => LadderElement::Ctu {
+            id,
+            preset: (lcg(r) % 100) as u16,
+            counter_index: free_number(counters, (lcg(r) % 60) as u16),
+            done_address: maybe_addr(r),
+            reset_address: maybe_addr(r),
+        },
+        8 => LadderElement::Math {
+            id,
+            op: match lcg(r) % 4 {
+                0 => MathOp::Add,
+                1 => MathOp::Sub,
+                2 => MathOp::Mul,
+                _ => MathOp::Div,
+            },
+            a: rand_word_addr(r),
+            b: rand_word_addr(r),
+            dest: rand_word_addr(r),
+            data_type: NumType::Word,
+        },
+        9 => LadderElement::Move {
+            id,
+            source: rand_word_addr(r),
+            dest: rand_word_addr(r),
+            data_type: NumType::Word,
+        },
+        10 => LadderElement::Compare {
+            id,
+            op: CmpOp::Ge,
+            a: rand_word_addr(r),
+            b: rand_word_addr(r),
+            data_type: NumType::Word,
+        },
+        11 => LadderElement::Wire { id },
+        _ => LadderElement::CoilReset {
+            id,
+            address: rand_addr(r),
+        },
+    }
+}
+
+#[test]
+fn fuzz_random_programs_never_panic_and_roundtrip() {
+    let mut r: u64 = 0x9E3779B97F4A7C15;
+    for i in 0..500 {
+        let n = 1 + (lcg(&mut r) % 6) as usize;
+        let (mut timers, mut counters) = (BTreeSet::new(), BTreeSet::new());
+        let elements: Vec<LadderElement> = (0..n)
+            .map(|_| rand_element(&mut r, &mut timers, &mut counters))
+            .collect();
+        // The generator builds only valid programs, so a rejected one is
+        // a bug and must not be skipped. Rejections have their own tests.
+        let c =
+            compile(single_rung(elements)).unwrap_or_else(|e| panic!("program {i} rejected: {e}"));
+        assert_eq!(c.hash.len(), 64);
+        let bytes = export_bytecode(&c).unwrap();
+        let c2 = import_bytecode(&bytes).unwrap();
+        assert_eq!(c.instructions, c2.instructions);
+    }
+}

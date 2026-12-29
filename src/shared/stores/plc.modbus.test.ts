@@ -3,7 +3,7 @@
  * the Modbus server — neither directly nor later (timer, un-awaited promise).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LadderProgram, ModbusMapSnapshot, ModbusStatus, PlcSymbol } from "../lib/types";
+import type { LadderProgram, ModbusMapSnapshot, ModbusStatus, PlcSymbol } from "../types";
 
 const backend = vi.hoisted(() => {
   const state = {
@@ -24,7 +24,12 @@ const backend = vi.hoisted(() => {
   return { state, reset };
 });
 
-vi.mock("../lib/api", () => {
+// The events of the backend come from the same stand-in.
+vi.mock("../ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../ipc/api")),
+}));
+vi.mock("../ipc/api", () => {
   const { state } = backend;
   const ok = <T>(data: T) => ({ ok: true, data });
   const unused = () => vi.fn(async () => ({ ok: false, error: "not mocked" }));
@@ -74,7 +79,7 @@ vi.mock("../lib/api", () => {
 /** A fresh store together with the mocks it was built against. */
 async function freshStore() {
   const { plc } = await import("./plc.svelte");
-  const { api } = await import("../lib/api");
+  const { api } = await import("../ipc/api");
   // Only after the imports: module loading must run on real timers.
   vi.useFakeTimers();
   return { plc, api: vi.mocked(api) };

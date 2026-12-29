@@ -1,0 +1,45 @@
+/** The application itself and the answer of every command. */
+
+export type ThemeMode = "system" | "light" | "dark";
+
+export interface CommandResult<T> {
+  ok: boolean;
+  data?: T | null;
+  error?: string | null;
+}
+
+export interface AppInfo {
+  version: string;
+  tauri_version: string;
+  webview_version: string | null;
+  os: string;
+  arch: string;
+  debug: boolean;
+  data_folder: string | null;
+}
+
+export type ProjectLink = "repository" | "releases" | "documentation" | "issues" | "security";
+
+export type AppView =
+  | "ladder"
+  | "tags"
+  | "modbus"
+  | "regmap"
+  | "mcp"
+  | "tia"
+  | "db"
+  | "mirror"
+  | "math"
+  | "audit"
+  | "watch"
+  | "logs"
+  | "diagnostics"
+  | "memory"
+  | "alloc";
+
+/** A newer release, as Rust reports it. */
+export interface UpdateInfo {
+  version: string;
+  current_version: string;
+  notes: string;
+}

@@ -1,9 +1,10 @@
 <script lang="ts">
   /** A new project of TIA Portal with the program that is open here. */
+  import { t } from "../../shared/i18n/index.svelte";
   import { untrack } from "svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import { tia } from "../../shared/stores/tia.svelte";
+  import { tia } from "./tia.svelte";
 
   const FAMILIES = [
     {
@@ -42,21 +43,20 @@
 
 {#if !tia.result}
   <form class="card" onsubmit={create}>
-    <h2>Nowy projekt w TIA Portal</h2>
+    <h2>{t("Nowy projekt w TIA Portal")}</h2>
     <p class="what">
       <Icon name="layers" size={16} />
       <span>
-        Trafi do niego program <strong>{plc.projectName}</strong>: bloki {plc.programs.length}, sieci {networks},
-        tagi {plc.symbols.length}.
+        {t("Trafi do niego program")} <strong>{plc.projectName}</strong>{t(": bloki {0}, sieci {1}, tagi {2}.", plc.programs.length, networks, plc.symbols.length)}
       </span>
     </p>
     {#if networks === 0}
-      <p class="notice">Ten program jest jeszcze pusty. Możesz utworzyć projekt i dosłać program później.</p>
+      <p class="notice">{t("Ten program jest jeszcze pusty. Możesz utworzyć projekt i dosłać program później.")}</p>
     {/if}
     <div class="grid">
-      <label>Nazwa projektu <input bind:value={name} maxlength="80" required /></label>
+      <label>{t("Nazwa projektu")} <input bind:value={name} maxlength="80" required /></label>
       <label>
-        Sterownik
+        {t("Sterownik")}
         <select bind:value={order}>
           {#each FAMILIES as family (family.name)}
             <optgroup label={family.name}>
@@ -65,10 +65,10 @@
           {/each}
         </select>
       </label>
-      <label class="wide">Folder <input bind:value={tia.folder} required spellcheck="false" /></label>
+      <label class="wide">{t("Folder")} <input bind:value={tia.folder} required spellcheck="false" /></label>
       {#if versions.length > 1}
         <label>
-          Wersja TIA Portal
+          {t("Wersja TIA Portal")}
           <select value={chosen} onchange={(e) => (version = Number(e.currentTarget.value))}>
             {#each versions as v (v)}<option value={v}>V{v}</option>{/each}
           </select>
@@ -77,13 +77,13 @@
     </div>
     <label class="check">
       <input type="checkbox" bind:checked={tia.beside} />
-      <span>Po utworzeniu otwórz projekt w TIA Portal i ustaw okna obok siebie</span>
+      <span>{t("Po utworzeniu otwórz projekt w TIA Portal i ustaw okna obok siebie")}</span>
     </label>
     <div class="row">
       <button type="submit" class="tia-btn tia-btn-primary big" disabled={!ready}>
-        <Icon name="file-plus" size={14} /> Utwórz projekt
+        <Icon name="file-plus" size={14} /> {t("Utwórz projekt")}
       </button>
-      <span class="muted">Trwa 1–2 minuty. Postęp zobaczysz poniżej.</span>
+      <span class="muted">{t("Trwa 1–2 minuty. Postęp zobaczysz poniżej.")}</span>
     </div>
   </form>
 {/if}

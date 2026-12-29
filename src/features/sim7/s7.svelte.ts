@@ -1,12 +1,21 @@
 /** The simulated CPU in the window: its state, the values on the screen and the watch list. */
+import { t } from "../../shared/i18n/index.svelte";
 import { SvelteMap } from "svelte/reactivity";
-import { api } from "../../shared/lib/api";
+import { api } from "../../shared/ipc/api";
 import { plc } from "../../shared/stores/plc.svelte";
 import { mirror } from "../mirror/mirror.svelte";
 import { scene } from "./scene.svelte";
 import { sortValues } from "./live";
 import { parsePlan, type PlantPicture, type PlantPlan, type PlantProblem } from "./plant";
-import type { S7Action, S7Live, S7Note, S7Probe, S7Reading, S7Said, S7Status } from "./types";
+import type {
+  S7Action,
+  S7Live,
+  S7Note,
+  S7Probe,
+  S7Reading,
+  S7Said,
+  S7Status,
+} from "../../shared/types/s7";
 import { errorText } from "./words";
 
 const EVERY = 250;
@@ -192,7 +201,7 @@ class S7Store {
     const res = await api.s7PlantLaunch();
     if (!res.ok) this.refuse(res.error);
     else this.launched = this.status?.nowMs ?? 0;
-    if (res.ok) plc.message = "Rozruch: symulator naciska kolejno przyciski z opisu instalacji.";
+    if (res.ok) plc.message = t("Rozruch: symulator naciska kolejno przyciski z opisu instalacji.");
     this.beat();
   }
 

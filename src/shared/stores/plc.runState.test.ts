@@ -9,7 +9,7 @@ import type {
   PlcRunState,
   ScanTickEvent,
   SimStatus,
-} from "../lib/types";
+} from "../types";
 
 /** The handlers the store registered, so a test can deliver events in any order. */
 const events = vi.hoisted(() => {
@@ -17,7 +17,12 @@ const events = vi.hoisted(() => {
   return { tick: none, memory: none, fault: none };
 });
 
-vi.mock("../lib/api", () => {
+// The events of the backend come from the same stand-in.
+vi.mock("../ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../ipc/api")),
+}));
+vi.mock("../ipc/api", () => {
   const unused = () => vi.fn(async () => ({ ok: false, error: "not mocked" }));
   return {
     api: {
@@ -128,7 +133,7 @@ const openStores: Array<() => void> = [];
 /** A started store (listeners registered) that shows a stopped engine. */
 async function freshStore(beforeInit: () => void = () => {}) {
   const { plc } = await import("./plc.svelte");
-  const { api } = await import("../lib/api");
+  const { api } = await import("../ipc/api");
   beforeInit();
   await plc.init();
   openStores.push(() => plc.destroy());

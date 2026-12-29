@@ -1,0 +1,39 @@
+/* Responsive: narrower desktop windows */
+@media (max-width: 1560px) {
+  .tb-btn .tb-label.optional {
+    display: none;
+  }
+}
+@media (max-width: 1240px) {
+  /* The toolbar and the menu show the same. */
+  .status-item.spare,
+  .status-item .status-label {
+    display: none;
+  }
+  .app-toolbar .tb-btn:not(.run, .stop, .on, .off) .tb-label {
+    display: none;
+  }
+}
+@media (max-width: 1180px) {
+  .nav-panel {
+    width: 220px;
+  }
+  .watch-dock {
+    width: 340px !important;
+  }
+}
+
+@media (max-width: 1080px) {
+  .nav-panel {
+    width: 200px;
+  }
+}
+
+@media (max-width: 960px) {
+  .nav-panel {
+    width: 200px;
+  }
+  .watch-dock {
+    width: 320px !important;
+  }
+}

@@ -7,6 +7,7 @@
    * (client connect / request / exception / disconnect) and bind errors surface,
    * so operators can diagnose connectivity without an attached console.
    */
+  import { t } from "../../shared/i18n/index.svelte";
   import { onMount } from "svelte";
   import { plc } from "../../shared/stores/plc.svelte";
 
@@ -38,9 +39,9 @@
       .join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      plc.message = `Copied ${plc.logs.length} log lines`;
+      plc.message = t("Copied {0} log lines", plc.logs.length);
     } catch {
-      plc.message = "Clipboard unavailable";
+      plc.message = t("Clipboard unavailable");
     }
   }
 
@@ -56,41 +57,40 @@
 <div class="logs-view">
   <div class="tia-page-header">
     <div>
-      <h1>Logs</h1>
-      <p>Live application &amp; Modbus TCP diagnostics (in-memory ring buffer).</p>
+      <h1>{t("Logs")}</h1>
+      <p>{t("Live application & Modbus TCP diagnostics (in-memory ring buffer).")}</p>
     </div>
     <div class="tia-actions">
       <label class="ctl">
-        Level
+        {t("Level")}
         <select bind:value={level} onchange={refresh}>
           {#each levels as l}
             <option value={l}>{l}</option>
           {/each}
         </select>
       </label>
-      <label class="ctl"><input type="checkbox" bind:checked={auto} /> Auto</label>
-      <label class="ctl"><input type="checkbox" bind:checked={paused} /> Freeze</label>
-      <span class="tia-badge">{plc.logs.length} lines</span>
-      <button type="button" class="tia-btn" onclick={refresh}>Refresh</button>
-      <button type="button" class="tia-btn" onclick={copyAll}>Copy</button>
-      <button type="button" class="tia-btn" onclick={clearLogs}>Clear</button>
+      <label class="ctl"><input type="checkbox" bind:checked={auto} /> {t("Auto")}</label>
+      <label class="ctl"><input type="checkbox" bind:checked={paused} /> {t("Freeze")}</label>
+      <span class="tia-badge">{t("{0} lines", plc.logs.length)}</span>
+      <button type="button" class="tia-btn" onclick={refresh}>{t("Refresh")}</button>
+      <button type="button" class="tia-btn" onclick={copyAll}>{t("Copy")}</button>
+      <button type="button" class="tia-btn" onclick={clearLogs}>{t("Clear")}</button>
     </div>
   </div>
 
   <div class="logs-scroll" bind:this={scroller}>
     {#if plc.logs.length === 0}
       <p class="empty">
-        No log lines at this level yet. Start the simulation or the Modbus slave and connect a
-        client — connection, request and error events appear here.
+        {t("No log lines at this level yet. Start the simulation or the Modbus slave and connect a client — connection, request and error events appear here.")}
       </p>
     {:else}
       <table class="tia-table logs-table">
         <thead>
           <tr>
-            <th class="col-ts">Time</th>
-            <th class="col-lvl">Level</th>
-            <th class="col-src">Source</th>
-            <th>Message</th>
+            <th class="col-ts">{t("Time")}</th>
+            <th class="col-lvl">{t("Level")}</th>
+            <th class="col-src">{t("Source")}</th>
+            <th>{t("Message")}</th>
           </tr>
         </thead>
         <tbody>

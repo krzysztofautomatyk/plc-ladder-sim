@@ -4,12 +4,13 @@
    * The names beside the lanes also show the values under the cursor and how
    * long a level lasted, so no legend or floating box is needed.
    */
+  import { t } from "../../shared/i18n/index.svelte";
   import { onMount } from "svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import { parseVarString } from "../ladder/lib/addressFormat";
-  import { symbolAt, timeText } from "../ladder/lib/elementFields";
-  import { isBitAddress } from "../ladder/lib/simulation";
+  import { parseVarString } from "../../shared/ladder/address/addressFormat";
+  import { symbolAt, timeText } from "../../shared/ladder/elementFields";
+  import { isBitAddress } from "../../shared/ladder/simulation";
   import { MAX_SIGNALS, trend } from "./trend.svelte";
   import { lastEdges, nextEdge, spanAt, stepPath, tickStep, valueAt, valueRange } from "./trendChart";
 
@@ -63,21 +64,21 @@
   const ticks = $derived.by(() => {
     const step = tickStep(t1 - t0);
     const out: { x: number; text: string }[] = [];
-    for (let t = origin - Math.floor((origin - t0) / step) * step; t <= t1; t += step) {
-      out.push({ x: ((t - t0) / (t1 - t0)) * width, text: ago(t) });
+    for (let time = origin - Math.floor((origin - t0) / step) * step; time <= t1; time += step) {
+      out.push({ x: ((time - t0) / (t1 - t0)) * width, text: ago(time) });
     }
     return out;
   });
   const edges = $derived(lastEdges(samples, bits, 30));
 
-  function ago(t: number): string {
-    const s = (t - origin) / 1000;
+  function ago(time: number): string {
+    const s = (time - origin) / 1000;
     return s === 0 ? "0 s" : `${s < 0 ? "−" : "+"}${Number(Math.abs(s).toFixed(3))} s`;
   }
   const show = (value: number | null, time: boolean) => (value === null ? "—" : time ? timeText(value) : String(value));
 
-  function lasted(row: number, t: number): string {
-    const span = spanAt(samples, row, t);
+  function lasted(row: number, time: number): string {
+    const span = spanAt(samples, row, time);
     return span ? `${span.open ? "≥ " : ""}${timeText(span.to - span.from)}` : "";
   }
 
@@ -129,18 +130,18 @@
   }
 </script>
 
-<section class="trend" aria-label="Wykres sygnałów w czasie">
+<section class="trend" aria-label={t("Wykres sygnałów w czasie")}>
   <div class="bar">
-    <div class="spans" role="group" aria-label="Ile czasu widać">
+    <div class="spans" role="group" aria-label={t("Ile czasu widać")}>
       {#each SPANS as s (s)}
         <button type="button" class:active={seconds === s} aria-pressed={seconds === s} onclick={() => (seconds = s)}>{s} s</button>
       {/each}
     </div>
     <button type="button" class="tia-btn" disabled={!samples.ms.length} onclick={() => (frozen === null ? freeze() : run())}>
-      {frozen === null ? "Zatrzymaj" : "Na żywo"}
+      {frozen === null ? t("Zatrzymaj") : t("Na żywo")}
     </button>
     <button type="button" class="tia-btn" aria-expanded={picking} onclick={() => (picking = !picking)}>
-      Sygnały ({trend.signals.length})
+      {t("Sygnały ({0})", trend.signals.length)}
     </button>
   </div>
 
@@ -159,7 +160,7 @@
           {symbolAt(plc.symbols, parseVarString(a)!.address)?.name ?? ""}
         </label>
       {:else}
-        <span class="muted">Ta tabela jest pusta. Dodaj do niej zmienne.</span>
+        <span class="muted">{t("Ta tabela jest pusta. Dodaj do niej zmienne.")}</span>
       {/each}
     </div>
   {/if}
@@ -167,26 +168,26 @@
   {#if trend.error}<p class="error" role="alert">{trend.error}</p>{/if}
 
   {#if lanes.length === 0}
-    <p class="muted">Wybierz sygnały powyżej albo wskaż element w drabince i użyj „Pokaż na wykresie”.</p>
+    <p class="muted">{t("Wybierz sygnały powyżej albo wskaż element w drabince i użyj „Pokaż na wykresie”.")}</p>
   {:else}
     <div class="scroll">
       <div class="names">
         {#each lanes as lane (lane.address)}
-          {@const t = cursor ?? t1}
+          {@const time = cursor ?? t1}
           {@const range = drawn[lane.row]?.range}
           <div class="name" style="height:{lane.height}px">
             <span class="who" title={[lane.address, lane.name].filter(Boolean).join(" ")}>
               <code>{lane.address}</code> {lane.name}
             </span>
             <span class="now">
-              <strong>{show(valueAt(samples, lane.row, t), lane.time)}</strong>
+              <strong>{show(valueAt(samples, lane.row, time), lane.time)}</strong>
               {#if cursor !== null && lane.bit}
                 <small>{lasted(lane.row, cursor)}</small>
               {:else if !lane.bit && range}
                 <small>{show(range[0], lane.time)} – {show(range[1], lane.time)}</small>
               {/if}
             </span>
-            <button type="button" class="off" title="Zdejmij z wykresu" aria-label={`Zdejmij ${lane.address} z wykresu`} onclick={() => trend.remove(lane.address)}
+            <button type="button" class="off" title={t("Zdejmij z wykresu")} aria-label={t("Zdejmij {0} z wykresu", lane.address)} onclick={() => trend.remove(lane.address)}
               ><Icon name="x" size={12} /></button
             >
           </div>
@@ -200,7 +201,7 @@
           height={height + AXIS}
           tabindex="0"
           role="group"
-          aria-label="Przebiegi. Strzałki w lewo i w prawo przechodzą do kolejnych zmian, a wartości są przy nazwach."
+          aria-label={t("Przebiegi. Strzałki w lewo i w prawo przechodzą do kolejnych zmian, a wartości są przy nazwach.")}
           onpointerdown={(e) => {
             if (e.button !== 0) return;
             grab = { x: e.clientX, end: t1 };
@@ -229,15 +230,15 @@
           {/if}
         </svg>
         {#if !samples.ms.length}
-          <p class="none">{plc.status?.run_state === "run" ? "Zbieram próbki…" : "Naciśnij Start PLC, aby zobaczyć przebiegi."}</p>
+          <p class="none">{plc.status?.run_state === "run" ? t("Zbieram próbki…") : t("Naciśnij Start PLC, aby zobaczyć przebiegi.")}</p>
         {/if}
       </div>
     </div>
     {#if edges.length}
       <details>
-        <summary>Lista zmian</summary>
+        <summary>{t("Lista zmian")}</summary>
         <table>
-          <thead><tr><th>Czas</th><th>Sygnał</th><th>Nowa wartość</th><th>Trwała</th></tr></thead>
+          <thead><tr><th>{t("Czas")}</th><th>{t("Sygnał")}</th><th>{t("Nowa wartość")}</th><th>{t("Trwała")}</th></tr></thead>
           <tbody>
             {#each edges as edge (`${edge.t}:${edge.row}`)}
               <tr>

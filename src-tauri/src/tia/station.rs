@@ -351,6 +351,7 @@ impl Plant {
             area: t.area,
             index: t.index,
             bit: None,
+            high: None,
         };
         let places = project.tags.iter().map(|t| (t.name.clone(), place(t)));
         Self {

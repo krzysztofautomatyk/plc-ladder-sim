@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../shared/lib/api", () => ({
+// The events of the backend come from the same stand-in.
+vi.mock("../../shared/ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../../shared/ipc/api")),
+}));
+vi.mock("../../shared/ipc/api", () => ({
   api: {},
   listenScanTick: vi.fn(),
   listenMemory: vi.fn(),
@@ -181,7 +186,6 @@ describe("the Watch / Force table view", () => {
     expect(editHtml).toContain("Dodaj zmienną");
     expect(editHtml.length).toBeGreaterThan(html.length);
   });
-
 
   it("keeps the .bit suffix when resolving a bit watch item through its tagId", async () => {
     const { render } = await import("svelte/server");

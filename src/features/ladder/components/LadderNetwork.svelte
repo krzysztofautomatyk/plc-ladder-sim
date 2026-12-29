@@ -7,20 +7,21 @@
    * With `editable` it takes selection and drag & drop through `ladder`.
    * Without it (simulation, preview of a proposal) it is a drawing.
    */
+  import { t } from "../../../shared/i18n/index.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
-  import { isModClick } from "../../../shared/lib/keys";
   import type {
     Address,
     ForceRecord,
     LadderElement,
     RungNode,
     Rung as RungType,
-  } from "../../../shared/lib/types";
+  } from "../../../shared/types";
+  import NetworkHeader from "./NetworkHeader.svelte";
   import LadderElementHost from "./LadderElementHost.svelte";
-  import { elementIsForced } from "../lib/simulation";
-  import { seriesPowerIn, seriesPowerOut, splitRungElements } from "../lib/ladderLayout";
+  import { elementIsForced } from "../../../shared/ladder/simulation";
+  import { seriesPowerIn, seriesPowerOut, splitRungElements } from "../../../shared/ladder/ladderLayout";
   import { ladder } from "../lib/ladderEditing.svelte";
-  import { rungElements, slotKey, type CellSlots, type DropSlot } from "../lib/ladderPlace";
+  import { rungElements, slotKey, type CellSlots, type DropSlot } from "../../../shared/ladder/ladderPlace";
 
   interface Props {
     rung: RungType;
@@ -94,6 +95,12 @@
   /** Shown in the header of a collapsed network, whose cells cannot show them. */
   const hidden = $derived(all.reduce((n, e) => n + (issues.get(e.id)?.length ?? 0), 0));
 
+  /**
+   * The browser skips drawing it while it is out of view. A field that is being
+   * edited opens a list beyond the frame, and a drag needs every slot.
+   */
+  const lazy = $derived(live && !ladder.drag && !all.some((e) => e.id === ladder.inline?.elementId));
+
   // ── Power flow ───────────────────────────────────────────────────────────
 
   const conducts = (n: RungNode): boolean =>
@@ -148,11 +155,6 @@
   /** Anywhere else in the network means its end. */
   const fallback = $derived(drag ? key(drag.coil ? endOfCoils : endOfSeries) : undefined);
 
-  function selectNetwork(e: MouseEvent) {
-    e.stopPropagation();
-    ladder.selectNetwork(rung.id, e.shiftKey || isModClick(e) ? "toggle" : "single");
-  }
-
   function targetBranch(e: MouseEvent, groupId: string | null, branch: number) {
     if (!editable) return;
     e.stopPropagation();
@@ -187,7 +189,7 @@
 <!-- Branches between two buses; the first one runs on the main wire. -->
 {#snippet group(branches: LadderElement[][], groupId: string | null, feed: boolean, out: boolean)}
   {@const ids = branches.flat().map((e) => e.id)}
-  <div class="par" class:bad={groupId !== null && issues.has(groupId)} role="group" aria-label="Gałęzie równoległe">
+  <div class="par" class:bad={groupId !== null && issues.has(groupId)} role="group" aria-label={t("Gałęzie równoległe")}>
     {#each branches as branch, bi (bi)}
       {@const at = (index: number): Place =>
         groupId === null ? { kind: "or", branch: bi, index } : { kind: "par", groupId, branch: bi, index }}
@@ -203,7 +205,7 @@
         class:feed
         class:out
         role="group"
-        aria-label={`Gałąź ${bi + 1}`}
+        aria-label={t("Gałąź {0}", bi + 1)}
         onclick={(e) => targetBranch(e, groupId, bi)}
       >
         {#each branch as el, i (el.id)}
@@ -218,7 +220,7 @@
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Space on every element of the group does the same) -->
         <i
           class="bus-grip {side}"
-          title="Kliknij, aby zaznaczyć całą grupę; przeciągnij, aby ją przenieść"
+          title={t("Kliknij, aby zaznaczyć całą grupę; przeciągnij, aby ją przenieść")}
           onpointerdown={(e) => ladder.dragElement(e, ids[0]!, ids)}
           onclick={(e) => {
             e.stopPropagation();
@@ -235,6 +237,7 @@
   class="net"
   class:selected
   class:chosen
+  class:lazy
   class:online={active || anyActive}
   class:invalid={!!error || troubles.length > 0}
   class:drop={!!fallback && ladder.over === fallback}
@@ -244,62 +247,22 @@
     if (live) ladder.target(rung.id);
   }}
   role="group"
-  aria-label={`Network ${networkNo}${selected ? " (wybrana)" : ""}`}
+  aria-label={t("Network {0}{1}", networkNo, selected ? t(" (wybrana)") : "")}
 >
-  <header class="hdr">
-    {#if live}
-      <button
-        type="button"
-        class="ico"
-        aria-expanded={!collapsed}
-        aria-label={collapsed ? `Rozwiń Network ${networkNo}` : `Zwiń Network ${networkNo}`}
-        title={collapsed ? "Rozwiń sieć" : "Zwiń sieć"}
-        onclick={(e) => {
-          e.stopPropagation();
-          ladder.toggleCollapsed(rung.id);
-        }}>{collapsed ? "▸" : "▾"}</button
-      >
-      <button
-        type="button"
-        class="badge"
-        aria-pressed={chosen}
-        onclick={selectNetwork}
-        title="Zaznacz całą sieć (Shift dodaje kolejną)">Network {networkNo}</button
-      >
-    {:else}
-      <span class="badge">Network {networkNo}</span>
-    {/if}
-    <input
-      class="title"
-      value={rung.comment}
-      readonly={!editable}
-      aria-label={`Komentarz do Network ${networkNo}`}
-      oninput={(e) => {
-        if (editable) onComment?.(e.currentTarget.value);
-      }}
-      onclick={(e) => e.stopPropagation()}
-      placeholder={editable ? "Komentarz do sieci…" : ""}
-    />
-    {#if collapsed && hidden}
-      <span class="count" title="Błędy w zwiniętej sieci">{hidden}</span>
-    {/if}
-    {#if collapsed}
-      <span class="note">{all.length} el.</span>
-    {/if}
-    {#if editable && onMenu}
-      <button
-        type="button"
-        class="ico"
-        aria-haspopup="menu"
-        aria-label={`Polecenia dla Network ${networkNo}`}
-        title="Polecenia dla sieci"
-        onclick={(e) => {
-          e.stopPropagation();
-          onMenu(e.currentTarget);
-        }}>⋯</button
-      >
-    {/if}
-  </header>
+  <NetworkHeader
+    rungId={rung.id}
+    {networkNo}
+    comment={rung.comment}
+    count={all.length}
+    {hidden}
+    {live}
+    {editable}
+    {collapsed}
+    {selected}
+    {chosen}
+    {onComment}
+    {onMenu}
+  />
 
   {#if error}
     <p class="net-error" role="alert">{error}</p>
@@ -314,11 +277,11 @@
       <div class="flow">
         {#if empty && keptFromTia}
           <div class="placeholder">
-            Sieć z TIA Portal, której edytor nie zna. Nie działa w symulacji, a przy transferze wróci bez zmian.
+            {t("Sieć z TIA Portal, której edytor nie zna. Nie działa w symulacji, a przy transferze wróci bez zmian.")}
           </div>
         {:else if empty}
           <div class="placeholder">
-            {editable ? "Pusta sieć. Przeciągnij tu instrukcję z paska albo naciśnij 1–8." : "Pusta sieć"}
+            {editable ? t("Pusta sieć. Przeciągnij tu instrukcję z paska albo naciśnij 1–8.") : t("Pusta sieć")}
           </div>
         {:else}
           {#if or.length}
@@ -368,6 +331,10 @@
       border-color 0.12s ease,
       box-shadow 0.12s ease;
   }
+  .net.lazy {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 800px auto 122px;
+  }
   .net:hover {
     border-color: var(--border-strong);
   }
@@ -397,91 +364,6 @@
     color: var(--red-text);
     font-size: 12px;
     font-weight: 600;
-  }
-
-  .hdr {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 6px;
-    background: var(--bg-card-2);
-    border-bottom: 1px solid var(--border-subtle);
-    border-radius: 7px 7px 0 0;
-  }
-  .hdr:last-child {
-    border-bottom: 0;
-    border-radius: 7px;
-  }
-  .net.selected .hdr {
-    background: var(--accent-soft);
-  }
-  .net.chosen .hdr {
-    background: color-mix(in srgb, var(--accent) 26%, var(--bg-card));
-  }
-  .badge {
-    flex-shrink: 0;
-    border: 0;
-    padding: 3px 6px;
-    border-radius: 5px;
-    background: transparent;
-    font-size: 11.5px;
-    font-weight: 700;
-    color: var(--text-strong);
-  }
-  .ico {
-    flex-shrink: 0;
-    width: 24px;
-    height: 22px;
-    padding: 0;
-    border: 0;
-    border-radius: 5px;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 12px;
-    line-height: 1;
-  }
-  button.badge,
-  .ico {
-    cursor: pointer;
-  }
-  button.badge:hover,
-  .ico:hover {
-    background: var(--bg-hover);
-    color: var(--text-strong);
-  }
-  .title {
-    flex: 1;
-    min-width: 120px;
-    border: 1px solid transparent;
-    background: transparent;
-    font-size: 11.5px;
-    padding: 2px 6px;
-    color: var(--text-muted);
-  }
-  .title:not([readonly]):hover {
-    border-color: var(--border-subtle);
-  }
-  .title:not([readonly]):focus {
-    outline: none;
-    border-color: var(--accent);
-    background: var(--bg-card);
-    color: var(--text);
-  }
-  .note {
-    font-size: 10.5px;
-    color: var(--text-muted);
-  }
-  .count {
-    min-width: 16px;
-    padding: 0 4px;
-    box-sizing: border-box;
-    border-radius: 8px;
-    background: var(--red);
-    color: #fff;
-    font-size: 10.5px;
-    font-weight: 800;
-    line-height: 16px;
-    text-align: center;
   }
 
   .body {

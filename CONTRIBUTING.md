@@ -10,7 +10,7 @@ More environment detail: [docs/SETUP.md](./docs/SETUP.md) · Architecture: [docs
 - Prefer small, focused pull requests over large multi-topic changes.
 - Match the existing style (Rust 2021, TypeScript / Svelte 5, clear names).
 - Do not commit secrets, personal paths, or generated `src-tauri/target/` / `node_modules/` / `dist/` artifacts.
-- One IEC ladder instruction = **one folder** under `src/features/ladder/elements/<name>/` (see conventions below).
+- One IEC ladder instruction = **one folder** under `src/shared/ladder/elements/<name>/` (see conventions below).
 
 ## Prerequisites (install these first)
 
@@ -242,41 +242,27 @@ Open a GitHub issue with:
 
 ## Project layout
 
-| Path | Responsibility |
-|------|----------------|
-| `src/app/` | Shell UI (TIA-style layout) + global CSS |
-| `src/features/ladder/` | LAD editor, palette, element host, layout helpers |
-| `src/features/ladder/elements/` | **One folder per IEC instruction** (definition + glyph) |
-| `src/features/watch/` | Process image / watch panel |
-| `src/features/symbols/` | Symbol table UI |
-| `src/features/modbus/` | Modbus map / status UI |
-| `src/features/audit/` | Audit trail UI |
-| `src/shared/lib/` | Domain types, Tauri IPC, demo program |
-| `src/shared/stores/plc.svelte.ts` | App state (Svelte 5 runes) |
-| `src-tauri/src/plc/` | Compiler, scan engine, memory, Modbus slave |
-| `src-tauri/src/commands.rs` | Tauri command surface |
-| `src-tauri/src/audit.rs` | Hash-chained audit trail |
-| `docs/` | SETUP, ARCHITECTURE, MODBUS, RELEASES |
+The map of all folders and where a new file goes: [docs/STRUCTURE.md](./docs/STRUCTURE.md). `npm run structure` checks it.
 
 ### Ladder instruction packages
 
 Every instruction lives in its own package:
 
 ```text
-src/features/ladder/elements/<name>/
+src/shared/ladder/elements/<name>/
   definition.ts   # kind, labels, help, create()
   glyph.svelte    # pure graphic (SVG / FB box) — no store / clicks
   index.ts        # export { definition, Glyph }
 ```
 
-Register the package in `src/features/ladder/elements/_shared/registry.ts` (one entry).
+Register the package in `src/shared/ladder/elements/_shared/registry.ts` (one entry).
 
 Rules:
 
 1. **NO and NC are separate packages** — never a shared component with a `negated` flag.
 2. Glyphs are pure presentation (strokes / box only).
 3. Factory + labels + help live in `definition.ts`, not in the store or host.
-4. Domain AST types stay in `src/shared/lib/types.ts`.
+4. Domain AST types stay in `src/shared/types/ladder.ts`.
 
 Keep pure PLC logic in Rust (`src-tauri/src/plc/`) so it stays unit-testable without the GUI.
 

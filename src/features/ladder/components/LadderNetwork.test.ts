@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "svelte/server";
-import type { LadderElement, Rung } from "../../../shared/lib/types";
+import type { LadderElement, Rung } from "../../../shared/types";
 import ElementPropertiesDialog from "./ElementPropertiesDialog.svelte";
 import LadderNetwork from "./LadderNetwork.svelte";
 

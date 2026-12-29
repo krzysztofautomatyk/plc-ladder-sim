@@ -3,11 +3,12 @@
    * What keeps an element off, below the diagram and live: the network stays in
    * view, so an input can be switched while the answer changes.
    */
+  import { t } from "../../../shared/i18n/index.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
   import { ladder } from "../lib/ladderEditing.svelte";
-  import { forceTarget } from "../lib/simulation";
-  import { findElement, type WhyAnswer, type WhyNote, type WhyPlace, type WhyStep } from "../lib/whyOff";
+  import { forceTarget } from "../../../shared/ladder/simulation";
+  import { findElement, type WhyAnswer, type WhyNote, type WhyPlace, type WhyStep } from "../../../shared/ladder/whyOff";
 
   let { answer }: { answer: WhyAnswer } = $props();
 
@@ -33,7 +34,7 @@
   {#if places.length}
     <span class="links">
       {#each places as p (p.elementId)}
-        <button type="button" class="link" title="Przejdź tam i sprawdź ten element" onclick={() => ladder.followWhy(p)}
+        <button type="button" class="link" title={t("Przejdź tam i sprawdź ten element")} onclick={() => ladder.followWhy(p)}
           >→ {p.text}</button
         >
       {/each}
@@ -46,10 +47,10 @@
     {#each steps as step, i (i)}
       {#if "branches" in step}
         <li class="group">
-          <strong>Żadna z gałęzi równoległych nie przewodzi. Wystarczy jedna:</strong>
+          <strong>{t("Żadna z gałęzi równoległych nie przewodzi. Wystarczy jedna:")}</strong>
           <div class="branches">
             {#each step.branches as branch, b (b)}
-              <div class="branch"><span class="no">Gałąź {b + 1}</span>{@render list(branch)}</div>
+              <div class="branch"><span class="no">{t("Gałąź {0}", b + 1)}</span>{@render list(branch)}</div>
             {/each}
           </div>
         </li>
@@ -58,7 +59,7 @@
           <button
             type="button"
             class="what"
-            title="Pokaż na schemacie"
+            title={t("Pokaż na schemacie")}
             onclick={() => plc.jumpToRung(answer.programId, answer.rungId, step.elementId)}
             >{step.title}</button
           >
@@ -70,17 +71,17 @@
   </ul>
 {/snippet}
 
-<section class="why" aria-label="Dlaczego nie działa?" bind:offsetHeight={height}>
+<section class="why" aria-label={t("Dlaczego nie działa?")} bind:offsetHeight={height}>
   <header>
     {#if ladder.canGoBack}
-      <button type="button" class="ico" title="Wróć do poprzedniego elementu" aria-label="Wróć" onclick={() => ladder.backWhy()}
+      <button type="button" class="ico" title={t("Wróć do poprzedniego elementu")} aria-label={t("Wróć")} onclick={() => ladder.backWhy()}
         ><Icon name="chevron-left" size={16} /></button
       >
     {/if}
     <span class="mark" class:ok={answer.works}><Icon name={answer.works ? "check" : "warning"} size={14} /></span>
     <h3>{answer.title}</h3>
     <span class="where">{answer.where}</span>
-    <button type="button" class="ico end" title="Zamknij (Esc)" aria-label="Zamknij" onclick={() => ladder.closeWhy()}
+    <button type="button" class="ico end" title={t("Zamknij (Esc)")} aria-label={t("Zamknij")} onclick={() => ladder.closeWhy()}
       ><Icon name="x" size={16} /></button
     >
   </header>
@@ -91,14 +92,14 @@
         <span>{note.text}</span>
         {#if note.action}
           <button type="button" class="tia-btn" onclick={() => act(note)}
-            >{note.action === "load" ? "Wgraj zmiany" : "Zwolnij wymuszenie"}</button
+            >{note.action === "load" ? t("Wgraj zmiany") : t("Zwolnij wymuszenie")}</button
           >
         {/if}
         {@render links(note.places ?? [])}
       </p>
     {/each}
     {#if answer.steps.length}
-      <p class="cap">{answer.notes.length ? "Według obecnych wartości blokuje:" : "Blokuje:"}</p>
+      <p class="cap">{answer.notes.length ? t("Według obecnych wartości blokuje:") : t("Blokuje:")}</p>
       {@render list(answer.steps)}
     {/if}
   </div>

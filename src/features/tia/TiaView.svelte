@@ -4,14 +4,15 @@
    * one, or bring both sides together. Engineering projects only; nothing here reaches
    * a real PLC.
    */
+  import { t } from "../../shared/i18n/index.svelte";
   import { onMount } from "svelte";
-  import { askNewProject } from "../../app/newProject.svelte";
+  import { askNewProject } from "../projects/newProject.svelte";
   import Icon, { type IconName } from "../../shared/components/Icon.svelte";
-  import { STATION_NAME, stationContent, stationWatchTable } from "../../shared/lib/siemensStation";
-  import type { TiaRequest } from "../../shared/lib/types";
+  import { STATION_NAME, stationContent, stationWatchTable } from "../../shared/samples/siemensStation";
+  import type { TiaRequest } from "../../shared/types";
   import { dialogs } from "../../shared/stores/dialogs.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
-  import { tia, type TiaMode } from "../../shared/stores/tia.svelte";
+  import { tia, type TiaMode } from "./tia.svelte";
   import TiaAccessDialog from "./TiaAccessDialog.svelte";
   import TiaCreate from "./TiaCreate.svelte";
   import TiaFetch from "./TiaFetch.svelte";
@@ -26,29 +27,29 @@
   type Way = Exclude<TiaMode, "home">;
   const WAYS: Record<Way, { title: string; icon: IconName; text: string }> = {
     whole: {
-      title: "Importuj cały projekt",
+      title: t("Importuj cały projekt"),
       icon: "layers",
-      text: "Urządzenia, sieci, topologia i wszystkie bloki tak, jak wyglądają w TIA Portal. Do przeglądania, bez symulacji.",
+      text: t("Urządzenia, sieci, topologia i wszystkie bloki tak, jak wyglądają w TIA Portal. Do przeglądania, bez symulacji."),
     },
     create: {
-      title: "Utwórz projekt w TIA Portal",
+      title: t("Utwórz projekt w TIA Portal"),
       icon: "file-plus",
-      text: "Nowy projekt z wybranym sterownikiem i Twoim programem. Otworzy się obok aplikacji.",
+      text: t("Nowy projekt z wybranym sterownikiem i Twoim programem. Otworzy się obok aplikacji."),
     },
     send: {
-      title: "Wyślij do TIA Portal",
+      title: t("Wyślij do TIA Portal"),
       icon: "upload",
-      text: "Twój program do projektu, który masz otwarty w TIA Portal. Najpierw zobaczysz plan zmian.",
+      text: t("Twój program do projektu, który masz otwarty w TIA Portal. Najpierw zobaczysz plan zmian."),
     },
     fetch: {
-      title: "Pobierz program do edycji",
+      title: t("Pobierz program do edycji"),
       icon: "download",
-      text: "Program LAD, tagi i bloki danych sterownika do edytora i symulacji. Projekt w TIA Portal się nie zmieni.",
+      text: t("Program LAD, tagi i bloki danych sterownika do edytora i symulacji. Projekt w TIA Portal się nie zmieni."),
     },
     sync: {
-      title: "Synchronizuj",
+      title: t("Synchronizuj"),
       icon: "swap",
-      text: "Pracowałeś po obu stronach? Zobacz różnice, wybierz wersje i wyrównaj obie strony.",
+      text: t("Pracowałeś po obu stronach? Zobacz różnice, wybierz wersje i wyrównaj obie strony."),
     },
   };
 
@@ -77,7 +78,7 @@
     await tia.refresh();
     const session = tia.status?.sessions.find((s) => s.processId === request.target.processId);
     if (!session) {
-      tia.error = "TIA Portal z tej prośby nie jest już uruchomione.";
+      tia.error = t("TIA Portal z tej prośby nie jest już uruchomione.");
       return;
     }
     await tia.connect(session, request.target.cpu);
@@ -88,10 +89,10 @@
 
   async function reject(request: TiaRequest) {
     const note = await dialogs.prompt({
-      title: "Odrzucić prośbę?",
-      label: "Powód dla AI",
-      value: "Nie teraz",
-      confirmLabel: "Odrzuć",
+      title: t("Odrzucić prośbę?"),
+      label: t("Powód dla AI"),
+      value: t("Nie teraz"),
+      confirmLabel: t("Odrzuć"),
     });
     if (note === null) return;
     if (answering?.id === request.id) answering = null;
@@ -107,8 +108,7 @@
       <h1>{tia.mode === "home" ? "TIA Portal" : WAYS[tia.mode].title}</h1>
       <p>
         {#if tia.mode === "home"}
-          Program przechodzi między aplikacją a projektem TIA Portal. Do prawdziwego sterownika wgrywasz go sam w TIA
-          Portal.
+          {t("Program przechodzi między aplikacją a projektem TIA Portal. Do prawdziwego sterownika wgrywasz go sam w TIA Portal.")}
         {:else}
           {WAYS[tia.mode].text}
         {/if}
@@ -117,14 +117,14 @@
     <div class="tia-actions">
       {#if tia.mode !== "home"}
         <button type="button" class="tia-btn" disabled={busy} onclick={() => tia.open("home")}>
-          <Icon name="chevron-left" size={13} /> Wróć
+          <Icon name="chevron-left" size={13} /> {t("Wróć")}
         </button>
       {/if}
       <button type="button" class="tia-btn" disabled={busy} onclick={() => tia.refresh()}>
-        <Icon name="refresh" size={13} /> Odśwież
+        <Icon name="refresh" size={13} /> {t("Odśwież")}
       </button>
       <button type="button" class="tia-btn" disabled={busy} onclick={() => tia.checkAccess()}>
-        <Icon name={tia.access?.active ? "check" : "lock"} size={13} /> Sprawdź dostęp
+        <Icon name={tia.access?.active ? "check" : "lock"} size={13} /> {t("Sprawdź dostęp")}
       </button>
     </div>
   </div>
@@ -135,13 +135,13 @@
       <div class="notice wide">
         <span>
           {#if tia.access?.member}
-            Konto jest w grupie „Siemens TIA Openness”, ale Windows uwzględni to dopiero po ponownym uruchomieniu.
+            {t("Konto jest w grupie „Siemens TIA Openness”, ale Windows uwzględni to dopiero po ponownym uruchomieniu.")}
           {:else}
-            Konto {tia.access?.user} nie ma dostępu do TIA Portal, więc transfer się nie uda.
+            {t("Konto {0} nie ma dostępu do TIA Portal, więc transfer się nie uda.", tia.access?.user)}
           {/if}
         </span>
         <button type="button" class="tia-btn tia-btn-primary" disabled={busy} onclick={() => tia.checkAccess()}
-          >Napraw dostęp</button
+          >{t("Napraw dostęp")}</button
         >
       </div>
     {/if}
@@ -151,9 +151,9 @@
 
     {#each tia.waiting as request (request.id)}
       <section class="card asked">
-        <h2><Icon name="bot" size={15} /> {request.client} prosi o transfer: {request.title}</h2>
+        <h2><Icon name="bot" size={15} /> {t("{0} prosi o transfer: {1}", request.client, request.title)}</h2>
         <p>
-          {request.direction === "to_tia" ? "Z aplikacji do TIA Portal" : "Z TIA Portal do aplikacji"} · CPU
+          {t("{0} · CPU", request.direction === "to_tia" ? t("Z aplikacji do TIA Portal") : t("Z TIA Portal do aplikacji"))}
           <strong>{request.target.cpu}</strong>
         </p>
         <p class="summary">{request.summary}</p>
@@ -162,10 +162,10 @@
             type="button"
             class="tia-btn tia-btn-primary"
             disabled={busy || (!siemens && request.direction === "to_tia")}
-            onclick={() => review(request)}>Sprawdź</button
+            onclick={() => review(request)}>{t("Sprawdź")}</button
           >
-          <button type="button" class="tia-btn" disabled={busy} onclick={() => reject(request)}>Odrzuć</button>
-          {#if answering?.id === request.id}<span class="muted">Poniżej widzisz, co ta prośba zmieni.</span>{/if}
+          <button type="button" class="tia-btn" disabled={busy} onclick={() => reject(request)}>{t("Odrzuć")}</button>
+          {#if answering?.id === request.id}<span class="muted">{t("Poniżej widzisz, co ta prośba zmieni.")}</span>{/if}
         </div>
       </section>
     {/each}
@@ -174,18 +174,18 @@
       <div class="facts">
         <span class:good={installed.length > 0}>
           <Icon name={installed.length ? "check" : "info"} size={13} />
-          {installed.length ? `TIA Portal ${installed.map((i) => `V${i.version}`).join(", ")}` : "Nie znaleziono TIA Portal"}
+          {installed.length ? t("TIA Portal {0}", installed.map((i) => `V${i.version}`).join(", ")) : t("Nie znaleziono TIA Portal")}
         </span>
         <span class:good={tia.access?.active}>
           <Icon name={tia.access?.active ? "check" : "info"} size={13} />
-          {tia.access?.active ? "Dostęp jest" : "Dostęp niesprawdzony"}
+          {tia.access?.active ? t("Dostęp jest") : t("Dostęp niesprawdzony")}
         </span>
         <span class:good={siemens}>
           <Icon name={siemens ? "check" : "info"} size={13} />
-          Otwarty projekt: {plc.projectName}{siemens ? "" : " (PLC Sim)"}
+          {t("Otwarty projekt: {0}{1}", plc.projectName, siemens ? "" : t(" (PLC Sim)"))}
         </span>
       </div>
-      <h2 class="question">Co chcesz zrobić?</h2>
+      <h2 class="question">{t("Co chcesz zrobić?")}</h2>
       <div class="ways">
         {#each Object.entries(WAYS) as [mode, way] (mode)}
           <button
@@ -203,18 +203,17 @@
       <section class="card example">
         <span class="icon"><Icon name="sparkles" size={20} /></span>
         <div>
-          <strong>{siemens ? "Chcesz najpierw spróbować?" : "Do wysyłania potrzebny jest projekt Siemens"}</strong>
+          <strong>{siemens ? t("Chcesz najpierw spróbować?") : t("Do wysyłania potrzebny jest projekt Siemens")}</strong>
           <p>
-            Gotowa <strong>przepompownia ścieków</strong>: dwie pompy na zmianę, alarmy i zbiornik, który sam się
-            napełnia. Działa od razu po kliknięciu Start PLC i można ją przenieść do TIA Portal.
+            {t("Gotowa")} <strong>{t("przepompownia ścieków")}</strong>{t(": dwie pompy na zmianę, alarmy i zbiornik, który sam się napełnia. Działa od razu po kliknięciu Start PLC i można ją przenieść do TIA Portal.")}
           </p>
         </div>
         <div class="row">
           <button type="button" class="tia-btn tia-btn-primary" disabled={busy || plc.busy} onclick={openStation}
-            >Otwórz przepompownię</button
+            >{t("Otwórz przepompownię")}</button
           >
           {#if !siemens}
-            <button type="button" class="tia-btn" onclick={askNewProject}>Nowy projekt…</button>
+            <button type="button" class="tia-btn" onclick={askNewProject}>{t("Nowy projekt…")}</button>
           {/if}
         </div>
       </section>

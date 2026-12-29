@@ -1,12 +1,13 @@
 <script lang="ts">
   /** Updates: what is new, download, install, and how often to ask. */
+  import { t } from "../../shared/i18n/index.svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
   import { updates, type UpdatePolicy } from "./updates.svelte";
 
   const POLICIES: { id: UpdatePolicy; label: string }[] = [
-    { id: "notify", label: "Sprawdzaj i powiadamiaj" },
-    { id: "download", label: "Sprawdzaj i pobieraj" },
-    { id: "manual", label: "Tylko na żądanie" },
+    { id: "notify", label: t("Sprawdzaj i powiadamiaj") },
+    { id: "download", label: t("Sprawdzaj i pobieraj") },
+    { id: "manual", label: t("Tylko na żądanie") },
   ];
 
   const info = $derived(updates.info);
@@ -18,19 +19,19 @@
   const close = () => (updates.open = false);
 </script>
 
-<Dialog title="Aktualizacje" subtitle="Wydania z GitHub, przyjmowane tylko z ważnym podpisem" width={540} onClose={close}>
+<Dialog title={t("Aktualizacje")} subtitle={t("Wydania z GitHub, przyjmowane tylko z ważnym podpisem")} width={540} onClose={close}>
   <div class="body">
     <p role="status">
       {#if step === "checking"}
-        Sprawdzanie…
+        {t("Sprawdzanie…")}
       {:else if step === "current"}
-        Masz najnowszą wersję.
+        {t("Masz najnowszą wersję.")}
       {:else if offered && info}
-        Dostępna jest wersja <strong>{info.version}</strong> (teraz: {info.current_version}).
+        {t("Dostępna jest wersja")} <strong>{info.version}</strong> {t("(teraz: {0}).", info.current_version)}
       {:else if step === "installing"}
-        Instalowanie… Program uruchomi się ponownie.
+        {t("Instalowanie… Program uruchomi się ponownie.")}
       {:else}
-        Jeszcze nie sprawdzono.
+        {t("Jeszcze nie sprawdzono.")}
       {/if}
     </p>
 
@@ -38,15 +39,15 @@
 
     {#if step === "downloading"}
       <progress max="100" value={percent}></progress>
-      <small>{percent === null ? "Pobieranie…" : `Pobrano ${percent}%`}</small>
+      <small>{percent === null ? t("Pobieranie…") : t("Pobrano {0}%", percent)}</small>
     {:else if step === "ready"}
-      <p class="warning">Instalacja zatrzyma symulację, serwer Modbus i MCP, a potem uruchomi program ponownie.</p>
+      <p class="warning">{t("Instalacja zatrzyma symulację, serwer Modbus i MCP, a potem uruchomi program ponownie.")}</p>
     {/if}
 
     {#if updates.error}<p class="error" role="alert">{updates.error}</p>{/if}
 
     <label>
-      Automatycznie
+      {t("Automatycznie")}
       <select value={updates.settings.policy} onchange={(e) => updates.setPolicy(e.currentTarget.value as UpdatePolicy)}>
         {#each POLICIES as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
       </select>
@@ -55,24 +56,24 @@
 
   {#snippet footer()}
     {#if step === "available" || step === "ready"}
-      <button type="button" class="tia-btn" onclick={() => updates.skip()}>Pomiń tę wersję</button>
-      <button type="button" class="tia-btn" onclick={() => updates.later()}>Przypomnij jutro</button>
+      <button type="button" class="tia-btn" onclick={() => updates.skip()}>{t("Pomiń tę wersję")}</button>
+      <button type="button" class="tia-btn" onclick={() => updates.later()}>{t("Przypomnij jutro")}</button>
     {/if}
     {#if step === "available"}
-      <button type="button" class="tia-btn tia-btn-primary" onclick={() => void updates.download()}>Pobierz</button>
+      <button type="button" class="tia-btn tia-btn-primary" onclick={() => void updates.download()}>{t("Pobierz")}</button>
     {:else if step === "ready"}
       <button type="button" class="tia-btn tia-btn-primary" onclick={() => void updates.install()}
-        >Zainstaluj i uruchom ponownie</button
+        >{t("Zainstaluj i uruchom ponownie")}</button
       >
     {:else}
       <button
         type="button"
         class="tia-btn"
         disabled={step === "checking" || step === "downloading" || step === "installing"}
-        onclick={() => void updates.check(true)}>Sprawdź teraz</button
+        onclick={() => void updates.check(true)}>{t("Sprawdź teraz")}</button
       >
     {/if}
-    <button type="button" class="tia-btn" onclick={close}>Zamknij</button>
+    <button type="button" class="tia-btn" onclick={close}>{t("Zamknij")}</button>
   {/snippet}
 </Dialog>
 

@@ -4,11 +4,16 @@
  * `sync` the way the effect in the view does.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlcSymbol } from "../../shared/lib/types";
+import type { PlcSymbol } from "../../shared/types";
 
 const backend = vi.hoisted(() => ({ symbols: [] as unknown[] }));
 
-vi.mock("../../shared/lib/api", () => {
+// The events of the backend come from the same stand-in.
+vi.mock("../../shared/ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../../shared/ipc/api")),
+}));
+vi.mock("../../shared/ipc/api", () => {
   // Tauri always delivers a new object.
   const ok = <T>(data: T) => ({ ok: true, data: structuredClone(data) });
   return {
@@ -58,7 +63,7 @@ const snapshot = (value: unknown) => JSON.parse(JSON.stringify(value));
 async function freshStore() {
   const { plc } = await import("../../shared/stores/plc.svelte");
   const { unsaved } = await import("../../shared/stores/unsaved.svelte");
-  const { api } = await import("../../shared/lib/api");
+  const { api } = await import("../../shared/ipc/api");
   const { symbolDraft: draft } = await import("./symbolDraft.svelte");
   /** What the view does when it is mounted. */
   const open = () => draft.sync(plc.symbols);
@@ -195,7 +200,7 @@ describe("Save table", () => {
 describe("Water Tank with an edited tag table", () => {
   /** The backend already holds the tags that Water Tank writes. */
   async function edited() {
-    const { createWaterTankSymbols } = await import("../../shared/lib/waterTankProgram");
+    const { createWaterTankSymbols } = await import("../../shared/samples/waterTankProgram");
     backend.symbols = createWaterTankSymbols();
     const store = await freshStore();
     store.open();
@@ -247,7 +252,7 @@ describe("tags added from the diagram", () => {
   it("disappear from the rows when the backend refuses them", async () => {
     const { plc } = await import("../../shared/stores/plc.svelte");
     const { symbolDraft } = await import("./symbolDraft.svelte");
-    const { api } = await import("../../shared/lib/api");
+    const { api } = await import("../../shared/ipc/api");
     await plc.saveSymbols([tag]);
     symbolDraft.sync(plc.symbols);
     symbolDraft.rows[0]!.comment = "changed";

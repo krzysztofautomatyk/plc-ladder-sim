@@ -1,0 +1,41 @@
+<script lang="ts">
+  import FunctionBlockBox from "../_shared/FunctionBlockBox.svelte";
+  import type { ElementRenderProps } from "../_shared/types";
+  import type { LadderElement } from "../../../types";
+  import { formatAddress, instanceName } from "../../address/addressFormat";
+  import { timeText } from "../../elementFields";
+  import { readTimerEt, readTimerQ } from "../../memoryRead";
+  import { plc } from "../../../stores/plc.svelte";
+
+  let {
+    element,
+    active = false,
+  }: ElementRenderProps<Extract<LadderElement, { type: "tof" }>> = $props();
+
+  const mem = $derived(plc.memory);
+  const online = $derived(
+    mem.run_state === "run" || plc.status?.run_state === "run" || plc.status?.running === true
+  );
+  const et = $derived.by(() => {
+    void mem.scan_count;
+    return readTimerEt(mem, element.timer_index);
+  });
+  const tq = $derived.by(() => {
+    void mem.scan_count;
+    return readTimerQ(mem, element.timer_index);
+  });
+</script>
+
+<FunctionBlockBox
+  title="TOF"
+  subtitle={instanceName("T", element.timer_index)}
+  subtitleField="timer_index"
+  online={online}
+  rows={[
+    { k: "PT", v: timeText(element.preset_ms), field: "preset_ms" },
+    { k: "ET", v: "ms", val: `${et}`, live: true },
+    { k: "Q", v: "", val: tq ? "1" : "0", live: true },
+    { k: "→", v: element.done_address ? formatAddress(element.done_address) : "—", field: "done_address" },
+  ]}
+  hot={active || tq}
+/>

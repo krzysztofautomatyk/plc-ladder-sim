@@ -1,14 +1,15 @@
 <script lang="ts">
+  import { localeTag, t } from "../../shared/i18n/index.svelte";
   import { downloadText } from "../../shared/lib/downloadText";
   import { onMount } from "svelte";
-  import { api } from "../../shared/lib/api";
+  import { api } from "../../shared/ipc/api";
   import {
     auditBadges,
     auditCheckedText,
     auditLoadErrorText,
     auditNotices,
   } from "../../shared/lib/auditText";
-  import type { AuditEntry } from "../../shared/lib/types";
+  import type { AuditEntry } from "../../shared/types";
   import { plc } from "../../shared/stores/plc.svelte";
   import AuditNoticeBlock from "./AuditNoticeBlock.svelte";
 
@@ -58,13 +59,13 @@
 <div class="audit-view">
   <div class="tia-page-header">
     <div>
-      <h1>Audit trail</h1>
-      <p>Operator, system and Modbus client actions in a SHA-256 hash chain.</p>
+      <h1>{t("Audit trail")}</h1>
+      <p>{t("Operator, system and Modbus client actions in a SHA-256 hash chain.")}</p>
     </div>
     <div class="tia-actions">
-      <button type="button" class="tia-btn" disabled={loading} onclick={refresh}>Refresh</button>
+      <button type="button" class="tia-btn" disabled={loading} onclick={refresh}>{t("Refresh")}</button>
       <button type="button" class="tia-btn tia-btn-primary" onclick={exportReport}
-        >Export report</button
+        >{t("Export report")}</button
       >
       {#each badges as badge (badge.text)}
         <span class={["tia-badge", badge.kind]}>{badge.text}</span>
@@ -90,11 +91,11 @@
       <thead>
         <tr>
           <th>#</th>
-          <th>Time</th>
-          <th>Actor</th>
-          <th>Action</th>
-          <th>Detail</th>
-          <th>Hash</th>
+          <th>{t("Time")}</th>
+          <th>{t("Actor")}</th>
+          <th>{t("Action")}</th>
+          <th>{t("Detail")}</th>
+          <th>{t("Hash")}</th>
         </tr>
       </thead>
       <tbody>
@@ -104,7 +105,7 @@
           <tr>
             <td>{e.sequence}</td>
             <td style="font-family:var(--font-mono);font-size:11px"
-              >{new Date(e.timestamp).toLocaleString()}</td
+              >{new Date(e.timestamp).toLocaleString(localeTag())}</td
             >
             <td>{e.actor}</td>
             <td><strong style="color:var(--tia-blue)">{e.action}</strong></td>

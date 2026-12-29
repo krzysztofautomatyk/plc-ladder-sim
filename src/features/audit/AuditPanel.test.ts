@@ -3,9 +3,14 @@
  * the header and, below it, the checked file or one block for each problem.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AuditStatus } from "../../shared/lib/types";
+import type { AuditStatus } from "../../shared/types";
 
-vi.mock("../../shared/lib/api", () => ({
+// The events of the backend come from the same stand-in.
+vi.mock("../../shared/ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../../shared/ipc/api")),
+}));
+vi.mock("../../shared/ipc/api", () => ({
   api: {},
   listenScanTick: vi.fn(),
   listenMemory: vi.fn(),

@@ -25,6 +25,9 @@ determinism matter more than cleverness.
 
 ## Conventions
 
+- `foo.rs` is the entry of a module, its parts are in `foo/`; no file over 600 lines ([map](../../docs/STRUCTURE.md)).
+- A new variant of the bytecode `Instruction` goes to the end of the enum.
+- A new command is registered in `src-tauri/src/lib.rs` and `src-tauri/src/commands/tests/registry.rs`.
 - Errors use `thiserror` enums; commands return `CommandResult<T>` (`ok`/`err`).
 - Serde enums are `#[serde(tag = "type", rename_all = "snake_case")]`. When adding a
   `LadderElement` variant, also add the arm in `compiler::compile_elements` and, if it
@@ -40,6 +43,6 @@ cargo clippy --all-targets --all-features -- -D warnings   # warnings are errors
 cargo test --all-features
 ```
 
-Any change to execution semantics needs a matching test in `plc/engine.rs` or
-`plc/compiler.rs`. Prefer a deterministic test (see the existing LCG-based fuzz
+Any change to execution semantics needs a matching test in
+`src-tauri/src/plc/engine/tests/` or `src-tauri/src/plc/compiler/tests/`. Prefer a deterministic test (see the existing LCG-based fuzz
 tests) over randomness with a real RNG.

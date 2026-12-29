@@ -1,4 +1,4 @@
-import type { PaletteKind } from "../../../shared/lib/types";
+import type { PaletteKind } from "../../../shared/types";
 
 /**
  * Keyboard shortcuts for the ladder instruction toolbar.
@@ -19,10 +19,13 @@ export const INSTRUCTION_SHORTCUTS: Record<string, PaletteKind> = {
   t: "ton",
   f: "tof",
   r: "rto",
+  p: "tp",
   c: "ctu",
   d: "ctd",
+  u: "ctud",
   m: "math",
   v: "move",
+  x: "convert",
   k: "compare",
 };
 

@@ -101,6 +101,7 @@ fn ladder(out: &mut String, project: &Project, siemens: bool, map: &ModbusMapSna
                 area: t.area,
                 index: t.index,
                 bit: None,
+                high: None,
             });
             let kind = serde_json::to_value(t.data_type).unwrap_or_default();
             let kind = kind.as_str().unwrap_or_default().to_string();
@@ -134,7 +135,8 @@ fn ladder(out: &mut String, project: &Project, siemens: bool, map: &ModbusMapSna
                 address(&Address {
                     area: e.plc_area,
                     index: e.plc_start,
-                    bit: None
+                    bit: None,
+                    high: None
                 }),
                 e.length,
                 if e.is_write_protected {

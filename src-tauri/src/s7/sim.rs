@@ -1,6 +1,9 @@
 //! The simulated CPU that the window works with: it runs in a thread of its own, scan
 //! after scan, and stands still the moment it is asked to.
 
+mod machine;
+mod values;
+
 use super::build::build;
 use super::exec::{Cpu, Event, Force, Saved, Way};
 use super::find;
@@ -174,144 +177,12 @@ pub struct Simulator {
     turn: AtomicU64,
 }
 
-impl Machine {
-    fn new(cpu: Cpu, mirror: String) -> Self {
-        Self {
-            cpu,
-            mirror,
-            state: State::Stop,
-            speed: 1.0,
-            saved: None,
-            plant: None,
-            times: VecDeque::new(),
-            longest: 0,
-            pace: (Instant::now(), 0, 0.0),
-            places: HashMap::new(),
-            conditions: HashMap::new(),
-            before: None,
-        }
-    }
-
-    /// The CPU begins anew, and the machines stand where the plan puts them.
-    fn fresh(&mut self, warm: bool) {
-        self.before = None;
-        self.cpu.fresh(warm);
-        if let Some(old) = self.plant.take() {
-            let mut plant = Plant::new(Plan::clone(&old.plan), &self.cpu.program);
-            plant.begin(&mut self.cpu);
-            self.plant = Some(plant);
-        }
-    }
-
-    fn scan(&mut self) -> bool {
-        let begin = Instant::now();
-        let goes = self.cpu.scan();
-        if let Some(plant) = self.plant.as_mut().filter(|_| goes) {
-            plant.step(&mut self.cpu);
-        }
-        let us = begin.elapsed().as_micros() as u64;
-        self.longest = self.longest.max(us);
-        self.times.push_back(us);
-        if self.times.len() > 50 {
-            self.times.pop_front();
-        }
-        let spent = self.pace.0.elapsed().as_secs_f64();
-        if spent > 1.0 {
-            let done = (self.cpu.now - self.pace.1).max(0) as f64 / 1000.0;
-            self.pace = (Instant::now(), self.cpu.now, done / spent);
-        }
-        if !goes {
-            self.state = State::Fault;
-        }
-        goes
-    }
-
-    fn place(&mut self, name: &str) -> Option<Ptr> {
-        if let Some(known) = self.places.get(name) {
-            return *known;
-        }
-        if self.places.len() > 20_000 {
-            self.places.clear();
-        }
-        let found = find::locate(&self.cpu.program, name);
-        self.places.insert(name.into(), found);
-        found
-    }
-
-    fn check_all(&mut self, values: &[(String, String)]) -> Result<(), String> {
-        for (name, text) in values {
-            let at = self
-                .place(name)
-                .ok_or_else(|| format!("S7_NO_VARIABLE: {name}"))?;
-            if !find::takes(&self.cpu.program, at, text) {
-                return Err(format!("S7_BAD_VALUE: {name} := {text}"));
-            }
-        }
-        Ok(())
-    }
-
-    /// A set is for a CPU that works, or that somebody has paused.
-    fn runs(&self) -> Result<(), String> {
-        match self.state {
-            State::Run | State::Pause => Ok(()),
-            _ => Err("S7_NOT_RUNNING: the CPU does not run".into()),
-        }
-    }
-
-    fn held(&self, at: Ptr) -> bool {
-        self.cpu.forces.values().any(|f| f.at == at)
-    }
-
-    fn kept(&self, at: Ptr) -> Option<Kept> {
-        match self.cpu.program.types.info(at.ty).ty {
-            Ty::El(elem) => Some(Kept::Plain(elem, self.cpu.read(at, elem)?)),
-            _ => find::read(&self.cpu, at).map(Kept::Text),
-        }
-    }
-
-    fn status(&self) -> Status {
-        let average = self.times.iter().sum::<u64>() / (self.times.len() as u64).max(1);
-        let local = value::moment(self.cpu.time() + self.cpu.zone);
-        let elem = |f: &Force| value::show(&f.value, Some(f.elem));
-        Status {
-            state: self.state,
-            mirror: self.mirror.clone(),
-            cpu: self.cpu.program.cpu.clone(),
-            scans: self.cpu.scans,
-            now_ms: self.cpu.now,
-            clock: local.format("%Y-%m-%d %H:%M:%S").to_string(),
-            cycle_ms: self.cpu.cycle,
-            speed: self.speed,
-            pace: if self.state == State::Run {
-                self.pace.2
-            } else {
-                0.0
-            },
-            scan_us: average,
-            scan_us_max: self.longest,
-            events: self.cpu.events.iter().rev().cloned().collect(),
-            forces: self
-                .cpu
-                .forces
-                .iter()
-                .map(|(k, f)| (k.clone(), elem(f)))
-                .collect(),
-            saved: self.saved.is_some(),
-            notes: self.cpu.program.notes.len(),
-            blocks: self.cpu.program.codes.iter().filter(|c| !c.empty).count(),
-            set: self.before.as_ref().map(|b| b.set.clone()),
-            written: self
-                .before
-                .as_ref()
-                .map(|b| b.written.clone())
-                .unwrap_or_default(),
-        }
-    }
-}
+/// Of a thread that runs scans.
+const STACK: usize = 16 << 20;
 
 const MAX_CONDITIONS: usize = 20_000;
-const NOT_LOADED: &str = "S7_NOT_LOADED: no program is loaded";
 
+const NOT_LOADED: &str = "S7_NOT_LOADED: no program is loaded";
 impl Simulator {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
@@ -455,6 +326,21 @@ impl Simulator {
     }
 
     pub fn control(self: &Arc<Self>, action: Action) -> Result<Status, String> {
+        if action != Action::Step {
+            return self.act(action);
+        }
+        // A scan of deep calls needs the stack that the running CPU has.
+        let own = Arc::clone(self);
+        std::thread::Builder::new()
+            .name("s7-step".into())
+            .stack_size(STACK)
+            .spawn(move || own.act(action))
+            .map_err(|e| format!("INTERNAL: {e}"))?
+            .join()
+            .map_err(|_| "INTERNAL: the scan broke off".to_string())?
+    }
+
+    fn act(self: &Arc<Self>, action: Action) -> Result<Status, String> {
         let mut begins = false;
         let status = self.with(|m| {
             match action {
@@ -533,7 +419,7 @@ impl Simulator {
         let own = Arc::clone(self);
         let made = std::thread::Builder::new()
             .name("s7-cpu".into())
-            .stack_size(16 << 20)
+            .stack_size(STACK)
             .spawn(move || own.cycle(turn));
         if let Err(e) = made {
             tracing::error!(error = %e, "the simulated CPU did not start");
@@ -663,231 +549,6 @@ impl Simulator {
                 false => Err("S7_NO_PLACE: there is no such drive".into()),
             },
         )
-    }
-
-    pub fn read(&self, names: &[String]) -> Result<Vec<Option<Reading>>, String> {
-        self.with(|m| {
-            let read = |name: &String| {
-                let at = m.place(name)?;
-                Some(Reading {
-                    value: find::read(&m.cpu, at)?,
-                    r#type: m.cpu.program.types.info(at.ty).name.clone(),
-                    forced: m.cpu.forces.contains_key(name),
-                })
-            };
-            Ok(names.iter().map(read).collect())
-        })
-    }
-
-    pub fn write(&self, name: &str, text: &str) -> Result<(), String> {
-        self.with(|m| {
-            let at = m
-                .place(name)
-                .ok_or_else(|| format!("S7_NO_VARIABLE: {name}"))?;
-            match find::write(&mut m.cpu, at, text) {
-                true => Ok(()),
-                false => Err(format!("S7_BAD_VALUE: {text}")),
-            }
-        })
-    }
-
-    /// Says what is wrong with the first of these values that a variable cannot have.
-    pub fn check_all(&self, values: &[(String, String)]) -> Result<(), String> {
-        self.with(|m| m.check_all(values))
-    }
-
-    /// All between the same two scans, or none.
-    pub fn write_all(&self, values: &[(String, String)]) -> Result<(), String> {
-        self.with(|m| {
-            m.check_all(values)?;
-            for (name, text) in values {
-                let at = m.place(name);
-                if !at.is_some_and(|at| find::write(&mut m.cpu, at, text)) {
-                    return Err(format!("S7_BAD_VALUE: {name} := {text}"));
-                }
-            }
-            Ok(())
-        })
-    }
-
-    /// Writes the values of a set between two scans, all of them or none, and remembers what
-    /// was there. The set has to be the one that the user sees, and approved by them.
-    pub fn apply_set(&self, set: &ValueSet) -> Result<Applied, String> {
-        self.with(|m| {
-            m.runs()?;
-            let known = m.plant.as_ref().map(|p| &p.plan.sets);
-            let known = known.and_then(|all| all.iter().find(|s| s.id == set.id));
-            match known {
-                None => return Err(format!("S7_NO_SET: {}", set.id)),
-                Some(known) if known != set => return Err(format!("S7_SET_CHANGED: {}", set.id)),
-                Some(known) if known.proposed => {
-                    return Err(format!("S7_SET_PROPOSED: {}", set.id))
-                }
-                Some(_) => {}
-            }
-            let mut out = Applied::default();
-            let mut places: Vec<Ptr> = Vec::new();
-            for v in &set.values {
-                let at = m.place(&v.to);
-                let why = match at {
-                    None => "missing",
-                    Some(at) if !find::takes(&m.cpu.program, at, &v.value) => "value",
-                    Some(at) if m.held(at) => "forced",
-                    Some(at) if places.contains(&at) => "twice",
-                    Some(at) => {
-                        places.push(at);
-                        continue;
-                    }
-                };
-                let to = v.to.clone();
-                out.refused.push(Refusal { to, why });
-            }
-            if !out.refused.is_empty() {
-                return Ok(out);
-            }
-            let mut before = Vec::new();
-            for (v, at) in set.values.iter().zip(&places) {
-                let kept = m.kept(*at);
-                let kept = kept.ok_or_else(|| format!("S7_NO_VARIABLE: {}", v.to))?;
-                before.push((v.to.clone(), *at, kept));
-            }
-            for (v, at) in set.values.iter().zip(places) {
-                let old = find::read(&m.cpu, at).unwrap_or_default();
-                find::write(&mut m.cpu, at, &v.value);
-                let new = find::read(&m.cpu, at).unwrap_or_default();
-                out.values.push((v.to.clone(), old, new));
-            }
-            // A second click changes nothing and must not make the first one final.
-            if m.before.is_none() || out.values.iter().any(|(_, old, new)| old != new) {
-                m.before = Some(Before {
-                    set: set.id.clone(),
-                    written: set
-                        .values
-                        .iter()
-                        .map(|v| (v.to.clone(), v.origin.clone()))
-                        .collect(),
-                    values: before,
-                });
-            }
-            Ok(out)
-        })
-    }
-
-    /// Writes back what stood in the variables before the last set. What the program has done
-    /// with the values in the meantime stays.
-    pub fn take_set_back(&self) -> Result<(String, Applied), String> {
-        self.with(|m| {
-            m.runs()?;
-            let before = m.before.take().ok_or("S7_NO_SET: nothing to take back")?;
-            let mut out = Applied::default();
-            for (to, at, _) in &before.values {
-                if m.held(*at) {
-                    let to = to.clone();
-                    out.refused.push(Refusal { to, why: "forced" });
-                }
-            }
-            if !out.refused.is_empty() {
-                let set = before.set.clone();
-                m.before = Some(before);
-                return Ok((set, out));
-            }
-            for (to, at, kept) in before.values {
-                let old = find::read(&m.cpu, at).unwrap_or_default();
-                match kept {
-                    Kept::Plain(elem, v) => drop(m.cpu.write(at, elem, &v)),
-                    Kept::Text(text) => drop(find::write(&mut m.cpu, at, &text)),
-                }
-                let new = find::read(&m.cpu, at).unwrap_or_default();
-                out.values.push((to, old, new));
-            }
-            Ok((before.set, out))
-        })
-    }
-
-    /// Holds a variable at a value, or lets it go.
-    pub fn force(&self, name: &str, text: Option<&str>) -> Result<Status, String> {
-        self.with(|m| {
-            let Some(text) = text else {
-                m.cpu.forces.remove(name);
-                return Ok(m.status());
-            };
-            let at = m
-                .place(name)
-                .ok_or_else(|| format!("S7_NO_VARIABLE: {name}"))?;
-            let Ty::El(elem) = m.cpu.program.types.info(at.ty).ty else {
-                return Err(format!("S7_BAD_VALUE: {text}"));
-            };
-            let value = find::typed(text, elem).ok_or_else(|| format!("S7_BAD_VALUE: {text}"))?;
-            m.cpu.write(at, elem, &value);
-            m.cpu.forces.insert(name.into(), Force { at, elem, value });
-            Ok(m.status())
-        })
-    }
-
-    pub fn release_all(&self) -> Result<Status, String> {
-        self.with(|m| {
-            m.cpu.forces.clear();
-            Ok(m.status())
-        })
-    }
-
-    /// Where the values belong that [`Simulator::live`] gives.
-    pub fn probes(&self, item: usize) -> Result<Vec<Probe>, String> {
-        self.with(|m| {
-            let code = m.cpu.program.codes.iter().find(|c| c.item == item);
-            Ok(code
-                .map(|c| c.probes.iter().map(|(_, p)| p.clone()).collect())
-                .unwrap_or_default())
-        })
-    }
-
-    /// Values of the block on the screen, for one of the ways in which it is called.
-    pub fn live(&self, item: Option<usize>, way: usize) -> Result<Live, String> {
-        self.with(|m| {
-            let index =
-                item.and_then(|item| m.cpu.program.codes.iter().position(|c| c.item == item));
-            let Some(index) = index else {
-                m.cpu.watch.code = None;
-                m.cpu.watch.ways.clear();
-                return Ok(Live::default());
-            };
-            if m.cpu.watch.code != Some(index as u32) {
-                m.cpu.watch.code = Some(index as u32);
-                m.cpu.watch.ways.clear();
-                // While it stands still nothing would come.
-                return Ok(Live::default());
-            }
-            let prog = Arc::clone(&m.cpu.program);
-            let called = |w: &Way| called(&prog, w);
-            let ways: Vec<Called> = m.cpu.watch.ways.keys().map(called).collect();
-            let chosen = if way < ways.len() { way } else { 0 };
-            let found = m.cpu.watch.ways.values().nth(chosen);
-            let probes = prog
-                .codes
-                .get(index)
-                .map(|c| c.probes.as_slice())
-                .unwrap_or_default();
-            // One that did not run lately has nothing to show.
-            let fresh = found
-                .filter(|seen| seen.scan + 2 + 1000 / m.cpu.cycle.max(1) as u64 * 5 >= m.cpu.scans);
-            let values = probes
-                .iter()
-                .map(|(reg, p)| {
-                    let seen = fresh?;
-                    let v = match reg.checked_sub(super::ir::SHOWN) {
-                        Some(n) => seen.shown.get(n as usize),
-                        None => seen.regs.get(*reg as usize),
-                    };
-                    let v = v.filter(|v| **v != V::None)?;
-                    Some(value::show(v, p.elem))
-                })
-                .collect();
-            Ok(Live {
-                ways,
-                chosen,
-                values,
-            })
-        })
     }
 }
 

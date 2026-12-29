@@ -3,20 +3,21 @@
    * Simulation popup for a ladder block: shows every operated address with its
    * live value and lets the user force/release it without editing the program.
    */
+  import { t } from "../../../shared/i18n/index.svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
   import NumberInput from "../../../shared/components/NumberInput.svelte";
-  import type { LadderElement } from "../../../shared/lib/types";
+  import type { LadderElement } from "../../../shared/types";
   import { plc } from "../../../shared/stores/plc.svelte";
-  import { formatAddress } from "../lib/addressFormat";
-  import { readMemoryValue } from "../lib/memoryRead";
+  import { formatAddress } from "../../../shared/ladder/address/addressFormat";
+  import { readMemoryValue } from "../../../shared/ladder/memoryRead";
   import {
     fieldIsBitLike,
     forceForAddress,
     forceTarget,
     simulationFields,
     type SimulationField,
-  } from "../lib/simulation";
-  import { getRegistryEntry } from "../elements";
+  } from "../../../shared/ladder/simulation";
+  import { getRegistryEntry } from "../../../shared/ladder/elements";
 
   let { element, onClose }: { element: LadderElement; onClose: () => void } = $props();
 
@@ -66,7 +67,7 @@
   }
 </script>
 
-<Dialog title={`Symulacja — ${title}`} {subtitle} width={560} {onClose}>
+<Dialog title={t("Symulacja — {0}", title)} {subtitle} width={560} {onClose}>
   <div class="sim-body">
       {#each fields as field (field.key)}
         {@const forced = forceForAddress(forces, field.address)}
@@ -79,7 +80,7 @@
             <span class="sim-lbl">{field.label}</span>
             <span class="sim-addr">{formatAddress(field.address)}</span>
             {#if sym?.name}<span class="sim-sym">{sym.name}</span>{/if}
-            <span class="sim-live">teraz: {shown}</span>
+            <span class="sim-live">{t("teraz: {0}", shown)}</span>
             {#if forced}<span class="sim-flag">F = {forced.value}</span>{/if}
           </div>
           <div class="sim-edit">
@@ -88,7 +89,7 @@
                 type="button"
                 class="sim-bit"
                 class:on={shown !== 0}
-                title="Kliknij, aby wymusić przeciwną wartość"
+                title={t("Kliknij, aby wymusić przeciwną wartość")}
                 onclick={() => void toggleField(field)}
                 >{shown ? "1" : "0"}</button
               >
@@ -96,18 +97,18 @@
               <NumberInput
                 class="sim-input"
                 max={65535}
-                label={`Wartość ${formatAddress(field.address)}`}
+                label={t("Wartość {0}", formatAddress(field.address))}
                 value={drafts[field.key] ?? Number(shown)}
                 oninput={(n) => (drafts = { ...drafts, [field.key]: n })}
                 onEnter={() => void applyWord(field)}
               />
               <button type="button" class="sim-btn primary" onclick={() => void applyWord(field)}
-                >Wymuś</button
+                >{t("Wymuś")}</button
               >
             {/if}
             {#if forced}
               <button type="button" class="sim-btn" onclick={() => void releaseField(field)}
-                >Zwolnij</button
+                >{t("Zwolnij")}</button
               >
             {/if}
           </div>
@@ -115,8 +116,7 @@
       {/each}
       {#if "timer_index" in element || "counter_index" in element}
         <p class="sim-note">
-          W symulacji możesz wymusić ET/Q (TV/T) lub CV/Q (CV/C) oraz adresy wyjść.
-          Preset PT/PV zmienisz w trybie edycji.
+          {t("W symulacji możesz wymusić ET/Q (TV/T) lub CV/Q (CV/C) oraz adresy wyjść. Preset PT/PV zmienisz w trybie edycji.")}
         </p>
       {/if}
     </div>
@@ -124,10 +124,10 @@
   {#snippet footer()}
     {#if forces.length > 0}
       <button type="button" class="tia-btn" onclick={() => void plc.releaseAllForces()}
-        >Zwolnij wszystkie ({forces.length})</button
+        >{t("Zwolnij wszystkie ({0})", forces.length)}</button
       >
     {/if}
-    <button type="button" class="tia-btn tia-btn-primary" onclick={onClose}>Zamknij</button>
+    <button type="button" class="tia-btn tia-btn-primary" onclick={onClose}>{t("Zamknij")}</button>
   {/snippet}
 </Dialog>
 

@@ -2,8 +2,9 @@
  * The Modbus map as a register table for a SCADA engineer: one row for each
  * Modbus address, and the same as CSV.
  */
-import type { MemArea, ModbusMapSnapshot, ModbusTable, PlcSymbol } from "../../shared/lib/types";
-import { formatAddress } from "../ladder/lib/addressFormat";
+import { perLanguage, t } from "../../shared/i18n/index.svelte";
+import type { MemArea, ModbusMapSnapshot, ModbusTable, PlcSymbol } from "../../shared/types";
+import { formatAddress } from "../../shared/ladder/address/addressFormat";
 
 export interface RegisterRow {
   table: ModbusTable;
@@ -18,12 +19,12 @@ export interface RegisterRow {
 
 const DIGIT: Record<ModbusTable, string> = { coil: "0", discrete: "1", input_reg: "3", holding: "4" };
 const ORDER: ModbusTable[] = ["coil", "discrete", "input_reg", "holding"];
-export const TABLE_NAMES: Record<ModbusTable, string> = {
-  coil: "Coil (FC01/05/15)",
-  discrete: "Discrete input (FC02)",
-  input_reg: "Input register (FC04)",
-  holding: "Holding register (FC03/06/16)",
-};
+export const TABLE_NAMES = perLanguage((): Record<ModbusTable, string> => ({
+  coil: t("Coil (FC01/05/15)"),
+  discrete: t("Discrete input (FC02)"),
+  input_reg: t("Input register (FC04)"),
+  holding: t("Holding register (FC03/06/16)"),
+}));
 
 export function reference(table: ModbusTable, address: number): string {
   const number = address + 1;
@@ -68,14 +69,14 @@ export function registerCsv(rows: RegisterRow[]): string {
     return /[;"\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
   };
   const lines = [
-    ["Tabela", "Adres Modbus (od 0)", "Numer SCADA", "Adres PLC", "Tag", "Dostęp", "Opis"],
+    [t("Tabela"), t("Adres Modbus (od 0)"), t("Numer SCADA"), t("Adres PLC"), "Tag", t("Dostęp"), t("Opis")],
     ...rows.map((r) => [
-      TABLE_NAMES[r.table],
+      TABLE_NAMES()[r.table],
       r.address,
       r.reference,
       r.plc,
       r.tag,
-      r.writable ? "odczyt i zapis" : "odczyt",
+      r.writable ? t("odczyt i zapis") : t("odczyt"),
       r.comment,
     ]),
   ];

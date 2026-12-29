@@ -1,16 +1,17 @@
 <script lang="ts">
   /** What TIA Portal is doing now, how long it still takes, and the button to stop it. */
-  import { tia } from "../../shared/stores/tia.svelte";
-  import { leftText } from "../../shared/stores/tiaProgress";
+  import { t } from "../../shared/i18n/index.svelte";
+  import { tia } from "./tia.svelte";
+  import { leftText } from "./tiaProgress";
 </script>
 
 {#if tia.busy}
   <div class="busy" role="status">
     <span class="spinner"></span>
-    <span class="now">{tia.stopping ? "Przerywanie, TIA Portal kończy bieżący krok" : tia.busy}…</span>
-    {#if tia.progress?.left != null}<span class="muted">{leftText(tia.progress.left)} do końca tego etapu</span>{/if}
-    {#if tia.reading}<button type="button" class="tia-btn" disabled={tia.stopping} onclick={() => void tia.stopReading()}>Przerwij</button>{/if}
-    {#if tia.progress}<progress max={tia.progress.of} value={tia.progress.at - 1} aria-label="Postęp"></progress>{/if}
+    <span class="now">{tia.stopping ? t("Przerywanie, TIA Portal kończy bieżący krok") : tia.busy}…</span>
+    {#if tia.progress?.left != null}<span class="muted">{t("{0} do końca tego etapu", leftText(tia.progress.left))}</span>{/if}
+    {#if tia.reading}<button type="button" class="tia-btn" disabled={tia.stopping} onclick={() => void tia.stopReading()}>{t("Przerwij")}</button>{/if}
+    {#if tia.progress}<progress max={tia.progress.of} value={tia.progress.at - 1} aria-label={t("Postęp")}></progress>{/if}
   </div>
 {/if}
 

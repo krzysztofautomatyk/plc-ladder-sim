@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CLIENT_NAME_RULE, numberRule, VERSION_RULE, wholeNumber, type TypingRule } from "./typingRules";
+import {
+  CLIENT_NAME_RULE,
+  numberRule,
+  VERSION_RULE,
+  wholeNumber,
+  type TypingRule,
+} from "./typingRules";
 
 /** The text after typing `keys` one by one at the end of an empty field. */
 function typed(rule: TypingRule, keys: string): string {

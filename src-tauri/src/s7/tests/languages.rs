@@ -1,0 +1,266 @@
+//! LAD, FBD, STL and GRAPH.
+
+use super::*;
+
+#[test]
+fn boxes_of_fbd_hand_the_current_on() {
+    let graph = fbd(
+        json!([
+            {"id": 1, "name": "A", "card": 2, "negated": ["in2"], "reads": {"in1": "\"D\".a", "in2": "\"D\".b"}},
+            part(2, "Sr", json!({"operand": "\"D\".m", "r1": "\"D\".r"}), json!({})),
+            part(3, "Coil", json!({"operand": "\"D\".q"}), json!({})),
+            part(4, "Add", json!({"in1": "\"D\".n", "in2": "1"}), json!({"out": ["\"D\".n"]})),
+            part(5, "PBox", json!({"bit": "\"D\".e"}), json!({})),
+            part(6, "RCoil", json!({"operand": "\"D\".z"}), json!({})),
+        ]),
+        json!([
+            [1, "out", 2, "s"],
+            [2, "q", 3, "in"],
+            [2, "q", 5, "in"],
+            [5, "out", 4, "en"],
+            [4, "eno", 6, "in"]
+        ]),
+    );
+    let mut cpu = Made::new()
+        .db(
+            "D",
+            "a Bool; b Bool; m Bool; r Bool; q Bool; e Bool; z Bool := TRUE; n Int",
+        )
+        .code("OB", "Main", &[], graph)
+        .cpu();
+    let all = |cpu: &Cpu| ["m", "q", "n", "z"].map(|n| get(cpu, &format!("\"D\".{n}")));
+    set(&mut cpu, "\"D\".a", "1");
+    set(&mut cpu, "\"D\".b", "1");
+    scans(&mut cpu, 2);
+    assert_eq!(all(&cpu), ["FALSE", "FALSE", "0", "TRUE"]);
+    set(&mut cpu, "\"D\".b", "0");
+    scans(&mut cpu, 3);
+    assert_eq!(
+        all(&cpu),
+        ["TRUE", "TRUE", "1", "FALSE"],
+        "the edge counts once"
+    );
+    set(&mut cpu, "\"D\".r", "1");
+    scans(&mut cpu, 1);
+    assert_eq!(
+        all(&cpu),
+        ["FALSE", "FALSE", "1", "FALSE"],
+        "the reset of SR wins"
+    );
+}
+
+#[test]
+fn ladder_jumps_over_networks() {
+    let net = |parts: Value, wires: Value, labels: Value| json!({"language": "LAD", "graph": {"parts": parts, "wires": wires, "labels": labels}});
+    let coil = |name: &str| part(3, "Coil", json!({"operand": name}), json!({}));
+    let nets = json!([
+        net(
+            json!([
+                part(1, "Contact", json!({"operand": "\"D\".skip"}), json!({})),
+                part(2, "Jump", json!({"label": "END"}), json!({}))
+            ]),
+            json!([[0, "", 1, "in"], [1, "out", 2, "in"]]),
+            json!([])
+        ),
+        net(
+            json!([coil("\"D\".x")]),
+            json!([[0, "", 3, "in"]]),
+            json!([])
+        ),
+        net(
+            json!([coil("\"D\".y")]),
+            json!([[0, "", 3, "in"]]),
+            json!(["END"])
+        ),
+    ]);
+    let mut cpu = Made::new()
+        .db("D", "skip Bool := TRUE; x Bool; y Bool")
+        .code("OB", "Main", &[], nets)
+        .cpu();
+    scans(&mut cpu, 1);
+    assert_eq!(
+        ["x", "y"].map(|n| get(&cpu, &format!("\"D\".{n}"))),
+        ["FALSE", "TRUE"]
+    );
+}
+
+#[test]
+fn stl_with_accumulators_brackets_and_pointers() {
+    let text = r#"
+      A     "D".a
+      A(
+      O     "D".b
+      ON    "D".c
+      )
+      =     "D".q
+      L     "D".x
+      L     5
+      +I
+      T     "D".y
+      L     "D".y
+      L     10
+      >I
+      JCN   low      // jumps where it is not greater
+      L     1
+      T     "D".z
+low:  NOP   0
+      OPN   "D"
+      L     DBNO
+      T     "D".n
+      LAR1  P#4.0
+      L     DBW[AR1, P#0.0]
+      T     "D".p
+      A     "D".a
+      FP    "D".e
+      S     "D".s
+      O     "D".b
+      O
+      A     "D".a
+      A     "D".c
+      =     "D".or"#;
+    let mut cpu = Made::new()
+        .item(json!({"kind": "block", "class": "GlobalDB", "name": "D", "number": 33, "body": {"sections": [
+            section("Static", "a Bool := TRUE; b Bool; c Bool; q Bool; s Bool; e Bool; or Bool; x Int := 7; y Int; z Int; n Int; p Int")
+        ]}}))
+        .code("OB", "Main", &[], json!([{"language": "STL", "text": text}]))
+        .cpu();
+    scans(&mut cpu, 1);
+    let all = ["q", "y", "z", "n", "p", "s", "or"].map(|n| get(&cpu, &format!("\"D\".{n}")));
+    assert_eq!(all, ["TRUE", "12", "1", "33", "12", "TRUE", "FALSE"]);
+}
+
+#[test]
+fn a_sequence_goes_from_step_to_step() {
+    let way = |n: u32, name: &str| {
+        json!({"number": n, "name": name, "language": "FBD", "graph": {
+            "parts": [part(9, "TrCoil", json!({"in": format!("\"D\".go{n}")}), json!({}))], "wires": []}})
+    };
+    let step = |n: u32, name: &str, init: bool, actions: Value| json!({"number": n, "name": name, "init": init, "actions": actions, "conditions": []});
+    let face = json!([
+        section("Input", "INIT_SQ Bool; OFF_SQ Bool"),
+        section("Output", "S_NO Int; S_ACTIVE Bool"),
+        section(
+            "Static",
+            "T_1 G7_TransitionPlus; T_2 G7_TransitionPlus; S_1 G7_StepPlus; S_2 G7_StepPlus"
+        )
+    ]);
+    let mut cpu = Made::new()
+        .db("D", "go1 Bool; go2 Bool; a Bool; b Bool; keep Bool; late Bool; no Int")
+        .item(json!({"kind": "block", "class": "FB", "name": "Seq", "language": "GRAPH", "body": {"sections": face, "networks": [{"language": "GRAPH"}],
+            "sequence": {
+                "steps": [step(1, "S_1", true, json!([["N", "\"D\".a"]])),
+                    step(2, "S_2", false, json!([["N", "\"D\".b"], ["S", "\"D\".keep"], ["D", "\"D\".late, T#30MS"]]))],
+                "transitions": [way(1, "T_1"), way(2, "T_2")],
+                "links": [["S1", "T1"], ["T1", "S2"], ["S2", "T2"], ["T2", "S1"]]}}}))
+        .instance("I", "Seq")
+        .main("\"I\"(S_NO => \"D\".no);")
+        .cpu();
+    let all = |cpu: &Cpu| ["a", "b", "keep", "late", "no"].map(|n| get(cpu, &format!("\"D\".{n}")));
+    scans(&mut cpu, 2);
+    assert_eq!(all(&cpu), ["TRUE", "FALSE", "FALSE", "FALSE", "1"]);
+    set(&mut cpu, "\"D\".go1", "1");
+    scans(&mut cpu, 1);
+    assert_eq!(all(&cpu), ["FALSE", "TRUE", "TRUE", "FALSE", "2"]);
+    scans(&mut cpu, 3);
+    assert_eq!(all(&cpu), ["FALSE", "TRUE", "TRUE", "TRUE", "2"]);
+    set(&mut cpu, "\"D\".go1", "0");
+    set(&mut cpu, "\"D\".go2", "1");
+    scans(&mut cpu, 1);
+    assert_eq!(
+        all(&cpu),
+        ["TRUE", "FALSE", "TRUE", "FALSE", "1"],
+        "a stored bit stays"
+    );
+}
+
+/// After the help of STEP 7: requests count when they come, events last one scan.
+#[test]
+fn a_sequence_knows_its_modes_and_events() {
+    let coil = |kind: &str, bit: &str| json!([kind, {"parts": [part(9, if kind == "Supervision" { "SvCoil" } else { "IlCoil" }, json!({"in": bit}), json!({}))], "wires": []}]);
+    let way = |n: u32| {
+        json!({"number": n, "name": format!("T_{n}"), "language": "FBD", "graph": {
+            "parts": [part(9, "TrCoil", json!({"in": format!("\"D\".go{n}")}), json!({}))], "wires": []}})
+    };
+    let face = json!([section("Input", "INIT_SQ Bool; OFF_SQ Bool; ACK_EF Bool; SW_AUTO Bool; SW_TAP Bool; SW_MAN Bool; S_SEL Int; S_ON Bool; S_OFF Bool; T_PUSH Bool"),
+        section("Output", "S_NO Int; ERR_FLT Bool; MAN_ON Bool"),
+        section("Static", "T_1 G7_TransitionPlus; T_2 G7_TransitionPlus; S_1 G7_StepPlus; S_2 G7_StepPlus; S_3 G7_StepPlus")]);
+    let mut cpu = Made::new()
+        .db("D", "go1 Bool; go2 Bool; bad Bool; lock Bool := TRUE; v Int; gone Int; left Int; n Bool; late Bool; other Int; no Int")
+        .instance("T", "TON_TIME")
+        .item(json!({"kind": "block", "class": "FB", "name": "Seq", "language": "GRAPH", "body": {"sections": face, "networks": [{"language": "GRAPH"}],
+            "sequence": {
+                "steps": [{"number": 1, "name": "S_1", "init": true, "conditions": [coil("Supervision", "\"D\".bad"), coil("Interlock", "\"D\".lock")],
+                        "actions": [["V1 N", "\"D\".v := \"D\".v + 1;"], ["V0 N", "\"D\".gone := \"D\".gone + 1;"],
+                            ["S0", "\"D\".left := \"D\".left + 1"], ["-(C)- N", "\"D\".n"], ["S0 TD", "\"T\", T#30ms"], ["S0 ON", "S_3"]]},
+                    {"number": 2, "name": "S_2", "init": false, "conditions": [], "actions": [["S1 OFF", "S3"]]},
+                    {"number": 3, "name": "S_3", "init": false, "conditions": [], "actions": [["N", "\"D\".other := \"D\".other + 1;"]]}],
+                "transitions": [way(1), way(2)],
+                "links": [["S1", "T1"], ["T1", "S2"], ["S2", "T2"], ["T2", "S1"]]}}}))
+        .instance("I", "Seq")
+        .main("\"I\"(S_NO => \"D\".no); \"D\".late := \"T\".Q;")
+        .cpu();
+    let all = |cpu: &Cpu, names: &[&str]| -> Vec<String> {
+        names
+            .iter()
+            .map(|n| get(cpu, &format!("\"D\".{n}")))
+            .collect()
+    };
+    let state = ["no", "v", "gone", "left", "n"];
+    scans(&mut cpu, 2);
+    assert_eq!(all(&cpu, &state), ["1", "0", "0", "0", "TRUE"]);
+    // A supervision that came holds the step until it is acknowledged.
+    set(&mut cpu, "\"D\".bad", "1");
+    set(&mut cpu, "\"D\".go1", "1");
+    scans(&mut cpu, 3);
+    assert_eq!(
+        all(&cpu, &state),
+        ["1", "1", "0", "0", "TRUE"],
+        "V1 comes once"
+    );
+    set(&mut cpu, "\"D\".bad", "0");
+    scans(&mut cpu, 3);
+    assert_eq!(
+        all(&cpu, &state),
+        ["1", "1", "1", "0", "TRUE"],
+        "V0 once, and it still waits"
+    );
+    assert_eq!(get(&cpu, "\"I\".ERR_FLT"), "TRUE");
+    set(&mut cpu, "\"I\".ACK_EF", "1");
+    scans(&mut cpu, 1);
+    assert_eq!(all(&cpu, &state), ["2", "1", "1", "1", "FALSE"]);
+    // `ON` and `OFF` came together: the other step stays off. The timer goes on alone.
+    scans(&mut cpu, 2);
+    assert_eq!(
+        all(&cpu, &["other", "late", "left"]),
+        ["0", "FALSE", "1"],
+        "S0 lasts one scan"
+    );
+    scans(&mut cpu, 3);
+    assert_eq!(all(&cpu, &["late"]), ["TRUE"]);
+    // The manual mode goes where one says, and nowhere else.
+    set(&mut cpu, "\"I\".SW_MAN", "1");
+    set(&mut cpu, "\"D\".go2", "1");
+    scans(&mut cpu, 2);
+    assert_eq!(
+        [get(&cpu, "\"I\".S_2.X"), get(&cpu, "\"I\".MAN_ON")],
+        ["TRUE", "TRUE"]
+    );
+    set(&mut cpu, "\"I\".S_SEL", "3");
+    set(&mut cpu, "\"I\".S_ON", "1");
+    scans(&mut cpu, 2);
+    assert_eq!(
+        [get(&cpu, "\"I\".S_3.X"), get(&cpu, "\"D\".other")],
+        ["TRUE", "2"]
+    );
+    // A request that stays is not made again.
+    set(&mut cpu, "\"I\".INIT_SQ", "1");
+    set(&mut cpu, "\"I\".SW_AUTO", "1");
+    scans(&mut cpu, 1);
+    assert_eq!(get(&cpu, "\"D\".no"), "1");
+    scans(&mut cpu, 1);
+    assert_eq!(
+        get(&cpu, "\"D\".no"),
+        "2",
+        "INIT_SQ is still there, and the sequence went on"
+    );
+}

@@ -1,10 +1,11 @@
 <script lang="ts">
   /** What looks wrong in the imported program. A hint for a person, not a verdict. */
+  import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
-  import { api } from "../../shared/lib/api";
+  import { api } from "../../shared/ipc/api";
   import { plc } from "../../shared/stores/plc.svelte";
   import { labelOf, mirror } from "./mirror.svelte";
-  import type { MirrorProblem } from "./types";
+  import type { MirrorProblem } from "../../shared/types/mirror";
 
   let found = $state.raw<MirrorProblem[] | null>(null);
   let error = $state("");
@@ -26,12 +27,12 @@
   });
 
   const KINDS: { key: string; title: string; about: string }[] = [
-    { key: "written_twice", title: "Zmienne przypisywane w kilku miejscach", about: "Cewka „=” na tym samym bicie w kilku sieciach: wygrywa ostatnia w cyklu. S i R nie są liczone." },
-    { key: "no_module", title: "Wejścia i wyjścia bez modułu", about: "Adres tagu nie należy do żadnego modułu w konfiguracji." },
-    { key: "unused_block", title: "Bloki, których nic nie wywołuje", about: "FB i FC bez wywołania w programie." },
-    { key: "unused_db", title: "Bloki danych, których nic nie używa", about: "Mogą być używane przez panel, OPC UA albo inny sterownik." },
-    { key: "unused_tia", title: "Nieużywane według TIA Portal", about: "Z odsyłaczy, które TIA Portal zna sam. Odczytujesz je w „Narzędzia TIA”." },
-    { key: "unused_tag", title: "Tagi, których nic nie używa", about: "Nie występują w programie ani na zaimportowanych panelach." },
+    { key: "written_twice", title: t("Zmienne przypisywane w kilku miejscach"), about: t("Cewka „=” na tym samym bicie w kilku sieciach: wygrywa ostatnia w cyklu. S i R nie są liczone.") },
+    { key: "no_module", title: t("Wejścia i wyjścia bez modułu"), about: t("Adres tagu nie należy do żadnego modułu w konfiguracji.") },
+    { key: "unused_block", title: t("Bloki, których nic nie wywołuje"), about: t("FB i FC bez wywołania w programie.") },
+    { key: "unused_db", title: t("Bloki danych, których nic nie używa"), about: t("Mogą być używane przez panel, OPC UA albo inny sterownik.") },
+    { key: "unused_tia", title: t("Nieużywane według TIA Portal"), about: t("Z odsyłaczy, które TIA Portal zna sam. Odczytujesz je w „Narzędzia TIA”.") },
+    { key: "unused_tag", title: t("Tagi, których nic nie używa"), about: t("Nie występują w programie ani na zaimportowanych panelach.") },
   ];
   const all = $derived<MirrorProblem[]>([
     ...(found ?? []),
@@ -41,31 +42,31 @@
   const groups = $derived(KINDS.filter((k) => k.key !== "unused_tia" || tia.length).map((k) => ({ ...k, list: all.filter((p) => p.kind === k.key) })));
   const where = (p: { item: number; network: number }) => {
     const item = mirror.items.get(p.item);
-    return item ? `${labelOf(item)}${p.network ? `, sieć ${p.network}` : ""}` : "";
+    return item ? `${labelOf(item)}${p.network ? t(", sieć {0}", p.network) : ""}` : "";
   };
 
   async function save() {
     const sheets = groups.map((g) => ({
       name: g.title.slice(0, 31),
-      rows: [["Co", "Szczegóły", "Gdzie"], ...g.list.map((p) => [p.text, mirror.tr(p.more), p.places.map(where).join("; ")])],
+      rows: [[t("Co"), t("Szczegóły"), t("Gdzie")], ...g.list.map((p) => [p.text, mirror.tr(p.more), p.places.map(where).join("; ")])],
     }));
     const res = await api.saveWorkbook(`${mirror.index?.name ?? "Projekt"} raport`, sheets);
-    if (!res.ok) plc.message = `Nie zapisano raportu: ${res.error}`;
-    else if (res.data) plc.message = `Raport zapisany: ${res.data}`;
+    if (!res.ok) plc.message = t("Nie zapisano raportu: {0}", res.error);
+    else if (res.data) plc.message = t("Raport zapisany: {0}", res.data);
   }
 </script>
 
 <div class="tia-page-header">
   <div>
-    <h1>Raport problemów</h1>
-    <p>To podpowiedzi do sprawdzenia, a nie błędy. Adresowania pośredniego (wskaźników) raport nie widzi.</p>
+    <h1>{t("Raport problemów")}</h1>
+    <p>{t("To podpowiedzi do sprawdzenia, a nie błędy. Adresowania pośredniego (wskaźników) raport nie widzi.")}</p>
   </div>
   <div class="tia-actions">
-    <button type="button" class="tia-btn tia-btn-primary" disabled={!found} onclick={save}><Icon name="download" size={13} /> Zapisz do Excela…</button>
+    <button type="button" class="tia-btn tia-btn-primary" disabled={!found} onclick={save}><Icon name="download" size={13} /> {t("Zapisz do Excela…")}</button>
   </div>
 </div>
 <div class="list">
-  {#if error}<p>{error}</p>{:else if !found}<p>Sprawdzanie programu…</p>{/if}
+  {#if error}<p>{error}</p>{:else if !found}<p>{t("Sprawdzanie programu…")}</p>{/if}
   {#each found ? groups : [] as g (g.key)}
     <section>
       <button type="button" class="head" aria-expanded={!!open[g.key]} onclick={() => (open = { ...open, [g.key]: !open[g.key] })}>
@@ -83,7 +84,7 @@
               {#each p.places as place, n (n)}<button type="button" onclick={() => mirror.openPlace(place, p.kind === "written_twice" ? p.text : "")}>{where(place)}</button>{/each}
             </li>
           {/each}
-          {#if g.list.length > 400}<li>… i {g.list.length - 400} innych; wszystkie są w pliku Excela.</li>{/if}
+          {#if g.list.length > 400}<li>{t("… i {0} innych; wszystkie są w pliku Excela.", g.list.length - 400)}</li>{/if}
         </ul>
       {/if}
     </section>

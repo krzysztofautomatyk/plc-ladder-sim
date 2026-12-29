@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const sent = vi.hoisted(() => ({ programs: [] as { rungs: { id: string }[] }[] }));
 
-vi.mock("../lib/api", async (original) => {
-  const real = await original<typeof import("../lib/api")>();
+vi.mock("../ipc/api", async (original) => {
+  const real = await original<typeof import("../ipc/api")>();
   return {
     ...real,
     api: {
@@ -18,11 +18,11 @@ vi.mock("../lib/api", async (original) => {
   };
 });
 
-import { lintPrograms } from "../../features/ladder/lib/ladderLint";
-import { stationContent, stationWatchTable } from "../lib/siemensStation";
-import { formatAddress, parseVarString, setNotation } from "../../features/ladder/lib/addressFormat";
-import type { PlcProgramUnit, TiaProject } from "../lib/types";
-import { parseProjectFile } from "../lib/watchTables";
+import { lintPrograms } from "../ladder/ladderLint";
+import { stationContent, stationWatchTable } from "../samples/siemensStation";
+import { formatAddress, parseVarString, setNotation } from "../ladder/address/addressFormat";
+import type { PlcProgramUnit, TiaProject } from "../types";
+import { parseProjectFile } from "../project/watchTables";
 import { plc } from "./plc.svelte";
 
 const unit = (id: string, calls: string[] = [], metadata: Record<string, string> = {}): PlcProgramUnit => ({

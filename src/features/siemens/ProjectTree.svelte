@@ -1,11 +1,13 @@
 <script lang="ts">
   /** Program blocks and PLC tags in the project tree, arranged as in TIA Portal. */
-  import ContextMenu, { type MenuRequest } from "../../shared/components/ContextMenu.svelte";
+  import { t } from "../../shared/i18n/index.svelte";
+  import ContextMenu from "../../shared/components/ContextMenu.svelte";
+  import type { MenuRequest } from "../../shared/components/menu";
   import Icon from "../../shared/components/Icon.svelte";
   import { dialogs } from "../../shared/stores/dialogs.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import BlockDialog, { type BlockQuestion } from "./BlockDialog.svelte";
-  import { DATA_BLOCK, DEFAULT_TABLE, isPlcTag, membersOf, nameError, type Block } from "./blocks";
+  import { DATA_BLOCK, DEFAULT_TABLE, isPlcTag, membersOf, nameError, type Block } from "../../shared/project/siemensBlocks";
   import { siemens } from "./siemens.svelte";
 
   let { search = "", onOpenProgramCalls }: { search?: string; onOpenProgramCalls?: (id: string) => void } = $props();
@@ -50,7 +52,7 @@
   }
 
   async function newGroup(parent: string) {
-    const name = await askName("Nowa grupa", parent ? `Nazwa grupy w ${parent}` : "Nazwa grupy", "", siemens.children(parent));
+    const name = await askName(t("Nowa grupa"), parent ? t("Nazwa grupy w {0}", parent) : t("Nazwa grupy"), "", siemens.children(parent));
     if (!name) return;
     const error = siemens.addGroup(parent, name);
     if (error) plc.message = error;
@@ -60,24 +62,24 @@
   async function renameGroup(path: string) {
     const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
     const old = path.slice(parent ? parent.length + 1 : 0);
-    const name = await askName("Zmiana nazwy grupy", "Nazwa grupy", old, siemens.children(parent));
-    if (name) plc.message = siemens.renameGroup(path, name) || `Grupa: ${name}`;
+    const name = await askName(t("Zmiana nazwy grupy"), t("Nazwa grupy"), old, siemens.children(parent));
+    if (name) plc.message = siemens.renameGroup(path, name) || t("Grupa: {0}", name);
   }
 
   async function removeBlock(b: Block) {
     const uses = b.kind === "DB" ? siemens.uses(membersOf(b.name, plc.symbols)) : [];
     const agreed = await dialogs.confirm({
-      title: `Usunąć ${b.name} [${b.kind}${b.number}]?`,
+      title: t("Usunąć {0} [{1}{2}]?", b.name, b.kind, b.number),
       text: uses.length
-        ? `Jego zmiennych używają: ${uses.slice(0, 5).join("; ")}${uses.length > 5 ? " i inne" : ""}. W tych sieciach zostaną adresy bez nazwy.`
+        ? t("Jego zmiennych używają: {0}{1}. W tych sieciach zostaną adresy bez nazwy.", uses.slice(0, 5).join("; "), uses.length > 5 ? t(" i inne") : "")
         : b.kind === "DB"
-          ? "Znikną wszystkie jego zmienne i wartości początkowe."
-          : "Zniknie program tego bloku i jego wywołania.",
-      confirmLabel: "Usuń",
+          ? t("Znikną wszystkie jego zmienne i wartości początkowe.")
+          : t("Zniknie program tego bloku i jego wywołania."),
+      confirmLabel: t("Usuń"),
       danger: true,
     });
     if (!agreed) return;
-    if (b.kind === "DB") plc.message = (await siemens.removeDb(b.name)) || `Usunięto ${b.name}`;
+    if (b.kind === "DB") plc.message = (await siemens.removeDb(b.name)) || t("Usunięto {0}", b.name);
     else plc.removeProgram(b.key);
   }
 
@@ -89,21 +91,21 @@
 
   const adding = (group: string) => ({
     items: [
-      { label: "Dodaj funkcję (FC)…", run: () => (question = { what: "add", group, kind: "FC" }) },
-      { label: "Dodaj blok danych (DB)…", run: () => (question = { what: "add", group, kind: "DB" }) },
-      { label: "Dodaj grupę…", run: () => void newGroup(group) },
+      { label: t("Dodaj funkcję (FC)…"), run: () => (question = { what: "add", group, kind: "FC" }) },
+      { label: t("Dodaj blok danych (DB)…"), run: () => (question = { what: "add", group, kind: "DB" }) },
+      { label: t("Dodaj grupę…"), run: () => void newGroup(group) },
     ],
   });
 
   function groupMenu(e: MouseEvent, path: string) {
-    show(e, path || "Program blocks", [
+    show(e, path || t("Program blocks"), [
       adding(path),
       ...(path
         ? [
             {
               items: [
-                { label: "Zmień nazwę…", run: () => void renameGroup(path) },
-                { label: "Usuń grupę (bloki zostają)", danger: true, run: () => siemens.removeGroup(path) },
+                { label: t("Zmień nazwę…"), run: () => void renameGroup(path) },
+                { label: t("Usuń grupę (bloki zostają)"), danger: true, run: () => siemens.removeGroup(path) },
               ],
             },
           ]
@@ -116,18 +118,18 @@
     show(e, b.name, [
       {
         items: [
-          { label: "Otwórz", run: () => open(b) },
-          ...(code ? [{ label: "Wywołania…", run: () => onOpenProgramCalls?.(b.key) }] : []),
-          ...(b.kind === "OB" || b.instance ? [] : [{ label: "Nazwa, numer, grupa…", run: () => (question = { what: "change", key: b.key }) }]),
+          { label: t("Otwórz"), run: () => open(b) },
+          ...(code ? [{ label: t("Wywołania…"), run: () => onOpenProgramCalls?.(b.key) }] : []),
+          ...(b.kind === "OB" || b.instance ? [] : [{ label: t("Nazwa, numer, grupa…"), run: () => (question = { what: "change", key: b.key }) }]),
         ],
       },
       ...(b.kind === "OB" || b.instance || !siemens.groups.length
         ? []
         : [
             {
-              title: "Przenieś do grupy",
+              title: t("Przenieś do grupy"),
               items: ["", ...siemens.groups].map((g) => ({
-                label: g ? g.replaceAll("/", " / ") : "Program blocks",
+                label: g ? g.replaceAll("/", " / ") : t("Program blocks"),
                 checked: b.group === g,
                 run: () => siemens.move(b.key, g),
               })),
@@ -135,13 +137,13 @@
           ]),
       ...(b.kind === "OB" || b.instance || b.name === DATA_BLOCK
         ? []
-        : [{ items: [{ label: "Usuń…", danger: true, run: () => void removeBlock(b) }] }]),
+        : [{ items: [{ label: t("Usuń…"), danger: true, run: () => void removeBlock(b) }] }]),
     ]);
   }
 
   async function newTable() {
-    const name = await askName("Nowa tabela tagów", "Nazwa tabeli", "", siemens.tables);
-    if (name) plc.message = siemens.addTable(name) || `Tabela tagów: ${name}`;
+    const name = await askName(t("Nowa tabela tagów"), t("Nazwa tabeli"), "", siemens.tables);
+    if (name) plc.message = siemens.addTable(name) || t("Tabela tagów: {0}", name);
   }
 
   function tableMenu(e: MouseEvent, table: string) {
@@ -149,13 +151,13 @@
       {
         items: [
           {
-            label: "Zmień nazwę…",
+            label: t("Zmień nazwę…"),
             run: async () => {
-              const name = await askName("Zmiana nazwy tabeli", "Nazwa tabeli", table, siemens.tables);
-              if (name) plc.message = (await siemens.renameTable(table, name)) || `Tabela tagów: ${name}`;
+              const name = await askName(t("Zmiana nazwy tabeli"), t("Nazwa tabeli"), table, siemens.tables);
+              if (name) plc.message = (await siemens.renameTable(table, name)) || t("Tabela tagów: {0}", name);
             },
           },
-          { label: "Usuń tabelę (tagi zostają)", danger: true, run: () => void siemens.removeTable(table) },
+          { label: t("Usuń tabelę (tagi zostają)"), danger: true, run: () => void siemens.removeTable(table) },
         ],
       },
     ]);
@@ -201,7 +203,7 @@
     <span class="indent" style:width="{depth * 14 + 12}px"></span>
     <span class="nav-ico kind-{b.kind}"><Icon name={b.kind === "OB" ? "file" : b.kind === "FC" ? "layers" : "table"} size={14} /></span>
     <span class="nav-label">{b.name}</span>
-    {#if isActive(b) && b.kind !== "DB" && plc.programDirty}<span class="dirty-dot" title="Niezapisane zmiany"></span>{/if}
+    {#if isActive(b) && b.kind !== "DB" && plc.programDirty}<span class="dirty-dot" title={t("Niezapisane zmiany")}></span>{/if}
     <span class="nav-meta">{b.kind}{b.number}</span>
   </button>
 {/snippet}
@@ -246,28 +248,28 @@
       ondragleave={() => (over = null)}
       ondrop={(e) => drop(e, "")}
     >
-      {@render folder("blocks", "Program blocks", 0, "folder")}
+      {@render folder("blocks", t("Program blocks"), 0, "folder")}
     </button>
-    <button type="button" class="icon-btn" title="Dodaj blok albo grupę" aria-label="Dodaj blok albo grupę" onclick={(e) => groupMenu(e, "")}>
+    <button type="button" class="icon-btn" title={t("Dodaj blok albo grupę")} aria-label={t("Dodaj blok albo grupę")} onclick={(e) => groupMenu(e, "")}>
       <Icon name="plus" size={13} />
     </button>
   </div>
   {#if isOpen("blocks")}
     {@render inside("", 1)}
     {#if system.length}
-      <button type="button" class="nav-item" aria-expanded={isOpen("sys:")} title="Pamięć timerów i liczników" onclick={() => toggle("sys:")}>
-        {@render folder("sys:", "System blocks", 1, "cpu", String(system.length))}
+      <button type="button" class="nav-item" aria-expanded={isOpen("sys:")} title={t("Pamięć timerów i liczników")} onclick={() => toggle("sys:")}>
+        {@render folder("sys:", t("System blocks"), 1, "cpu", String(system.length))}
       </button>
       {#if isOpen("sys:")}{#each system as b (b.key)}{@render block(b, 2)}{/each}{/if}
     {/if}
-    {#if wanted && !own.length && !system.length}<p class="nav-empty">Żaden blok nie pasuje do „{search}”.</p>{/if}
+    {#if wanted && !own.length && !system.length}<p class="nav-empty">{t("Żaden blok nie pasuje do „{0}”.", search)}</p>{/if}
   {/if}
 
   <div class="head">
     <button type="button" class="nav-item" aria-expanded={isOpen("tags")} onclick={() => toggle("tags")}>
-      {@render folder("tags", "PLC tags", 0, "tag")}
+      {@render folder("tags", t("PLC tags"), 0, "tag")}
     </button>
-    <button type="button" class="icon-btn" title="Dodaj tabelę tagów" aria-label="Dodaj tabelę tagów" onclick={newTable}>
+    <button type="button" class="icon-btn" title={t("Dodaj tabelę tagów")} aria-label={t("Dodaj tabelę tagów")} onclick={newTable}>
       <Icon name="plus" size={13} />
     </button>
   </div>
@@ -284,7 +286,7 @@
       >
         <span class="indent" style:width="26px"></span>
         <span class="nav-ico"><Icon name={table === null ? "eye" : "table"} size={14} /></span>
-        <span class="nav-label">{table === null ? "Show all tags" : table || DEFAULT_TABLE}</span>
+        <span class="nav-label">{table === null ? t("Show all tags") : table || DEFAULT_TABLE()}</span>
         <span class="nav-meta">{table === null ? plc.symbols.filter(isPlcTag).length : inTable(table)}</span>
       </button>
     {/each}
@@ -296,6 +298,7 @@
 
 <style>
   .tree {
+    grid-template-columns: minmax(0, 1fr);
     padding: 0 6px;
     display: grid;
     gap: 1px;

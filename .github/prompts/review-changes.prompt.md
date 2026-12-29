@@ -11,7 +11,7 @@ Review the current staged/unstaged diff (or the PR branch) and report only
 - **Scan-path safety (Rust):** any new panic path, unchecked arithmetic, direct slice
   indexing with input data, or `unsafe`. The scan must fault, never panic.
 - **Determinism & tests:** execution-semantics changes must have a matching test in
-  `plc/engine.rs` / `plc/compiler.rs`. Flag missing coverage.
+  `src-tauri/src/plc/engine/tests/` or `src-tauri/src/plc/compiler/tests/`. Flag missing coverage.
 - **Model integrity:** adding a `LadderElement` variant must update the Rust
   `compile_elements` arm, the TS `LadderElement` union, the registry, and a glyph.
 - **Security defaults:** Modbus localhost bind + write gate, minimal Tauri

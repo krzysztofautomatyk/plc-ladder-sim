@@ -7,7 +7,7 @@ const api = vi.hoisted(() => ({
   setUnsavedChanges: vi.fn(),
 }));
 const unsaved = vi.hoisted(() => ({ confirmDiscard: vi.fn(), anyDirty: false }));
-vi.mock("../../shared/lib/api", () => ({ api }));
+vi.mock("../../shared/ipc/api", () => ({ api }));
 vi.mock("../../shared/stores/unsaved.svelte", () => ({ unsaved }));
 
 import { Updates } from "./updates.svelte";

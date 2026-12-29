@@ -23,8 +23,9 @@ export default defineConfig({
       // and the Rust engine tests cover what the unit tests do not).
       include: [
         "src/features/ladder/lib/**/*.ts",
-        "src/features/ladder/elements/_shared/id.ts",
-        "src/shared/lib/demoProgram.ts",
+        "src/shared/ladder/**/*.ts",
+        "src/shared/project/**/*.ts",
+        "src/shared/samples/**/*.ts",
       ],
       exclude: ["src/**/*.test.ts", "src/**/*.d.ts"],
       reporter: ["text-summary", "lcov"],

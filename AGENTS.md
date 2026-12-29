@@ -5,6 +5,11 @@ working in this repository. GitHub Copilot also reads
 [`.github/copilot-instructions.md`](.github/copilot-instructions.md) and the
 path-scoped rules in [`.github/instructions/`](.github/instructions).
 
+## On Windows: open work first
+
+If you run on Windows, read [`docs/WINDOWS_HANDOFF.md`](docs/WINDOWS_HANDOFF.md) before anything else. While its status is
+**OPEN**, the owner wants you to work through it on your own, without being asked again. On macOS and Linux skip it.
+
 ## What this is
 
 **PLC Ladder Simulator Pro** — a desktop PLC Ladder Diagram (LAD) editor and
@@ -18,6 +23,14 @@ real-time simulator with a built-in Modbus TCP slave.
 > Training / lab tool. **Not** a certified safety PLC — do not remove the safety
 > disclaimers or weaken the safety/security posture described below.
 
+## Find your way
+
+1. [`docs/STRUCTURE.md`](docs/STRUCTURE.md): the map of every folder, where a new thing goes, and recipes for an
+   instruction and a command. **Read it before you add a file.**
+2. The `README.md` of the folder you work in: `src/shared/ladder`, `src/shared/stores/plc`, `src/shared/i18n`,
+   `src-tauri/src/plc`, `src-tauri/src/s7`, `src-tauri/src/tia`, `src-tauri/src/industrial_mcp`, `src-tauri/tia-bridge`.
+3. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how the parts work together, scan semantics, audit log.
+
 ## Setup & commands
 
 ```bash
@@ -26,6 +39,8 @@ npm run dev            # Vite dev server on :1500 with a mock backend (UI-only w
 npm run build          # frontend production build
 npm run check          # svelte-check — must be 0 errors / 0 warnings
 npm run test           # Vitest unit tests
+npm run structure      # file size, direction of imports, paths in the documentation
+npm run test:e2e       # the built window in Chrome, with the mock backend
 npm run tauri:dev      # full desktop app (needs Rust + Tauri system deps, see docs/SETUP.md)
 ```
 
@@ -39,7 +54,7 @@ cargo fmt --all -- --check
 
 ## Definition of done (mirror CI before you finish)
 
-- Frontend: `npm run build`, `npm run test`, `npm run check` all green (check at 0/0).
+- Frontend: `npm run build`, `npm run test`, `npm run check`, `npm run structure` all green (check at 0/0).
 - Rust: `cargo fmt --all -- --check`, `cargo clippy … -D warnings`, `cargo test --all-features` all green.
 - All of it at once: `pwsh scripts/ci.ps1`. There is no CI on GitHub.
 
@@ -52,12 +67,17 @@ cargo fmt --all -- --check
    disabled until enabled; minimal Tauri capabilities; CSP set; audit chain restored
    and verified on startup. Don't regress these.
 3. **Instruction packages:** one folder per IEC instruction under
-   `src/features/ladder/elements/`; glyphs are pure SVG (no store/click logic);
+   `src/shared/ladder/elements/`; glyphs are pure SVG (no store/click logic);
    register with one line in `_shared/registry.ts`.
 4. **Rung model:** `Rung.elements` is `RungNode[]` (elements + inline `parallel`
-   groups); edit via the pure helpers in `features/ladder/lib/ladderEdit.ts`. Coils
+   groups); edit via the pure helpers in `src/shared/ladder/ladderEdit.ts`. Coils
    only on the output rail. Per-element labels live in `program.metadata["lbl:<id>"]`.
-5. Keep changes surgical and consistent with surrounding code; don't reformat unrelated
+5. **No god files.** The limit is 600 lines, and a file is split by responsibility. `shared` imports no feature, and a
+   feature imports only those listed in `scripts/check-structure.mjs`.
+6. **Two languages.** Every text of the window goes through `t("…")` and has an entry in `src/shared/i18n/dictionary/`.
+   A test fails for a missing one.
+7. **Bytecode counts by position:** a new variant of `Instruction` goes to the end of the enum.
+8. Keep changes surgical and consistent with surrounding code; don't reformat unrelated
    files (fmt/clippy/svelte-check own formatting).
 
 ## Reusable prompts
@@ -67,8 +87,7 @@ cargo fmt --all -- --check
 
 ## Layout
 
-See [`.github/copilot-instructions.md`](.github/copilot-instructions.md) and
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full directory map and design.
+See [`docs/STRUCTURE.md`](docs/STRUCTURE.md). When you add, move or rename a folder or module, change that page in the same step.
 
 ## Agreements with the owner
 
@@ -83,12 +102,12 @@ See [`.github/copilot-instructions.md`](.github/copilot-instructions.md) and
 
 ### Working with TIA Portal
 
-- `src-tauri/tia-bridge/TiaBridge.cs` is compiled on the computer of the user with the compiler of .NET Framework: C# 5
+- The parts in `src-tauri/tia-bridge/` are joined into `TiaBridge.cs`, which is compiled on the computer of the user with the compiler of .NET Framework: C# 5
   only. It has to compile against V17, V18 and V19; newer parts stand in `#if V18` / `#if V19`. An installed V19 has
   all three under `PublicAPI`.
 - Every change of it makes TIA Portal ask for access again.
-- Tests against a real TIA Portal are `#[ignore]`d: `tia_lab_*` in `src-tauri/src/tia/tests.rs`, set up by
+- Tests against a real TIA Portal are `#[ignore]`d: `tia_lab_*` in `src-tauri/src/tia/tests/lab.rs`, set up by
   environment variables, for example
   `TIA_FILE=<copy.ap19> TIA_OUT=<folder> TIA_WHAT=sums,safety cargo test --lib tia_lab_tools -- --ignored --nocapture`.
 - Values are told as Openness gives them. A unit that is not documented is not added.
-- New Tauri commands are registered in `src-tauri/src/lib.rs` and in the list of `src-tauri/src/commands/tests.rs`.
+- New Tauri commands are registered in `src-tauri/src/lib.rs` and in the list of `src-tauri/src/commands/tests/registry.rs`.

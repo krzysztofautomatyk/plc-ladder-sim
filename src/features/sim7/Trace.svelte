@@ -1,11 +1,12 @@
 <script lang="ts">
   /** The signals that something waits for, and for each of them the way back to what sets it. */
-  import { api } from "../../shared/lib/api";
+  import { t } from "../../shared/i18n/index.svelte";
+  import { api } from "../../shared/ipc/api";
   import { labelOf, mirror } from "../mirror/mirror.svelte";
   import { s7 } from "./s7.svelte";
   import { described, question } from "./signals";
   import Self from "./Trace.svelte";
-  import type { S7Missing, S7Origin } from "./types";
+  import type { S7Missing, S7Origin } from "../../shared/types/s7";
 
   interface Props {
     missing: S7Missing[];
@@ -20,7 +21,7 @@
 
   const MOST = 12;
   const DEEP = 15;
-  const HOW = { assign: "ustawia, gdy", set: "włącza (S), gdy", reset: "kasuje (R), gdy", value: "wpisuje wartość", text: "wpisuje w tekście", step: "ustawia w kroku" };
+  const HOW = { assign: t("ustawia, gdy"), set: t("włącza (S), gdy"), reset: t("kasuje (R), gdy"), value: t("wpisuje wartość"), text: t("wpisuje w tekście"), step: t("ustawia w kroku") };
 
   let all = $state(false);
   let open = $state.raw<Record<string, S7Origin | string | null>>({});
@@ -35,7 +36,7 @@
     }
     open = { ...open, [name]: null };
     const res = await api.s7Origins(name);
-    if (name in open) open = { ...open, [name]: res.ok && res.data ? res.data : (res.error ?? "brak odpowiedzi") };
+    if (name in open) open = { ...open, [name]: res.ok && res.data ? res.data : (res.error ?? t("brak odpowiedzi")) };
   }
 
   // Only what is open is asked for.
@@ -50,48 +51,48 @@
   const input = (name: string) => /^%?[IE]/i.test(mirror.tagOf(name)?.address ?? "");
 </script>
 
-{#if choice}<p class="hint">Przy sygnałach z „lub” wystarczy jeden z nich.</p>{/if}
+{#if choice}<p class="hint">{t("Przy sygnałach z „lub” wystarczy jeden z nich.")}</p>{/if}
 <ul>
   {#each shown as m (`${m.name}|${m.wanted}`)}
     {@const origin = open[m.name]}
     {@const traceable = m.name.startsWith('"')}
     <li>
-      {#if m.choice}<i>lub</i>{/if}
-      {#if neutral}Teraz jest <b>{m.value}</b>. Kiedy miałby <b>{m.wanted}</b>?{:else}<code>{m.name}</code> jest <b>{m.value}</b>, ma być <b>{m.wanted}</b>{/if}
-      {#if above.includes(m.name)}<small>– ten sygnał jest już wyżej (podtrzymuje sam siebie)</small>
+      {#if m.choice}<i>{t("lub")}</i>{/if}
+      {#if neutral}{t("Teraz jest")} <b>{m.value}</b>{t(". Kiedy miałby")} <b>{m.wanted}</b>?{:else}<code>{m.name}</code> {t("jest")} <b>{m.value}</b>{t(", ma być")} <b>{m.wanted}</b>{/if}
+      {#if above.includes(m.name)}<small>{t("– ten sygnał jest już wyżej (podtrzymuje sam siebie)")}</small>
       {:else if traceable && above.length < DEEP}
-        <button type="button" class="tia-btn" aria-expanded={m.name in open} onclick={() => void toggle(m.name)}>{m.name in open ? "Zwiń" : "Co to ustawia?"}</button>
+        <button type="button" class="tia-btn" aria-expanded={m.name in open} onclick={() => void toggle(m.name)}>{m.name in open ? t("Zwiń") : t("Co to ustawia?")}</button>
       {/if}
       {#if m.name in open}
         <div class="origin">
-          {#if origin === null || origin === undefined}<p>Szukanie…</p>
-          {:else if typeof origin === "string"}<p class="bad">Nie udało się sprawdzić: {origin}</p>
+          {#if origin === null || origin === undefined}<p>{t("Szukanie…")}</p>
+          {:else if typeof origin === "string"}<p class="bad">{t("Nie udało się sprawdzić: {0}", origin)}</p>
           {:else}
-            {#each described(s7.plan, m.name) as text (text)}<p>W opisie linii: {text}.</p>{/each}
+            {#each described(s7.plan, m.name) as text (text)}<p>{t("W opisie linii: {0}.", text)}</p>{/each}
             {#each origin.writers as w, i (i)}
               {@const item = mirror.items.get(w.item)}
               {@const ask = question(w, m.wanted)}
               {@const said = ask ? s7.said.get(ask) : undefined}
               <section>
-                <button type="button" class="tia-btn" disabled={!item} title="Otwiera to miejsce w programie" onclick={() => mirror.openPlace({ item: w.item, network: w.network }, w.operand)}>{item ? labelOf(item) : `blok ${w.item}`}{w.network ? `, sieć ${w.network}` : ""}{w.how === "text" ? `, linia ${w.line}` : ""}</button>
-                <span>{HOW[w.how]}{w.how === "step" ? ` ${w.at}` : ""}{#if w.edge} <small>(reaguje na zmianę sygnału)</small>{/if}</span>
+                <button type="button" class="tia-btn" disabled={!item} title={t("Otwiera to miejsce w programie")} onclick={() => mirror.openPlace({ item: w.item, network: w.network }, w.operand)}>{item ? labelOf(item) : t("blok {0}", w.item)}{w.network ? t(", sieć {0}", w.network) : ""}{w.how === "text" ? t(", linia {0}", w.line) : ""}</button>
+                <span>{HOW[w.how]}{w.how === "step" ? ` ${w.at}` : ""}{#if w.edge} <small>{t("(reaguje na zmianę sygnału)")}</small>{/if}</span>
                 {#if w.condition}<code class="condition">{w.condition}</code>{:else if w.text}<code class="condition">{w.text}</code>{/if}
                 {#if said && !said.error}
-                  {#if said.holds}<p>{(w.how === "reset") === (m.wanted === "TRUE") ? "To miejsce teraz nie przeszkadza." : "Ten warunek jest teraz spełniony. Skoro sygnał ma inną wartość, zmienia ją inne miejsce, wymuszenie albo ten blok nie jest wykonywany."}</p>
+                  {#if said.holds}<p>{(w.how === "reset") === (m.wanted === "TRUE") ? t("To miejsce teraz nie przeszkadza.") : t("Ten warunek jest teraz spełniony. Skoro sygnał ma inną wartość, zmienia ją inne miejsce, wymuszenie albo ten blok nie jest wykonywany.")}</p>
                   {:else}<Self missing={said.missing} above={[...above, m.name]} {onset} />{/if}
                 {:else if w.needs.length}
-                  <p>Tego warunku nie da się policzyć tutaj. Zależy od:</p>
-                  <ul>{#each w.needs as n (n)}<li><code>{n}</code>{#if s7.value(n)}{" = "}<b>{s7.value(n)?.value}</b>{/if}{#if n.startsWith("#")}{" "}<small>zmienna lokalna, wartość widać po otwarciu sieci</small>{/if}</li>{/each}</ul>
+                  <p>{t("Tego warunku nie da się policzyć tutaj. Zależy od:")}</p>
+                  <ul>{#each w.needs as n (n)}<li><code>{n}</code>{#if s7.value(n)}{" = "}<b>{s7.value(n)?.value}</b>{/if}{#if n.startsWith("#")}{" "}<small>{t("zmienna lokalna, wartość widać po otwarciu sieci")}</small>{/if}</li>{/each}</ul>
                 {/if}
               </section>
             {:else}
               <p>
-                {#if origin.closed}Ustawia go blok „{origin.closed}”, którego kodu nie ma w imporcie. Jego wynik trzeba założyć.
-                {:else if input(m.name)}To wejście z instalacji ({mirror.tagOf(m.name)?.address}). Program tylko je czyta.
-                {:else}Nie znaleziono miejsca, które go ustawia. Może to robić HMI, inny sterownik albo wskaźnik.{/if}
+                {#if origin.closed}{t("Ustawia go blok „{0}”, którego kodu nie ma w imporcie. Jego wynik trzeba założyć.", origin.closed)}
+                {:else if input(m.name)}{t("To wejście z instalacji ({0}). Program tylko je czyta.", mirror.tagOf(m.name)?.address)}
+                {:else}{t("Nie znaleziono miejsca, które go ustawia. Może to robić HMI, inny sterownik albo wskaźnik.")}{/if}
               </p>
               {#if onset && ["TRUE", "FALSE"].includes(m.wanted) && !s7.plan?.initial?.some((x) => x.to === m.name)}
-                <button type="button" class="tia-btn" title="Dopisuje sygnał do „Muszą być od początku” jako założenie i ustawia go teraz" onclick={() => onset(m.name, m.wanted)}>Ustaw {m.wanted} od początku</button>
+                <button type="button" class="tia-btn" title={t("Dopisuje sygnał do „Muszą być od początku” jako założenie i ustawia go teraz")} onclick={() => onset(m.name, m.wanted)}>{t("Ustaw {0} od początku", m.wanted)}</button>
               {/if}
             {/each}
           {/if}
@@ -100,7 +101,7 @@
     </li>
   {/each}
 </ul>
-{#if missing.length > MOST}<button type="button" class="tia-btn" onclick={() => (all = !all)}>{all ? "Pokaż mniej" : `Pokaż wszystkie (${missing.length})`}</button>{/if}
+{#if missing.length > MOST}<button type="button" class="tia-btn" onclick={() => (all = !all)}>{all ? t("Pokaż mniej") : t("Pokaż wszystkie ({0})", missing.length)}</button>{/if}
 
 <style>
   ul {

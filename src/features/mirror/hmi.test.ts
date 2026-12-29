@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { alarmBit, operandOf } from "./hmi";
-import { channelOf, channelRows, ioList, moduleOf, ioModules, parseAddress, withAddress } from "./io";
-import { deviceFacts } from "./hardware";
+import {
+  channelOf,
+  channelRows,
+  ioList,
+  moduleOf,
+  ioModules,
+  parseAddress,
+  withAddress,
+} from "./hardware/io";
+import { deviceFacts } from "./hardware/hardware";
 import { inLanguage } from "./texts";
-import { readable, sameSettings } from "./parameters";
-import { leftText, progressOf } from "../../shared/stores/tiaProgress";
-import type { MirrorItem } from "./types";
+import { readable, sameSettings } from "./blocks/parameters";
+import { leftText, progressOf } from "../tia/tiaProgress";
+import type { MirrorItem } from "../../shared/types/mirror";
 
 describe("tags of a panel", () => {
   it("are written as the program writes them", () => {

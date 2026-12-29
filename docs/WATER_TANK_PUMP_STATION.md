@@ -251,7 +251,7 @@ Clocks tick once per second while the corresponding pump contactor is ON (`Q0` /
 
 | Asset | Path |
 |-------|------|
-| LAD factory (TypeScript) | `src/shared/lib/waterTankProgram.ts` |
+| LAD factory (TypeScript) | `src/shared/samples/waterTankProgram.ts` |
 | This specification | `docs/WATER_TANK_PUMP_STATION.md` |
 | Load entry | `plc.loadWaterTank()` · toolbar **Water tank** |
 

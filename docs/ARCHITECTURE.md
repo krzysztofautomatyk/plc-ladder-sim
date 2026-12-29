@@ -40,70 +40,15 @@ Modbus exposure is driven by the **Translation Matrix** (`plc/modbus_map.rs`):
 Direct, BitToRegister, and RegisterToBit rules with per-rule write protection
 and Strict/SilentDrop deny modes. See [MODBUS.md](MODBUS.md).
 
-## Frontend layout
+## Layout
 
-```
-src/
-├── main.ts
-├── app/                    # shell + global CSS
-├── shared/
-│   ├── lib/                # types, api, demo program
-│   └── stores/             # plc.svelte.ts
-└── features/
-    ├── ladder/
-    │   ├── components/     # editor chrome
-    │   ├── lib/            # address, layout, strokes
-    │   └── elements/       # ★ one folder per IEC instruction
-    ├── watch/
-    ├── symbols/
-    ├── modbus/
-    ├── audit/
-    └── docs/
-```
+Every folder and module, and where a new thing goes: [STRUCTURE.md](STRUCTURE.md).
 
-### Instruction packages
-
-Each ladder instruction is a package:
-
-```
-features/ladder/elements/<name>/
-  definition.ts   # kind, labels, help, create()
-  glyph.svelte    # pure graphic
-  index.ts
-```
-
-Registered in `elements/_shared/registry.ts`.
-
-Rules:
-
-1. One IEC instruction = one folder  
-2. NO and NC are separate packages  
-3. Glyphs have no store / click logic  
-4. Factory + labels live in `definition.ts`  
-
-## Backend layout
-
-```
-src-tauri/src/
-├── main.rs / lib.rs
-├── commands.rs
-├── close_guard.rs
-├── audit.rs
-├── industrial_mcp/        # MCP server for AI clients, off by default (docs/INDUSTRIAL_MCP.md)
-├── tia/                   # SimaticML and TIA Portal Openness (docs/TIA_PORTAL.md)
-└── plc/
-    ├── memory.rs
-    ├── compiler.rs
-    ├── engine.rs
-    ├── frame_guard.rs
-    ├── modbus.rs
-    ├── modbus_map.rs
-    ├── notation.rs         # ladder networks as text
-    ├── siemens.rs          # addresses as Siemens writes them
-    ├── trace.rs            # chosen signals from every scan, for the chart
-    ├── write_log.rs        # audit entries and counts of Modbus writes
-    └── symbols.rs
-```
+- The window has three levels, `app` → `features` → `shared`, and imports go only in this direction.
+- The store `plc` is one object whose class is built in layers, one subject each
+  ([README](../src/shared/stores/plc/README.md)).
+- Large views are loaded when they are first opened (`src/app/shell/ViewHost.svelte`).
+- One ladder instruction is one folder in `src/shared/ladder/elements/`; NO and NC are two.
 
 ## Tauri commands (selected)
 
@@ -122,10 +67,13 @@ src-tauri/src/
 | `get_audit_status` | State of the audit log file, for the warnings |
 | `set_unsaved_changes` / `discard_and_close` | Window close with unsaved edits; neither changes the simulator |
 
-A test in `commands/tests.rs` sorts every registered command into those that change
+A test in `commands/tests/registry.rs` sorts every registered command into those that change
 the state and the others, and fails when a new command is in neither group.
 
 ## Events (backend → UI)
+
+During RUN the first two come at most every 45 ms, whatever the cycle time is: what a person sees does not need every
+scan. The time chart gets every scan through `read_trace`.
 
 | Event | Payload |
 |-------|---------|
@@ -189,10 +137,13 @@ refinement:
   following ones. After an overrun the next scan starts at once and the period is
   counted from it; missed scans are not made up for. Windows 10 older than version
   1803 has no high-resolution timer, so short cycles take up to about 16 ms there.
-- **Timers (TON, TOF, RTO)** count the time that passed since the previous scan, not
+- **Timers (TON, TOF, RTO, TP)** count the time that passed since the previous scan, not
   the cycle setting, so they keep their preset when scans are late. The first scan of a
   run counts as one cycle. One scan adds at most 1000 ms and a longer gap leaves a
   warning in the log, so waking the computer from sleep does not finish every timer.
+
+- **Numbers:** MATH, MOVE, CMP and CONV work with unsigned words by default, or with INT, DINT and REAL. DINT and REAL
+  take two registers, the high word first. A result that does not fit is a fault, not a wrap-around.
 
 ## Outputs on STOP and FAULT
 
@@ -327,7 +278,7 @@ starts again.
 - User-logic faults (e.g. divide-by-zero, arithmetic overflow, out-of-range
   address) → **FAULT / STOP** with a typed `ScanError` — **never a panic** in the
   scan path (verified by a deterministic fuzz sweep in the engine tests).
-- A timer number (TON, TOF, RTO) or counter number (CTU, CTD) used twice in
+- A timer number (TON, TOF, RTO, TP) or counter number (CTU, CTD, CTUD) used twice in
   enabled networks, and a bit address such as `R1.3` used as a word operand of
   MOVE, MATH or CMP, are compile errors; a saved program with a repeated number
   has to be renumbered by hand.

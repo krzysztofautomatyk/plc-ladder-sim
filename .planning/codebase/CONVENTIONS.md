@@ -10,16 +10,16 @@ last_mapped_at: 2026-12-24
 
 **Files:**
 - Svelte components: PascalCase `.svelte` files in `src/features/ladder/components/` (e.g. `LadderEditor.svelte`, `LadderNetwork.svelte`, `ElementPalette.svelte`).
-- Pure TS modules: camelCase (e.g. `src/features/ladder/lib/ladderEdit.ts`, `src/shared/lib/api.ts`, `src/shared/lib/waterTankModbusMap.ts`).
+- Pure TS modules: camelCase (e.g. `src/shared/ladder/ladderEdit.ts`, `src/shared/ipc/api.ts`, `src/shared/samples/waterTankModbusMap.ts`).
 - Store: `src/shared/stores/plc.svelte.ts` (`.svelte.ts` suffix enables runes outside components).
-- Ladder instruction packages: kebab-case folders under `src/features/ladder/elements/` (e.g. `contact-no`, `contact-nc`, `coil-negated`, `contact-rising`, `ton`, `ctu`, `math`), each containing `definition.ts`, `glyph.svelte`, `index.ts`.
-- Shared element helpers folder: `src/features/ladder/elements/_shared/` (leading underscore marks non-instruction code: `registry.ts`, `id.ts`, `types.ts`).
-- Tests: co-located with the module, same base name plus `.test.ts` (e.g. `src/features/ladder/lib/ladderEdit.test.ts`, `src/shared/lib/demoProgram.test.ts`).
+- Ladder instruction packages: kebab-case folders under `src/shared/ladder/elements/` (e.g. `contact-no`, `contact-nc`, `coil-negated`, `contact-rising`, `ton`, `ctu`, `math`), each containing `definition.ts`, `glyph.svelte`, `index.ts`.
+- Shared element helpers folder: `src/shared/ladder/elements/_shared/` (leading underscore marks non-instruction code: `registry.ts`, `id.ts`, `types.ts`).
+- Tests: co-located with the module, same base name plus `.test.ts` (e.g. `src/shared/ladder/ladderEdit.test.ts`, `src/shared/samples/demoProgram.test.ts`).
 - Rust modules: snake_case files under `src-tauri/src/` and `src-tauri/src/plc/` (e.g. `modbus_map.rs`, `memconfig.rs`, `engine.rs`, `compiler.rs`).
 
 **Functions (TypeScript):**
 - camelCase, verb-first for operations: `insertBeforeCoils`, `updateNodeById`, `moveNodeById`, `makeParallelGroup`, `isCoilNode`, `newId`.
-- Predicates prefixed `is`: `isCoilNode` in `src/features/ladder/lib/ladderEdit.ts`.
+- Predicates prefixed `is`: `isCoilNode` in `src/shared/ladder/ladderEdit.ts`.
 - Test factories are local `const` arrow helpers: `contact(id, index)`, `coil(id)` in `ladderEdit.test.ts`.
 
 **Functions (Rust):**
@@ -31,11 +31,11 @@ last_mapped_at: 2026-12-24
 - Rust: snake_case fields; serde payloads keep snake_case on the wire for ladder data (e.g. `or_branches`, `parallel`, `coil_negated`) and `#[serde(tag = "type", rename_all = "snake_case")]` for enums.
 
 **Types:**
-- TypeScript types live in `src/shared/lib/types.ts` (`LadderElement`, `RungNode`, `ParallelNode`, `LadderProgram`, `CommandResult`). `ElementType` is the registry key union and excludes `"parallel"`.
+- TypeScript types live in `src/shared/types/` (`LadderElement`, `RungNode`, `ParallelNode`, `LadderProgram`, `CommandResult`). `ElementType` is the registry key union and excludes `"parallel"`.
 - Rust: `thiserror` error enums are named `*Error` (e.g. `ScanError` in `src-tauri/src/plc/engine.rs`, error enums in `compiler.rs` and `memory.rs`).
 
 **Element identifiers:**
-- Generated via `newId(prefix)` in `src/features/ladder/elements/_shared/id.ts`, producing `<prefix>_<base36>` (e.g. `c_abc123`, `ton_k9x2`).
+- Generated via `newId(prefix)` in `src/shared/ladder/elements/_shared/id.ts`, producing `<prefix>_<base36>` (e.g. `c_abc123`, `ton_k9x2`).
 - Per-element display labels use the metadata key `program.metadata["lbl:<elementId>"]`.
 
 ## Code Style
@@ -72,9 +72,9 @@ last_mapped_at: 2026-12-24
 ## Error Handling
 
 **Frontend:**
-- Backend calls return `CommandResult<T>` (`{ ok: true, data } | { ok: false, error }`) defined in `src/shared/lib/types.ts`; callers check `ok` rather than catching exceptions.
-- `src/shared/lib/api.ts` wraps `invoke` in try/catch, converting exceptions to `{ ok: false, error: msg }`, and falls back to `mockInvoke` when Tauri is not present (browser dev).
-- Pure editing helpers (`src/features/ladder/lib/ladderEdit.ts`) return new arrays and do not throw on normal input.
+- Backend calls return `CommandResult<T>` (`{ ok: true, data } | { ok: false, error }`) defined in `src/shared/types/`; callers check `ok` rather than catching exceptions.
+- `src/shared/ipc/api.ts` wraps `invoke` in try/catch, converting exceptions to `{ ok: false, error: msg }`, and falls back to `mockInvoke` when Tauri is not present (browser dev).
+- Pure editing helpers (`src/shared/ladder/ladderEdit.ts`) return new arrays and do not throw on normal input.
 
 **Backend (Rust):**
 - `#[tauri::command]` functions return `CommandResult<T>` built with `ok(data)` / `err(msg)` helpers (private in `src-tauri/src/commands.rs`, lines ~37-47). Map internal errors with `CommandResult::err(e.to_string())` (see `commands.rs` ~112, ~150).
@@ -91,7 +91,7 @@ last_mapped_at: 2026-12-24
 - Subscriber is initialised in `src-tauri/src/lib.rs` using `tracing_subscriber` with env-filter, JSON and fmt layers; in-memory log buffer lives in `src-tauri/src/logbuf.rs`.
 
 **Frontend:**
-- Direct `console.warn` used only for mock-backend diagnostics in `src/shared/lib/api.ts` (`[mock] <cmd>`). Diagnostics UI lives in `src/features/diagnostics/LogsView.svelte`.
+- Direct `console.warn` used only for mock-backend diagnostics in `src/shared/ipc/api.ts` (`[mock] <cmd>`). Diagnostics UI lives in `src/features/diagnostics/LogsView.svelte`.
 - Avoid adding new `console.*` calls in committed code paths beyond these.
 
 ## Comments
@@ -123,16 +123,16 @@ last_mapped_at: 2026-12-24
 - `definition.ts`: pure factory (`create`), category, labels, help text. No store access.
 - `glyph.svelte`: pure SVG. No store access, no click logic.
 - `index.ts`: re-exports.
-- Register with one line in `src/features/ladder/elements/_shared/registry.ts`.
+- Register with one line in `src/shared/ladder/elements/_shared/registry.ts`.
 - NO and NC are separate packages (`contact-no`, `contact-nc`).
 
 **Rung model rules:**
 - `Rung.elements` is `RungNode[]` (`LadderElement | { type: "parallel", branches }`). `Rung.or_branches` is the leading OR block.
-- Edit through `src/features/ladder/lib/ladderEdit.ts` helpers, not ad-hoc array mutation in the store.
+- Edit through `src/shared/ladder/ladderEdit.ts` helpers, not ad-hoc array mutation in the store.
 - Coils (`coil`, `coil_negated`, `coil_set`, `coil_reset`) belong on the output rail only.
 
 **Barrel Files:**
-- `src/features/ladder/elements/index.ts` and `src/features/ladder/elements/_shared/` act as barrels for the registry; individual instruction folders expose `index.ts`.
+- `src/shared/ladder/elements/index.ts` and `src/shared/ladder/elements/_shared/` act as barrels for the registry; individual instruction folders expose `index.ts`.
 
 **Svelte 5:**
 - Runes only (`$state`, `$derived`, `$effect`, `$props`). The store is a class with `$state` fields in `src/shared/stores/plc.svelte.ts`. Use `SvelteSet` from `svelte/reactivity` or reassign values instead of mutating plain `$state` objects for external libraries.

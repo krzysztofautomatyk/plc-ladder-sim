@@ -44,6 +44,12 @@ The version comes from `package.json`, `src-tauri/tauri.conf.json` and `src-taur
 
    This adds the Mac installers to the same release and to its `latest.json`.
 
+### Starting on a computer without the signing key
+
+`build --unsigned` and `upload --unsigned` make installers only. `publish` then does not mark the release as the latest
+one, because installed applications would find no `latest.json` there. The computer with the key checks out the tag, runs
+`pwsh scripts/release.ps1` and then `node scripts/release.mjs publish`, which makes it the latest.
+
 ## Updates in the application
 
 The application reads `latest.json` of the latest release at start and every six hours (Help → *Sprawdź aktualizacje…*; the user may switch the automatic check off). It tells about a newer version; the user downloads and installs it. A package whose signature does not match the built-in public key is refused. Installing stops the simulation and is refused while there are unsaved edits. Versions up to 1.3.0 have no updater: the next version has to be installed by hand once.

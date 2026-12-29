@@ -1,6 +1,6 @@
 /** What the time chart asks the PLC side for, on a backend of the test. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { TracePoint, TraceRead } from "../../shared/lib/types";
+import type { TracePoint, TraceRead } from "../../shared/types";
 
 const backend = vi.hoisted(() => ({
   id: 0,
@@ -9,7 +9,7 @@ const backend = vi.hoisted(() => ({
   answers: [] as unknown[],
 }));
 
-vi.mock("../../shared/lib/api", () => ({
+vi.mock("../../shared/ipc/api", () => ({
   api: {
     setTracePoints: vi.fn(async (points: TracePoint[]) => {
       backend.points = points;

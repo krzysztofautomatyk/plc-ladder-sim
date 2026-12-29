@@ -24,7 +24,7 @@ as `Transport`, `Operator` and `Auxiliary` in order. A program executes its own
 rungs and then its called programs.
 
 Before the engine is loaded the graph is validated in
-`src/shared/lib/projectPrograms.ts`:
+`src/shared/project/projectPrograms.ts`:
 
 - missing `Main`;
 - unknown call targets;
@@ -37,7 +37,7 @@ Rust engine runs the combined bytecode); rung source mapping lets compile
 errors point back to the original network. Invalid graphs refuse RUN/DOWNLOAD
 and are surfaced on `Main`, the program tree and the Program Calls dialog.
 
-Starter projects (`src/shared/lib/sampleProjects.ts`) include **Transport 5
+Starter projects (`src/shared/samples/sampleProjects.ts`) include **Transport 5
 Stations** (`Main → Transport, Operator, Auxiliary`) and **Demo Start Stop**.
 Projects migrated from v1 become `Main → original program`.
 
@@ -64,7 +64,7 @@ work; legacy v1 project files are migrated on load.
 
 ## 3. Premium UI and themes
 
-Central design tokens in `src/app/app.css` define Light, Dark and System themes
+Central design tokens in `src/app/styles/base.css` define Light, Dark and System themes
 (`data-theme` + `prefers-color-scheme`), system fonts, 4/8 px spacing, subtle
 separators, consistent SVG icons (`src/shared/components/Icon.svelte`), tooltips
 and keyboard shortcuts (`⌘/Ctrl+S`, `⌘/Ctrl+Shift+S`, `⌘/Ctrl+N`, `⌘/Ctrl+O`,

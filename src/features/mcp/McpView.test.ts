@@ -1,6 +1,6 @@
 /** The MCP view: what it offers in each state of the server. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { McpProposal, McpStatus } from "../../shared/lib/types";
+import type { McpProposal, McpStatus } from "../../shared/types";
 
 const api = {
   getMcpStatus: vi.fn(),
@@ -11,7 +11,12 @@ const api = {
   getMcpProposals: vi.fn(),
   decideMcpProposal: vi.fn(),
 };
-vi.mock("../../shared/lib/api", () => ({
+// The events of the backend come from the same stand-in.
+vi.mock("../../shared/ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../../shared/ipc/api")),
+}));
+vi.mock("../../shared/ipc/api", () => ({
   api,
   listenScanTick: vi.fn(),
   listenMemory: vi.fn(),

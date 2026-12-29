@@ -1,6 +1,6 @@
 /** Reads again what has changed in the project that was imported. */
 import { plc } from "../../shared/stores/plc.svelte";
-import { tia } from "../../shared/stores/tia.svelte";
+import { tia } from "./tia.svelte";
 import { mirror } from "../mirror/mirror.svelte";
 
 const plain = (path: string) => path.replaceAll("/", "\\").toLowerCase();

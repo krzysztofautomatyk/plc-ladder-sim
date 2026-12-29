@@ -1,6 +1,8 @@
 /**
  * Robust copy-to-clipboard helper with fallback for webview/legacy environments.
  */
+import { t } from "../i18n/index.svelte";
+
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
     if (navigator?.clipboard?.writeText) {
@@ -24,7 +26,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     document.body.removeChild(textarea);
     return success;
   } catch (e) {
-    console.error("ExecCommand copy failed:", e);
+    console.error(t("ExecCommand copy failed:"), e);
     return false;
   }
 }

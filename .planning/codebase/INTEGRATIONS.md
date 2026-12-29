@@ -22,17 +22,17 @@ The application is a self-contained desktop simulator. It makes no outbound netw
   - Bind: `127.0.0.1` by default. Default port `5020` (`docs/MODBUS.md`, `docs/SETUP.md`). Port is changeable from the Modbus view (command `set_modbus_port` in `src-tauri/src/commands.rs`).
   - Function codes: FC 01-06, 15, 16 (`docs/MODBUS.md`).
   - Writes are disabled by default; enabled through `set_modbus_write_enabled` (`src-tauri/src/commands.rs`). Write-protect policy returns exception `0x02` in Strict mode.
-  - Frontend control: `src/features/modbus/` (Modbus configuration UI), invoked through `src/shared/lib/api.ts`.
+  - Frontend control: `src/features/modbus/` (Modbus configuration UI), invoked through `src/shared/ipc/api.ts`.
   - Docs: `docs/MODBUS.md`, `docs/WATER_TANK_MODBUS_MAP.md`, `docs/WATER_TANK_PUMP_STATION.md`.
   - Auth: none (Modbus TCP has no authentication). Mitigation is localhost-only binding and write gating.
 
 ## Frontend-to-Backend IPC (Tauri)
 
 **Mechanism:** Tauri v2 `invoke` commands and events.
-- Frontend wrapper: `src/shared/lib/api.ts` - imports `invoke` from `@tauri-apps/api/core` (line ~23) and `listen` from `@tauri-apps/api/event` (lines ~181, ~193, ~205).
+- Frontend wrapper: `src/shared/ipc/api.ts` - imports `invoke` from `@tauri-apps/api/core` (line ~23) and `listen` from `@tauri-apps/api/event` (lines ~181, ~193, ~205).
 - Backend handlers: `src-tauri/src/commands.rs`, marked `#[tauri::command]`. Examples: `start_simulation`, `stop_simulation`, `update_program`, `export_program_json`, `import_program_bytecode`, `start_modbus`, `set_modbus_map`, `get_audit_entries`, `verify_audit_chain`, `get_logs`, `set_memory_config`.
 - Registration: `tauri::generate_handler![...]` in `src-tauri/src/lib.rs` (command list around lines 100-130).
-- Events: emitted from Rust and consumed via `listen` in `src/shared/lib/api.ts`.
+- Events: emitted from Rust and consumed via `listen` in `src/shared/ipc/api.ts`.
 - Security: CSP in `src-tauri/tauri.conf.json` restricts `connect-src` to `'self'`, `ipc:`, and `http://ipc.localhost`. Capabilities in `src-tauri/capabilities/` grant only `core:default`, `core:event:default`, `core:window:default`. No Tauri plugins (filesystem, shell, http, dialog) are enabled.
 
 **Browser fallback:** When not running inside Tauri, backend calls fall back to mocks (`docs/SETUP.md`, "Frontend only").

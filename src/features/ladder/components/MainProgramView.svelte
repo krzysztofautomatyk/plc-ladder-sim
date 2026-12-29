@@ -1,8 +1,9 @@
 <script lang="ts">
   /** Main entry point: ordered calls to real PLC programs (no call code). */
+  import { t } from "../../../shared/i18n/index.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
-  import { validateProgramGraph } from "../../../shared/lib/projectPrograms";
+  import { validateProgramGraph } from "../../../shared/project/projectPrograms";
 
   let targetId = $state("");
 
@@ -54,15 +55,14 @@
 <div class="main-view">
   <header class="main-head">
     <div class="main-title">
-      <span class="entry-badge"><Icon name="play" size={11} /> ENTRY POINT</span>
-      <h1>Main</h1>
+      <span class="entry-badge"><Icon name="play" size={11} /> {t("ENTRY POINT")}</span>
+      <h1>{t("Main")}</h1>
       <p>
-        Mandatory project entry point. Runs its called programs in order on every scan —
-        add, remove and reorder real PLC programs below.
+        {t("Mandatory project entry point. Runs its called programs in order on every scan — add, remove and reorder real PLC programs below.")}
       </p>
     </div>
     <button type="button" class="tia-btn tia-btn-primary" onclick={() => plc.addProgram()}>
-      <Icon name="plus" size={14} /> New PLC program
+      <Icon name="plus" size={14} /> {t("New PLC program")}
     </button>
   </header>
 
@@ -70,7 +70,7 @@
     {#if graph.errors.length}
       <div class="graph-errors" role="alert">
         <div class="graph-errors-title">
-          <Icon name="warning" size={15} /> Program call graph needs attention
+          <Icon name="warning" size={15} /> {t("Program call graph needs attention")}
         </div>
         <ul>
           {#each graph.errors as err}
@@ -83,17 +83,17 @@
     <section class="call-card">
       <header class="call-card-head">
         <div>
-          <h2>Program execution order</h2>
-          <p>Each program runs once per scan in this order. Main itself is fixed and cannot be removed.</p>
+          <h2>{t("Program execution order")}</h2>
+          <p>{t("Each program runs once per scan in this order. Main itself is fixed and cannot be removed.")}</p>
         </div>
         <div class="call-add">
           <select
-            aria-label="Program to call"
+            aria-label={t("Program to call")}
             bind:value={targetId}
             disabled={available.length === 0}
           >
             {#if available.length === 0}
-              <option value="">No programs available</option>
+              <option value="">{t("No programs available")}</option>
             {:else}
               {#each available as p (p.id)}
                 <option value={p.id}>{p.name}</option>
@@ -106,7 +106,7 @@
             disabled={!targetId || available.length === 0}
             onclick={addCall}
           >
-            <Icon name="plus" size={14} /> Add call
+            <Icon name="plus" size={14} /> {t("Add call")}
           </button>
         </div>
       </header>
@@ -114,8 +114,8 @@
       {#if main.calls.length === 0}
         <div class="calls-empty">
           <Icon name="layers" size={24} />
-          <strong>No programs called yet</strong>
-          <p>Add a PLC program call so the scan executes real ladder logic.</p>
+          <strong>{t("No programs called yet")}</strong>
+          <p>{t("Add a PLC program call so the scan executes real ladder logic.")}</p>
         </div>
       {:else}
         <ol class="call-list">
@@ -129,20 +129,20 @@
                   <button
                     type="button"
                     class="call-name"
-                    title={`Open ${unit.name}`}
+                    title={t("Open {0}", unit.name)}
                     onclick={() => plc.selectProgram(unit.id)}
                   >
                     <Icon name="layers" size={15} /> {unit.name}
                   </button>
                   <span class="call-meta">
-                    {unit.program.rungs.length} network{unit.program.rungs.length === 1 ? "" : "s"}
+                    {t("{0} network{1}", unit.program.rungs.length, unit.program.rungs.length === 1 ? "" : "s")}
                     {#if unit.description} · {unit.description}{/if}
                   </span>
                 {:else}
                   <span class="call-name missing">
-                    <Icon name="warning" size={15} /> Missing program “{target}”
+                    <Icon name="warning" size={15} /> {t("Missing program “{0}”", target)}
                   </span>
-                  <span class="call-meta">This call target no longer exists</span>
+                  <span class="call-meta">{t("This call target no longer exists")}</span>
                 {/if}
                 {#if callError(target, index)}
                   <span class="call-err">{callError(target, index)}</span>
@@ -152,8 +152,8 @@
                 <button
                   type="button"
                   class="icon-btn"
-                  title="Move call earlier"
-                  aria-label="Move call earlier"
+                  title={t("Move call earlier")}
+                  aria-label={t("Move call earlier")}
                   disabled={index === 0}
                   onclick={() => plc.moveProgramCall(main.id, target, -1)}
                 >
@@ -162,8 +162,8 @@
                 <button
                   type="button"
                   class="icon-btn"
-                  title="Move call later"
-                  aria-label="Move call later"
+                  title={t("Move call later")}
+                  aria-label={t("Move call later")}
                   disabled={index === main.calls.length - 1}
                   onclick={() => plc.moveProgramCall(main.id, target, 1)}
                 >
@@ -172,8 +172,8 @@
                 <button
                   type="button"
                   class="icon-btn danger"
-                  title="Remove call"
-                  aria-label={`Remove call ${unit?.name ?? target}`}
+                  title={t("Remove call")}
+                  aria-label={t("Remove call {0}", unit?.name ?? target)}
                   onclick={() => plc.removeProgramCall(main.id, target)}
                 >
                   <Icon name="x" size={14} />
@@ -187,8 +187,8 @@
 
     <section class="project-programs">
       <header>
-        <h2>PLC Programs in this project</h2>
-        <p>Programs share the process image and tags; use Calls… in a program editor to build deeper call trees.</p>
+        <h2>{t("PLC Programs in this project")}</h2>
+        <p>{t("Programs share the process image and tags; use Calls… in a program editor to build deeper call trees.")}</p>
       </header>
       <div class="program-cards">
         {#each programs.filter((p) => p.kind === "program") as unit (unit.id)}
@@ -202,9 +202,9 @@
             <span class="pc-ico"><Icon name="layers" size={18} /></span>
             <span class="pc-text">
               <strong>{unit.name}</strong>
-              <small>{unit.program.rungs.length} networks · {unit.calls.length} calls</small>
+              <small>{t("{0} networks · {1} calls", unit.program.rungs.length, unit.calls.length)}</small>
             </span>
-            <span class="pc-state" class:called={called}>{called ? "CALLED" : "NOT CALLED"}</span>
+            <span class="pc-state" class:called={called}>{called ? t("CALLED") : t("NOT CALLED")}</span>
           </button>
         {/each}
       </div>

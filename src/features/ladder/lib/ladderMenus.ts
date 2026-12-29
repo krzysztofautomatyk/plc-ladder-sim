@@ -1,19 +1,20 @@
 /** Commands under the right mouse button, for an element and for a network. */
-import type { MenuSection } from "../../../shared/components/ContextMenu.svelte";
+import { t } from "../../../shared/i18n/index.svelte";
+import type { MenuSection } from "../../../shared/components/menu";
 import { DELETE_KEY, withAlt, withMod, withModShift } from "../../../shared/lib/keys";
 import { plc } from "../../../shared/stores/plc.svelte";
-import { fieldsOf, TYPE_NAMES, typeFamily } from "./elementFields";
+import { fieldsOf, TYPE_NAMES, typeFamily } from "../../../shared/ladder/elementFields";
 import { ladder } from "./ladderEditing.svelte";
 import { saveAsTemplate } from "./saveTemplate";
 
 function clipboardItems(): MenuSection {
   return {
     items: [
-      { label: "Wytnij", keys: withMod("X"), run: () => ladder.cut() },
-      { label: "Kopiuj", keys: withMod("C"), run: () => ladder.copy() },
-      { label: "Wklej", keys: withMod("V"), disabled: !ladder.canPaste, run: () => ladder.paste() },
-      { label: "Powiel", keys: withMod("D"), run: () => ladder.duplicate() },
-      { label: "Usuń", keys: DELETE_KEY, danger: true, run: () => ladder.remove() },
+      { label: t("Wytnij"), keys: withMod("X"), run: () => ladder.cut() },
+      { label: t("Kopiuj"), keys: withMod("C"), run: () => ladder.copy() },
+      { label: t("Wklej"), keys: withMod("V"), disabled: !ladder.canPaste, run: () => ladder.paste() },
+      { label: t("Powiel"), keys: withMod("D"), run: () => ladder.duplicate() },
+      { label: t("Usuń"), keys: DELETE_KEY, danger: true, run: () => ladder.remove() },
     ],
   };
 }
@@ -22,9 +23,9 @@ function clipboardItems(): MenuSection {
 function watchItems(id?: string): MenuSection {
   return {
     items: [
-      { label: "Dlaczego nie działa?", keys: "?", run: () => ladder.askWhy(id) },
-      { label: "Dodaj do Watch", keys: "A", run: () => ladder.addToWatch() },
-      { label: "Pokaż na wykresie", run: () => ladder.showOnChart() },
+      { label: t("Dlaczego nie działa?"), keys: "?", run: () => ladder.askWhy(id) },
+      { label: t("Dodaj do Watch"), keys: "A", run: () => ladder.addToWatch() },
+      { label: t("Pokaż na wykresie"), run: () => ladder.showOnChart() },
     ],
   };
 }
@@ -32,8 +33,8 @@ function watchItems(id?: string): MenuSection {
 function reuseItems(): MenuSection {
   return {
     items: [
-      { label: "Zamień adres…", keys: withModShift("F"), run: () => ladder.openDialog("replace") },
-      { label: "Kopie z kolejnymi adresami…", keys: withModShift("D"), run: () => ladder.openDialog("copies") },
+      { label: t("Zamień adres…"), keys: withModShift("F"), run: () => ladder.openDialog("replace") },
+      { label: t("Kopie z kolejnymi adresami…"), keys: withModShift("D"), run: () => ladder.openDialog("copies") },
     ],
   };
 }
@@ -50,9 +51,9 @@ export function elementMenu(id: string): MenuSection[] {
     {
       items: one
         ? [
-            { label: "Właściwości…", keys: "Enter", run: () => ladder.openProperties(id) },
+            { label: t("Właściwości…"), keys: "Enter", run: () => ladder.openProperties(id) },
             ...(field
-              ? [{ label: `Zmień: ${field.label}`, keys: "F2", run: () => ladder.startInline(id, field.key) }]
+              ? [{ label: t("Zmień: {0}", field.label), keys: "F2", run: () => ladder.startInline(id, field.key) }]
               : []),
           ]
         : [],
@@ -62,21 +63,21 @@ export function elementMenu(id: string): MenuSection[] {
     reuseItems(),
     {
       items: [
-        { label: "Dodaj gałąź równoległą", keys: "O", run: () => ladder.addBranch() },
+        { label: t("Dodaj gałąź równoległą"), keys: "O", run: () => ladder.addBranch() },
         ...(siblings.branch.length > 1
-          ? [{ label: "Zaznacz całą gałąź", run: () => ladder.selectMany(siblings.branch) }]
+          ? [{ label: t("Zaznacz całą gałąź"), run: () => ladder.selectMany(siblings.branch) }]
           : []),
         ...(siblings.group.length > 1
-          ? [{ label: "Zaznacz całą grupę", run: () => ladder.selectMany(siblings.group) }]
+          ? [{ label: t("Zaznacz całą grupę"), run: () => ladder.selectMany(siblings.group) }]
           : []),
       ],
     },
     {
-      title: "Zmień typ",
+      title: t("Zmień typ"),
       items:
         one && family.length > 1
           ? family.map((type) => ({
-              label: TYPE_NAMES[type],
+              label: TYPE_NAMES()[type],
               checked: type === el.type,
               run: () => ladder.setType(id, type),
             }))
@@ -94,28 +95,28 @@ export function networkMenu(rungId: string): MenuSection[] {
     watchItems(),
     {
       items: [
-        { label: "Wstaw sieć powyżej", run: () => ladder.addNetwork("above", rungId) },
-        { label: "Wstaw sieć poniżej", keys: "N", run: () => ladder.addNetwork("below", rungId) },
-        { label: "Wstaw gotową sieć…", keys: "G", run: () => ladder.openDialog("templates") },
+        { label: t("Wstaw sieć powyżej"), run: () => ladder.addNetwork("above", rungId) },
+        { label: t("Wstaw sieć poniżej"), keys: "N", run: () => ladder.addNetwork("below", rungId) },
+        { label: t("Wstaw gotową sieć…"), keys: "G", run: () => ladder.openDialog("templates") },
       ],
     },
     clipboardItems(),
     {
       items: [
         ...reuseItems().items,
-        { label: "Zapisz jako gotową sieć…", run: () => void saveAsTemplate() },
+        { label: t("Zapisz jako gotową sieć…"), run: () => void saveAsTemplate() },
       ],
     },
     {
       items: [
         {
-          label: "Przenieś w górę",
+          label: t("Przenieś w górę"),
           keys: withAlt("↑"),
           disabled: at <= 0,
           run: () => ladder.moveNetworks("up"),
         },
         {
-          label: "Przenieś w dół",
+          label: t("Przenieś w dół"),
           keys: withAlt("↓"),
           disabled: at === rungs.length - 1,
           run: () => ladder.moveNetworks("down"),
@@ -124,9 +125,9 @@ export function networkMenu(rungId: string): MenuSection[] {
     },
     {
       items: [
-        { label: collapsed ? "Rozwiń" : "Zwiń", run: () => ladder.toggleCollapsed(rungId) },
-        { label: "Zwiń wszystkie", run: () => ladder.collapseAll(true) },
-        { label: "Rozwiń wszystkie", run: () => ladder.collapseAll(false) },
+        { label: collapsed ? t("Rozwiń") : t("Zwiń"), run: () => ladder.toggleCollapsed(rungId) },
+        { label: t("Zwiń wszystkie"), run: () => ladder.collapseAll(true) },
+        { label: t("Rozwiń wszystkie"), run: () => ladder.collapseAll(false) },
       ],
     },
   ];

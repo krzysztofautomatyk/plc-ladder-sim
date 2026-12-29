@@ -3,6 +3,8 @@
 Desktop **PLC Ladder Diagram (LAD) editor + real-time simulator** with a built-in
 **Modbus TCP slave**. Training / lab / integration tool — **not** a certified safety PLC.
 
+**On Windows, read [`docs/WINDOWS_HANDOFF.md`](../docs/WINDOWS_HANDOFF.md) first** and finish what is open there.
+
 ## Tech stack
 
 | Layer | Technology |
@@ -15,22 +17,9 @@ Desktop **PLC Ladder Diagram (LAD) editor + real-time simulator** with a built-i
 
 ## Repository layout
 
-```
-src/                         # Svelte 5 + TS frontend
-├── app/                     # App shell + global CSS (app.css)
-├── shared/
-│   ├── lib/                 # types.ts, api.ts (Tauri IPC + browser mock), demoProgram.ts
-│   └── stores/plc.svelte.ts # central reactive store (class + runes)
-└── features/ladder/
-    ├── components/          # LadderEditor, LadderNetwork, LadderElementHost, dialog, toolbar
-    ├── lib/                 # addressFormat, ladderLayout, ladderEdit, shortcuts, memoryRead, strokeColors
-    └── elements/<name>/     # one folder per IEC instruction: definition.ts + glyph.svelte + index.ts
-src-tauri/src/               # Rust backend
-├── lib.rs / main.rs / commands.rs / audit.rs
-└── plc/                     # memory, compiler, engine, modbus, modbus_map, symbols
-.github/workflows/           # copilot-setup-steps.yml (CI and releases are local: scripts/)
-docs/                        # ARCHITECTURE.md, MODBUS.md, SETUP.md, RELEASES.md
-```
+The map of all folders, where a new thing goes and recipes: [`docs/STRUCTURE.md`](../docs/STRUCTURE.md).
+In short: `src/app` (frame) → `src/features/<area>` → `src/shared` (rules, store, types, texts), and `src-tauri/src`
+with `plc/` (ladder PLC), `s7/` (simulated Siemens CPU), `tia/` (TIA Portal) and `industrial_mcp/` (AI clients).
 
 ## Commands
 
@@ -38,7 +27,7 @@ Frontend (repo root):
 
 ```bash
 npm ci                 # install (lockfile)
-npm run dev            # Vite dev server on :1420 with a mock backend (browser-only UI work)
+npm run dev            # Vite dev server on :1500 with a mock backend (browser-only UI work)
 npm run build          # production build → dist/
 npm run check          # svelte-check (TS + Svelte) — must be 0 errors / 0 warnings
 npm run test           # Vitest (unit tests for pure lib modules)
@@ -57,18 +46,18 @@ Full desktop app: `npm run tauri:dev` / `npm run tauri:build` (needs Rust + Taur
 
 ## Before you finish a change — quality gates (mirror CI)
 
-- **Frontend:** `npm run build`, `npm run test`, `npm run check` all green.
+- **Frontend:** `npm run build`, `npm run test`, `npm run check`, `npm run structure` all green.
 - **Rust:** `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-features` all green.
-- Keep `svelte-check` at **0 warnings** (not just 0 errors). CI also runs `cargo audit` and `cargo llvm-cov`.
+- Keep `svelte-check` at **0 warnings** (not just 0 errors). `scripts/ci.ps1` runs everything on this computer; nothing runs on GitHub.
 
 ## Conventions & architecture notes
 
-- **Instruction packages:** each IEC instruction is a folder under `features/ladder/elements/` with
+- **Instruction packages:** each IEC instruction is a folder under `src/shared/ladder/elements/` with
   `definition.ts` (factory, labels, help), `glyph.svelte` (pure SVG, no store/click logic), `index.ts`.
-  Register it with one line in `elements/_shared/registry.ts`. NO and NC are **separate** packages.
+  Register it with one line in `src/shared/ladder/elements/_shared/registry.ts`. NO and NC are **separate** packages.
 - **Rung model:** `Rung.elements` is `RungNode[]` where a node is a `LadderElement` **or** an inline
   `{ type: "parallel", branches }` group. `Rung.or_branches` is the *leading* OR block (seal-in).
-  Pure, unit-tested editing operations live in `features/ladder/lib/ladderEdit.ts` — prefer them over
+  Pure, unit-tested editing operations live in `src/shared/ladder/ladderEdit.ts` — prefer them over
   ad-hoc array mutation in the store. `ElementType` (registry keys) excludes `"parallel"`.
 - **Per-element symbolic labels** (e.g. `BTN_START`, max 10 chars) are stored in
   `program.metadata["lbl:<elementId>"]` — display-only, they round-trip through the backend and do
@@ -92,5 +81,8 @@ Full desktop app: `npm run tauri:dev` / `npm run tauri:build` (needs Rust + Taur
 
 - Adding a `LadderElement` variant cascades to the TS registry (`Record<ElementType, …>`) and the Rust
   `compile_elements` match — update both, plus a glyph + `definition.ts` if it is user-renderable.
+- A new variant of the bytecode `Instruction` goes to the end of the enum: exported files count by position.
+- Every text of the window goes through `t("…")` with an entry in `src/shared/i18n/dictionary/`.
+- No file over 600 lines; split by responsibility.
 - Coils belong on the output rail only; the store routes them there and blocks them from OR branches.
-- Don't change execution semantics without a matching Rust test in `plc/engine.rs` / `plc/compiler.rs`.
+- Don't change execution semantics without a matching Rust test in `src-tauri/src/plc/engine/tests/` or `src-tauri/src/plc/compiler/tests/`.

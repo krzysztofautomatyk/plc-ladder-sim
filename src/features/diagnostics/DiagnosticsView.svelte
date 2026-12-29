@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Diagnostics: Logs and Audit trail accessible independently of the tree. */
-  import LogsView from "../diagnostics/LogsView.svelte";
+  import { t } from "../../shared/i18n/index.svelte";
+  import LogsView from "./LogsView.svelte";
   import AuditPanel from "../audit/AuditPanel.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
@@ -10,7 +11,7 @@
 
 <div class="diag-view">
   <div class="diag-head">
-    <div class="diag-tabs" role="tablist" aria-label="Diagnostics sections">
+    <div class="diag-tabs" role="tablist" aria-label={t("Diagnostics sections")}>
       <button
         type="button"
         role="tab"
@@ -18,7 +19,7 @@
         class:active={tab === "logs"}
         onclick={() => (tab = "logs")}
       >
-        <Icon name="terminal" size={14} /> Logs
+        <Icon name="terminal" size={14} /> {t("Logs")}
       </button>
       <button
         type="button"
@@ -27,14 +28,14 @@
         class:active={tab === "audit"}
         onclick={() => (tab = "audit")}
       >
-        <Icon name="activity" size={14} /> Audit trail
+        <Icon name="activity" size={14} /> {t("Audit trail")}
       </button>
     </div>
     <span class="diag-note">
-      <Icon name="info" size={13} /> Independent diagnostics — not part of the PLC project tree
+      <Icon name="info" size={13} /> {t("Independent diagnostics — not part of the PLC project tree")}
     </span>
     <button type="button" class="tia-btn" onclick={() => plc.setView("ladder")}>
-      <Icon name="chevron-left" size={14} /> Back to editor
+      <Icon name="chevron-left" size={14} /> {t("Back to editor")}
     </button>
   </div>
   <div class="diag-body">

@@ -1,0 +1,35 @@
+//! The application itself: version, links, closing.
+
+use super::*;
+
+// ─── Desktop: about, links, saved files ─────────────────────────────────────
+
+#[tauri::command]
+pub fn get_app_info<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> CommandResult<AppInfo> {
+    CommandResult::ok(desktop::app_info(&app))
+}
+
+/// Opens a page of the project in the browser. The window names one of a fixed set
+/// and never an address.
+#[tauri::command]
+pub fn open_project_link(link: ProjectLink) -> CommandResult<()> {
+    answer(desktop::open_link(link))
+}
+
+/// Whether the window holds unsaved edits. Changes nothing in the simulator, so
+/// there is no audit entry.
+#[tauri::command]
+pub fn set_unsaved_changes(guard: State<'_, CloseGuard>, unsaved: bool) -> CommandResult<()> {
+    guard.set_unsaved(unsaved);
+    CommandResult::ok(())
+}
+
+/// The user agreed to lose the unsaved edits: close without asking again.
+#[tauri::command]
+pub fn discard_and_close(window: tauri::Window, guard: State<'_, CloseGuard>) -> CommandResult<()> {
+    guard.set_unsaved(false);
+    match window.close() {
+        Ok(()) => CommandResult::ok(()),
+        Err(e) => CommandResult::err(e.to_string()),
+    }
+}

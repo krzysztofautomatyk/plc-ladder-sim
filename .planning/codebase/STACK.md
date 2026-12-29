@@ -14,7 +14,7 @@ last_mapped_at: 2026-12-24
 - Svelte 5 (runes, `compilerOptions.runes: true`) - UI components in `src/` (entry `src/main.ts`, root `src/app/App.svelte`).
 
 **Secondary:**
-- HTML/CSS - `index.html` (Vite entry), `src/app/app.css`.
+- HTML/CSS - `index.html` (Vite entry), `src/app/styles/`.
 - JSON - program export/import (`export_program_json` / `import_program_json` in `src-tauri/src/commands.rs`), audit trail stored as JSON Lines.
 - PLC program/bytecode artifacts under `programs/` (repo-local ladder program files; see `programs/` directory).
 
@@ -39,8 +39,7 @@ last_mapped_at: 2026-12-24
 - tokio 1.53.0 (`features = ["full"]`) - async runtime for the Modbus server and the scan task.
 
 **Testing:**
-- Vitest 4.1.12 - frontend unit tests, `src/**/*.{test,spec}.ts`, environment `node`. Config: `vitest.config.ts`. Coverage via `@vitest/coverage-v8` ^4.1.12 (scope: `src/features/ladder/lib/**`, `src/shared/lib/demoProgram.ts`).
-- Rust built-in test harness (`cargo test --all-features`), coverage via `cargo llvm-cov` in CI. Test module example: `src-tauri/src/plc/water_tank_compile_test.rs`.
+- Vitest 4.1.12 - frontend unit tests, `src/**/*.{test,spec}.ts`, environment `node`. Config: `vitest.config.ts`. Coverage via `@vitest/coverage-v8` ^4.1.12 (scope: `src/features/ladder/lib/**`, `src/shared/samples/demoProgram.ts`).
 - svelte-check (`svelte-check` ^4.1.4) - type/a11y checking via `npm run check`.
 
 **Build/Dev:**
@@ -67,7 +66,7 @@ last_mapped_at: 2026-12-24
 - `futures` 0.3.
 
 **Critical (frontend, `package.json`):**
-- `@tauri-apps/api` ^2.2.0 (runtime dependency) - `invoke` from `@tauri-apps/api/core` and `listen` from `@tauri-apps/api/event`, wrapped in `src/shared/lib/api.ts`.
+- `@tauri-apps/api` ^2.2.0 (runtime dependency) - `invoke` from `@tauri-apps/api/core` and `listen` from `@tauri-apps/api/event`, wrapped in `src/shared/ipc/api.ts`.
 - `svelte` ^5.19.0, `vite` ^6.4.6, `vitest` ^4.1.12, `svelte-check` ^4.1.4, `typescript` ^5.7.3.
 - `@types/node` ^26.1.1 (dev).
 

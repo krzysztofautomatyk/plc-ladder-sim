@@ -1,11 +1,12 @@
 <script lang="ts">
   /** One field for the whole import: blocks, networks, variables, comments, addresses, devices. */
+  import { t } from "../../shared/i18n/index.svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
   import Icon, { type IconName } from "../../shared/components/Icon.svelte";
-  import { api } from "../../shared/lib/api";
-  import { titleOf } from "./hardware";
+  import { api } from "../../shared/ipc/api";
+  import { titleOf } from "./hardware/hardware";
   import { labelOf, mirror } from "./mirror.svelte";
-  import type { MirrorHit } from "./types";
+  import type { MirrorHit } from "../../shared/types/mirror";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -15,13 +16,13 @@
   let asked = 0;
 
   const KINDS: Record<string, { title: string; icon: IconName }> = {
-    device: { title: "Urządzenia", icon: "cpu" },
-    block: { title: "Bloki, typy i ekrany", icon: "layers" },
-    tag: { title: "Tagi i adresy", icon: "tag" },
-    member: { title: "Zmienne w DB", icon: "table" },
-    network: { title: "Tytuły i komentarze sieci", icon: "file" },
-    text: { title: "Kod SCL i STL", icon: "terminal" },
-    screen: { title: "Elementy ekranów HMI", icon: "monitor" },
+    device: { title: t("Urządzenia"), icon: "cpu" },
+    block: { title: t("Bloki, typy i ekrany"), icon: "layers" },
+    tag: { title: t("Tagi i adresy"), icon: "tag" },
+    member: { title: t("Zmienne w DB"), icon: "table" },
+    network: { title: t("Tytuły i komentarze sieci"), icon: "file" },
+    text: { title: t("Kod SCL i STL"), icon: "terminal" },
+    screen: { title: t("Elementy ekranów HMI"), icon: "monitor" },
   };
 
   interface Row {
@@ -45,9 +46,9 @@
       const item = mirror.items.get(h.item);
       return {
         kind: h.kind,
-        text: h.text || "(bez tytułu)",
+        text: h.text || t("(bez tytułu)"),
         more: h.more.split("\n")[0]!,
-        where: item ? `${h.kind === "block" ? labelOf(item).slice(item.name.length) : labelOf(item)}${h.network ? `, sieć ${h.network}` : ""}` : "",
+        where: item ? `${h.kind === "block" ? labelOf(item).slice(item.name.length) : labelOf(item)}${h.network ? t(", sieć {0}", h.network) : ""}` : "",
         go: () => {
           if (!item) return;
           mirror.openItem(item);
@@ -93,19 +94,19 @@
   }
 </script>
 
-<Dialog title="Szukaj w projekcie {mirror.index?.name ?? ''}" width={820} {onClose} onSubmit={() => run(rows[at])}>
+<Dialog title={t("Szukaj w projekcie {0}", mirror.index?.name ?? '')} width={820} {onClose} onSubmit={() => run(rows[at])}>
   <div class="body">
     <input
       data-autofocus
       type="search"
-      placeholder="Zmienna, blok, komentarz, adres %I12.3, urządzenie, IP…"
-      aria-label="Szukaj w całym projekcie"
+      placeholder={t("Zmienna, blok, komentarz, adres %I12.3, urządzenie, IP…")}
+      aria-label={t("Szukaj w całym projekcie")}
       autocomplete="off"
       spellcheck="false"
       bind:value={text}
       onkeydown={key}
     />
-    <div class="hits" role="listbox" aria-label="Wyniki">
+    <div class="hits" role="listbox" aria-label={t("Wyniki")}>
       {#each rows as row, i (i)}
         {#if row.kind !== rows[i - 1]?.kind}<p class="kind">{KINDS[row.kind]?.title ?? row.kind}</p>{/if}
         <button type="button" id="hit-{i}" role="option" aria-selected={i === at} class:at={i === at} onclick={() => run(row)}>
@@ -115,13 +116,13 @@
           <small>{row.where}</small>
         </button>
       {/each}
-      {#if hits && !rows.length}<p class="none">Nic nie pasuje do „{text}”.</p>{/if}
-      {#if !hits}<p class="none">Wpisz co najmniej dwie litery. Kilka słów zawęża wynik, a komentarze są szukane we wszystkich językach.</p>{/if}
+      {#if hits && !rows.length}<p class="none">{t("Nic nie pasuje do „{0}”.", text)}</p>{/if}
+      {#if !hits}<p class="none">{t("Wpisz co najmniej dwie litery. Kilka słów zawęża wynik, a komentarze są szukane we wszystkich językach.")}</p>{/if}
     </div>
   </div>
   {#snippet footer()}
-    <span class="none">↑ ↓ wybór · Enter otwiera</span>
-    <button type="button" class="tia-btn" onclick={onClose}>Zamknij</button>
+    <span class="none">{t("↑ ↓ wybór · Enter otwiera")}</span>
+    <button type="button" class="tia-btn" onclick={onClose}>{t("Zamknij")}</button>
   {/snippet}
 </Dialog>
 

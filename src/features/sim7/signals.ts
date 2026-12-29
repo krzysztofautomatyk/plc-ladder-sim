@@ -1,6 +1,7 @@
 /** What the page of the signals makes of the description of a plant, without side effects. */
 import type { PlantPlan, PlantReady } from "./plant";
-import type { S7Said, S7Writer } from "./types";
+import { t } from "../../shared/i18n/index.svelte";
+import type { S7Said, S7Writer } from "../../shared/types/s7";
 
 /** Entries by their group, in the order in which the groups come first. */
 export function grouped<T extends { group?: string }>(list: T[]): { group: string; all: { one: T; at: number }[] }[] {
@@ -68,12 +69,12 @@ export function described(plan: PlantPlan | null, name: string): string[] {
   const it = (x: { to?: string }) => x.to?.toLowerCase() === name.toLowerCase();
   const out: string[] = [];
   const add = (found: boolean, text: string) => found && out.push(text);
-  add(!!plan?.initial?.some(it), "wartość początkowa z listy „Muszą być od początku”");
-  add(!!plan?.links?.some(it), "powiązanie z opisu instalacji");
-  add(!!plan?.pulses?.some(it), "impulsator napędu");
-  add(!!plan?.tracks?.some((t) => t.sensors?.some(it)), "czujnik na torze");
-  add(!!plan?.start?.some(it), "przycisk z listy „Rozruch”");
-  add(!!plan?.controls?.some(it), "sygnał z „Obsługi”");
-  for (const s of plan?.sets ?? []) add(!!s.values?.some(it), `zestaw „${s.name || s.id}”, gdy ktoś go użyje`);
+  add(!!plan?.initial?.some(it), t("wartość początkowa z listy „Muszą być od początku”"));
+  add(!!plan?.links?.some(it), t("powiązanie z opisu instalacji"));
+  add(!!plan?.pulses?.some(it), t("impulsator napędu"));
+  add(!!plan?.tracks?.some((track) => track.sensors?.some(it)), t("czujnik na torze"));
+  add(!!plan?.start?.some(it), t("przycisk z listy „Rozruch”"));
+  add(!!plan?.controls?.some(it), t("sygnał z „Obsługi”"));
+  for (const s of plan?.sets ?? []) add(!!s.values?.some(it), t("zestaw „{0}”, gdy ktoś go użyje", s.name || s.id));
   return out;
 }

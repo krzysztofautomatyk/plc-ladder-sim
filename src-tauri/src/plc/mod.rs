@@ -2,6 +2,7 @@
 
 pub mod compiler;
 pub mod engine;
+pub mod exercise;
 mod frame_guard;
 pub mod memconfig;
 pub mod memory;

@@ -1,6 +1,6 @@
 /** Values of a block, sorted to the places where they are drawn. */
-import { pieces } from "../mirror/codeText";
-import type { S7Probe } from "./types";
+import { pieces } from "../mirror/blocks/codeText";
+import type { S7Probe } from "../../shared/types/s7";
 
 /** Values at the pins of one network, by box and pin. */
 export type PinValues = Map<string, string>;

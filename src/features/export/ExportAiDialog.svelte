@@ -1,5 +1,6 @@
 <script lang="ts">
   /** What goes into the file for an AI chat. */
+  import { t } from "../../shared/i18n/index.svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
   import { labelOf, mirror } from "../mirror/mirror.svelte";
   import { exportAi } from "./exportAi.svelte";
@@ -10,7 +11,7 @@
   const hasPanels = $derived(!!mirror.index?.panels?.length);
 </script>
 
-<Dialog title="Eksport dla AI" onClose={() => (exportAi.open = false)}>
+<Dialog title={t("Eksport dla AI")} onClose={() => (exportAi.open = false)}>
   <form
     onsubmit={(e) => {
       e.preventDefault();
@@ -18,21 +19,20 @@
     }}
   >
     <p>
-      Jeden plik tekstowy (.md) z kodem, zmiennymi, adresami, wartościami startowymi i komentarzami. Załącz go w ChatGPT, Claude, Gemini
-      albo w innym AI i zadaj pytanie.
+      {t("Jeden plik tekstowy (.md) z kodem, zmiennymi, adresami, wartościami startowymi i komentarzami. Załącz go w ChatGPT, Claude, Gemini albo w innym AI i zadaj pytanie.")}
     </p>
     {#if block}
-      <label><input type="radio" name="scope" checked={only} onchange={() => (only = true)} /> Blok {labelOf(block)} i wszystko, czego używa</label>
-      <label><input type="radio" name="scope" checked={!only} onchange={() => (only = false)} /> Cały program</label>
+      <label><input type="radio" name="scope" checked={only} onchange={() => (only = true)} /> {t("Blok {0} i wszystko, czego używa", labelOf(block))}</label>
+      <label><input type="radio" name="scope" checked={!only} onchange={() => (only = false)} /> {t("Cały program")}</label>
     {/if}
     {#if hasPanels}
-      <label><input type="checkbox" bind:checked={panels} disabled={only && !!block} /> Także panele HMI: ekrany, tagi i alarmy</label>
+      <label><input type="checkbox" bind:checked={panels} disabled={only && !!block} /> {t("Także panele HMI: ekrany, tagi i alarmy")}</label>
     {/if}
-    <p class="warn">Plik zawiera kod projektu. Po wysłaniu do AI w internecie opuszcza ten komputer, więc sprawdź, czy wolno Ci go udostępnić.</p>
+    <p class="warn">{t("Plik zawiera kod projektu. Po wysłaniu do AI w internecie opuszcza ten komputer, więc sprawdź, czy wolno Ci go udostępnić.")}</p>
     {#if exportAi.error}<p class="fault-banner" role="alert">{exportAi.error}</p>{/if}
     <p>
-      <button type="submit" class="tia-btn tia-btn-primary" disabled={exportAi.busy}>{exportAi.busy ? "Przygotowuję…" : "Zapisz plik"}</button>
-      <button type="button" class="tia-btn" onclick={() => (exportAi.open = false)}>Anuluj</button>
+      <button type="submit" class="tia-btn tia-btn-primary" disabled={exportAi.busy}>{exportAi.busy ? t("Przygotowuję…") : t("Zapisz plik")}</button>
+      <button type="button" class="tia-btn" onclick={() => (exportAi.open = false)}>{t("Anuluj")}</button>
     </p>
   </form>
 </Dialog>

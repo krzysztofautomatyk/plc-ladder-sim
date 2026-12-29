@@ -1,0 +1,211 @@
+//! The read project of TIA Portal.
+
+use super::*;
+
+/// Reads a whole project: devices, networks and the blocks of all languages.
+#[tauri::command]
+pub async fn tia_mirror<R: Runtime>(
+    app: AppHandle<R>,
+    origin: Origin,
+    scope: Scope,
+) -> CommandResult<Archived> {
+    let handle = app.clone();
+    let result = run(app, move |tia, stage| tia.mirror(&origin, &scope, stage)).await;
+    let state = handle.state::<AppState>();
+    match (&result.data, &result.error) {
+        (Some(found), _) => {
+            let items: usize = found.mirror.cpus.iter().map(|c| c.items.len()).sum();
+            let detail = format!(
+                "project={} items={items} id={}",
+                found.mirror.name, found.id
+            );
+            record(&state, "TIA_MIRROR", detail);
+        }
+        (_, error) => record(
+            &state,
+            "TIA_MIRROR_FAILED",
+            error.clone().unwrap_or_default(),
+        ),
+    }
+    result
+}
+
+#[tauri::command]
+pub async fn tia_mirror_index<R: Runtime>(app: AppHandle<R>, id: String) -> CommandResult<Mirror> {
+    run(app, move |tia, _| tia.mirror_index(&id)).await
+}
+
+#[tauri::command]
+pub async fn tia_mirror_item<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    item: usize,
+) -> CommandResult<Item> {
+    run(app, move |tia, _| tia.mirror_item(&id, item)).await
+}
+
+/// An edited import, and what the simulator thinks of the block.
+#[derive(Debug, Serialize)]
+pub struct Edited {
+    pub archived: Archived,
+    pub item: usize,
+    pub notes: Vec<crate::s7::ir::Note>,
+}
+
+fn edited(tia: &TiaService, (archived, item): (Archived, usize)) -> Result<Edited, TiaError> {
+    let mirror = tia.mirrored(&archived.id)?;
+    let cpu = mirror
+        .cpus
+        .iter()
+        .find(|c| c.items.iter().any(|i| i.id == item));
+    let notes = cpu.map(|cpu| crate::s7::build::build(&mirror, cpu).notes);
+    let notes = notes
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.item == item);
+    Ok(Edited {
+        notes: notes.collect(),
+        archived,
+        item,
+    })
+}
+
+/// Takes over a block from the editor. The project in TIA Portal stays as it is.
+#[tauri::command]
+pub async fn tia_edit<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    draft: Draft,
+) -> CommandResult<Edited> {
+    let name = draft.name.clone();
+    let handle = app.clone();
+    let result = run(app, move |tia, _| edited(tia, tia.edit(&id, draft)?)).await;
+    if result.ok {
+        record(&handle.state::<AppState>(), "TIA_EDIT_BLOCK", name);
+    }
+    result
+}
+
+/// Goes back to the block as TIA Portal has it, or removes one that was made here.
+#[tauri::command]
+pub async fn tia_revert<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    item: usize,
+) -> CommandResult<Edited> {
+    let handle = app.clone();
+    let result = run(app, move |tia, _| edited(tia, tia.revert(&id, item)?)).await;
+    if result.ok {
+        record(
+            &handle.state::<AppState>(),
+            "TIA_REVERT_BLOCK",
+            format!("item={item}"),
+        );
+    }
+    result
+}
+
+/// The program as one text for an AI chat: that of the editor, and the import beside it.
+#[tauri::command]
+pub async fn export_for_ai<R: Runtime>(
+    app: AppHandle<R>,
+    project: Project,
+    siemens: bool,
+    mirror: Option<String>,
+    wanted: Wanted,
+) -> CommandResult<Document> {
+    let map = app.state::<AppState>().modbus.map().snapshot();
+    let handle = app.clone();
+    let result = run(app, move |tia, _| {
+        let mirror = mirror.map(|id| tia.mirrored(&id)).transpose()?;
+        document::write(&project, siemens, &map, mirror.as_deref(), &wanted)
+            .map_err(|e| TiaError::new("NO_BLOCK", e))
+    })
+    .await;
+    if let Some(document) = &result.data {
+        let detail = format!("blocks={} bytes={}", document.blocks, document.text.len());
+        record(&handle.state::<AppState>(), "EXPORT_FOR_AI", detail);
+    }
+    result
+}
+
+/// Asks a reading of a whole project to stop.
+#[tauri::command]
+pub fn tia_mirror_cancel(state: State<'_, AppState>) -> CommandResult<bool> {
+    CommandResult::ok(state.tia.cancel())
+}
+
+#[tauri::command]
+pub async fn tia_mirror_search<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    wanted: String,
+    language: String,
+) -> CommandResult<Vec<Hit>> {
+    run(app, move |tia, _| tia.search(&id, &wanted, &language)).await
+}
+
+/// What looks wrong in the program of an import.
+#[tauri::command]
+pub async fn tia_mirror_problems<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> CommandResult<Vec<Problem>> {
+    run(app, move |tia, _| tia.problems(&id)).await
+}
+
+#[tauri::command]
+pub async fn tia_mirror_tags<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> CommandResult<Vec<Item>> {
+    run(app, move |tia, _| tia.plc_tags(&id)).await
+}
+
+/// Tags and screens of the panels that show an operand of the program.
+#[tauri::command]
+pub async fn tia_mirror_panels<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    operand: String,
+) -> CommandResult<Vec<Hit>> {
+    run(app, move |tia, _| tia.on_panels(&id, &operand)).await
+}
+
+/// Adds the alarms of a panel from a workbook that the user chooses.
+#[tauri::command]
+pub async fn tia_mirror_alarms<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    panel: String,
+) -> CommandResult<Option<Archived>> {
+    let data = match crate::files::pick_workbook(&app).await {
+        Ok(Some(data)) => data,
+        Ok(None) => return CommandResult::ok(None),
+        Err(e) => return CommandResult::err(e),
+    };
+    run(app, move |tia, _| {
+        tia.add_alarms(&id, &panel, &data).map(Some)
+    })
+    .await
+}
+
+/// Which block calls which, for the way through the hierarchy.
+#[tauri::command]
+pub async fn tia_mirror_calls<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> CommandResult<Vec<Call>> {
+    run(app, move |tia, _| tia.mirror_calls(&id)).await
+}
+
+/// Every place where an operand of an imported project is used.
+#[tauri::command]
+pub async fn tia_mirror_uses<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    operand: String,
+    inside: Option<usize>,
+) -> CommandResult<Vec<Use>> {
+    run(app, move |tia, _| tia.mirror_uses(&id, &operand, inside)).await
+}

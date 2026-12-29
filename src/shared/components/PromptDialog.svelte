@@ -17,6 +17,7 @@
 
 <script lang="ts">
   /** Asks for one line of text. */
+  import { t } from "../i18n/index.svelte";
   import { untrack } from "svelte";
   import { onlyAllowed } from "../lib/onlyAllowed";
   import { numberRule, rangeText, wholeNumber } from "../lib/typingRules";
@@ -29,7 +30,7 @@
     value = "",
     hint = "",
     placeholder = "",
-    confirmLabel = "Zapisz",
+    confirmLabel = t("Zapisz"),
     maxlength = 80,
     number,
     check,
@@ -82,7 +83,7 @@
     <span id="{uid}-note" class:error={!!note}>{note || hint || range}</span>
   </div>
   {#snippet footer()}
-    <button type="button" class="tia-btn" onclick={() => onAnswer(null)}>Anuluj</button>
+    <button type="button" class="tia-btn" onclick={() => onAnswer(null)}>{t("Anuluj")}</button>
     <button type="submit" class="tia-btn tia-btn-primary" disabled={!text || !!error}>{confirmLabel}</button>
   {/snippet}
 </Dialog>

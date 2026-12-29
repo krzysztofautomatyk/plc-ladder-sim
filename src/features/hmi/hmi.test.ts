@@ -1,7 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { parsePlan } from "../sim7/plant";
-import type { S7Said } from "../sim7/types";
-import { aligned, along, asked, boxOf, colorOf, copies, filled, freeId, LIBRARY, ofDrive, ordered, parseHmi, readSceneFile, resized, resizedTurned, rulesOf, sceneFile, shownOf, symbolsOf, tidy, usedBy, withItems, withSymbol, written, type DriveNow } from "./hmi";
+import type { S7Said } from "../../shared/types/s7";
+import {
+  aligned,
+  along,
+  asked,
+  boxOf,
+  colorOf,
+  copies,
+  filled,
+  freeId,
+  LIBRARY,
+  ofDrive,
+  ordered,
+  parseHmi,
+  readSceneFile,
+  resized,
+  resizedTurned,
+  rulesOf,
+  sceneFile,
+  shownOf,
+  symbolsOf,
+  tidy,
+  usedBy,
+  withItems,
+  withSymbol,
+  written,
+  type DriveNow,
+} from "./hmi";
 import type { Hmi, HmiItem } from "./types";
 
 const lamp: HmiItem = { id: "h1", kind: "symbol", use: "lamp", x: 10, y: 20, with: { on: '"DB".a OR "DB".b' } };

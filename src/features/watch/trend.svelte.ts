@@ -2,9 +2,10 @@
  * Signals on the time chart. The PLC side keeps a sample of every scan and this
  * store collects them a few times a second, so no pulse is lost in between.
  */
-import { api } from "../../shared/lib/api";
-import type { TracePoint } from "../../shared/lib/types";
-import { parseVarString } from "../ladder/lib/addressFormat";
+import { t } from "../../shared/i18n/index.svelte";
+import { api } from "../../shared/ipc/api";
+import type { TracePoint } from "../../shared/types";
+import { parseVarString } from "../../shared/ladder/address/addressFormat";
 import { append, noSamples, type Samples } from "./trendChart";
 
 export const MAX_SIGNALS = 16;
@@ -40,7 +41,7 @@ class Trend {
     const all = [...new Set(addresses)].filter((a) => parseVarString(a));
     this.signals = all.slice(0, MAX_SIGNALS);
     void this.choose();
-    if (all.length > MAX_SIGNALS) this.error = `Na wykresie mieści się ${MAX_SIGNALS} sygnałów.`;
+    if (all.length > MAX_SIGNALS) this.error = t("Na wykresie mieści się {0} sygnałów.", MAX_SIGNALS);
   }
 
   remove(address: string) {
@@ -60,7 +61,7 @@ class Trend {
     // Another choice was made meanwhile.
     if (wanted !== (this.open ? this.signals : wanted)) return;
     if (!res.ok || !res.data) {
-      this.error = res.error ?? "Nie udało się włączyć zapisu.";
+      this.error = res.error ?? t("Nie udało się włączyć zapisu.");
       return;
     }
     this.next = 0;
@@ -85,13 +86,13 @@ class Trend {
         const res = await api.readTrace(this.next);
         if (id !== this.id) return;
         if (!res.ok || !res.data) {
-          this.error = res.error ?? "Nie udało się odczytać zapisu.";
+          this.error = res.error ?? t("Nie udało się odczytać zapisu.");
           return;
         }
         if (res.data.id !== id) {
           // Another window chose its own signals.
           this.id = 0;
-          this.error = "Zapis przejęło inne okno. Włącz wykres ponownie.";
+          this.error = t("Zapis przejęło inne okno. Włącz wykres ponownie.");
           return;
         }
         if (res.data.ms.length) this.samples = append(this.samples, res.data);

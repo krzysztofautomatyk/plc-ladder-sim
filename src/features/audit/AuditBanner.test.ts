@@ -3,9 +3,14 @@
  * the view tabs, and what stays when there is nothing to say.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AuditStatus, SimStatus } from "../../shared/lib/types";
+import type { AuditStatus, SimStatus } from "../../shared/types";
 
-vi.mock("../../shared/lib/api", () => ({
+// The events of the backend come from the same stand-in.
+vi.mock("../../shared/ipc/events", async () => ({
+  onListenFailure: () => {},
+  ...(await import("../../shared/ipc/api")),
+}));
+vi.mock("../../shared/ipc/api", () => ({
   api: {
     getAuditStatus: vi.fn(),
     getMcpStatus: vi.fn(async () => ({ ok: false, error: "not asked here" })),
@@ -55,7 +60,7 @@ async function shell(audit: AuditStatus, engine?: Partial<SimStatus>) {
   // Imported after `resetModules`, so that renderer and view share one runtime.
   const { render } = await import("svelte/server");
   const { plc } = await import("../../shared/stores/plc.svelte");
-  const { api } = await import("../../shared/lib/api");
+  const { api } = await import("../../shared/ipc/api");
   const { default: App } = await import("../../app/App.svelte");
   stores.push(plc);
   vi.mocked(api.getAuditStatus).mockResolvedValue({ ok: true, data: audit });
@@ -125,7 +130,7 @@ describe("the window at startup", () => {
   it("starts to ask about the audit log", async () => {
     const { render } = await import("svelte/server");
     const { plc } = await import("../../shared/stores/plc.svelte");
-    const { api } = await import("../../shared/lib/api");
+    const { api } = await import("../../shared/ipc/api");
     const { default: App } = await import("../../app/App.svelte");
     stores.push(plc);
     vi.spyOn(plc, "init").mockResolvedValue();
