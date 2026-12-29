@@ -1,6 +1,6 @@
 # Work left for a Windows computer
 
-**Status: OPEN** (written on 2026-12-29 on a Mac, for version 1.14.0)
+**Status: OPEN** (written on 2026-12-29 on a Mac, for version 1.14.0; now for 1.15.0)
 
 For the AI agent that works on Windows. The owner asked for this to be checked and finished **without supervision**: start
 on your own, do the steps in order, repair what fails, and report in Polish at the end. On macOS and Linux there is nothing
@@ -12,10 +12,13 @@ Version 1.14.0 is a large restructuring: small files instead of big ones, two la
 instructions, exercises and an S7 example. All checks passed on macOS. **None of it has run on Windows yet.** The Mac
 published the release with its own installers only. It is not marked as the latest, because the signing key is on Windows.
 
+Version 1.15.0 followed on the same day: block editors like TIA Portal (`src/features/step7`), value formats, the Carbon
+look and shortcuts. It takes the place of 1.14.0 here; 1.14.0 needs no Windows installers any more.
+
 ## What you may do without asking
 
 - Repair what fails on Windows, with a test, then commit and push to `main`.
-- Finish release 1.14.0, or make 1.14.1 if a repair of the application was needed (step 5).
+- Finish release 1.15.0, or make 1.15.1 if a repair of the application was needed (step 5).
 
 Everything else in [`AGENTS.md`](../AGENTS.md) still holds, above all the rules for TIA Portal and for plant data. No new
 features. When a step needs the owner (a question of TIA Portal about access, a password, a missing key or licence),
@@ -68,7 +71,9 @@ installed TIA Portal, write "not possible here" in the table.
 ### 4. The real window
 
 `npm run tauri:dev`, then: a new project saved, closed and opened again; both languages; menus at 1024×700 and at a
-Windows display scale of 125 % or 150 %; *Pomoc* → the S7 example runs; the first exercise can be solved and passes.
+Windows display scale of 125 % or 150 %; *Pomoc* → the S7 example runs; the first exercise can be solved and passes. In the S7 example
+also: a LAD, FBD, STL and GRAPH block opened and edited, an instruction dragged into a network, live values switched
+between decimal, hexadecimal and binary, F5 and Shift+F5.
 
 ### 5. Release
 
@@ -76,15 +81,15 @@ Nothing in the application had to be changed: build from the tag, so that all in
 
 ```powershell
 git fetch --tags
-git checkout v1.14.0
+git checkout v1.15.0
 pwsh scripts/release.ps1
 node scripts/release.mjs publish
 git switch main
 ```
 
-The application had to be changed: raise the version to 1.14.1 as in [`RELEASES.md`](RELEASES.md), write
-`v1.14.1.md` beside the other release notes, commit, push, run the same two scripts on `main`. Tell the owner that the Mac installers
-of 1.14.1 are missing.
+The application had to be changed: raise the version to 1.15.1 as in [`RELEASES.md`](RELEASES.md), write
+`v1.15.1.md` beside the other release notes, commit, push, run the same two scripts on `main`. Tell the owner that the Mac installers
+of 1.15.1 are missing.
 
 `-SkipLinux` leaves Linux out when WSL is not there. If `~/.tauri/plc-ladder-sim.key` is missing, stop this step:
 never make a new key, installed applications would refuse every update.
