@@ -71,6 +71,35 @@ pub struct Control {
     pub note: String,
 }
 
+/// One value of a set.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetValue {
+    pub to: String,
+    pub value: String,
+    /// Why it gets this value.
+    pub note: String,
+    /// One of `ORIGINS`.
+    pub origin: String,
+    pub assumed: bool,
+}
+
+/// Values that one click writes, all of them or none: a button on the drawing says
+/// `{"do": "apply", "to": <id>}`. They are written once and not held.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct ValueSet {
+    pub id: String,
+    pub name: String,
+    pub note: String,
+    /// A client or a file has brought it, and the user has not approved it yet.
+    pub proposed: bool,
+    pub values: Vec<SetValue>,
+}
+
+pub const MAX_SETS: usize = 20;
+pub const MAX_SET_VALUES: usize = 100;
+
 /// Something that has to be fulfilled so that the plant runs, in the order of the search.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
@@ -174,14 +203,40 @@ pub struct Plan {
     pub carriers: Vec<Carrier>,
     pub controls: Vec<Control>,
     pub ready: Vec<Ready>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sets: Vec<ValueSet>,
 }
 
 impl Plan {
+    /// What no set may be, whatever the program has.
+    pub fn limits(&self) -> Result<(), String> {
+        if self.sets.len() > MAX_SETS {
+            return Err(format!("at most {MAX_SETS} sets"));
+        }
+        let mut ids = std::collections::HashSet::new();
+        for set in &self.sets {
+            let id = &set.id;
+            if id.trim().is_empty() || !ids.insert(id) {
+                return Err(format!("sets: the id {id} is empty or there twice"));
+            }
+            if set.values.len() > MAX_SET_VALUES {
+                return Err(format!("set {id}: at most {MAX_SET_VALUES} values"));
+            }
+            let mut names = std::collections::HashSet::new();
+            for v in &set.values {
+                if v.to.trim().is_empty() || !names.insert(v.to.to_lowercase()) {
+                    return Err(format!("set {id}: {} is empty or there twice", v.to));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Whether the machines are the same, whatever is written about them.
     pub fn same_machines(&self, other: &Self) -> bool {
         let bare = |plan: &Self| {
             let mut plan = plan.clone();
-            (plan.name, plan.controls, plan.ready) = Default::default();
+            (plan.name, plan.controls, plan.ready, plan.sets) = Default::default();
             for v in &mut plan.initial {
                 *v = Initial {
                     to: std::mem::take(&mut v.to),
@@ -1004,12 +1059,7 @@ fn doubts(plan: &Plan, prog: &Program, own: &[Goal]) -> Vec<Problem> {
         let Some(at) = find::locate(prog, &v.to) else {
             continue;
         };
-        let fits = match prog.types.info(at.ty).ty {
-            Ty::El(elem) => find::typed(&v.value, elem).is_some(),
-            Ty::Text { .. } => true,
-            _ => false,
-        };
-        if !fits {
+        if !find::takes(prog, at, &v.value) {
             tell(Fault::Value, &v.to, &v.value);
         }
         if !seen.insert((at.area, at.bit, at.ty)) {
@@ -1033,6 +1083,28 @@ fn doubts(plan: &Plan, prog: &Program, own: &[Goal]) -> Vec<Problem> {
     for c in &plan.controls {
         if !["switch", "button", "value"].contains(&c.mode.as_str()) {
             tell(Fault::Word, &c.to, &c.mode);
+        }
+    }
+    for set in &plan.sets {
+        let mut seen = std::collections::HashSet::new();
+        for v in &set.values {
+            let place = format!("{}: {}", set.id, v.to);
+            if !ORIGINS.contains(&v.origin.as_str()) {
+                tell(Fault::Word, &place, &v.origin);
+            }
+            let Some(at) = find::locate(prog, &v.to) else {
+                tell(Fault::Missing, &place, &v.to);
+                continue;
+            };
+            if !find::takes(prog, at, &v.value) {
+                tell(Fault::Value, &place, &v.value);
+            }
+            if !seen.insert((at.area, at.bit, at.ty)) {
+                tell(Fault::Twice, &place, &v.value);
+            }
+            if driven(at) {
+                tell(Fault::Driven, &place, &v.value);
+            }
         }
     }
     out

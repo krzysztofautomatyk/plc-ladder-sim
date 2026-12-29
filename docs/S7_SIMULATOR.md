@@ -67,6 +67,7 @@ Strona **Sygnały** pokazuje ten sam opis od strony obsługi, a **Edycja** zmien
 - **Obsługa**: przełączniki, przyciski i wartości. Przycisk działa, dopóki się go trzyma, co najmniej przez dwa cykle.
 - **Muszą być od początku**: wartości wpisywane przy każdym starcie sterownika, ich pochodzenie i znacznik „założenie”,
   gdy program ich nie potwierdza. **Zapisz obecną** robi z bieżącej wartości początkową.
+- **Zestawy zmiennych**: wiele wartości, które wpisuje jeden przycisk na wizualizacji.
 - **Rozruch**: przyciski, które po kolei naciska **Rozruch linii**.
 
 Śledzenie nie obejmuje wskaźników, adresów bezwzględnych ani warunków `IF` wokół przypisań SCL. W bloku wywoływanym
@@ -85,8 +86,33 @@ Strona **Wizualizacja** pokazuje linię na ekranach 2D. **Podgląd** żyje razem
   daje warunki `@run`, `@ready`, `@fault`, `@dead` i wartość `@speed`.
 - **Edytuj symbol** pokazuje warstwy rysunku i reguły: gdy warunek jest spełniony, warstwa zmienia kolor, miga, znika,
   przesuwa się albo obraca. Z kilku pasujących reguł wygrywa ostatnia. Można wczytać własny plik `.svg`.
-- Kliknięcie elementu może nacisnąć przycisk, przełączyć bit, wpisać wartość, otworzyć inny ekran albo zrobić rozruch.
+- Kliknięcie elementu może nacisnąć przycisk, przełączyć bit, wpisać wartość albo cały zestaw wartości,
+  otworzyć inny ekran albo zrobić rozruch.
 - Szare kreskowanie znaczy, że zmiennej z warunku nie ma w programie. To nie to samo co FALSE.
+
+- Biblioteka ma symbole maszyn i transportu (przenośniki, Power & Free, stopery, podnośniki, roboty, czujniki,
+  sygnalizację), ikony Siemens iX i wybrane znaki ISO 7010. Ikony są na licencji MIT, znaki w domenie publicznej albo
+  na CC0; teksty pokazuje okno **O programie**. Znak na rysunku nie zastępuje oznakowania maszyny.
+
+### Przycisk „Ustaw zmienne”
+
+W edycji **Przycisk „Ustaw zmienne”** wstawia przycisk razem z pustym zestawem. Każdy inny element też może ustawiać
+zestaw: wybierz to w polu **Kliknięcie**. Projekt mieści 20 zestawów, a zestaw 100 zmiennych.
+
+- **Więcej** obok przycisku pokazuje wszystkie zmienne zestawu: wartość teraz i po kliknięciu, skąd pochodzi i dlaczego
+  taka. Lista mówi, co się zmieni, a co stoi na przeszkodzie. Nazwa zmiennej prowadzi do tego, co ją ustawia.
+- Zestaw wpisuje się w całości albo wcale. Gdy jednej zmiennej nie ma w programie, jest wymuszona albo wartość nie pasuje
+  do typu, nie zmienia się nic.
+- Wartości wpisują się raz, między cyklami, i nie są wymuszane. To, co zapisuje program albo powiązanie z instalacji,
+  w następnym cyklu wraca; lista pokazuje wtedy, że zmienna ma już inną wartość.
+- **Przywróć poprzednie** wpisuje wartości sprzed kliknięcia. Tego, co program zrobił w międzyczasie, nie cofa. O sygnały safety pyta także wtedy, gdy zestaw zmieniono lub usunięto po kliknięciu.
+- Przycisk działa w RUN i w pauzie. Sygnały chwilowe, na które program czeka zboczem, należą do rozruchu i obsługi.
+- Przy sygnałach safety aplikacja pyta za każdym razem i wymienia je z nazwy. Rozpoznaje je po module, po pochodzeniu
+  i po nazwie, więc może któregoś nie znać.
+- Zestaw od AI albo z pliku to propozycja: przycisk zaczyna działać po **Zatwierdź zestaw**.
+
+Dziennik audytu dostaje wpisy `S7_SET_APPLY` i `S7_SET_BACK` z wartościami przed i po oraz `S7_SET_APPROVED`.
+Zestawy są od wersji 1.13. Starsza wersja nie odczyta opisu instalacji, w którym jest zestaw.
 
 ### Sygnały na rysunku
 

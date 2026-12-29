@@ -2,8 +2,8 @@
  * Tauri IPC helpers + browser mock fallback.
  */
 import type { BlockDraft, EditedBlock } from "../../features/mirror/edit";
-import type { PlantPicture, PlantPlan, PlantProblem } from "../../features/sim7/plant";
-import type { S7Action, S7Live, S7Note, S7Offered, S7Origin, S7Probe, S7Reading, S7Effects, S7Mapped, S7Said, S7Signal, S7Status } from "../../features/sim7/types";
+import type { PlantPicture, PlantPlan, PlantProblem, PlantSet } from "../../features/sim7/plant";
+import type { S7Action, S7Applied, S7Live, S7Note, S7Offered, S7Origin, S7Probe, S7Reading, S7Effects, S7Mapped, S7Said, S7Signal, S7Status } from "../../features/sim7/types";
 import type {
   DevicePicture,
   GsdFacts,
@@ -424,6 +424,9 @@ export const api = {
   s7Effects: () => invoke<S7Effects>("s7_effects"),
   s7SignalConfirmed: (names: string[], yes: boolean) => invoke<null>("s7_signal_confirmed", { names, yes }),
   s7Plant: (plan: PlantPlan | null) => invoke<PlantProblem[]>("s7_plant", { plan }),
+  s7ApplySet: (set: PlantSet) => invoke<S7Applied>("s7_apply_set", { set }),
+  s7SetBack: () => invoke<S7Applied>("s7_set_back"),
+  s7SetApproved: (set: PlantSet) => invoke<null>("s7_set_approved", { set }),
   s7PlantPicture: () => invoke<PlantPicture | null>("s7_plant_picture"),
   s7PlantLaunch: () => invoke<null>("s7_plant_launch"),
   s7PlantCarry: (carrier: number, track: number, at: number) => invoke<null>("s7_plant_carry", { carrier, track, at }),

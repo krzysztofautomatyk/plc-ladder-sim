@@ -70,6 +70,8 @@ pub enum Do {
     Set,
     Screen,
     Launch,
+    /// Writes the values of a set of the plant.
+    Apply,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -417,6 +419,11 @@ pub fn check(hmi: &Hmi, plan: &Plan, prog: &Program) -> Vec<Problem> {
             if let Some(a) = &i.action {
                 match a.r#do {
                     Do::Launch => {}
+                    Do::Apply => {
+                        if !plan.sets.iter().any(|s| s.id == a.to) {
+                            look.tell(Fault::Missing, &place, &format!("set {}", a.to));
+                        }
+                    }
                     Do::Screen => {
                         if !hmi.screens.iter().any(|s| s.id == a.to) {
                             look.tell(Fault::Missing, &place, &format!("screen {}", a.to));
@@ -506,7 +513,7 @@ pub struct Settings {
 }
 
 /// The lists that a client can read and change, and what tells their entries apart.
-pub const LISTS: [(&str, &str); 12] = [
+pub const LISTS: [(&str, &str); 13] = [
     ("plant.initial", "to"),
     ("plant.start", "to"),
     ("plant.links", "to"),
@@ -516,6 +523,7 @@ pub const LISTS: [(&str, &str); 12] = [
     ("plant.carriers", "name"),
     ("plant.controls", "to"),
     ("plant.ready", "label"),
+    ("plant.sets", "id"),
     ("hmi.symbols", "id"),
     ("hmi.screens", "id"),
     ("hmi.items", "id"),
@@ -634,7 +642,14 @@ pub fn patch(
         hmi["name"] = json!(name);
     }
     let bad = |part: &str, e: String| format!("BAD_SCENE: {part}: {e}");
+    // Older versions do not know this list, so it is there only when it is needed.
+    if let Some(all) = plant.as_object_mut() {
+        if all.get("sets").is_some_and(|s| *s == json!([])) {
+            all.remove("sets");
+        }
+    }
     let plan = Plan::deserialize(&plant).map_err(|e| bad("plant", e.to_string()))?;
+    plan.limits().map_err(|e| bad("plant", e))?;
     let drawn = Hmi::read(&hmi).map_err(|e| bad("hmi", e))?;
     let text = |v: &Value| serde_json::to_string(v).map_err(|e| e.to_string());
     let used = |v: &Value, key: &str| v[key].as_array().is_some_and(|a| !a.is_empty());
@@ -651,10 +666,11 @@ pub fn patch(
 }
 
 /// What only the user decides stays theirs in the drawing of a client: groups that they have
-/// approved, and what they have confirmed to be about safety. New groups are proposals.
+/// approved, sets of values likewise, and what they have confirmed to be about safety. New
+/// groups and sets are proposals.
 pub fn of_client(old: &Texts, new: Texts) -> Result<Texts, String> {
-    let (_, before) = old.values()?;
-    let (_, mut after) = new.values()?;
+    let (machines, before) = old.values()?;
+    let (mut plant, mut after) = new.values()?;
     let mut approved: HashMap<(String, String), Value> = HashMap::new();
     let mut confirmed: HashSet<(String, String)> = HashSet::new();
     let word = |v: &Value, key: &str| v[key].as_str().unwrap_or_default().to_string();
@@ -698,17 +714,40 @@ pub fn of_client(old: &Texts, new: Texts) -> Result<Texts, String> {
     if let Some((_, id)) = approved.into_keys().next() {
         return Err(theirs(&id));
     }
-    if !changed {
-        return Ok(new);
+    let mut own: HashMap<String, Value> = all(&machines, "sets")
+        .into_iter()
+        .filter(|s| s["proposed"] != true)
+        .map(|s| (word(&s, "id"), s))
+        .collect();
+    let mut offered = false;
+    let sets = plant.get_mut("sets").and_then(Value::as_array_mut);
+    for s in sets.into_iter().flatten() {
+        match own.remove(&word(s, "id")) {
+            Some(own) if own == *s => {}
+            Some(_) => return Err(theirs(&word(s, "id"))),
+            None => {
+                offered |= s["proposed"] != true;
+                s["proposed"] = json!(true);
+            }
+        }
     }
-    let hmi = after.to_string();
-    let new = Texts { hmi, ..new };
+    if let Some(id) = own.into_keys().min() {
+        return Err(theirs(&id));
+    }
+    let new = Texts {
+        hmi: if changed { after.to_string() } else { new.hmi },
+        plant: if offered {
+            plant.to_string()
+        } else {
+            new.plant
+        },
+    };
     room(&new)?;
     Ok(new)
 }
 
 fn theirs(id: &str) -> String {
-    format!("BAD_SCENE: the user has approved the group {id}; leave it as it is, or ask them to take the approval back in the window")
+    format!("BAD_SCENE: the user has approved {id}; leave it as it is, or ask them to take the approval back in the window")
 }
 
 fn room(texts: &Texts) -> Result<(), String> {
@@ -731,6 +770,9 @@ pub fn verify(texts: &Texts) -> Result<Option<Plan>, String> {
             serde_json::from_str::<Plan>(&texts.plant).map_err(|e| bad("plant", e.to_string()))?,
         ),
     };
+    if let Some(plan) = &plan {
+        plan.limits().map_err(|e| bad("plant", e))?;
+    }
     if !texts.hmi.is_empty() {
         let hmi = serde_json::from_str(&texts.hmi).map_err(|e| bad("hmi", e.to_string()))?;
         Hmi::read(&hmi).map_err(|e| bad("hmi", e))?;

@@ -41,6 +41,8 @@ class Signs {
   /** The panel beside the drawing. */
   panel = $state(false);
   mapping = $state(false);
+  /** The set of values that the panel is about instead. */
+  set = $state("");
 
   /** Follows the open import. */
   async follow(id: string) {
@@ -79,13 +81,19 @@ class Signs {
   }
 
   choose(name: string) {
+    this.set = "";
     this.chosen = this.signal(name)?.name ?? name;
     this.drive = "";
     this.panel = true;
     this.picked = null;
   }
 
+  openSet(id: string) {
+    this.set = id;
+  }
+
   chooseDrive(name: string) {
+    this.set = "";
     this.drive = name;
     this.chosen = "";
     this.panel = true;

@@ -13,10 +13,11 @@ use super::tools::{
 };
 use crate::plc::compiler::{Address, MemArea};
 use crate::plc::memory::{MemoryError, PlcMemory, PlcRunState};
-use crate::s7::plant::Plant;
+use crate::s7::plant::{Plan, Plant};
 use crate::s7::sim::{Action, State};
 use crate::s7::trial::text_of;
 use crate::s7::{scene, signals};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -266,12 +267,15 @@ impl TagServer {
             let all = signals::inventory(&mirror, cpu);
             let mut changes = args.changes.clone();
             signals::fill(&all, &old.texts.values()?.1, &mut changes)?;
-            let (mut new, plan, _) = scene::patch(&old.texts, &args.settings, &changes)?;
+            let (mut new, ..) = scene::patch(&old.texts, &args.settings, &changes)?;
             if args.map {
                 new.hmi = signals::map(&mirror, &all, &new)?.hmi;
             }
             let new = scene::of_client(&old.texts, new)?;
-            let drawn = new.values()?.1;
+            // As it is saved: sets of the client are proposals there.
+            let (machines, drawn) = new.values()?;
+            let plan =
+                Plan::deserialize(&machines).map_err(|e| format!("BAD_SCENE: plant: {e}"))?;
             let hmi = scene::Hmi::read(&drawn).map_err(|e| format!("BAD_SCENE: hmi: {e}"))?;
             let there = signals::placed(&drawn);
             let left = all.iter().filter(|s| !s.spare && !there.contains(&s.name));

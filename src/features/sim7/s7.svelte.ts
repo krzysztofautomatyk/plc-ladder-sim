@@ -67,7 +67,7 @@ class S7Store {
     if (status) this.status = status;
   }
 
-  private refuse(error: string | null | undefined) {
+  refuse(error: string | null | undefined) {
     plc.message = errorText(error);
   }
 
@@ -172,8 +172,8 @@ class S7Store {
     if (this.plan) await api.s7Plant(null);
   }
 
-  async setPlan(plan: PlantPlan | null) {
-    await scene.set({ plant: plan ? JSON.stringify(plan) : "", hmi: scene.texts.hmi });
+  async setPlan(plan: PlantPlan | null, kind = "") {
+    await scene.set({ plant: plan ? JSON.stringify(plan) : "", hmi: scene.texts.hmi }, kind);
   }
 
   /** Asks for the picture of the plant until the returned function is called. */
@@ -295,6 +295,11 @@ class S7Store {
   /** The block is not on the screen any more, unless another one has taken its place. */
   leave(item: number) {
     if (this.item === item) void this.look(0);
+  }
+
+  /** Reads again at once. */
+  soon() {
+    this.beat();
   }
 
   private beat() {

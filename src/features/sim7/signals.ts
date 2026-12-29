@@ -74,5 +74,6 @@ export function described(plan: PlantPlan | null, name: string): string[] {
   add(!!plan?.tracks?.some((t) => t.sensors?.some(it)), "czujnik na torze");
   add(!!plan?.start?.some(it), "przycisk z listy „Rozruch”");
   add(!!plan?.controls?.some(it), "sygnał z „Obsługi”");
+  for (const s of plan?.sets ?? []) add(!!s.values?.some(it), `zestaw „${s.name || s.id}”, gdy ktoś go użyje`);
   return out;
 }

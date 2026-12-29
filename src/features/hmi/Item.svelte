@@ -6,6 +6,7 @@
   import { along, boxOf, colorOf, rulesOf, shownOf, written } from "./hmi";
   import { blinks, moved } from "./paint";
   import Group from "./Group.svelte";
+  import { sets } from "./sets.svelte";
   import { signs } from "./signs.svelte";
   import type { HmiItem, HmiSymbol, Look } from "./types";
 
@@ -34,7 +35,10 @@
   const all = $derived(shown.looks.get(""));
   const move = $derived(moved(all));
   const action = $derived(using ? item.action : undefined);
-  const live = $derived(!!action && (action.do === "screen" || s7.on));
+  /** The set of values that this button writes. */
+  const set = $derived(item.action?.do === "apply" ? (item.action.to ?? "") : null);
+  const live = $derived(!!action && (set !== null ? !sets.closed(set) : action.do === "screen" || s7.on));
+  const more = $derived(set === null ? "" : (sets.one(set)?.proposed ? "Więcej: propozycja" : "Więcej"));
 
   let outer = $state<SVGGElement>();
   $effect(() => {
@@ -73,7 +77,7 @@
   // -- what it does -----------------------------------------------------------------
   let holding = $state(false);
   function down() {
-    if (!action || !live) return;
+    if (!action || !live || set !== null) return;
     const { to = "", value = "" } = action;
     if (action.do === "hold") {
       holding = true;
@@ -88,11 +92,18 @@
     holding = false;
     s7.letGo(action?.to ?? item.action?.to);
   }
+  /** Only with the click, not with the press: it may ask first. */
+  const apply = $derived(using && set !== null ? () => void sets.apply(set) : undefined);
+  function openSet(e: Event) {
+    e.stopPropagation();
+    signs.openSet(set ?? "");
+  }
   function key(e: KeyboardEvent, pressed: boolean) {
     if ((!action && !asks) || (e.key !== "Enter" && e.key !== " ")) return;
     e.preventDefault();
     e.stopPropagation();
-    if (asks) pressed && signs.chooseDrive(item.drive ?? "");
+    if (apply) pressed && !e.repeat && apply();
+    else if (asks) pressed && signs.chooseDrive(item.drive ?? "");
     else if (!pressed) up();
     else if (!e.repeat) down();
   }
@@ -156,8 +167,8 @@
   role={action || asks ? "button" : undefined}
   tabindex={action || asks ? 0 : undefined}
   aria-label={action ? item.label || item.name || item.id : asks ? `Napęd ${item.drive}: co go zatrzymuje` : undefined}
-  onclick={asks ? () => signs.chooseDrive(item.drive ?? "") : undefined}
-  onpointerdown={action
+  onclick={apply ?? (asks ? () => signs.chooseDrive(item.drive ?? "") : undefined)}
+  onpointerdown={action && !apply
     ? (e) => {
         if (e.button) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -175,6 +186,29 @@
   {#if lit}<rect class="lit" x="-5" y="-5" width={w + 10} height={h + 10} rx="5"><title>Traci moment</title></rect>{/if}
   <g style:transform={move} style:transform-box={move ? "fill-box" : undefined} style:transform-origin={move ? "center" : undefined}>{@render body()}</g>
 </g>
+{#if set !== null}
+  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
+  <g
+    class="more"
+    class:using
+    transform="translate({item.x + w + 6} {item.y + h / 2 - 11})"
+    role={using ? "button" : undefined}
+    tabindex={using ? 0 : undefined}
+    aria-label={using ? `Więcej: co ustawia „${item.label || sets.one(set)?.name || item.id}”` : undefined}
+    onclick={using ? openSet : undefined}
+    onkeydown={using
+      ? (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          openSet(e);
+        }
+      : undefined}
+  >
+    <title>Pokazuje wszystkie zmienne, które ustawia ten przycisk</title>
+    <rect width={more.length * 6.4 + 14} height="22" rx="11" />
+    <text x={more.length * 3.2 + 7} y="15" text-anchor="middle" font-size="11.5">{more}</text>
+  </g>
+{/if}
 
 <style>
   .rail {
@@ -209,6 +243,19 @@
   }
   .holding {
     filter: brightness(0.85);
+  }
+  .more rect {
+    fill: #fff;
+    stroke: #2f6fde;
+  }
+  .more text {
+    fill: #1b4fae;
+  }
+  .more.using {
+    cursor: pointer;
+  }
+  .more.using:hover rect {
+    fill: #e5edfb;
   }
   .off {
     cursor: not-allowed;

@@ -7,6 +7,7 @@
   import { boxOf, columnsOf, usedBy, type Side } from "./hmi";
   import Rules from "./Rules.svelte";
   import { keyOf, plain, SURE, sureOf } from "./signals";
+  import { sets } from "./sets.svelte";
   import { signs } from "./signs.svelte";
   import { layersOf } from "./svg";
   import type { Action, Do, HmiItem } from "./types";
@@ -30,12 +31,13 @@
     ["hold", "naciska, dopóki trzymasz (przycisk)"],
     ["toggle", "przełącza bit"],
     ["set", "wpisuje wartość"],
+    ["apply", "ustawia zestaw zmiennych"],
     ["screen", "otwiera ekran"],
     ["launch", "uruchamia rozruch linii"],
   ];
   function act(what: Do | "") {
     if (!item) return;
-    set({ action: what ? { do: what, to: what === "screen" ? (editor.screens.find((s) => s !== editor.screen)?.id ?? "") : what === "launch" ? "" : (item.action?.to ?? ""), value: "" } : undefined });
+    set({ action: what ? { do: what, to: what === "screen" ? (editor.screens.find((s) => s !== editor.screen)?.id ?? "") : what === "launch" ? "" : what === "apply" ? (sets.all[0]?.id ?? sets.create(item.label || "Ustaw zmienne")) : (["screen", "apply"].includes(item.action?.do ?? "") ? "" : (item.action?.to ?? "")), value: "" } : undefined });
   }
   const action = (more: Partial<Action>) => item?.action && set({ action: { ...item.action, ...more } });
   const SIDES: [Side, string][] = [["left", "Do lewej"], ["center", "Środek ↔"], ["right", "Do prawej"], ["top", "Do góry"], ["middle", "Środek ↕"], ["bottom", "Do dołu"]];
@@ -169,6 +171,26 @@
         <label class="wide">Ekran
           <select value={item.action.to} onchange={(e) => action({ to: e.currentTarget.value })}>{#each editor.screens as s (s.id)}<option value={s.id}>{s.name || s.id}</option>{/each}</select>
         </label>
+      {:else if item.action?.do === "apply"}
+        <label class="wide">Zestaw
+          <select value={item.action.to} onchange={(e) => action({ to: e.currentTarget.value })}>
+            {#each sets.all as s (s.id)}<option value={s.id}>{s.name || s.id}</option>{/each}
+            {#if !sets.one(item.action.to)}<option value={item.action.to}>{item.action.to || "(żaden)"}</option>{/if}
+          </select>
+        </label>
+        <div class="buttons">
+          <button type="button" class="tia-btn" disabled={!sets.one(item.action.to)} onclick={() => signs.openSet(item.action?.to ?? "")}><Icon name="edit" size={12} /> Zmienne zestawu…</button>
+          <button
+            type="button"
+            class="tia-btn"
+            onclick={() => {
+              const to = sets.create(item.label || "Nowy zestaw");
+              if (!to) return;
+              action({ to });
+              signs.openSet(to);
+            }}><Icon name="plus" size={12} /> Nowy zestaw</button
+          >
+        </div>
       {:else if item.action && item.action.do !== "launch"}
         <div class="wide"><span>Zmienna</span><VarInput single value={item.action.to ?? ""} label="Zmienna dla kliknięcia" onchange={(to) => action({ to })} /></div>
         {#if item.action.do === "set"}<label class="wide">Wartość<input type="text" value={item.action.value ?? ""} onchange={(e) => action({ value: e.currentTarget.value.trim() })} /></label>{/if}

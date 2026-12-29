@@ -39,7 +39,7 @@ describe("the About window", () => {
   it("has a licence text for every library", () => {
     expect(licences.packages.length).toBeGreaterThan(300);
     const names = licences.packages.map((p) => p.name);
-    for (const name of ["rmcp", "tauri", "tokio-modbus", "svelte", "@tauri-apps/api"]) expect(names).toContain(name);
+    for (const name of ["rmcp", "tauri", "tokio-modbus", "svelte", "@tauri-apps/api", "@siemens/ix-icons (18 icons)", "ISO 7010 signs (14 drawings)"]) expect(names).toContain(name);
     for (const p of licences.packages) {
       expect(p.license, p.name).toBeTruthy();
       expect(p.texts.length, p.name).toBeGreaterThan(0);

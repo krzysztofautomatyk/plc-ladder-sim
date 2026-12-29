@@ -5,7 +5,7 @@ use super::build::build;
 use super::exec::{Cpu, Event, Force, Saved, Way};
 use super::find;
 use super::ir::{Note, Probe, Program};
-use super::plant::{Missing, Picture, Plan, Plant, Problem, When};
+use super::plant::{Missing, Picture, Plan, Plant, Problem, ValueSet, When};
 use super::types::Ty;
 use super::value::{self, Ptr, V};
 use crate::tia::mirror::Mirror;
@@ -64,6 +64,11 @@ pub struct Status {
     pub saved: bool,
     pub notes: usize,
     pub blocks: usize,
+    /// The set whose values can be taken back.
+    pub set: Option<String>,
+    /// What that set has written, and where each value came from; the set itself may have
+    /// been changed since.
+    pub written: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -117,6 +122,39 @@ struct Machine {
     places: HashMap<String, Option<Ptr>>,
     /// Conditions that a visualization asks for, again and again.
     conditions: HashMap<String, Result<When, String>>,
+    /// What stood in the variables before the last set was written.
+    before: Option<Before>,
+}
+
+/// A value as it lies in the memory; only a text goes the way through its spelling.
+enum Kept {
+    Plain(super::types::Elem, V),
+    Text(String),
+}
+
+struct Before {
+    set: String,
+    /// Name and origin.
+    written: Vec<(String, String)>,
+    values: Vec<(String, Ptr, Kept)>,
+}
+
+/// Why a variable of a set cannot be written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Refusal {
+    pub to: String,
+    /// `missing`, `value`, `forced` or `twice`.
+    pub why: &'static str,
+}
+
+/// What a set has done; with a refusal nothing at all was written.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Applied {
+    pub refused: Vec<Refusal>,
+    /// Name, value before, value after.
+    pub values: Vec<(String, String, String)>,
 }
 
 /// What a condition says now.
@@ -150,11 +188,13 @@ impl Machine {
             pace: (Instant::now(), 0, 0.0),
             places: HashMap::new(),
             conditions: HashMap::new(),
+            before: None,
         }
     }
 
     /// The CPU begins anew, and the machines stand where the plan puts them.
     fn fresh(&mut self, warm: bool) {
+        self.before = None;
         self.cpu.fresh(warm);
         if let Some(old) = self.plant.take() {
             let mut plant = Plant::new(Plan::clone(&old.plan), &self.cpu.program);
@@ -203,16 +243,30 @@ impl Machine {
             let at = self
                 .place(name)
                 .ok_or_else(|| format!("S7_NO_VARIABLE: {name}"))?;
-            let fits = match self.cpu.program.types.info(at.ty).ty {
-                Ty::El(elem) => find::typed(text, elem).is_some(),
-                Ty::Text { .. } => true,
-                _ => false,
-            };
-            if !fits {
+            if !find::takes(&self.cpu.program, at, text) {
                 return Err(format!("S7_BAD_VALUE: {name} := {text}"));
             }
         }
         Ok(())
+    }
+
+    /// A set is for a CPU that works, or that somebody has paused.
+    fn runs(&self) -> Result<(), String> {
+        match self.state {
+            State::Run | State::Pause => Ok(()),
+            _ => Err("S7_NOT_RUNNING: the CPU does not run".into()),
+        }
+    }
+
+    fn held(&self, at: Ptr) -> bool {
+        self.cpu.forces.values().any(|f| f.at == at)
+    }
+
+    fn kept(&self, at: Ptr) -> Option<Kept> {
+        match self.cpu.program.types.info(at.ty).ty {
+            Ty::El(elem) => Some(Kept::Plain(elem, self.cpu.read(at, elem)?)),
+            _ => find::read(&self.cpu, at).map(Kept::Text),
+        }
     }
 
     fn status(&self) -> Status {
@@ -245,6 +299,12 @@ impl Machine {
             saved: self.saved.is_some(),
             notes: self.cpu.program.notes.len(),
             blocks: self.cpu.program.codes.iter().filter(|c| !c.empty).count(),
+            set: self.before.as_ref().map(|b| b.set.clone()),
+            written: self
+                .before
+                .as_ref()
+                .map(|b| b.written.clone())
+                .unwrap_or_default(),
         }
     }
 }
@@ -374,6 +434,8 @@ impl Simulator {
                 saved: false,
                 notes: 0,
                 blocks: 0,
+                set: None,
+                written: Vec::new(),
             },
         }
     }
@@ -439,6 +501,7 @@ impl Simulator {
                     let saved = m.saved.clone().ok_or("S7_NO_STATE: no state was saved")?;
                     m.cpu.restore(&saved.0);
                     m.plant = saved.1;
+                    m.before = None;
                     m.pace = (Instant::now(), m.cpu.now, 0.0);
                     if m.state != State::Run {
                         m.state = State::Pause;
@@ -644,6 +707,100 @@ impl Simulator {
                 }
             }
             Ok(())
+        })
+    }
+
+    /// Writes the values of a set between two scans, all of them or none, and remembers what
+    /// was there. The set has to be the one that the user sees, and approved by them.
+    pub fn apply_set(&self, set: &ValueSet) -> Result<Applied, String> {
+        self.with(|m| {
+            m.runs()?;
+            let known = m.plant.as_ref().map(|p| &p.plan.sets);
+            let known = known.and_then(|all| all.iter().find(|s| s.id == set.id));
+            match known {
+                None => return Err(format!("S7_NO_SET: {}", set.id)),
+                Some(known) if known != set => return Err(format!("S7_SET_CHANGED: {}", set.id)),
+                Some(known) if known.proposed => {
+                    return Err(format!("S7_SET_PROPOSED: {}", set.id))
+                }
+                Some(_) => {}
+            }
+            let mut out = Applied::default();
+            let mut places: Vec<Ptr> = Vec::new();
+            for v in &set.values {
+                let at = m.place(&v.to);
+                let why = match at {
+                    None => "missing",
+                    Some(at) if !find::takes(&m.cpu.program, at, &v.value) => "value",
+                    Some(at) if m.held(at) => "forced",
+                    Some(at) if places.contains(&at) => "twice",
+                    Some(at) => {
+                        places.push(at);
+                        continue;
+                    }
+                };
+                let to = v.to.clone();
+                out.refused.push(Refusal { to, why });
+            }
+            if !out.refused.is_empty() {
+                return Ok(out);
+            }
+            let mut before = Vec::new();
+            for (v, at) in set.values.iter().zip(&places) {
+                let kept = m.kept(*at);
+                let kept = kept.ok_or_else(|| format!("S7_NO_VARIABLE: {}", v.to))?;
+                before.push((v.to.clone(), *at, kept));
+            }
+            for (v, at) in set.values.iter().zip(places) {
+                let old = find::read(&m.cpu, at).unwrap_or_default();
+                find::write(&mut m.cpu, at, &v.value);
+                let new = find::read(&m.cpu, at).unwrap_or_default();
+                out.values.push((v.to.clone(), old, new));
+            }
+            // A second click changes nothing and must not make the first one final.
+            if m.before.is_none() || out.values.iter().any(|(_, old, new)| old != new) {
+                m.before = Some(Before {
+                    set: set.id.clone(),
+                    written: set
+                        .values
+                        .iter()
+                        .map(|v| (v.to.clone(), v.origin.clone()))
+                        .collect(),
+                    values: before,
+                });
+            }
+            Ok(out)
+        })
+    }
+
+    /// Writes back what stood in the variables before the last set. What the program has done
+    /// with the values in the meantime stays.
+    pub fn take_set_back(&self) -> Result<(String, Applied), String> {
+        self.with(|m| {
+            m.runs()?;
+            let before = m.before.take().ok_or("S7_NO_SET: nothing to take back")?;
+            let mut out = Applied::default();
+            for (to, at, _) in &before.values {
+                if m.held(*at) {
+                    let to = to.clone();
+                    out.refused.push(Refusal { to, why: "forced" });
+                }
+            }
+            if !out.refused.is_empty() {
+                let set = before.set.clone();
+                m.before = Some(before);
+                return Ok((set, out));
+            }
+            for (to, at, kept) in before.values {
+                let old = find::read(&m.cpu, at).unwrap_or_default();
+                match kept {
+                    Kept::Plain(elem, v) => drop(m.cpu.write(at, elem, &v)),
+                    Kept::Text(text) => drop(find::write(&mut m.cpu, at, &text)),
+                }
+                let new = find::read(&m.cpu, at).unwrap_or_default();
+                out.values.push((to, old, new));
+            }
+            Ok((before.set, out))
         })
     }
 

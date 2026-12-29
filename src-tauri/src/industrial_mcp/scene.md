@@ -36,6 +36,9 @@ Conditions are SCL: `"DB".run AND NOT "Tag"`, `"DB".speed > 100`. No function ca
 | `plant.carriers` | `{name, track, at}` |
 | `plant.controls` | `{to, label, group, mode: "switch"/"button"/"value", inverted, unit, note}` what the user operates; `inverted` is a button that opens |
 | `plant.ready` | `{label, when, hint, group, withinMs}` 0: before the start; else so many ms after it |
+| `plant.sets` | `{id, name, note, values: [{to, value, note, origin, assumed}]}` values that one button writes together |
+
+A set is for a button "Set variables" on the drawing: an item with `action: {do: "apply", to: "<id of the set>"}`. At most 20 sets with 100 values each. One click writes all values or, if one of them is missing, forced or does not fit, none. They are written once and not held: what the program or a `links` entry writes comes back in the next scan, so set its source instead. No pulses and no start buttons in a set; they belong to `start` and `controls`. Say in `note` why each variable gets its value; `origin: "safety"` for all that stands in for safety. Your set is a proposal (`proposed`): the user approves it in the window before the button works, and an approved set cannot be changed or removed by you. Try the values with `s7_test_program` first.
 
 `settings`: `plantName`, `spacing` (room of a carrier, metres), `hmiName`.
 
@@ -50,7 +53,7 @@ A screen first, then its items (with `screen`). Coordinates are pixels of the sc
   - `value`: `value` (a variable, or `@speed` with `drive`), `unit`, `decimals`, `size`, `color`
   - `track`: `track` (name in `plant.tracks`), `points: [[x,y],...]`, `width`. Its stops, sensors and carriers are drawn by themselves
   - `signals`: a group of signals, see the end of this guide
-- `action`: `{do: "hold"/"toggle"/"set"/"screen"/"launch", to, value}`; hold is a button, `value: "FALSE"` for one that opens
+- `action`: `{do: "hold"/"toggle"/"set"/"screen"/"launch"/"apply", to, value}`; hold is a button, `value: "FALSE"` for one that opens
 - `rules`: `[{layer, when, fill, stroke, opacity, hide, blink, turn, dx, dy, text}]` while `when` holds, the layer (id inside the SVG; empty: the whole item) looks different. Later rules win.
 - `hmi.symbols`: `{id, name, w, h, svg, params: ["on"], rules}` your own symbol; `{on}` in a rule is what the item gives in `with`. A symbol with the id of a built-in one replaces it in this project. Plain SVG only: shapes, groups, text, gradients; give an `id` to every part that reacts. No script, style, image, use or links. Colours as `#rrggbb`.
 

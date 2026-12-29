@@ -3,6 +3,7 @@ import { api } from "../../shared/lib/api";
 import { dialogs } from "../../shared/stores/dialogs.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
 import { parsePlan } from "../sim7/plant";
+import { asProposals } from "../sim7/sets";
 import { scene, type SceneTexts } from "../sim7/scene.svelte";
 import { readSceneFile, sceneFile } from "./hmi";
 
@@ -39,6 +40,9 @@ export async function importScene(e: Event & { currentTarget: HTMLInputElement }
     plc.message = `Nie wczytano „${file.name}”: ${read.error}`;
     return;
   }
+  const own = read.plant ? parsePlan(read.plant) : null;
+  // A set of somebody else writes nothing before the user has seen it.
+  if (own && "plan" in own && own.plan.sets?.length) read.plant = JSON.stringify(asProposals(own.plan));
   const wrong = await unusable({ plant: read.plant ?? "", hmi: read.hmi ?? "" });
   if (wrong) {
     plc.message = `Nie wczytano „${file.name}”: ${wrong}`;

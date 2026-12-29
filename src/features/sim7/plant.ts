@@ -44,6 +44,25 @@ export interface PlantReady {
   withinMs?: number;
 }
 
+/** One value of a set, with the reason for it. */
+export interface PlantSetValue {
+  to: string;
+  value: string;
+  note?: string;
+  origin?: Origin;
+  assumed?: boolean;
+}
+
+/** Values that one button on the drawing writes, all of them or none; once and not held. */
+export interface PlantSet {
+  id: string;
+  name?: string;
+  note?: string;
+  /** From an AI client or a file, and not approved by the user yet. */
+  proposed?: boolean;
+  values?: PlantSetValue[];
+}
+
 export interface PlantLink {
   to: string;
   label?: string;
@@ -100,6 +119,7 @@ export interface PlantPlan {
   pulses?: { to: string; drive: string; every: number }[];
   tracks?: PlantTrack[];
   carriers?: { name: string; track: string; at: number; kind?: string }[];
+  sets?: PlantSet[];
 }
 
 export type DriveState = "inhibited" | "readyToSwitchOn" | "switchedOn" | "running" | "stopping" | "fault" | "dead";
@@ -137,7 +157,7 @@ export function parsePlan(text: string): { plan: PlantPlan } | { error: string }
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { error: "Opis instalacji musi być obiektem." };
   const plan = raw as Partial<PlantPlan>;
-  for (const key of ["initial", "start", "links", "drives", "pulses", "tracks", "carriers", "controls", "ready"] as const) {
+  for (const key of ["initial", "start", "links", "drives", "pulses", "tracks", "carriers", "controls", "ready", "sets"] as const) {
     const list: unknown = plan[key];
     if (list === undefined) continue;
     if (!Array.isArray(list)) return { error: `„${key}” musi być listą.` };
@@ -146,6 +166,12 @@ export function parsePlan(text: string): { plan: PlantPlan } | { error: string }
   const names = (plan.tracks ?? []).map((t) => t.name);
   const twice = names.find((n, i) => names.indexOf(n) !== i);
   if (twice) return { error: `Dwa tory mają nazwę „${twice}”.` };
+  for (const s of plan.sets ?? []) {
+    const { id, values = [] } = s;
+    if (typeof id !== "string" || !id || !Array.isArray(values) || values.some((v) => typeof v !== "object" || v === null || typeof v.to !== "string" || typeof v.value !== "string")) {
+      return { error: "Zestaw zmiennych musi mieć id oraz listę „values” z „to” i „value”." };
+    }
+  }
   return { plan: { ...plan, name: plan.name ?? "Instalacja", spacing: plan.spacing ?? 1 } };
 }
 

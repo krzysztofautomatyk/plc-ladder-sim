@@ -4,6 +4,8 @@
   import OfferBar from "../hmi/OfferBar.svelte";
   import { exportScene, importScene } from "../hmi/sceneFiles";
   import { keyOf } from "../hmi/signals";
+  import { sets } from "../hmi/sets.svelte";
+  import SetView from "../hmi/SetView.svelte";
   import { signs } from "../hmi/signs.svelte";
   import VarInput from "../hmi/VarInput.svelte";
   import { mirror } from "../mirror/mirror.svelte";
@@ -16,6 +18,8 @@
 
   const plan = $derived(s7.plan);
   let editing = $state(false);
+  /** The set that was added just now. */
+  let opened = $state("");
   let search = $state("");
   const wanted = $derived(search.trim().toLowerCase());
 
@@ -241,6 +245,17 @@
   </section>
 
   <section>
+    <h2>Zestawy zmiennych <small>wiele wartości jednym przyciskiem na wizualizacji, wpisanych raz</small></h2>
+    {#each sets.all as s (s.id)}
+      <details open={signs.set === s.id || opened === s.id}>
+        <summary>{s.name || s.id} <small>zmiennych: {s.values?.length ?? 0}</small>{#if s.proposed}<span class="tag">propozycja</span>{/if}</summary>
+        <div class="set"><SetView id={s.id} editing={opened === s.id} onvariable={(name) => signs.show(name)} /></div>
+      </details>
+    {:else}<p class="none">Nie ma jeszcze zestawów.{editing ? "" : " Dodasz je przez „Edycja” albo na wizualizacji."}</p>{/each}
+    {#if editing}<button type="button" class="tia-btn" onclick={() => (opened = sets.create("Nowy zestaw"))}><Icon name="plus" size={12} /> Dodaj zestaw</button>{/if}
+  </section>
+
+  <section>
     <h2>Rozruch <small>przyciski, które „Rozruch linii” naciska po kolei</small></h2>
     {#if presses.length}
       <table class="tia-table">
@@ -265,6 +280,21 @@
 {/if}
 
 <style>
+  details {
+    margin-bottom: 6px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-card);
+  }
+  summary {
+    padding: 7px 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .set {
+    max-width: 640px;
+    padding: 0 12px 8px;
+  }
   .line {
     padding: 0;
     border: 0;

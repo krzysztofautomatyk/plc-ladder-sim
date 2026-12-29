@@ -101,6 +101,10 @@ For a chat without MCP, **File → Eksport dla AI (Markdown)…** writes the sam
   **Cofnij** takes back. When you have changed something in the meantime, the window asks
   which version stays. For example: *"Przeanalizuj otwarty projekt S7, przygotuj sygnały
   startowe i prostą wizualizację całej linii, a potem sprawdź, czy linia rusza."*
+- proposes sets of values for a button *Ustaw zmienne* on the drawing. The button works after you
+  have approved the set in the window, and a client cannot change an approved one. For example:
+  *"Przygotuj na wizualizacji przycisk, który ustawia wszystko do pracy automatycznej, i napisz
+  przy każdej zmiennej dlaczego."*
 - changes start values in the data blocks of the imported project. The change is a new import
   in the app, which the window takes up; a loaded simulation starts again with it. An
   unsaved draft in the block editor stays. You send the block to TIA Portal yourself.

@@ -1137,7 +1137,11 @@ fn a_scene_is_changed_entry_by_entry() {
     let cpu = signals().cpu();
     let change = |v: Value| serde_json::from_value::<Vec<Change>>(v).unwrap();
     let go = |old: &Texts, v: Value| patch(old, &Settings::default(), &change(v));
-    assert_eq!(LIBRARY.len(), 15);
+    assert_eq!(LIBRARY.len(), 77);
+    // The symbols of the application pass what a client has to pass.
+    let own = json!({"format": 1, "symbols": serde_json::from_str::<Value>(include_str!(
+        "../../../src/features/hmi/library.json")).unwrap()});
+    super::scene::Hmi::read(&own).unwrap();
     let (one, ..) = go(&Texts::default(), json!([
         {"list": "plant.initial", "put": [{"to": "A", "value": "1"}, {"to": "B", "value": "1"}, {"to": "A", "value": "0"}]},
         {"list": "plant.links", "put": [{"to": "C", "when": "TRUE"}]}]))

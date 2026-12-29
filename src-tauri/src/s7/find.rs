@@ -175,6 +175,15 @@ fn mask(elem: Elem) -> u64 {
     }
 }
 
+/// Whether `write` would take this text for the variable.
+pub fn takes(prog: &Program, at: Ptr, text: &str) -> bool {
+    match prog.types.info(at.ty).ty {
+        Ty::El(elem) => typed(text, elem).is_some(),
+        Ty::Text { .. } => true,
+        _ => false,
+    }
+}
+
 pub fn write(cpu: &mut Cpu, at: Ptr, text: &str) -> bool {
     let prog = std::sync::Arc::clone(&cpu.program);
     match &prog.types.info(at.ty).ty {

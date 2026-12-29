@@ -72,7 +72,22 @@ function npmPackages() {
   });
 }
 
-const packages = [...npmPackages(), ...rustPackages()].sort(
+/** Drawings in the library of symbols that somebody else has made. */
+function drawings() {
+  const text = (name) => readFileSync(join(root, "src/assets/licenses", name), "utf8").trim();
+  return [
+    {
+      name: "@siemens/ix-icons (18 icons)", version: "4.0.1", license: "MIT", url: "https://github.com/siemens/ix-icons",
+      authors: [], texts: [text("siemens-ix-icons.txt")],
+    },
+    {
+      name: "ISO 7010 signs (14 drawings)", version: "2026-12-29", license: "Public domain, CC0-1.0",
+      url: "https://commons.wikimedia.org/wiki/Category:ISO_7010_safety_signs_(vector_drawings)", authors: [], texts: [text("iso-7010-signs.txt")],
+    },
+  ];
+}
+
+const packages = [...npmPackages(), ...rustPackages(), ...drawings()].sort(
   (a, b) => a.name.localeCompare(b.name, "en") || a.version.localeCompare(b.version, "en"),
 );
 // Many packages share a text, so each text is kept once.

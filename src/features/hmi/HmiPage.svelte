@@ -15,17 +15,26 @@
   import { exportScene, importScene, unusable } from "./sceneFiles";
   import Layers from "./Layers.svelte";
   import SignalPanel from "./SignalPanel.svelte";
+  import { sets } from "./sets.svelte";
+  import SetView from "./SetView.svelte";
+  import { groupedSymbols, ICONS, SIGNS } from "./libraryGroups";
   import { signs } from "./signs.svelte";
   import SymbolDialog from "./SymbolDialog.svelte";
   import Tray from "./Tray.svelte";
   import type { HmiSymbol, Look } from "./types";
 
   $effect(() => void signs.follow(mirror.id));
+  // Somebody chooses something else on the drawing: its fields take the place of the set.
+  $effect(() => {
+    const { one } = editor;
+    if (editor.editing && one && !(one.action?.do === "apply" && one.action.to === signs.set)) signs.set = "";
+  });
   const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3];
   let open = $state<string | null>(null);
   let fresh = $state.raw<HmiSymbol | null>(null);
   let json = $state<string | null>(null);
   let wrong = $state("");
+  let search = $state("");
   const NONE = new Map<string, Look>();
   const shown = $derived(fresh ?? (open === null ? null : (editor.symbols.get(open) ?? null)));
   const { editing } = $derived(editor);
@@ -41,6 +50,13 @@
   }
   const middle = () => ({ x: Math.round((editor.screen?.width ?? 1600) / 20) * 10 - 40, y: Math.round((editor.screen?.height ?? 900) / 20) * 10 - 40 });
   const place = (s: HmiSymbol) => editor.add({ kind: "symbol", use: s.id, ...middle() }, s.id);
+  /** A button on the drawing together with the set that it writes. */
+  function setButton() {
+    const to = sets.create("Ustaw zmienne");
+    if (!to) return;
+    editor.add({ kind: "symbol", use: "button", w: 130, label: "Ustaw zmienne", action: { do: "apply", to }, ...middle() }, "ustaw");
+    signs.openSet(to);
+  }
   function newSymbol() {
     const id = freeId("symbol", editor.symbols.keys());
     fresh = { id, name: "Nowy symbol", w: 80, h: 60, svg: '<svg viewBox="0 0 80 60"><rect id="body" x="2" y="2" width="76" height="56" rx="4" fill="#c3cbd1" stroke="#4b5760"/></svg>', params: ["on"], rules: [{ layer: "body", when: "{on}", fill: "#22a45d" }] };
@@ -123,20 +139,35 @@
           <button type="button" onclick={() => editor.add({ kind: "text", text: "Tekst", size: 16, ...middle() }, "tekst")}><b>T</b> Tekst</button>
           <button type="button" onclick={() => editor.add({ kind: "value", value: "", size: 16, ...middle() }, "wartosc")}><b>0,0</b> Wartość zmiennej</button>
           <button type="button" onclick={() => editor.add({ kind: "track", track: s7.plan?.tracks?.[0]?.name ?? "", points: [[0, 0], [300, 0]], ...middle() }, "tor")}><b>━</b> Tor z wózkami</button>
+          <button type="button" title="Przycisk, który jednym kliknięciem wpisuje wiele wartości" onclick={setButton}><Icon name="check" size={13} /> Przycisk „Ustaw zmienne”</button>
           <h4>Symbole</h4>
-          <div class="symbols">
-            {#each [...editor.symbols.values()] as s (s.id)}
-              <button type="button" title="{s.name || s.id}: kliknij, aby wstawić" onclick={() => place(s)}>
-                <svg viewBox="0 0 {s.w} {s.h}"><Art svg={s.svg} w={s.w} h={s.h} looks={NONE} /></svg>
-                <span>{s.name || s.id}</span>
-              </button>
-            {/each}
-          </div>
+          <input type="search" placeholder="Szukaj symbolu…" aria-label="Szukaj symbolu" bind:value={search} />
+          {#each groupedSymbols(editor.symbols.values(), search) as g (g.title)}
+            <details open={!!search.trim() || ![ICONS, SIGNS].includes(g.title)}>
+              <summary>{g.title} ({g.symbols.length})</summary>
+              <div class="symbols">
+                {#each g.symbols as s (s.id)}
+                  <button type="button" title="{s.name || s.id}: kliknij, aby wstawić" onclick={() => place(s)}>
+                    <svg viewBox="0 0 {s.w} {s.h}"><Art svg={s.svg} w={s.w} h={s.h} looks={NONE} /></svg>
+                    <span>{s.name || s.id}</span>
+                  </button>
+                {/each}
+              </div>
+            </details>
+          {:else}<p class="nothing">Nie ma takiego symbolu.</p>{/each}
           <button type="button" onclick={newSymbol}><Icon name="plus" size={12} /> Nowy symbol albo plik SVG…</button>
         </aside>
       {/if}
       {#key editor.screen.id}<Canvas screen={editor.screen} />{/key}
-      {#if editing}<Inspector onsymbol={(id) => (open = id)} />{:else if signs.panel}<SignalPanel />{/if}
+      {#if signs.set}
+        <aside class="set" aria-label="Zestaw zmiennych">
+          <div class="title">
+            <h3>{sets.one(signs.set)?.name || "Zestaw zmiennych"}</h3>
+            <button type="button" class="tia-btn" aria-label="Zamknij zestaw zmiennych" title="Zamknij" onclick={() => (signs.set = "")}>×</button>
+          </div>
+          {#key signs.set}<SetView id={signs.set} {editing} onvariable={(name) => signs.choose(name)} />{/key}
+        </aside>
+      {:else if editing}<Inspector onsymbol={(id) => (open = id)} />{:else if signs.panel}<SignalPanel />{/if}
     </div>
     {#if signs.all.length}<p class="model">Model, nie dowód bezpieczeństwa. Oznaczenia safety pochodzą z importu i z nazw, a obwód bezpieczeństwa jest odtworzony w symulacji.</p>{/if}
     {#if bad}
@@ -228,6 +259,25 @@
     font-size: 11.5px;
     font-weight: 600;
   }
+  .set {
+    flex: 0 0 380px;
+    padding: 10px 12px 24px;
+    overflow-y: auto;
+    border-left: 1px solid var(--border);
+    background: var(--bg-panel);
+    font-size: 12px;
+  }
+  .title {
+    display: flex;
+    gap: 8px;
+    align-items: start;
+    justify-content: space-between;
+  }
+  .title h3 {
+    margin: 0 0 4px;
+    font-size: 13.5px;
+    overflow-wrap: anywhere;
+  }
   .palette {
     display: grid;
     flex: 0 0 200px;
@@ -260,6 +310,19 @@
   }
   .palette b {
     min-width: 24px;
+  }
+  .palette input {
+    width: 100%;
+  }
+  .palette summary {
+    padding: 4px 0;
+    color: var(--text-muted);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .nothing {
+    margin: 4px 0;
+    color: var(--text-muted);
   }
   .symbols {
     display: grid;

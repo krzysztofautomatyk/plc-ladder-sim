@@ -806,6 +806,13 @@ async fn a_scene_reaches_the_simulation_and_waits_for_the_window() {
         assert_eq!(test["steps"][0]["notReady"][0]["due"], json!(true));
     }
 
+    // A set of values is a proposal in the simulation as well: no button writes it yet.
+    let sets = json!([{"list": "plant.sets", "put": [
+        {"id": "s1", "name": "Start", "values": [{"to": run, "value": "TRUE"}]}]}]);
+    let set = bench.done("s7_save_scene", save(&one, sets)).await;
+    let one = set["revision"].as_str().unwrap().to_string();
+    assert!(machines().sets[0].proposed);
+
     // A second change before the window has seen the first one, with a mistake in it.
     let draw = json!([
         {"list": "hmi.screens", "put": [{"id": "s", "name": "Linia", "width": 800, "height": 400}]},
@@ -847,7 +854,7 @@ async fn a_scene_reaches_the_simulation_and_waits_for_the_window() {
     assert!(!tia.scene().unwrap().waiting);
     assert_ne!(tia.scene().unwrap().texts.revision(), two);
 
-    assert_eq!(bench.told("S7_SCENE_SAVE").len(), 2);
+    assert_eq!(bench.told("S7_SCENE_SAVE").len(), 3);
     assert!(!bench.told("S7_SCENE_SAVE").concat().contains("Nikt"));
     let foreign = bench
         .lab

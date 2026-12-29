@@ -315,6 +315,9 @@ pub fn run() {
             s7::commands::s7_effects,
             s7::commands::s7_signal_confirmed,
             s7::commands::s7_plant_launch,
+            s7::commands::s7_apply_set,
+            s7::commands::s7_set_back,
+            s7::commands::s7_set_approved,
             s7::commands::s7_plant_carry,
             s7::commands::s7_plant_trip,
         ])

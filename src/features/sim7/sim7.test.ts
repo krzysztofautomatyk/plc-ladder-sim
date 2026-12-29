@@ -69,7 +69,7 @@ describe("curves", () => {
 describe("the store", () => {
   const status = (more: Partial<S7Status> = {}): S7Status => ({
     state: "stop", mirror: "", cpu: "PLC", scans: 0, nowMs: 0, clock: "", cycleMs: 10, speed: 1, pace: 0, scanUs: 0, scanUsMax: 0,
-    events: [], forces: [], saved: false, notes: 0, blocks: 3, ...more,
+    events: [], forces: [], saved: false, notes: 0, blocks: 3, set: null, written: [], ...more,
   });
   const ok = <T>(data: T) => ({ ok: true, data });
   beforeEach(() => {

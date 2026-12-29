@@ -30,7 +30,7 @@ export interface HmiSymbol {
   rules?: Rule[];
 }
 
-export type Do = "hold" | "toggle" | "set" | "screen" | "launch";
+export type Do = "hold" | "toggle" | "set" | "screen" | "launch" | "apply";
 
 export interface Action {
   do: Do;

@@ -1,0 +1,13 @@
+Safety signs after ISO 7010, from Wikimedia Commons
+https://commons.wikimedia.org/wiki/Category:ISO_7010_safety_signs_(vector_drawings)
+
+The files were taken from there on 2026-12-29 and simplified: metadata was left out and
+numbers were rounded. According to the page of each file they are free to use:
+
+Public domain:
+  ISO 7010 E001, E003, E011, F001, M008, P004, P010, W001, W012, W017, W018, W019, W024
+CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/):
+  ISO 7010 E020
+
+The drawings in this application are pictures for a simulation. They replace no sign at a
+real machine; what has to be there and how big it has to be, the standards say.

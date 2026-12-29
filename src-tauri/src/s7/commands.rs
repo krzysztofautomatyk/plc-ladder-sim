@@ -2,10 +2,10 @@
 
 use super::effects::{self, Effects};
 use super::ir::{Note, Probe};
-use super::plant::{Picture, Plan, Problem};
+use super::plant::{Picture, Plan, Problem, ValueSet};
 use super::scene::{self, Texts};
 use super::signals::{self, Mapped, Signal};
-use super::sim::{Action, Live, Reading, Said, Status};
+use super::sim::{Action, Applied, Live, Reading, Said, Status};
 use crate::commands::{AppState, CommandResult};
 use crate::tia::service::Offered;
 use crate::tia::trace::{self, Origin};
@@ -296,6 +296,56 @@ pub fn s7_signal_confirmed(
     let text: Vec<String> = names.iter().take(20).map(clean).collect();
     let detail = format!("{} confirmed={yes}", text.join(", "));
     record(&state, "S7_SAFETY_SIGNAL", &detail);
+    CommandResult::ok(())
+}
+
+fn one_line(text: &str, most: usize) -> String {
+    text.chars()
+        .filter(|c| !c.is_control())
+        .take(most)
+        .collect()
+}
+
+/// What was done with a set, for the audit trail: who reads it wants to see every value.
+fn told(set: &str, done: &Applied) -> String {
+    let id = one_line(set, 100);
+    if !done.refused.is_empty() {
+        let all = done.refused.iter();
+        let all: Vec<String> = all.map(|r| format!("{} {}", r.to, r.why)).collect();
+        return format!("{id} refused: {}", one_line(&all.join("; "), 20_000));
+    }
+    let all = done.values.iter();
+    let all: Vec<String> = all.map(|(to, a, b)| format!("{to}: {a} -> {b}")).collect();
+    format!("{id} written: {}", one_line(&all.join("; "), 20_000))
+}
+
+/// Writes the values of a set as the user sees it, all of them or none.
+#[tauri::command]
+pub fn s7_apply_set(state: State<'_, AppState>, set: ValueSet) -> CommandResult<Applied> {
+    let result = state.s7.apply_set(&set);
+    if let Ok(done) = &result {
+        record(&state, "S7_SET_APPLY", &told(&set.id, done));
+    }
+    answer(result)
+}
+
+/// Writes back what the variables of the last set had before.
+#[tauri::command]
+pub fn s7_set_back(state: State<'_, AppState>) -> CommandResult<Applied> {
+    let result = state.s7.take_set_back();
+    if let Ok((set, done)) = &result {
+        record(&state, "S7_SET_BACK", &told(set, done));
+    }
+    answer(result.map(|(_, done)| done))
+}
+
+/// The user has looked at a set of a client or of a file and approves it.
+#[tauri::command]
+pub fn s7_set_approved(state: State<'_, AppState>, set: ValueSet) -> CommandResult<()> {
+    let all = set.values.iter();
+    let all: Vec<String> = all.map(|v| format!("{} := {}", v.to, v.value)).collect();
+    let (id, all) = (one_line(&set.id, 100), one_line(&all.join("; "), 20_000));
+    record(&state, "S7_SET_APPROVED", &format!("{id}: {all}"));
     CommandResult::ok(())
 }
 

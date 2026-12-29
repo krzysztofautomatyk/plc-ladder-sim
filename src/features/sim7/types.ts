@@ -33,6 +33,22 @@ export interface S7Status {
   saved: boolean;
   notes: number;
   blocks: number;
+  /** The set whose values can be taken back. */
+  set: string | null;
+  /** What that set has written, with the origins; the set may have been changed since. */
+  written: [name: string, origin: string][];
+}
+
+/** Why a variable of a set cannot be written. */
+export interface S7Refusal {
+  to: string;
+  why: "missing" | "value" | "forced" | "twice";
+}
+
+/** What a set has done; with a refusal nothing was written. */
+export interface S7Applied {
+  refused: S7Refusal[];
+  values: [to: string, before: string, after: string][];
 }
 
 export interface S7Reading {
