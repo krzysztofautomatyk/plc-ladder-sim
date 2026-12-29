@@ -38,14 +38,7 @@ impl TiaService {
         });
         let answer = self.call(version, request, stage);
         *self.reading.lock() = None;
-        let read = |file: &str| {
-            // Only names that the worker makes: digits and `.xml`.
-            let digits = file.trim_end_matches(".xml");
-            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-                return Err("a strange name of a file".into());
-            }
-            std::fs::read_to_string(folder.join(file)).map_err(|e| e.to_string())
-        };
+        let read = |file: &str| read_file(&folder, file);
         let found = answer.map(|answer| mirror::build(&answer, before.as_deref(), &read, stage));
         let _ = std::fs::remove_dir_all(&folder);
         let mut found = found?;

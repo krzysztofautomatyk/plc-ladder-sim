@@ -185,8 +185,13 @@ Na Macu zamiast Ctrl jest ⌘.
 Miejsca, których symulator nie rozumie, są wypisane nad blokiem. **Cofnij do TIA** przywraca blok z importu. Kolejny import
 nie usuwa zmian zrobionych tutaj.
 
-Aplikacja nie zapisuje tych zmian w projekcie TIA Portal. Bloki SCL, DB i typy danych można przenieść plikiem
-(**Źródło dla TIA…**, w TIA Portal *External source files*). LAD, FBD, STL i GRAPH trzeba przenieść ręcznie.
+**Więcej → Wyślij do TIA…** zapisuje zmieniony blok LAD, FBD, STL, SCL, GRAPH albo DB w projekcie otwartym w TIA Portal:
+[jak to działa i czego nie wyśle](TIA_PORTAL.md#zmienione-bloki-z-powrotem). Bloki SCL, DB i typy danych można też przenieść
+plikiem (**Źródło dla TIA…**, w TIA Portal *External source files*).
+
+Czego w edytorze GRAPH brakuje wobec TIA Portal: tryb nauki (*learning mode*), trwałe przetwarzanie blokad, domyślne czasy
+kroków, parametry `EN_SSKIP` i `DISP_*`, zmienne kroku `T_PREV`, `T_NEXT` i `T_NO`, gotowy element `CMP>T_MAX`
+(wpisz zwykłe porównanie z czasem kroku).
 
 ## Jak to działa
 

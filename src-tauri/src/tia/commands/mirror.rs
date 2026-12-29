@@ -105,6 +105,52 @@ pub async fn tia_revert<R: Runtime>(
     result
 }
 
+/// What sending changed blocks to TIA Portal would do.
+#[tauri::command]
+pub async fn tia_plan_blocks<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    items: Vec<usize>,
+    target: CpuRef,
+) -> CommandResult<Preview> {
+    run(app, move |tia, stage| {
+        tia.plan_blocks(&id, &items, &target, stage)
+    })
+    .await
+}
+
+/// Writes changed blocks into the open project of TIA Portal, as the plan with this hash
+/// has shown it.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn tia_send_blocks<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    items: Vec<usize>,
+    target: CpuRef,
+    hash: String,
+    save: bool,
+    keep_old: bool,
+) -> CommandResult<GivenBack> {
+    let handle = app.clone();
+    let what = format!(
+        "cpu={} blocks={} backup={keep_old} plan={hash}",
+        target.cpu,
+        items.len()
+    );
+    let result = run(app, move |tia, stage| {
+        tia.send_blocks(&id, &items, &target, &hash, save, keep_old, stage)
+    })
+    .await;
+    let told = CommandResult {
+        ok: result.ok,
+        data: result.data.as_ref().map(|d| d.result.clone()),
+        error: result.error.clone(),
+    };
+    log_transfer(&handle, "TIA_SEND_BLOCKS", &what, &told);
+    result
+}
+
 /// The program as one text for an AI chat: that of the editor, and the import beside it.
 #[tauri::command]
 pub async fn export_for_ai<R: Runtime>(

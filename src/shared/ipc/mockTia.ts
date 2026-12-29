@@ -1,6 +1,7 @@
 /**
  * The imported project of TIA Portal in a browser: the packing line that the application brings along,
- * kept in memory. Blocks can be opened and changed as in the application; nothing runs.
+ * kept in memory. Blocks can be opened and changed as in the application; nothing runs. A stand-in for the open
+ * project takes the changed blocks back.
  */
 import type { CommandResult } from "../types";
 import type { BlockDraft, MirrorIndex, MirrorItem } from "../types/mirror";
@@ -52,6 +53,26 @@ function edit(draft: BlockDraft): CommandResult<unknown> {
   return next(id);
 }
 
+const cpuName = () => (project!.mirror.cpus[0] as unknown as { name: string }).name;
+const chosen = (args: Record<string, unknown>) => items().filter((i) => i.edited && (args.items as number[]).includes(i.id));
+/** The plan of a transfer; it stands for the content of the blocks. */
+function planned(args: Record<string, unknown>) {
+  const all = chosen(args);
+  const steps = all.map((i) => ({ name: i.name, kind: i.class, action: i.original ? "replace" : "create", detail: "" }));
+  return { hash: `mock-${JSON.stringify(all).length}`, tia: "", project: "Line", steps, findings: [], ready: true };
+}
+function sent(args: Record<string, unknown>): CommandResult<unknown> {
+  const { steps, hash } = planned(args);
+  if (hash !== args.hash) return { ok: false, error: "STALE_PLAN: the blocks have changed" };
+  const all = chosen(args);
+  const equal = all.reduce((n, i) => n + (i.body?.networks.length ?? 0), 0);
+  for (const item of all) Object.assign(item, { edited: false, original: undefined });
+  project!.id = `mock-${++count}`;
+  const objects = steps.map((s) => ({ name: s.name, action: `${s.action}d` }));
+  const result = { objects, errors: 0, warnings: 0, messages: [], saved: false, project: "Line", cpu: cpuName(), verified: { equal, different: [] } };
+  return { ok: true, data: { result, archived: archived() } };
+}
+
 export function mockTia(cmd: string, given: Record<string, unknown> = {}): CommandResult<unknown> | null {
   // What comes from the window is copied, as it is on the way to the application.
   const args = JSON.parse(JSON.stringify(given)) as Record<string, unknown>;
@@ -78,6 +99,14 @@ export function mockTia(cmd: string, given: Record<string, unknown> = {}): Comma
       return { ok: true, data: {} };
     case "tia_edit":
       return edit(args.draft as unknown as BlockDraft);
+    case "tia_status":
+      return { ok: true, data: { installed: [{ version: 19 }], sessions: [{ processId: 1, version: 19, project: "Line.ap19", withWindow: false }], problem: null } };
+    case "tia_inspect":
+      return { ok: true, data: { project: "Line", path: "", modified: false, cpus: [{ name: cpuName(), type: "CPU 1511-1 PN", order: "", online: "offline" }] } };
+    case "tia_plan_blocks":
+      return { ok: true, data: planned(args) };
+    case "tia_send_blocks":
+      return sent(args);
     case "tia_revert": {
       const item = items().find((i) => i.id === args.item);
       if (!item) return { ok: false, error: "NO_BLOCK: there is no such block" };

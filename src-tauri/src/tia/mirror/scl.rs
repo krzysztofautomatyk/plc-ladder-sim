@@ -3,7 +3,7 @@
 use super::*;
 
 /// The file has every token of the text in its order, also the blanks.
-pub(super) fn scl(node: &Node, out: &mut String) {
+pub(in crate::tia) fn scl(node: &Node, out: &mut String) {
     let all = |out: &mut String| node.children.iter().for_each(|n| scl(n, out));
     match node.name.as_str() {
         "Token" => out.push_str(node.attr("Text").unwrap_or_default()),
@@ -51,10 +51,16 @@ pub(super) fn scl(node: &Node, out: &mut String) {
 fn scl_symbol(node: &Node, scope: &str, out: &mut String) {
     let local = matches!(scope, "LocalVariable" | "LocalConstant");
     let mut first = true;
+    // Actions of GRAPH have the names alone, without the signs between them.
+    let signs = |n: &Node| n.child("Token").is_some();
+    let bare = !signs(node);
     for child in &node.children {
         if child.name != "Component" {
             scl(child, out);
             continue;
+        }
+        if !first && bare {
+            out.push('.');
         }
         let name = child.attr("Name").unwrap_or_default();
         let quoted = !plain(name) || (first && !local);
@@ -66,7 +72,12 @@ fn scl_symbol(node: &Node, scope: &str, out: &mut String) {
             false => out.push_str(name),
         }
         // The brackets of an array, with everything between them.
-        child.children.iter().for_each(|n| scl(n, out));
+        if !signs(child) && child.child("Access").is_some() {
+            let index: Vec<String> = child.all("Access").map(operand).collect();
+            out.push_str(&format!("[{}]", index.join(", ")));
+        } else {
+            child.children.iter().for_each(|n| scl(n, out));
+        }
         if let Some(modifier) = child.attr("SliceAccessModifier") {
             out.push_str(&slice(modifier));
         }

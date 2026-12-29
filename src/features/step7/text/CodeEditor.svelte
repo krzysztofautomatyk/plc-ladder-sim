@@ -168,7 +168,9 @@
       return stop(), void put(e.shiftKey ? duplicateLines(now(), by) : moveLines(now(), by));
     }
     if (mod && !e.altKey) {
-      if (k === "/" || (e.shiftKey && (k === "y" || k === "u"))) return stop(), void put(toggleComment(now()));
+      if (k === "/") return stop(), void put(toggleComment(now()));
+      if (e.shiftKey && (k === "y" || k === "u")) return stop(), void put(toggleComment(now(), k === "y"));
+      if (code === "SCL" && k === "r") return stop(), void put(e.shiftKey ? outdent(now()) : indent(now()));
       if (e.key === " " || k === "i") return stop(), kept(), (at = 0), void (asked = true);
       if (e.shiftKey && k === "k") return stop(), void put(deleteLines(now()));
       if (k === "d" && !e.shiftKey) return stop(), void put(duplicateLines(now(), 1));

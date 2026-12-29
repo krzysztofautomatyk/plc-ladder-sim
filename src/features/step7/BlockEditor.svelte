@@ -145,6 +145,7 @@
       { label: shut ? t("Rozwiń wszystkie") : t("Zwiń wszystkie"), disabled: !shown.length, run: () => (session.shut = new Set(shut ? [] : shown.map(({ id }) => id))) },
     ];
     const out: MenuItem[] = [
+      { label: t("Wyślij do TIA…"), icon: "upload", disabled: head.kind !== "block" || !(head.edited || session.dirty), title: t("Zapisuje ten blok w projekcie otwartym w TIA Portal; najpierw plan zmian"), run: () => void import("../tia/blocks.svelte").then(({ blocks }) => blocks.open(head.name)) },
       { label: t("Źródło dla TIA…"), icon: "download", disabled: !hasSource(head, body), title: t("Plik, który TIA Portal wczyta jako External source"), run: source },
       { label: t("Dla AI…"), icon: "download", title: t("Ten blok z tym, czego używa, jako tekst dla ChatGPT, Claude, Gemini i innych"), run: () => exportAi.show(head.id) },
     ];

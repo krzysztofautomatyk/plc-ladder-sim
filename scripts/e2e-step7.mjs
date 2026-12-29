@@ -89,4 +89,36 @@ export async function checkStep7(page, check) {
   await page.keyboard.press("Delete");
   await page.waitForFunction(() => ![...document.querySelectorAll("svg text")].some((e) => e.textContent === "S2"));
   check(true, "a chosen step is deleted with its transition");
+  await page.getByRole("button", { name: "Zastosuj" }).click();
+  await page.locator(".toast-message", { hasText: "Blok Kroki zapisany" }).waitFor();
+
+  // A draft outlives its page: the undone change of Main is still open and can still be saved.
+  const tab = page.locator("[role=tab], .tab", { hasText: "Main [OB1]" }).first();
+  check((await tab.locator(".tab-dot").count()) === 1, "a draft stays when another block is opened");
+  await leaf("Main").click();
+  await nets.first().waitFor();
+  await page.getByRole("button", { name: "Zastosuj" }).click();
+  await tab.locator(".tab-dot").waitFor({ state: "detached" });
+  check(true, "a draft that was left and opened again is saved");
+
+  // Back to TIA Portal: only the chosen block, with a plan and consent.
+  await leaf("Main").click();
+  await nets.first().waitFor();
+  await page.getByRole("button", { name: "Więcej", exact: true }).first().click();
+  await page.locator("[role=menu] button", { hasText: "Wyślij do TIA" }).click();
+  await page.locator(".session button", { hasText: "Wybierz" }).click();
+  await page.getByRole("button", { name: "Pokaż plan zmian" }).click();
+  const send = page.getByRole("button", { name: "Przenieś do TIA Portal" });
+  await send.waitFor();
+  check(await send.isDisabled(), "no block of TIA Portal is replaced without consent");
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/plan.png` });
+  await page.locator(".check", { hasText: "Zgadzam się zastąpić" }).locator("input").check();
+  await send.click();
+  await page.locator(".result", { hasText: "Program jest w TIA Portal" }).waitFor();
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/result.png` });
+  check(true, "a changed block goes back to the project of TIA Portal");
+  await page.locator(".result button", { hasText: "Zakończ" }).click();
+  await page.locator(".way", { hasText: "Wyślij zmienione bloki" }).click();
+  await page.locator(".tia-table", { hasText: "Kroki" }).waitFor();
+  check((await page.locator(".tia-table td", { hasText: /^Main$/ }).count()) === 0, "a block that was sent is no longer changed");
 }

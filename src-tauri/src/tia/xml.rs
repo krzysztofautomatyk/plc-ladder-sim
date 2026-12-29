@@ -17,6 +17,34 @@ pub struct Node {
 }
 
 impl Node {
+    pub fn new(name: &str, attrs: &[(&str, &str)], children: Vec<Node>) -> Self {
+        let attrs = attrs.iter().map(|(k, v)| (k.to_string(), v.to_string()));
+        Self {
+            name: name.into(),
+            attrs: attrs.collect(),
+            children,
+            text: String::new(),
+        }
+    }
+
+    pub fn leaf(name: &str, attrs: &[(&str, &str)], text: &str) -> Self {
+        Self {
+            text: text.into(),
+            ..Self::new(name, attrs, Vec::new())
+        }
+    }
+
+    pub fn set(&mut self, name: &str, value: &str) {
+        match self.attrs.iter_mut().find(|(key, _)| key == name) {
+            Some((_, old)) => *old = value.into(),
+            None => self.attrs.push((name.into(), value.into())),
+        }
+    }
+
+    pub fn child_mut(&mut self, name: &str) -> Option<&mut Node> {
+        self.children.iter_mut().find(|n| n.name == name)
+    }
+
     pub fn attr(&self, name: &str) -> Option<&str> {
         let found = self.attrs.iter().find(|(key, _)| key == name);
         found.map(|(_, value)| value.as_str())

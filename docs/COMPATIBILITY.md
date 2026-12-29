@@ -33,6 +33,8 @@ Znaczenie kolumny „Podstawa”:
 | Zaokrąglanie | do parzystej (`ROUND`, konwersja REAL → INT) | test |
 | Timery i liczniki IEC | czas od zegara CPU, nie od liczby cykli | test |
 | Tryb ręczny | instrukcja **Krok** wykonuje jeden cykl i nie wstrzymuje okna programu | test |
+| GRAPH: kroki, zdarzenia, tryby | kwalifikatory, zdarzenia i kolejność działań według pomocy TIA Portal V21 | test |
+| GRAPH: tryb nauki, `T_PREV`, `T_NEXT`, `EN_SSKIP`, `DISP_*`, domyślne czasy kroków | nie ma | brak |
 | OB121 | błąd programu wywołuje OB121 i CPU działa dalej | test |
 | OB zdarzeń sprzętu | nie wykonują się, raport zgodności je wymienia | test |
 | Priorytety OB | OB cykliczne wykonują się między cyklami, nie przerywają OB1 w środku | opis |

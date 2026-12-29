@@ -327,4 +327,12 @@ export const english: Record<string, string> = {
   "Dziesiętnie": "Decimal",
   "Szesnastkowo": "Hexadecimal",
   "Binarnie": "Binary",
+  "{0}: stałej nie można tu wpisać, potrzebna jest zmienna Bool.": "{0}: a constant cannot stand here, a Bool variable is needed.",
+  "{0} potrzebuje przed sobą logiki, nie może stać na początku.": "{0} needs logic in front of it and cannot stand at the beginning.",
+  "W networku może być tylko jeden skok.": "A network can have only one jump.",
+  "W networku może być tylko jedna etykieta.": "A network can have only one label.",
+  "Szczebel musi kończyć się cewką albo blokiem.": "A rung has to end with a coil or a box.",
+  "Wynik tej logiki nigdzie nie idzie. Dodaj przypisanie albo blok.": "The result of this logic goes nowhere. Add an assignment or a box.",
+  "Tego TIA Portal nie przyjmie": "TIA Portal does not take this",
+  "z blokadą (C) działają tylko zdarzenia S1, V1 i A1": "with the interlock (C) only the events S1, V1 and A1 work",
 };

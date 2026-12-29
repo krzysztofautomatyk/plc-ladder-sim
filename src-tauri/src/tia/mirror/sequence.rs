@@ -6,7 +6,7 @@ use super::*;
 // GRAPH
 // ---------------------------------------------------------------------------
 
-pub(super) fn sequence(source: &Node) -> Sequence {
+pub(in crate::tia) fn sequence(source: &Node) -> Sequence {
     let mut out = Sequence::default();
     let number = |n: &Node, key: &str| -> u32 {
         let value = n.attr(key).and_then(|v| v.parse().ok());

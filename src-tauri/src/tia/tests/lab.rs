@@ -453,3 +453,78 @@ fn tia_lab_tools() {
         }
     }
 }
+
+/// One changed block of each language goes back to the running project in `TIA_LAB`: a new
+/// title, and its last network a second time, which is written without a pattern.
+#[test]
+#[ignore = "needs a running TIA Portal with a copy of a project in TIA_LAB"]
+fn tia_lab_blocks() {
+    use crate::tia::mirror::Draft;
+    use crate::tia::service::{CpuRef, Origin, Scope, Session, TiaService};
+    let folder = std::env::var("TIA_LAB").expect("TIA_LAB");
+    let service = TiaService::new();
+    service.open(std::path::Path::new(&folder).join("app"));
+    let stage = |text: &str| println!("  {text}");
+    let status = service.status().unwrap();
+    let sessions: Vec<Session> = serde_json::from_value(status["sessions"].clone()).unwrap();
+    let ours = |s: &&Session| s.project.replace('\\', "/").starts_with(&folder);
+    let session = sessions.iter().find(ours).expect("no project in TIA_LAB");
+    let origin = Origin {
+        process_id: session.process_id,
+        version: session.version,
+        path: String::new(),
+    };
+    let scope = Scope {
+        compile: true,
+        hardware: false,
+        drives: false,
+        panels: false,
+        before: String::new(),
+    };
+    let mut id = service.mirror(&origin, &scope, &stage).unwrap().id;
+    let here = service.mirrored(&id).unwrap();
+    let cpu = &here.cpus[0];
+    let mut chosen = Vec::new();
+    for language in ["LAD", "FBD", "STL", "SCL", "GRAPH"] {
+        let one = cpu.items.iter().find(|i| {
+            i.kind == "block" && i.language == language && !i.protected && i.body.is_some()
+        });
+        let Some(item) = one else {
+            println!("NO BLOCK IN {language}");
+            continue;
+        };
+        println!("{language}: {}", item.name);
+        let mut body = item.body.clone().unwrap();
+        body.title = "Lab".into();
+        if !["SCL", "GRAPH"].contains(&language) {
+            body.networks.extend(body.networks.last().cloned());
+        }
+        let draft = Draft {
+            id: Some(item.id),
+            cpu: 0,
+            kind: item.kind.clone(),
+            name: item.name.clone(),
+            group: item.group.clone(),
+            class: item.class.clone(),
+            number: item.number,
+            language: item.language.clone(),
+            body,
+        };
+        id = service.edit(&id, draft).unwrap().0.id;
+        chosen.push(item.id);
+    }
+    let target = CpuRef {
+        process_id: session.process_id,
+        version: session.version,
+        cpu: cpu.name.clone(),
+    };
+    let plan = service.plan_blocks(&id, &chosen, &target, &stage).unwrap();
+    println!("{:#?} {:#?}", plan.steps, plan.findings);
+    assert!(plan.ready);
+    let done = service
+        .send_blocks(&id, &chosen, &target, &plan.hash, false, true, &stage)
+        .unwrap();
+    println!("{:#}", done.result);
+    assert_eq!(done.result["errors"], 0);
+    assert_eq!(done.result["verified"]["different"], serde_json::json!([]));
+}

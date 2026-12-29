@@ -38,6 +38,7 @@ export function lintSequence(q: MirrorSequence): Fault[] {
       if (!text.trim()) return say(t("brakuje zmiennej"));
       if (what.event === "must" && !h.event) say(t("{0} potrzebuje zdarzenia, na przykład S1", h.kind));
       if (what.event === "never" && h.event) say(t("{0} działa bez zdarzenia", h.kind));
+      if (h.interlock && ["S0", "V0", "L0", "L1"].includes(h.event)) say(t("z blokadą (C) działają tylko zdarzenia S1, V1 i A1"));
       if (what.time && !text.includes(",")) say(t("brakuje czasu, na przykład „, T#5s”"));
       if (/^O(N|FF)$/.test(h.kind) && !/^S_ALL$/i.test(text.trim()) && !q.steps.some((x) => [x.name.toLowerCase(), `s${x.number}`].includes(text.trim().replace(/^#/, "").toLowerCase()))) say(t("nie ma kroku {0}", text.trim()));
       if (h.interlock && blank) say(t("blokada (C) nie ma warunku"), true);

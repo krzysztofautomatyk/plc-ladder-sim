@@ -2,7 +2,7 @@
 
 /// Commands that change the state of the simulator: each one leaves an entry and
 /// has a test of the change.
-const STATE_CHANGING: [&str; 39] = [
+const STATE_CHANGING: [&str; 40] = [
     "tia_add_access",
     "leave_windows",
     "update_program",
@@ -39,13 +39,14 @@ const STATE_CHANGING: [&str; 39] = [
     "clear_logs",
     "install_update",
     "tia_export",
+    "tia_send_blocks",
     "tia_create",
     "tia_import",
     "tia_decide",
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 107] = [
+const OTHER: [&str; 108] = [
     "s7_apply_set",
     "s7_set_back",
     "s7_set_approved",
@@ -53,6 +54,7 @@ const OTHER: [&str; 107] = [
     "s7_plant_launch",
     "tia_edit",
     "tia_revert",
+    "tia_plan_blocks",
     "s7_plant",
     "s7_plant_picture",
     "s7_ask",

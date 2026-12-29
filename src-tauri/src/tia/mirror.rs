@@ -1,7 +1,7 @@
 //! A whole project of TIA Portal, to look at: devices, networks, every block in its own
 //! language, data types, tags and watch tables. The worker writes the files of TIA
-//! Portal; here they become a compact form that the window can draw. Nothing of it is
-//! simulated or sent back.
+//! Portal; here they become a compact form that the window can draw. `write` makes a file
+//! of a changed block again.
 
 mod blocks;
 mod build;
@@ -18,9 +18,9 @@ pub use build::*;
 pub use changes::*;
 pub use edits::*;
 pub use graph::*;
-use scl::*;
-use sequence::*;
-use statements::*;
+pub(in crate::tia) use scl::*;
+pub(in crate::tia) use sequence::*;
+pub(in crate::tia) use statements::*;
 pub use types::*;
 
 use super::import::access_of;

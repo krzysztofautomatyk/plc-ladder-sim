@@ -83,7 +83,7 @@ pub async fn tia_create<R: Runtime>(
     result
 }
 
-fn log_transfer<R: Runtime>(
+pub(super) fn log_transfer<R: Runtime>(
     app: &AppHandle<R>,
     action: &str,
     what: &str,

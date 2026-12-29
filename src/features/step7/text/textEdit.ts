@@ -35,11 +35,14 @@ export function indent(s: Sel): Sel {
 }
 export const outdent = (s: Sel): Sel => replaced(s, touched(s).lines.map((l) => l.replace(/^(?: {1,4}|\t)/, "")));
 
-export function toggleComment(s: Sel): Sel {
+/** Turns the comment over, or only makes (`true`) or only takes it (`false`). */
+export function toggleComment(s: Sel, wanted?: boolean): Sel {
   const { lines } = touched(s);
   const filled = lines.filter((l) => l.trim());
   if (!filled.length) return s;
-  if (filled.every((l) => /^\s*\/\//.test(l))) return replaced(s, lines.map((l) => l.replace(/^(\s*)\/\/ ?/, "$1")));
+  const all = filled.every((l) => /^\s*\/\//.test(l));
+  if (wanted === true && all) return s;
+  if (wanted === false || (wanted === undefined && all)) return replaced(s, lines.map((l) => l.replace(/^(\s*)\/\/ ?/, "$1")));
   const at = Math.min(...filled.map((l) => l.search(/\S/)));
   return replaced(s, lines.map((l) => (l.trim() ? `${l.slice(0, at)}// ${l.slice(at)}` : l)));
 }

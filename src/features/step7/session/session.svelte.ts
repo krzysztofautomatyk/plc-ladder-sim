@@ -31,12 +31,24 @@ export class Session {
   scroll = 0;
   faceOpen = $state(false);
 
-  readonly body = $derived(this.now.body);
+  // Not `$derived`: a draft is made in an effect of a page and outlives it, and a derived value of an effect that
+  // is gone does not change any more.
+  get body(): MirrorBody {
+    return this.now.body;
+  }
   /** A number for each network that stays with it when it moves. */
-  readonly nets = $derived(this.now.nets);
-  readonly dirty = $derived(this.now.body !== this.saved);
-  readonly canUndo = $derived(this.before.length > 0);
-  readonly canRedo = $derived(this.after.length > 0);
+  get nets(): number[] {
+    return this.now.nets;
+  }
+  get dirty(): boolean {
+    return this.now.body !== this.saved;
+  }
+  get canUndo(): boolean {
+    return this.before.length > 0;
+  }
+  get canRedo(): boolean {
+    return this.after.length > 0;
+  }
 
   constructor(kind: string, name: string, body: MirrorBody) {
     this.kind = kind;

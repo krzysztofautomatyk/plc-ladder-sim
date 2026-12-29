@@ -115,7 +115,7 @@ export function stageText(stage: string): string {
 }
 
 /** What the user has come for. */
-export type TiaMode = "home" | "whole" | "create" | "send" | "fetch" | "sync";
+export type TiaMode = "home" | "whole" | "blocks" | "create" | "send" | "fetch" | "sync";
 
 export interface TiaLogLine {
   at: number;
@@ -236,7 +236,8 @@ class TiaStore {
     this.error = "";
   }
 
-  private async run<T>(text: string, action: () => Promise<CommandResult<T>>): Promise<T | null> {
+  /** One thing at a time, with its error told. */
+  async run<T>(text: string, action: () => Promise<CommandResult<T>>): Promise<T | null> {
     if (this.busy) return null;
     this.error = "";
     this.noCopy = false;
@@ -352,7 +353,7 @@ class TiaStore {
   }
 
   /** Keeps the result, and every part of it in the log. */
-  private finish(result: TiaResult | null) {
+  finish(result: TiaResult | null) {
     this.result = result;
     if (!result) return;
     for (const o of result.objects) {

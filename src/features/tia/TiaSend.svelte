@@ -6,6 +6,7 @@
   import { plc } from "../../shared/stores/plc.svelte";
   import { tia } from "./tia.svelte";
   import TiaFindings from "./TiaFindings.svelte";
+  import TiaSteps from "./TiaSteps.svelte";
 
   let { onDone }: { onDone: (note: string) => Promise<void> } = $props();
 
@@ -19,8 +20,6 @@
   const canSend = $derived(
     !busy && !!tia.preview?.ready && changes.length > 0 && (replaced.length === 0 || accepted),
   );
-  const ACTIONS = { create: "utworzy", replace: t("zastąpi"), keep: t("bez zmian") };
-  const KINDS: Record<string, string> = { tag: "Tag", IDB: t("DB instancji") };
 
   async function plan() {
     accepted = false;
@@ -60,21 +59,7 @@
     {:else}
       <TiaFindings list={tia.preview.findings} />
       {#if changes.length}
-        <div class="scroll">
-          <table class="tia-table">
-            <thead><tr><th style="width:110px">{t("Rodzaj")}</th><th>{t("Nazwa")}</th><th style="width:120px">{t("Transfer")}</th><th>{t("Szczegóły")}</th></tr></thead>
-            <tbody>
-              {#each changes as step (step.kind + step.name)}
-                <tr>
-                  <td>{KINDS[step.kind] ?? step.kind}</td>
-                  <td>{step.name}</td>
-                  <td><span class="tia-badge {step.action === 'replace' ? 'warn' : 'run'}">{ACTIONS[step.action]}</span></td>
-                  <td>{step.detail}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
+        <TiaSteps list={changes} />
       {/if}
       <p class="muted">{t("Bez zmian zostanie: {0}.", kept)}</p>
       {#if !tia.preview.ready}

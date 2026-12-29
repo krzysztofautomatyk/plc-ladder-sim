@@ -24,6 +24,8 @@
   import TiaTarget from "./TiaTarget.svelte";
   import TiaWhole from "./TiaWhole.svelte";
   import TiaBusy from "./TiaBusy.svelte";
+  import TiaBlocks from "./TiaBlocks.svelte";
+  import { mirror } from "../mirror/mirror.svelte";
 
   type Way = Exclude<TiaMode, "home">;
   const WAYS: Record<Way, { title: string; icon: IconName; text: string }> = {
@@ -31,6 +33,11 @@
       title: t("Importuj cały projekt"),
       icon: "layers",
       text: t("Urządzenia, sieci, topologia i wszystkie bloki tak, jak wyglądają w TIA Portal. Do przeglądania, bez symulacji."),
+    },
+    blocks: {
+      title: t("Wyślij zmienione bloki"),
+      icon: "upload",
+      text: t("Bloki z importu, które tu zmieniłeś albo dodałeś, z powrotem do projektu otwartego w TIA Portal. Najpierw plan, stare wersje w kopii."),
     },
     create: {
       title: t("Utwórz projekt w TIA Portal"),
@@ -191,7 +198,7 @@
           <button
             type="button"
             class="way"
-            disabled={busy || (!siemens && mode !== "fetch" && mode !== "whole")}
+            disabled={busy || (!siemens && mode !== "fetch" && mode !== "whole") || (mode === "blocks" && !mirror.index)}
             onclick={() => tia.open(mode as Way)}
           >
             <span class="icon"><Icon name={way.icon} size={24} /></span>
@@ -226,6 +233,8 @@
         {#if !tia.result}<TiaTarget />{/if}
         {#if tia.mode === "send"}
           <TiaSend onDone={done} />
+        {:else if tia.mode === "blocks"}
+          <TiaBlocks />
         {:else if tia.mode === "fetch"}
           <TiaFetch onDone={done} />
         {:else}

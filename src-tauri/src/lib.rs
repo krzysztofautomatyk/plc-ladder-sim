@@ -261,6 +261,8 @@ pub fn run() {
             tia::commands::tia_mirror_cancel,
             tia::commands::tia_edit,
             tia::commands::tia_revert,
+            tia::commands::tia_plan_blocks,
+            tia::commands::tia_send_blocks,
             tia::commands::tia_tools,
             tia::commands::tia_mirror_table,
             tia::commands::tia_mirror_base,

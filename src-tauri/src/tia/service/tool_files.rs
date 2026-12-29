@@ -127,6 +127,16 @@ pub(super) fn version_of(path: &Path) -> Outcome<u32> {
 /// A new folder for the files of one transfer. In the temporary files of the user and
 /// not beside the data of the application: Windows can hide those from TIA Portal when
 /// the application runs in a package.
+/// A file of the worker in its folder.
+pub(super) fn read_file(folder: &Path, file: &str) -> Result<String, String> {
+    // Only names that the worker makes: digits and `.xml`.
+    let digits = file.trim_end_matches(".xml");
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("a strange name of a file".into());
+    }
+    std::fs::read_to_string(folder.join(file)).map_err(|e| e.to_string())
+}
+
 pub(super) fn work_folder() -> Outcome<PathBuf> {
     let name = format!("plc-ladder-sim-tia-{}", uuid::Uuid::new_v4());
     let folder = std::env::temp_dir().join(name);

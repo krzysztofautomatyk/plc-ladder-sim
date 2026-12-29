@@ -35,6 +35,7 @@ pub mod service;
 pub mod starts;
 pub mod sync;
 pub mod trace;
+pub mod write;
 pub(crate) mod xml;
 
 #[cfg(test)]

@@ -140,6 +140,11 @@ describe("actions and conditions", () => {
     const texts = lintSequence(b.sequence!).filter((f) => !f.mild).map((f) => f.text);
     expect(texts).toHaveLength(4);
   });
+  it("takes the interlock only with the events of TIA Portal", () => {
+    const faults = (event: string) => lintSequence(edit(ring(), "S1", { actions: [[`-(C)- ${event} S`, "#a"]] }).sequence!).filter((f) => !f.mild);
+    expect(["S1", "V1", "A1", ""].flatMap(faults)).toEqual([]);
+    expect(["S0", "V0", "L0", "L1"].map((e) => faults(e).length)).toEqual([1, 1, 1, 1]);
+  });
   it("says a condition in one line", () => {
     const graph = { parts: [{ id: 1, name: "Contact", reads: { operand: "#a" } }, { id: 2, name: "Contact", reads: { operand: "#b" }, negated: ["operand"] }, { id: 3, name: "TrCoil" }], wires: [[0, "", 1, "in"], [1, "out", 2, "in"], [2, "out", 3, "in"]] as [number, string, number, string][] };
     expect(conditionText(graph)).toBe("#a & !#b");

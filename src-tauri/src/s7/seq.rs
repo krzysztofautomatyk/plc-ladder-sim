@@ -2,6 +2,7 @@
 
 use super::exec::{Count, System};
 use super::ir::{E, S};
+use super::lib::bcd;
 use super::lower::{Low, Target, T, X};
 use super::scl::{Ex, Parser, St};
 use super::types::{Elem, Ty};
@@ -33,6 +34,8 @@ pub enum Does {
     Off,
     /// `TL`, `TD`, `TF`; none is `TR`.
     Timer(Option<System>),
+    /// The same with a timer of S5, by its kind.
+    Old(Option<i64>),
     Count(Count),
 }
 
@@ -42,6 +45,8 @@ pub struct Action {
     /// `S1`, `S0`, `V1` and so on; empty while the step is active.
     pub event: String,
     pub interlock: bool,
+    /// It calls a block.
+    pub calls: bool,
     /// For a bit: switched on and off. Else the first list runs.
     pub on: Vec<S>,
     pub off: Vec<S>,
@@ -89,10 +94,49 @@ const FIELDS: [&str; 17] = [
     "X", "S1", "S0", "LA", "L1", "L0", "VA", "V1", "V0", "RA", "R1", "A1", "SNO", "T", "U", "_ST",
     "_US",
 ];
-const PINS: [&str; 26] = [
-    "OFF_SQ", "INIT_SQ", "ACK_EF", "SW_AUTO", "SW_TAP", "SW_TOP", "SW_MAN", "S_SEL", "S_ON",
-    "S_OFF", "S_NEXT", "S_PREV", "T_PUSH", "HALT_SQ", "S_NO", "S_TIME", "S_MORE", "S_ACTIVE",
-    "SQ_ISOFF", "ERR_FLT", "ERROR", "FAULT", "AUTO_ON", "TAP_ON", "TOP_ON", "MAN_ON",
+const PINS: [&str; 42] = [
+    "OFF_SQ",
+    "INIT_SQ",
+    "ACK_EF",
+    "SW_AUTO",
+    "SW_TAP",
+    "SW_TOP",
+    "SW_MAN",
+    "S_SEL",
+    "S_ON",
+    "S_OFF",
+    "S_NEXT",
+    "S_PREV",
+    "T_PUSH",
+    "HALT_SQ",
+    "S_NO",
+    "S_TIME",
+    "S_MORE",
+    "S_ACTIVE",
+    "SQ_ISOFF",
+    "ERR_FLT",
+    "ERROR",
+    "FAULT",
+    "AUTO_ON",
+    "TAP_ON",
+    "TOP_ON",
+    "MAN_ON",
+    "HALT_TM",
+    "ZERO_OP",
+    "EN_IL",
+    "EN_SV",
+    "EN_ACKREQ",
+    "REG_EF",
+    "REG_S",
+    "ACK_S",
+    "S_SELOK",
+    "S_TIMEOK",
+    "SQ_HALTED",
+    "TM_HALTED",
+    "OP_ZEROED",
+    "IL_ENABLED",
+    "SV_ENABLED",
+    "ACKREQ_ENABLED",
 ];
 
 /// Steps before and behind a transition. Several transitions behind a step are
@@ -305,6 +349,7 @@ impl Low<'_, '_> {
             does,
             event: event.to_ascii_uppercase(),
             interlock,
+            calls: false,
             on: vec![],
             off: vec![],
             time: None,
@@ -322,12 +367,14 @@ impl Low<'_, '_> {
         };
         if let Some(time) = time {
             let x = self.ex(&Parser::operand(time)?)?;
-            let elem = if matches!(does, Does::Count(_)) {
-                Elem::Int
-            } else {
-                Elem::Time
-            };
-            out.time = Some(self.conv(x, elem)?);
+            out.time = Some(match does {
+                // `C#100` is a word in BCD, as at the box of the counter.
+                Does::Count(_) if matches!(x.t, T::El(Elem::Word)) => {
+                    bcd(self.conv(x, Elem::Word)?)
+                }
+                Does::Count(_) => self.conv(x, Elem::Int)?,
+                _ => self.conv(x, Elem::Time)?,
+            });
         }
         match does {
             Does::On | Does::Off => {
@@ -344,10 +391,19 @@ impl Low<'_, '_> {
                 let Ex::Var(path) = Parser::operand(operand)? else {
                     return Err(operand.into());
                 };
-                let Target::At(place, ty) = self.path(&path)? else {
-                    return Err(operand.into());
-                };
-                out.target = Some(E::Addr(Box::new(place), ty));
+                match self.path(&path)? {
+                    Target::At(place, ty) => out.target = Some(E::Addr(Box::new(place), ty)),
+                    Target::Value(X { t: T::Timer(n), .. }) => {
+                        out.does = Does::Old(match kind.as_str() {
+                            "TL" => Some(1),
+                            "TD" => Some(3),
+                            "TF" => Some(4),
+                            _ => None,
+                        });
+                        out.target = Some(E::Const(V::I(i64::from(n))));
+                    }
+                    Target::Value(_) => return Err(operand.into()),
+                }
                 return Ok(out);
             }
             Does::Count(_) => {
@@ -379,6 +435,7 @@ impl Low<'_, '_> {
                 format!("{text};")
             };
             let program: Vec<St> = Parser::program(&text)?;
+            out.calls = matches!(program.as_slice(), [St::Call(..)]);
             let mut sees = false;
             std::mem::swap(&mut self.watched, &mut sees);
             out.on = self.inside(|s| program.iter().for_each(|st| s.statement(st)));

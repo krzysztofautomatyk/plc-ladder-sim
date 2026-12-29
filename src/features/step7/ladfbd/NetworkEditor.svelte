@@ -12,6 +12,7 @@
   import { callPart, resize } from "../model/edit";
   import GraphSvg from "./GraphSvg.svelte";
   import { layoutGraph } from "./graphLayout";
+  import { lintGraph } from "./lint";
   import { fixed, nameOf, spotKey, type Spot } from "./ladEdit";
   import { aims, fieldsOf, isLadder, nearest, pinSpots, type Aim } from "./spots";
 
@@ -32,6 +33,7 @@
   const fields = $derived(fieldsOf(plan));
   const pins = $derived(pinSpots(graph, plan));
   const mine = $derived(desk.active === key);
+  const faults = $derived(lintGraph(graph, ladder));
   const width = $derived(plan.width + 40);
   const height = $derived(Math.max(plan.height, 40) + 14);
 
@@ -211,6 +213,11 @@
       void work();
     };
     if (keymap.pressed(e) && mod) return;
+    // As in TIA Portal, also on a Mac: Command with these digits takes a picture of the screen.
+    if (e.ctrlKey && e.shiftKey && (e.code === "Digit3" || e.code === "Digit4")) {
+      const [id] = desk.ids;
+      return run(() => (e.code === "Digit4" ? desk.invert() : id === undefined ? 0 : desk.grow(key, id)));
+    }
     const keys: Record<string, () => unknown> = {
       F9: () => desk.insert(ladder ? pick("Contact") : pick("A")),
       "Shift+F2": () => desk.insert(ladder ? pick("Contact") : pick("A")),
@@ -368,8 +375,33 @@
     {#each possible as p, i (i)}<rect class="aim" class:now={aim === p} x={p.x - (aim === p ? 5 : 3.5)} y={p.y - (aim === p ? 5 : 3.5)} width={aim === p ? 10 : 7} height={aim === p ? 10 : 7} />{/each}
   </GraphSvg>
 </div>
+{#if faults.length}
+  <ul class="faults" aria-label={t("Tego TIA Portal nie przyjmie")}>
+    {#each faults.slice(0, 6) as f, i (i)}<li><button type="button" onclick={() => (f.id ? desk.choose(key, [f.id]) : desk.point(key, null))}>{f.text}</button></li>{/each}
+    {#if faults.length > 6}<li>{t("i jeszcze {0}", faults.length - 6)}</li>{/if}
+  </ul>
+{/if}
 
 <style>
+  .faults {
+    margin: 4px 0 0;
+    padding: 0;
+    color: var(--cds-text-error);
+    font-size: 12px;
+    list-style: none;
+  }
+  .faults button {
+    padding: 1px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .faults button:hover {
+    text-decoration: underline;
+  }
   .paper {
     min-height: 60px;
     overflow-x: auto;

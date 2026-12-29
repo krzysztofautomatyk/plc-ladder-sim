@@ -15,7 +15,7 @@ pub(super) fn words(node: &Node, culture: &str) -> String {
 }
 
 /// The mnemonics that TIA Portal shows for the tokens of its files.
-fn mnemonic(token: &str) -> String {
+pub(in crate::tia) fn mnemonic(token: &str) -> String {
     let compare = |op: &str| match op {
         "EQ" => Some("=="),
         "NE" => Some("<>"),
@@ -56,6 +56,9 @@ fn mnemonic(token: &str) -> String {
         "BRACK_MCR" => ")MCR",
         "ABS_R" => "ABS",
         "MOD_D" => "MOD",
+        "SRSD" => "SSD",
+        "SRSW" => "SSI",
+        "JUN" => "JUO",
         "LAR1_ACCU1" => "LAR1",
         "LAR2_ACCU1" => "LAR2",
         "TAR1_ACCU1" => "TAR1",
@@ -71,7 +74,7 @@ fn mnemonic(token: &str) -> String {
     }
 }
 
-pub(super) fn statements(source: &Node, culture: &str) -> String {
+pub(in crate::tia) fn statements(source: &Node, culture: &str) -> String {
     let mut lines = Vec::new();
     for line in source.all("StlStatement") {
         let token = line

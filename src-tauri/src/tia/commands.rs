@@ -23,8 +23,8 @@ use super::model::{Finding, Project};
 use super::pictures::{GsdFacts, Picture};
 use super::refs::{Call, Use};
 use super::service::{
-    Archived, CpuRef, Differences, Interface, NewTiaProject, Origin, Preview, Request, Scope,
-    TiaService, ToolsDone,
+    Archived, CpuRef, Differences, GivenBack, Interface, NewTiaProject, Origin, Preview, Request,
+    Scope, TiaService, ToolsDone,
 };
 use super::sync::Side;
 use crate::close_guard::CloseGuard;

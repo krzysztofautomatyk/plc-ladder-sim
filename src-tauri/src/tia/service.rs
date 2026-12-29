@@ -3,6 +3,7 @@
 
 mod archive;
 mod contents;
+mod give_back;
 mod inventory;
 mod merge;
 mod plan;
@@ -14,6 +15,7 @@ mod transfer;
 mod types;
 
 pub use archive::*;
+pub use give_back::GivenBack;
 use inventory::*;
 pub use plan::*;
 pub use scenes::*;

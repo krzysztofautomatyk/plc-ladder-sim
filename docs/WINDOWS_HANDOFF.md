@@ -99,6 +99,9 @@ Afterwards check that `gh release view` shows the new version as the latest and 
 
 ### 6. Optional
 
+- **Changed blocks back to TIA Portal, new in 1.15.0 and never tried with a real one.** On a copy of a project with blocks in
+  LAD, FBD, STL, SCL and GRAPH: `tia_lab_blocks`, then once by hand in the window (*Więcej → Wyślij do TIA…*). Every block has to
+  import, compile and come back equal. The worker was not changed for it, so TIA Portal does not ask for access again.
 - `tia_lab_*` in `src-tauri/src/tia/tests/lab.rs`, only on a copy of a project and only when the owner is there to answer
   the question of TIA Portal.
 - A comparison with PLCSIM as described at the end of [`COMPATIBILITY.md`](COMPATIBILITY.md).

@@ -1,8 +1,10 @@
 //! How a sequence of GRAPH goes from step to step, after the help of STEP 7 V20: "Input
 //! parameters", "Event-dependent actions", "Overview of the settings for GRAPH".
 
+mod actions;
+
 use super::*;
-use crate::s7::seq::{Does, Way as Path};
+use crate::s7::seq::{Action, Does, Way as Path};
 
 /// What a sequence remembers besides its instance.
 #[derive(Debug, Clone, Default)]
@@ -15,6 +17,25 @@ pub struct Marks {
     /// Steps that the actions ON and OFF have asked for.
     on: Vec<usize>,
     off: Vec<usize>,
+    /// The last S_SEL, and the step that S_NO has shown.
+    asked: i64,
+    shown: Option<usize>,
+    /// `HALT_SQ`, `ZERO_OP` and the switches in `Rules`: each edge turns one over.
+    halted: bool,
+    zeroed: bool,
+    rules: Rules,
+}
+
+/// What holds for all steps in a scan.
+#[derive(Debug, Clone, Copy, Default)]
+struct Rules {
+    /// `EN_IL`, `EN_SV`: as if the interlock were fulfilled, as if nothing were disturbed.
+    no_interlock: bool,
+    no_supervision: bool,
+    /// `HALT_TM`: the times of the steps stand still.
+    still: bool,
+    /// `EN_ACKREQ`; none is as the block has it.
+    ack: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -110,14 +131,14 @@ impl Cpu {
     }
 
     /// Works the supervision out: comes, goes, and waits for its acknowledgement.
-    fn supervise(&mut self, seat: Seat, s: &Step, asks: bool, prog: &Program) -> Ran<()> {
+    fn supervise(&mut self, seat: Seat, s: &Step, rules: Rules, prog: &Program) -> Ran<()> {
         self.list(&s.supervision, prog)?;
-        let bad = !s.supervision.is_empty() && self.met(s.supervised);
+        let bad = !rules.no_supervision && !s.supervision.is_empty() && self.met(s.supervised);
         let before = seat.get(self, s, "VA");
         seat.put(self, s, "V1", bad && !before);
         seat.put(self, s, "V0", !bad && before);
         seat.put(self, s, "VA", bad);
-        if bad && asks {
+        if bad && rules.ack != Some(false) {
             seat.put(self, s, "RA", true);
         }
         Ok(())
@@ -132,9 +153,29 @@ impl Cpu {
         let key = (seat.inst.area, seat.inst.bit);
         let new = !self.marks.contains_key(&key);
         let mut marks = self.marks.remove(&key).unwrap_or_default();
-        const INPUTS: [&str; 13] = [
-            "OFF_SQ", "INIT_SQ", "ACK_EF", "SW_AUTO", "SW_TAP", "SW_TOP", "SW_MAN", "S_ON",
-            "S_OFF", "S_NEXT", "S_PREV", "T_PUSH", "HALT_SQ",
+        const INPUTS: [&str; 22] = [
+            "OFF_SQ",
+            "INIT_SQ",
+            "ACK_EF",
+            "SW_AUTO",
+            "SW_TAP",
+            "SW_TOP",
+            "SW_MAN",
+            "S_ON",
+            "S_OFF",
+            "S_NEXT",
+            "S_PREV",
+            "T_PUSH",
+            "HALT_SQ",
+            "HALT_TM",
+            "ZERO_OP",
+            "EN_IL",
+            "EN_SV",
+            "EN_ACKREQ",
+            "REG_EF",
+            "REG_S",
+            "ACK_S",
+            "S_SELOK",
         ];
         let now = INPUTS
             .iter()
@@ -157,6 +198,9 @@ impl Cpu {
                 seat.put(self, s, event, false);
             }
         }
+        // The display goes by the numbers of the steps.
+        let mut order: Vec<usize> = (0..q.steps.len()).collect();
+        order.sort_by_key(|i| q.steps.get(*i).map(|s| s.number));
         for (name, mode) in [
             ("SW_AUTO", Mode::Auto),
             ("SW_TAP", Mode::Both),
@@ -165,9 +209,20 @@ impl Cpu {
         ] {
             if edge(name) {
                 marks.mode = mode;
-                marks.chosen = is.iter().position(|x| *x);
+                marks.chosen = marks.shown;
             }
         }
+        marks.halted ^= edge("HALT_SQ");
+        marks.zeroed ^= edge("ZERO_OP");
+        marks.rules.still ^= edge("HALT_TM");
+        marks.rules.no_interlock ^= edge("EN_IL");
+        marks.rules.no_supervision ^= edge("EN_SV");
+        let asks = marks
+            .rules
+            .ack
+            .unwrap_or_else(|| q.pins.get("ACKREQ").is_none_or(|o| self.bit(seat.inst, *o)));
+        marks.rules.ack = Some(asks ^ edge("EN_ACKREQ"));
+        let rules = marks.rules;
         let set = |is: &mut Vec<bool>, i: usize, on: bool| {
             if let Some(x) = is.get_mut(i) {
                 *x = on;
@@ -185,14 +240,22 @@ impl Cpu {
         for i in std::mem::take(&mut marks.off) {
             set(&mut is, i, false);
         }
-        if marks.mode == Mode::Manual {
-            let last = q.steps.len().saturating_sub(1);
-            if edge("S_NEXT") {
-                marks.chosen = Some(marks.chosen.map_or(0, |i| (i + 1).min(last)));
+        let manual = marks.mode == Mode::Manual;
+        for (name, on) in [("S_NEXT", true), ("S_PREV", false)] {
+            if edge(name) {
+                // In the manual mode through all steps, else through the active ones.
+                let mut all = order.clone();
+                all.retain(|i| manual || is.get(*i) == Some(&true));
+                let now = all.iter().position(|i| Some(*i) == marks.shown);
+                let to = match now {
+                    Some(at) if on => (at + 1).min(all.len() - 1),
+                    Some(at) => at.saturating_sub(1),
+                    None => 0,
+                };
+                marks.chosen = all.get(to).copied();
             }
-            if edge("S_PREV") {
-                marks.chosen = Some(marks.chosen.map_or(0, |i| i.saturating_sub(1)));
-            }
+        }
+        if manual {
             let number = q.pins.get("S_SEL").and_then(|o| {
                 self.read(
                     Ptr {
@@ -203,11 +266,12 @@ impl Cpu {
                 )
             });
             let number = number.map_or(0, |v| v.int());
-            let asked = q
-                .steps
-                .iter()
-                .position(|s| i64::from(s.number) == number && number > 0);
-            if let Some(i) = asked.or(marks.chosen) {
+            if number != marks.asked || edge("S_SELOK") {
+                marks.asked = number;
+                let found = q.steps.iter().position(|s| i64::from(s.number) == number);
+                marks.chosen = found.or(marks.chosen);
+            }
+            if let Some(i) = marks.chosen {
                 if edge("S_ON") {
                     set(&mut is, i, true);
                 }
@@ -216,7 +280,6 @@ impl Cpu {
                 }
             }
         }
-        let asks = q.pins.get("ACKREQ").is_none_or(|o| self.bit(seat.inst, *o));
         let ack = edge("ACK_EF");
         self.list(&q.before, prog)?;
 
@@ -229,13 +292,20 @@ impl Cpu {
             if is.get(i) != Some(&true) {
                 continue;
             }
-            self.supervise(seat, s, asks, prog)?;
-            if ack && seat.get(self, s, "RA") {
+            self.supervise(seat, s, rules, prog)?;
+            let own = marks.shown == Some(i);
+            seat.put(self, s, "R1", edge("REG_EF") || own && edge("REG_S"));
+            if (ack || own && edge("ACK_S")) && seat.get(self, s, "RA") {
                 seat.put(self, s, "RA", false);
                 seat.put(self, s, "A1", true);
             }
         }
-        self.transitions(seat, &was, &mut is, marks.mode, edge("T_PUSH"), prog)?;
+        let mode = if marks.halted {
+            Mode::Manual
+        } else {
+            marks.mode
+        };
+        self.transitions(seat, &was, &mut is, mode, edge("T_PUSH"), prog)?;
 
         // What ends goes first, so that a bit of the next step stays on.
         for leaving in [true, false] {
@@ -248,7 +318,7 @@ impl Cpu {
                 seat.put(self, s, "S1", new && !old);
                 seat.put(self, s, "S0", old && !new);
                 if new {
-                    self.stand(seat, s, old, asks, prog)?;
+                    self.stand(seat, s, old, rules, prog)?;
                 } else {
                     // A disturbance ends with the step, and that is an event too.
                     for (state, gone) in [("VA", "V0"), ("LA", "L0")] {
@@ -265,7 +335,7 @@ impl Cpu {
             self.clocks(seat, s, prog)?;
         }
         self.list(&q.after, prog)?;
-        self.outputs(seat, &is, &marks);
+        self.outputs(seat, &is, &order, &mut marks);
         self.marks.insert(key, marks);
         Ok(())
     }
@@ -321,12 +391,15 @@ impl Cpu {
     }
 
     /// Times and conditions of a step that is active in this scan.
-    fn stand(&mut self, seat: Seat, s: &Step, old: bool, asks: bool, prog: &Program) -> Ran<()> {
+    fn stand(&mut self, seat: Seat, s: &Step, old: bool, rules: Rules, prog: &Program) -> Ran<()> {
         if !old {
             seat.set_time(self, s, "_ST", self.now);
             seat.set_time(self, s, "U", 0);
             // Both conditions are looked at in the scan in which the step begins.
-            self.supervise(seat, s, asks, prog)?;
+            self.supervise(seat, s, rules, prog)?;
+        } else if rules.still {
+            let stood = seat.time(self, s, "T");
+            seat.set_time(self, s, "_ST", self.now - stood);
         }
         let begin = seat.time(self, s, "_ST") as i32;
         seat.set_time(
@@ -336,43 +409,42 @@ impl Cpu {
             i64::from((self.now as i32).wrapping_sub(begin)),
         );
         self.list(&s.interlock, prog)?;
-        let lost = !s.interlock.is_empty() && !self.met(s.interlocked);
+        let lost = !rules.no_interlock && !s.interlock.is_empty() && !self.met(s.interlocked);
         let before = seat.get(self, s, "LA");
         seat.put(self, s, "L1", lost && !before);
         seat.put(self, s, "L0", !lost && before);
         seat.put(self, s, "LA", lost);
         // Time without disturbances.
-        if old && !lost && !seat.get(self, s, "VA") {
+        if old && !rules.still && !lost && !seat.get(self, s, "VA") {
             let u = seat.time(self, s, "U");
             seat.set_time(self, s, "U", u + self.cycle);
         }
         Ok(())
     }
 
-    fn outputs(&mut self, seat: Seat, is: &[bool], marks: &Marks) {
+    fn outputs(&mut self, seat: Seat, is: &[bool], order: &[usize], marks: &mut Marks) {
         let q = seat.q;
-        let active: Vec<&Step> = q
-            .steps
-            .iter()
-            .zip(is)
-            .filter(|(_, x)| **x)
-            .map(|(s, _)| s)
-            .collect();
-        let shown = match marks.mode {
-            Mode::Manual => marks.chosen.and_then(|i| q.steps.get(i)),
-            _ => active.first().copied(),
-        };
+        let stands = |i: &usize| is.get(*i) == Some(&true);
+        let on: Vec<usize> = order.iter().copied().filter(stands).collect();
+        let active: Vec<&Step> = on.iter().filter_map(|i| q.steps.get(*i)).collect();
+        if marks.mode != Mode::Manual {
+            marks.chosen = marks.chosen.filter(stands);
+        }
+        marks.shown = marks.chosen.or(on.first().copied());
+        let shown = marks.shown.and_then(|i| q.steps.get(i));
         let number = V::I(shown.map_or(0, |s| i64::from(s.number)));
         seat.out(self, "S_NO", Elem::Int, &number);
-        let time = V::I(shown.map_or(0, |s| seat.time(self, s, "T")));
-        seat.out(self, "S_TIME", Elem::Time, &time);
+        for (name, field) in [("S_TIME", "T"), ("S_TIMEOK", "U")] {
+            let time = V::I(shown.map_or(0, |s| seat.time(self, s, field)));
+            seat.out(self, name, Elem::Time, &time);
+        }
         let lost = active.iter().any(|s| seat.get(self, s, "LA"));
         let bad = active
             .iter()
             .any(|s| seat.get(self, s, "VA") || seat.get(self, s, "RA"));
         for (name, on) in [
             ("S_MORE", active.len() > 1),
-            ("S_ACTIVE", !active.is_empty()),
+            ("S_ACTIVE", marks.shown.as_ref().is_some_and(stands)),
             ("SQ_ISOFF", active.is_empty()),
             ("ERR_FLT", bad || lost),
             ("ERROR", lost),
@@ -381,137 +453,14 @@ impl Cpu {
             ("TAP_ON", marks.mode == Mode::Both),
             ("TOP_ON", marks.mode == Mode::Either),
             ("MAN_ON", marks.mode == Mode::Manual),
+            ("SQ_HALTED", marks.halted),
+            ("TM_HALTED", marks.rules.still),
+            ("OP_ZEROED", marks.zeroed),
+            ("IL_ENABLED", !marks.rules.no_interlock),
+            ("SV_ENABLED", !marks.rules.no_supervision),
+            ("ACKREQ_ENABLED", marks.rules.ack == Some(true)),
         ] {
             seat.out(self, name, Elem::Bool, &V::B(on));
         }
-    }
-
-    fn actions(
-        &mut self,
-        seat: Seat,
-        s: &Step,
-        new: bool,
-        marks: &mut Marks,
-        prog: &Program,
-    ) -> Ran<()> {
-        let stands = seat.time(self, s, "T");
-        for a in &s.actions {
-            let free = !a.interlock || !seat.get(self, s, "LA");
-            let event = !a.event.is_empty();
-            // `S1`: the step begins, `S0`: it ends, `V1`, `L0` and so on likewise.
-            let runs = free
-                && if event {
-                    seat.get(self, s, &a.event)
-                } else {
-                    new
-                };
-            let limit = match &a.time {
-                Some(e) if matches!(a.does, Does::Late | Does::Limited) => {
-                    self.eval(e, prog)?.int()
-                }
-                _ => 0,
-            };
-            match a.does {
-                Does::Hold if event && runs => self.list(&a.on, prog)?,
-                Does::Hold if !event => self.list(if runs { &a.on } else { &a.off }, prog)?,
-                Does::Set | Does::Text if runs => self.list(&a.on, prog)?,
-                Does::Reset if runs => self.list(&a.off, prog)?,
-                Does::Late => self.list(
-                    if runs && stands >= limit {
-                        &a.on
-                    } else {
-                        &a.off
-                    },
-                    prog,
-                )?,
-                Does::Limited => self.list(
-                    if runs && stands < limit {
-                        &a.on
-                    } else {
-                        &a.off
-                    },
-                    prog,
-                )?,
-                Does::On if runs => marks.on.extend(&a.steps),
-                Does::Off if runs && a.steps.is_empty() => {
-                    // All but the step itself.
-                    let own = seat.q.steps.iter().position(|x| x.number == s.number);
-                    marks
-                        .off
-                        .extend((0..seat.q.steps.len()).filter(|i| Some(*i) != own));
-                }
-                Does::Off if runs => marks.off.extend(&a.steps),
-                Does::Count(op) if runs => {
-                    if let Some(e) = &a.target {
-                        let n = self.eval(e, prog)?.int();
-                        let preset = match &a.time {
-                            Some(e) => self.eval(e, prog)?.int(),
-                            None => 0,
-                        };
-                        self.old_count(n, op, preset);
-                    }
-                }
-                _ => {}
-            }
-        }
-        Ok(())
-    }
-
-    /// Timers of actions go on also when their step has ended.
-    fn clocks(&mut self, seat: Seat, s: &Step, prog: &Program) -> Ran<()> {
-        for a in &s.actions {
-            let Does::Timer(kind) = a.does else { continue };
-            let Some(at) = (match &a.target {
-                Some(e) => self.eval(e, prog)?.ptr(),
-                None => None,
-            }) else {
-                continue;
-            };
-            let free = !a.interlock || !seat.get(self, s, "LA");
-            let stands = seat.get(self, s, "X");
-            let runs = free
-                && if a.event.is_empty() {
-                    stands
-                } else {
-                    seat.get(self, s, &a.event)
-                };
-            let Some(kind) = kind else {
-                if runs {
-                    self.reset_timer(at, prog);
-                }
-                continue;
-            };
-            let Some(t) = prog.types.structure(at.ty) else {
-                continue;
-            };
-            let field = |i: usize| {
-                t.fields.get(i).map(|f| Ptr {
-                    bit: at.bit + f.off,
-                    ..at
-                })
-            };
-            let (Some(pt), Some(input)) = (field(1), field(4)) else {
-                continue;
-            };
-            let on = self.bit(input, 0);
-            if runs && !on {
-                if let Some(e) = &a.time {
-                    let v = self.eval(e, prog)?;
-                    self.write(pt, Elem::Time, &v);
-                }
-            }
-            // A pulse and a late signal go on by themselves; a late end begins with the end.
-            let input_on = match kind {
-                System::Tof => runs,
-                _ => runs || on,
-            };
-            self.set_bit(input, 0, input_on);
-            self.system(kind, at, prog);
-            let over = kind == System::Tp && !field(5).is_some_and(|q| self.bit(q, 0));
-            if over && !runs {
-                self.set_bit(input, 0, false);
-            }
-        }
-        Ok(())
     }
 }

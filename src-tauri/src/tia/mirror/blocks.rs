@@ -130,7 +130,7 @@ pub(super) fn member_comment(member: &Node, culture: &str) -> String {
     )
 }
 
-pub(super) fn sections(interface: Option<&Node>, culture: &str) -> Vec<Section> {
+pub(in crate::tia) fn sections(interface: Option<&Node>, culture: &str) -> Vec<Section> {
     let all = interface.into_iter().flat_map(|s| s.all("Section"));
     all.map(|s| Section {
         name: s.attr("Name").unwrap_or_default().into(),
@@ -176,12 +176,12 @@ fn member(node: &Node, culture: &str) -> Member {
     }
 }
 
-pub(super) fn source(unit: &Node) -> Option<&Node> {
+pub(in crate::tia) fn source(unit: &Node) -> Option<&Node> {
     let list = unit.child("AttributeList")?;
     list.child("NetworkSource")?.children.first()
 }
 
-pub(super) fn net(unit: &Node, culture: &str) -> Net {
+pub(in crate::tia) fn net(unit: &Node, culture: &str) -> Net {
     let mut out = Net {
         title: comment_in(unit, "Title", culture),
         comment: comment_in(unit, "Comment", culture),
@@ -206,7 +206,7 @@ pub(super) fn net(unit: &Node, culture: &str) -> Net {
 // ---------------------------------------------------------------------------
 
 /// Whether TIA Portal writes the name without quotes behind a dot.
-pub(super) fn plain(name: &str) -> bool {
+pub(in crate::tia) fn plain(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_alphabetic() || c == '_')
         && chars.all(|c| c.is_alphanumeric() || c == '_')
@@ -265,6 +265,14 @@ pub(super) fn absolute(node: &Node) -> String {
         .and_then(|b| b.parse().ok())
         .unwrap_or_default();
     let kind = node.attr("Type").unwrap_or_default();
+    if kind == "Block_DB" {
+        // To open a block: its number stands where the bits are otherwise.
+        return format!(
+            "%DB{}",
+            node.attr("BlockNumber")
+                .map_or(bits.to_string(), String::from)
+        );
+    }
     let at = match width(kind) {
         "" => format!("X{}.{}", bits / 8, bits % 8),
         w => format!("{w}{}", bits / 8),
@@ -347,7 +355,7 @@ pub(super) fn instance(node: &Node) -> String {
 // LAD and FBD
 // ---------------------------------------------------------------------------
 
-pub(super) fn uid(node: &Node) -> u32 {
+pub(in crate::tia) fn uid(node: &Node) -> u32 {
     let id = node.attr("UId").and_then(|id| id.parse().ok());
     id.unwrap_or_default()
 }

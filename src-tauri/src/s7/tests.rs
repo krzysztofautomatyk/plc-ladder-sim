@@ -4,6 +4,7 @@ mod lab;
 mod languages;
 mod plants;
 mod scenes;
+mod sequences;
 mod system;
 mod values;
 mod window;

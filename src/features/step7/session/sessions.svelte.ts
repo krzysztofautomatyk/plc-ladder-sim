@@ -102,13 +102,18 @@ class Sessions {
   }
 
   /** Puts the changed project in; a CPU that is simulated gets the new program. */
-  private async take(done: EditedBlock) {
+  private async take({ archived, item }: Pick<EditedBlock, "archived" | "item">) {
     const loaded = s7.on;
     const running = s7.running;
-    mirror.replace(done.archived.id, done.archived.mirror);
+    mirror.replace(archived.id, archived.mirror);
     mirror.forget();
-    await mirror.load(done.item);
+    await mirror.load(item);
     if (loaded) await s7.reload(running);
+  }
+
+  /** Blocks went to TIA Portal; the project has them now as they are there. */
+  settle(archived: EditedBlock["archived"], item: number): Promise<void> {
+    return this.queue(() => this.take({ archived, item }));
   }
 
   apply(session: Session | null = this.current): Promise<boolean> {

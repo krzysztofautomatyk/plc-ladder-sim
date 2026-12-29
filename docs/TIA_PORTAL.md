@@ -32,6 +32,8 @@ Widok **TIA Portal** w drzewie projektu zaczyna od tego pytania:
 - **Wyślij do TIA Portal:** program do projektu, który jest tam otwarty. Najpierw plan: co powstanie, co
   zostanie zastąpione, co zostaje. Bloki, które są już takie same, zostają nietknięte. Zastąpienie
   wymaga zgody, a kopie starych bloków zostają na dysku.
+- **Wyślij zmienione bloki:** bloki z importu całego projektu, które zmieniłeś albo dodałeś w edytorach S7, z powrotem
+  do projektu w TIA Portal ([szczegóły](#zmienione-bloki-z-powrotem)).
 - **Pobierz program do edycji:** cały program CPU jako nowy projekt albo w miejsce otwartego. Poprzedni
   stan zostaje na liście projektów.
 - **Synchronizuj:** porównanie blok po bloku i tag po tagu. Gdzie zmieniły się obie strony, wybierasz
@@ -102,6 +104,26 @@ Portal otwiera go w tle i zamyka bez zapisu.
 - **Alarmy HMI:** Openness ich nie udostępnia. W TIA Portal wyeksportuj *HMI alarms* do Excela, a tutaj na dowolnym obiekcie panelu
   kliknij **Wczytaj alarmy z Excela…**. Każdy alarm dostaje bit w sterowniku.
 - **Drukuj / PDF…** drukuje blok, folder albo cały program z sieciami. Duży program dzieli się na części po 120 bloków.
+
+### Zmienione bloki z powrotem
+
+Zmiany z [edytorów S7](S7_SIMULATOR.md#edytory) wysyła **TIA Portal → Wyślij zmienione bloki** albo w bloku
+**Więcej → Wyślij do TIA…**. Pracuj na kopii projektu.
+
+1. Wybierz projekt otwarty w TIA Portal i zaznacz bloki. Blok, którego używa inny wysyłany blok, idzie pierwszy.
+2. **Pokaż plan zmian** czyta TIA Portal na nowo i mówi, co powstanie i które networki się zmienią. Jeśli ktoś zmienił blok
+   w TIA Portal po imporcie, plan ostrzega, że ta zmiana zostanie zastąpiona.
+3. Po zgodzie blok jest zapisywany na podstawie tego, co TIA Portal ma w tej chwili, więc niezmienione networki i ustawienia,
+   których edytor nie pokazuje, zostają. Stara wersja trafia do kopii na dysku.
+4. TIA Portal kompiluje, a aplikacja czyta bloki z powrotem i porównuje. Dopiero wtedy przestają być „zmienione w aplikacji”.
+
+Czego nie wyśle i mówi o tym w planie, zanim cokolwiek zapisze: typy danych (przez **Źródło dla TIA…**), bloki
+chronione i Safety, nowy blok GRAPH (utwórz pusty w TIA Portal i odśwież import), nowe OB inne niż cykliczne oraz
+instrukcje, których wersję zna tylko TIA Portal, a nie ma ich jeszcze w tym bloku (np. pierwsze `LIMIT` albo
+`INT_TO_REAL` w bloku SCL: wstaw je raz w TIA Portal).
+
+Pliki sprawdzono schematami XSD z Openness V19 i odczytem zwrotnym w testach. **Importu do działającego TIA Portal
+jeszcze nie sprawdzono**; robi to test `tia_lab_blocks`.
 
 ### Narzędzia TIA
 
@@ -204,6 +226,8 @@ TIA_LAB=<pusty folder> TIA_NAME=Lab cargo test --lib tia_lab_new -- --ignored --
 TIA_LAB=<folder> cargo test --lib tia_lab_transfer -- --ignored --nocapture
 # zmiany po obu stronach i ich połączenie
 TIA_LAB=<folder> cargo test --lib tia_lab_sync -- --ignored --nocapture
+# zmienione bloki każdego języka z powrotem do projektu
+TIA_LAB=<folder> cargo test --lib tia_lab_blocks -- --ignored --nocapture
 ```
 
 Sprawdzone: **V19 Update 3**. V17, V18 i V20 korzystają z tego samego API, ale nie były sprawdzone. V21 ma inne

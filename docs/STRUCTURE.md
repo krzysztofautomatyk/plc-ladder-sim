@@ -104,7 +104,7 @@ fails when one path imports another.
 | `commands.rs` | commands of the ladder simulator, one file for each subject in `commands/` |
 | `plc/` | the ladder PLC: compiler, scan engine, memory, Modbus ([README](../src-tauri/src/plc/README.md)) |
 | `s7/` | the simulated CPU of Siemens ([README](../src-tauri/src/s7/README.md)) |
-| `tia/` | SimaticML and TIA Portal ([README](../src-tauri/src/tia/README.md)) |
+| `tia/` | SimaticML and TIA Portal; `write/` makes files of changed S7 blocks ([README](../src-tauri/src/tia/README.md)) |
 | `industrial_mcp/` | MCP server for AI clients ([README](../src-tauri/src/industrial_mcp/README.md)) |
 | `audit.rs` | hash chain of actions |
 | `storage.rs` | files that survive a crash: every save goes through it |
