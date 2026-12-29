@@ -1,6 +1,6 @@
 {
   "name": "plc-ladder-sim",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "private": true,
   "description": "PLC Ladder Simulator Pro — desktop LAD editor and simulator with Modbus TCP slave",
   "license": "MIT",
@@ -19,6 +19,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "structure": "node scripts/check-structure.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
