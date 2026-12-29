@@ -139,9 +139,8 @@ npm run check   # Svelte/TS check
 ```
 
 On Windows the tests need no extra steps. Tauri needs a Windows manifest that asks
-for Common Controls v6, and `src-tauri/build.rs` with `src-tauri/src/lib.rs` gives
-the unit tests the one the application has. This covers tests inside `src/`; a new
-test file in a `tests/` folder beside `src/` would need the manifest too.
+for Common Controls v6, and `tauri-build` (2.8 or later) links the one of the
+application into every program of the package, the tests too.
 
 ## 6. Audit log location
 
