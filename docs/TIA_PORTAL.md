@@ -71,6 +71,7 @@ Zbiornik liczy sam program, więc działa od razu po **Start PLC**, także w PLC
 | liczba 32-bitowa w `%MW20` | tag `%MD20` typu DInt albo Real (bez nazwy: `Tag_MD20`) |
 | liczba 32-bitowa w `%DB1.DBW4` | zmienna DInt albo Real w `Data_block_1`, zajmuje dwa rejestry |
 | styk zbocza | P/N z pamięcią w `PLC_Sim_Edges` |
+| SR, RS, P_TRIG, N_TRIG, MIN do ROR, LIMIT, SEL, MUX, NORM_X, SCALE_X | jeszcze się nie przenoszą: transfer mówi, w której sieci stoją |
 
 ## Cały projekt do przeglądania
 

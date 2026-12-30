@@ -21,6 +21,7 @@ import {
   timerDoneAddress,
 } from "./addressFormat";
 
+import { fieldsOf } from "../elementFields";
 import { doublesOf, secondWord } from "../numberTypes";
 
 export interface AddressUsage {
@@ -161,6 +162,17 @@ function operandUses(el: LadderElement): AddressUse[] {
         { address: el.a, role: t("Porównanie A") },
         { address: el.b, role: t("Porównanie B") },
       ];
+    case "bistable":
+      return [
+        { address: el.address, role: `${el.op.toUpperCase()} Q` },
+        { address: el.other_address, role: el.op === "sr" ? "SR R1" : "RS S1" },
+      ];
+    case "function":
+      return fieldsOf(el).flatMap(({ key, label }) => {
+        const address = (el as unknown as Record<string, Address | null | undefined>)[key];
+        return address ? [{ address, role: `${el.op.toUpperCase()}: ${label}` }] : [];
+      });
+    case "edge":
     case "wire":
       return [];
   }

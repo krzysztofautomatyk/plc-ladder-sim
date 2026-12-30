@@ -36,7 +36,7 @@ export function mapAddress(a: Address, map: AddressMap): Address {
 
 export function mapElement(el: LadderElement, map: AddressMap): LadderElement {
   const out = { ...el } as unknown as Record<string, unknown>;
-  for (const { key, kind } of fieldsOf(el.type)) {
+  for (const { key, kind } of fieldsOf(el)) {
     const value = out[key];
     if (value == null) continue;
     if (kind === "bit" || kind === "word") out[key] = mapAddress(value as Address, map);
@@ -59,6 +59,7 @@ export function mapRungs(rungs: Rung[], change: (el: LadderElement) => LadderEle
 /** Addresses that an element writes. */
 export function writesOf(el: LadderElement): Address[] {
   if ((COIL_TYPES as readonly string[]).includes(el.type)) return "address" in el ? [el.address] : [];
+  if (el.type === "bistable") return [el.address];
   if ("dest" in el) {
     return isDouble(typeOfField(el, "dest")) ? [el.dest, secondWord(el.dest)] : [el.dest];
   }
@@ -87,7 +88,7 @@ export function operandsOf(rungs: Rung[]): Operand[] {
   const found = new Map<string, Operand>();
   for (const el of rungs.flatMap(rungElements)) {
     const written = new Set(writesOf(el).map(wordKey));
-    for (const { key: field, kind } of fieldsOf(el.type)) {
+    for (const { key: field, kind } of fieldsOf(el)) {
       const a = (el as unknown as Record<string, unknown>)[field] as Address | null | undefined;
       if ((kind !== "bit" && kind !== "word") || !a || a.area === "constant" || bankOf(a)) continue;
       const key = wordKey(a);

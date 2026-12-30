@@ -106,7 +106,7 @@ function onKey(e: KeyboardEvent) {
     ladder.remove();
   } else if (e.key === "F2" && one) {
     e.preventDefault();
-    const field = fieldsOf(one.type)[0];
+    const field = fieldsOf(one)[0];
     if (field) ladder.startInline(one.id, field.key);
   } else if (e.key === "Enter" && one && e.target === document.body) {
     e.preventDefault();

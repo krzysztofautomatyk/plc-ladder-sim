@@ -68,7 +68,7 @@ export function templateFields(
     };
   });
   for (const el of template.rungs.flatMap(rungElements)) {
-    const preset = fieldsOf(el.type).find((f) => f.kind === "time" || f.kind === "count");
+    const preset = fieldsOf(el).find((f) => f.kind === "time" || f.kind === "count");
     if (!preset) continue;
     fields.push({
       key: el.id,
@@ -113,7 +113,7 @@ export function fillTemplate(
   const rungs = mapRungs(template.rungs, (el) => {
     const out = mapElement(el, { address: place }) as unknown as Record<string, unknown>;
     const preset = presets.get(el.id);
-    const key = preset === undefined ? undefined : fieldsOf(el.type).find((f) => f.kind === "time" || f.kind === "count")?.key;
+    const key = preset === undefined ? undefined : fieldsOf(el).find((f) => f.kind === "time" || f.kind === "count")?.key;
     if (key) out[key] = preset;
     return out as unknown as LadderElement;
   });

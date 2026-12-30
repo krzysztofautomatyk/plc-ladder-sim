@@ -15,7 +15,7 @@
 
   let { element, field }: { element: LadderElement; field: string } = $props();
 
-  const def = $derived(fieldsOf(element.type).find((f) => f.key === field));
+  const def = $derived(fieldsOf(element).find((f) => f.key === field));
   // svelte-ignore state_referenced_locally (the box starts from the value and then belongs to the user)
   let text = $state(fieldText(element, field));
   let error = $state("");

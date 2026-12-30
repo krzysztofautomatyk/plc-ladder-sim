@@ -12,7 +12,7 @@ describe("errors with a code", () => {
   it("have words for every code of the backend, and a value for every hole", () => {
     const sources = ["plc/compiler.rs", "plc/engine/errors.rs", "plc/memory.rs"].map((f) => readFileSync(`src-tauri/src/${f}`, "utf8")).join("");
     const codes = [...sources.matchAll(/Fault::new\(\s*"(\w+)",\s*\[([^]*?)\],?\s*\)/g)];
-    expect(codes.length).toBe(15);
+    expect(codes.length).toBe(16);
     for (const [, code, params] of codes) {
       const given = Object.fromEntries([...params!.matchAll(/\("(\w+)",|area\(a\)/g)].map(([, name]) => [name ?? "area", "x"]));
       expect(faultWords({ code: code!, params: given }), code).toMatch(/^[^{}]+$/);

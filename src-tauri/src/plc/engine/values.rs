@@ -53,7 +53,7 @@ pub(super) fn calculate(
     b: Value,
 ) -> Result<Value, ScanError> {
     let (x, y) = (a.number(), b.number());
-    if op == MathOp::Div && y == 0.0 {
+    if op.divides() && y == 0.0 {
         return Err(ScanError::DivideByZero);
     }
     if data_type == NumType::Real {
@@ -63,6 +63,10 @@ pub(super) fn calculate(
             MathOp::Sub => x - y,
             MathOp::Mul => x * y,
             MathOp::Div => x / y,
+            MathOp::Min => x.min(y),
+            MathOp::Max => x.max(y),
+            // The compiler refuses the others for REAL.
+            _ => return Err(ScanError::ArithmeticOverflow),
         };
         return fitting(NumType::Real, f64::from(result));
     }
@@ -72,9 +76,68 @@ pub(super) fn calculate(
         MathOp::Sub => x.checked_sub(y),
         MathOp::Mul => x.checked_mul(y),
         MathOp::Div => x.checked_div(y),
+        MathOp::Mod => x.checked_rem(y),
+        MathOp::Min => Some(x.min(y)),
+        MathOp::Max => Some(x.max(y)),
+        _ => return bits(op, data_type, a.bits(), y),
     };
     let result = result.ok_or(ScanError::ArithmeticOverflow)?;
     whole(data_type, result)
+}
+
+/// Patterns of bits. `y` is the second operand, for a shift the number of places. As in STEP 7
+/// a shift to the right keeps the sign of INT and DINT, and one over the width leaves nothing.
+fn bits(op: MathOp, data_type: NumType, a: u32, y: i64) -> Result<Value, ScanError> {
+    let width: u32 = if data_type.is_double() { 32 } else { 16 };
+    let mask = u32::MAX >> (32 - width);
+    let a = a & mask;
+    let places = || u32::try_from(y).map_err(|_| ScanError::ArithmeticOverflow);
+    let turned = |left: u32| match left % width {
+        0 => a,
+        n => a << n | a >> (width - n),
+    };
+    let result = match op {
+        MathOp::And => a & y as u32,
+        MathOp::Or => a | y as u32,
+        MathOp::Xor => a ^ y as u32,
+        MathOp::Shl => a.checked_shl(places()?).unwrap_or(0),
+        MathOp::Shr if data_type == NumType::Word => a.checked_shr(places()?).unwrap_or(0),
+        MathOp::Shr => {
+            let signed = Value::from_bits(data_type, a).number() as i64;
+            (signed >> places()?.min(63)) as u32
+        }
+        MathOp::Rol => turned(places()? % width),
+        MathOp::Ror => turned(width - places()? % width),
+        _ => a,
+    };
+    Ok(Value::from_bits(data_type, result & mask))
+}
+
+/// What a box with three inputs writes. `None`: STEP 7 leaves the output as it is.
+pub(super) fn chosen(
+    op: FnOp,
+    data_type: NumType,
+    a: Value,
+    [b, c]: [Value; 2],
+    d: Option<Value>,
+) -> Result<Option<Value>, ScanError> {
+    let (x, y, z) = (a.number(), b.number(), c.number());
+    Ok(match op {
+        // With limits the wrong way round the value goes through.
+        FnOp::Limit if x > z => Some(b),
+        FnOp::Limit if y < x => Some(a),
+        FnOp::Limit if y > z => Some(c),
+        FnOp::Limit => Some(b),
+        FnOp::Sel => Some(if x == 0.0 { b } else { c }),
+        FnOp::Mux => match x as i64 {
+            0 => Some(b),
+            1 => Some(c),
+            _ => d,
+        },
+        FnOp::NormX if x >= z => None,
+        FnOp::NormX => Some(fitting(NumType::Real, (y - x) / (z - x))?),
+        FnOp::ScaleX => Some(fitting(data_type, y * (z - x) + x)?),
+    })
 }
 
 fn whole(data_type: NumType, n: i64) -> Result<Value, ScanError> {
@@ -138,6 +201,34 @@ impl PlcEngine {
             }
         };
         Ok(Value::from_bits(data_type, bits))
+    }
+
+    /// A box with three inputs, MUX with a fourth.
+    pub(super) fn function(
+        &self,
+        op: FnOp,
+        data_type: NumType,
+        (a, [b, c], d): (Choice, [ValueRef; 2], Option<ValueRef>),
+        dest: (MemArea, u16),
+        input_image: &ScanInputImage,
+    ) -> Result<(), ScanError> {
+        let [of_a, of_b, of_c, of_dest] = op.types(data_type);
+        let a = match a {
+            Choice::Number(at) => self.read_value(of_a, at, input_image)?,
+            Choice::Bit(area, index, bit) => {
+                Value::Word(u16::from(self.read_bit(area, index, bit, input_image)?))
+            }
+        };
+        let b = self.read_value(of_b, b, input_image)?;
+        let c = self.read_value(of_c, c, input_image)?;
+        let d = match d {
+            Some(d) => Some(self.read_value(data_type, d, input_image)?),
+            None => None,
+        };
+        match chosen(op, data_type, a, [b, c], d)? {
+            Some(v) => self.write_value(of_dest, dest, v),
+            None => Ok(()),
+        }
     }
 
     pub(super) fn write_value(

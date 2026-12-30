@@ -48,7 +48,7 @@ export class Fields extends Placing {
   protected neighbour(at: { elementId: string; field: string }, step: 1 | -1) {
     const rung = this.rungOf(at.elementId);
     const all = (rung ? rungElements(rung) : []).flatMap((e) =>
-      fieldsOf(e.type).map((f) => ({ elementId: e.id, field: f.key })),
+      fieldsOf(e).map((f) => ({ elementId: e.id, field: f.key })),
     );
     const i = all.findIndex((x) => x.elementId === at.elementId && x.field === at.field);
     return i < 0 ? null : (all[i + step] ?? null);

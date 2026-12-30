@@ -31,6 +31,9 @@ import * as math from "../math";
 import * as move from "../move";
 import * as convert from "../convert";
 import * as compare from "../compare";
+import * as edge from "../edge";
+import * as bistable from "../bistable";
+import * as fn from "../function";
 
 function isElementOfType<K extends ElementType>(
   element: LadderElement,
@@ -84,6 +87,9 @@ export const ELEMENT_REGISTRY: Record<ElementType, RegistryEntry> = {
   move: entry(move),
   convert: entry(convert),
   compare: entry(compare),
+  edge: entry(edge),
+  bistable: entry(bistable),
+  function: entry(fn),
 };
 
 /** Display order in palette (groups defined below). */
@@ -108,6 +114,9 @@ const PALETTE_ORDER: ElementType[] = [
   "move",
   "convert",
   "compare",
+  "edge",
+  "bistable",
+  "function",
 ];
 
 export function getDefinition(type: ElementType): ElementDefinition {
@@ -179,6 +188,8 @@ export function paletteGroups(): PaletteGroup[] {
           "coil_negated",
           "coil_set",
           "coil_reset",
+          "edge",
+          "bistable",
           "wire",
         ]),
         { kind: "or_branch", label: t("Parallel OR"), type: "wire" },
@@ -190,7 +201,7 @@ export function paletteGroups(): PaletteGroup[] {
     },
     {
       title: t("Math / move / cmp"),
-      items: itemsFor(["math", "move", "convert", "compare"]),
+      items: itemsFor(["math", "move", "convert", "compare", "function"]),
     },
   ];
 }

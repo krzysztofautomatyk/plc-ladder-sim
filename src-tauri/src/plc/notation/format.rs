@@ -11,6 +11,7 @@ pub(super) fn acts(element: &LadderElement) -> bool {
         | LadderElement::ContactRising { .. }
         | LadderElement::ContactFalling { .. }
         | LadderElement::Compare { .. }
+        | LadderElement::Edge { .. }
         | LadderElement::Wire { .. } => false,
         _ => true,
     }
@@ -65,6 +66,7 @@ fn is_output(element: &LadderElement) -> bool {
             | LadderElement::Move { .. }
             | LadderElement::Math { .. }
             | LadderElement::Convert { .. }
+            | LadderElement::Function { .. }
     )
 }
 
@@ -205,12 +207,7 @@ pub(super) fn element(e: &LadderElement, show: &dyn Fn(&Address) -> String) -> S
             data_type,
             ..
         } => {
-            let name = match op {
-                MathOp::Add => "ADD",
-                MathOp::Sub => "SUB",
-                MathOp::Mul => "MUL",
-                MathOp::Div => "DIV",
-            };
+            let name = op.name();
             format!(
                 "{name}{}({}, {}, {})",
                 suffix(*data_type),
@@ -267,6 +264,43 @@ pub(super) fn element(e: &LadderElement, show: &dyn Fn(&Address) -> String) -> S
                 CmpOp::Le => "<=",
             };
             format!("{} {op} {}", show(a), show(b))
+        }
+        E::Edge { op, .. } => format!("{}()", op.name()),
+        E::Bistable {
+            op,
+            address,
+            other_address,
+            ..
+        } => match op {
+            BistableOp::Sr => format!("SR({}, reset={})", show(address), show(other_address)),
+            BistableOp::Rs => format!("RS({}, set={})", show(address), show(other_address)),
+        },
+        E::Function {
+            op,
+            a,
+            b,
+            c,
+            d,
+            dest,
+            data_type,
+            ..
+        } => {
+            let [of_a, of_b, of_c, _] = op.types(*data_type);
+            let first = match op {
+                FnOp::Sel => show(a),
+                _ => value(of_a, a),
+            };
+            let other = d.as_ref().filter(|_| *op == FnOp::Mux);
+            let other = other.map(|d| format!(", else={}", value(*data_type, d)));
+            format!(
+                "{}{}({first}, {}, {}, {}{})",
+                op.name(),
+                suffix(*data_type),
+                value(of_b, b),
+                value(of_c, c),
+                show(dest),
+                other.unwrap_or_default()
+            )
         }
         E::Wire { .. } => String::new(),
         E::ParallelGroup { branches, .. } => group(branches, show),

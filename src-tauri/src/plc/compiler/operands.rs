@@ -143,7 +143,18 @@ pub(super) fn check_constants(network: usize, element: &LadderElement) -> Result
         E::Math { id, dest, .. } | E::Move { id, dest, .. } | E::Convert { id, dest, .. } => {
             (id, Vec::new(), Some(dest))
         }
-        E::Compare { .. } | E::Wire { .. } | E::ParallelGroup { .. } => return Ok(()),
+        E::Bistable {
+            id,
+            address,
+            other_address,
+            ..
+        } => (id, vec![Some(address), Some(other_address)], None),
+        E::Function {
+            id, op, a, dest, ..
+        } => (id, vec![(*op == FnOp::Sel).then_some(a)], Some(dest)),
+        E::Compare { .. } | E::Wire { .. } | E::Edge { .. } | E::ParallelGroup { .. } => {
+            return Ok(())
+        }
     };
     let bits = bits.into_iter().flatten().map(|a| (a, "a bit"));
     let dest = dest.into_iter().map(|a| (a, "a destination"));
@@ -193,8 +204,11 @@ fn written(element: &LadderElement) -> (&str, Vec<&Address>) {
         E::Math { id, dest, .. } | E::Move { id, dest, .. } | E::Convert { id, dest, .. } => {
             (id, vec![dest])
         }
+        E::Bistable { id, address, .. } => (id, vec![address]),
+        E::Function { id, dest, .. } => (id, vec![dest]),
         E::ContactNo { id, .. }
         | E::ContactNc { id, .. }
+        | E::Edge { id, .. }
         | E::ContactRising { id, .. }
         | E::ContactFalling { id, .. }
         | E::Compare { id, .. }

@@ -22,13 +22,19 @@ export const newBoxType = (): { data_type?: NumType } => (isSiemens() ? { data_t
 /** Type of the number that one operand of an element holds. */
 export function typeOfField(el: LadderElement, key: string): NumType {
   if (el.type === "convert") return key === "dest" ? el.to : el.from;
-  return ("data_type" in el && el.data_type) || "word";
+  const type = ("data_type" in el && el.data_type) || "word";
+  if (el.type !== "function") return type;
+  // As `FnOp::types` in the backend.
+  if (key === "a" && el.op === "mux") return "int";
+  if (key === "a" && el.op === "sel") return "word";
+  if ((key === "dest" && el.op === "norm_x") || (key === "b" && el.op === "scale_x")) return "real";
+  return type;
 }
 
 /** The operands of an element whose number takes two registers. */
 export function doublesOf(el: LadderElement): { key: string; address: Address }[] {
-  return ["a", "b", "source", "dest"].flatMap((key) => {
-    const address = (el as unknown as Record<string, Address | undefined>)[key];
+  return ["a", "b", "c", "d", "source", "dest"].flatMap((key) => {
+    const address = (el as unknown as Record<string, Address | null | undefined>)[key];
     return address && address.area !== "constant" && isDouble(typeOfField(el, key)) ? [{ key, address }] : [];
   });
 }

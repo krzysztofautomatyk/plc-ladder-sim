@@ -40,7 +40,7 @@ function structureIssues(rung: Rung): { elementId: string | null; text: string }
 
 function addressIssues(el: LadderElement, memory: MemoryConfig): string[] {
   const values = el as unknown as Record<string, unknown>;
-  return fieldsOf(el.type).flatMap((f) => {
+  return fieldsOf(el).flatMap((f) => {
     const value = values[f.key];
     if ((f.kind !== "bit" && f.kind !== "word") || value == null) return [];
     return addressError(value as Address, f.kind, memory, typeOfField(el, f.key)) ?? [];

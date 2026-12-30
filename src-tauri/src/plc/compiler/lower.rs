@@ -338,6 +338,13 @@ pub(super) fn compile_elements(
             } => {
                 debug_map.insert(id.clone(), idx);
                 let network = context.network;
+                if op.needs_whole() && *data_type == NumType::Real {
+                    return Err(CompileError::BadType {
+                        name: op.name(),
+                        network,
+                        element: id.clone(),
+                    });
+                }
                 instructions.push(Instruction::MathTyped {
                     op: *op,
                     data_type: *data_type,
@@ -394,6 +401,61 @@ pub(super) fn compile_elements(
                     to: *to,
                     source: value_ref(network, id, "CONV source", *from, source)?,
                     dest: place_ref(network, id, "CONV dest", *to, dest)?,
+                    element_id: id.clone(),
+                });
+            }
+            LadderElement::Edge { id, op } => {
+                debug_map.insert(id.clone(), idx);
+                instructions.push(Instruction::EdgePower {
+                    op: *op,
+                    element_id: id.clone(),
+                });
+            }
+            LadderElement::Bistable {
+                id,
+                op,
+                address,
+                other_address,
+            } => {
+                debug_map.insert(id.clone(), idx);
+                instructions.push(Instruction::Bistable {
+                    op: *op,
+                    target: bit_ref(address),
+                    other: bit_ref(other_address),
+                    element_id: id.clone(),
+                });
+            }
+            LadderElement::Function {
+                id,
+                op,
+                a,
+                b,
+                c,
+                d,
+                dest,
+                data_type,
+            } => {
+                debug_map.insert(id.clone(), idx);
+                let network = context.network;
+                let [of_a, of_b, of_c, of_dest] = op.types(*data_type);
+                let value = |of, a| value_ref(network, id, op.name(), of, a);
+                instructions.push(Instruction::Function {
+                    op: *op,
+                    data_type: *data_type,
+                    a: match op {
+                        FnOp::Sel => {
+                            let (area, index, bit) = bit_ref(a);
+                            Choice::Bit(area, index, bit)
+                        }
+                        _ => Choice::Number(value(of_a, a)?),
+                    },
+                    b: value(of_b, b)?,
+                    c: value(of_c, c)?,
+                    d: match (op, d) {
+                        (FnOp::Mux, Some(d)) => Some(value(*data_type, d)?),
+                        _ => None,
+                    },
+                    dest: place_ref(network, id, op.name(), of_dest, dest)?,
                     element_id: id.clone(),
                 });
             }

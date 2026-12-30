@@ -38,17 +38,17 @@ function placed(rung: Rung): Placed[] {
   return all;
 }
 
-const OPERATIONS: Record<string, string> = { eq: "=", ne: "≠", gt: ">", ge: "≥", lt: "<", le: "≤", add: "+", sub: "−", mul: "×", div: "÷" };
+const OPERATIONS: Record<string, string> = { eq: "=", ne: "≠", gt: ">", ge: "≥", lt: "<", le: "≤", add: "+", sub: "−", mul: "×", div: "÷", p: "P_TRIG", n: "N_TRIG" };
 
 /** Everything that a person can set on an element, by its name on the screen. */
 function values(el: LadderElement, label: string): Map<string, string> {
   const all = new Map([[t("Rodzaj"), TYPE_NAMES()[el.type]]]);
   const raw = el as unknown as Record<string, unknown>;
-  for (const { key, label: name, kind } of fieldsOf(el.type)) {
+  for (const { key, label: name, kind } of fieldsOf(el)) {
     all.set(name, kind === "time" ? timeText(Number(raw[key])) : fieldText(el, key));
   }
-  if (typeof raw.op === "string") all.set(t("Działanie"), OPERATIONS[raw.op] ?? raw.op);
-  if ("data_type" in el || el.type === "math" || el.type === "move" || el.type === "compare") {
+  if (typeof raw.op === "string") all.set(t("Działanie"), OPERATIONS[raw.op] ?? raw.op.toUpperCase());
+  if ("data_type" in el || el.type === "math" || el.type === "move" || el.type === "compare" || el.type === "function") {
     all.set(t("Typ liczby"), NUM_NAMES[(el as { data_type?: keyof typeof NUM_NAMES }).data_type ?? "word"]);
   }
   if (el.type === "convert") all.set(t("Typ liczby"), `${NUM_NAMES[el.from]} → ${NUM_NAMES[el.to]}`);
@@ -141,7 +141,7 @@ export function diffElements(old: Side, now: Side): ElementDiff {
   const changes = (a: Placed, b: Placed) => differences(said.get(a)!, said.get(b)!);
   const related = (a: Placed, b: Placed) => typeFamily(a.el.type).includes(b.el.type);
   const sharesValue = (a: Placed, b: Placed) =>
-    fieldsOf(a.el.type).some(({ key }) => fieldText(a.el, key) !== "" && fieldText(a.el, key) === fieldText(b.el, key));
+    fieldsOf(a.el).some(({ key }) => fieldText(a.el, key) !== "" && fieldText(a.el, key) === fieldText(b.el, key));
 
   const pairs = pairUp(left, right, [
     (a, b) => a.el.id === b.el.id && related(a, b),
@@ -158,7 +158,7 @@ export function diffElements(old: Side, now: Side): ElementDiff {
 
   const result: ElementDiff = { before: new Map(), after: new Map(), notes: [] };
   const title = (p: Placed) => {
-    const place = fieldsOf(p.el.type)[0];
+    const place = fieldsOf(p.el)[0];
     const at = place && (place.kind === "bit" || place.kind === "word") ? fieldText(p.el, place.key) : "";
     return [TYPE_NAMES()[p.el.type], at].filter(Boolean).join(" ");
   };

@@ -330,22 +330,10 @@ impl PlcEngine {
                     if power {
                         let va = self.read_word(a.0, a.1, &input_image)?;
                         let vb = self.read_word(b.0, b.1, &input_image)?;
-                        let result = match op {
-                            MathOp::Add => {
-                                va.checked_add(vb).ok_or(ScanError::ArithmeticOverflow)?
-                            }
-                            MathOp::Sub => {
-                                va.checked_sub(vb).ok_or(ScanError::ArithmeticOverflow)?
-                            }
-                            MathOp::Mul => {
-                                va.checked_mul(vb).ok_or(ScanError::ArithmeticOverflow)?
-                            }
-                            MathOp::Div => {
-                                if vb == 0 {
-                                    return Err(ScanError::DivideByZero);
-                                }
-                                va / vb
-                            }
+                        let (va, vb) = (Value::Word(va), Value::Word(vb));
+                        let result = match calculate(*op, NumType::Word, va, vb)? {
+                            Value::Word(result) => result,
+                            _ => return Err(ScanError::ArithmeticOverflow),
                         };
                         self.write_word(dest.0, dest.1, result)?;
                         active_elements.insert(element_id.clone());
@@ -470,6 +458,45 @@ impl PlcEngine {
                         // MOVE copies the bits, whatever number they are.
                         let v = if from == to { v } else { convert(*to, v)? };
                         self.write_value(*to, *dest, v)?;
+                        active_elements.insert(element_id.clone());
+                    }
+                }
+                Instruction::EdgePower { op, element_id } => {
+                    // It has no address, only the place in the network.
+                    let at = (MemArea::Constant, 0, None);
+                    power = op.passes(level_before(edges, element_id, at, power), power);
+                    if power {
+                        active_elements.insert(element_id.clone());
+                    }
+                }
+                Instruction::Bistable {
+                    op,
+                    target: (area, index, bit),
+                    other: (o_area, o_index, o_bit),
+                    element_id,
+                } => {
+                    let other = self.read_bit(*o_area, *o_index, *o_bit, &input_image)?;
+                    if let Some(next) = op.next(power, other) {
+                        self.write_bit(*area, *index, *bit, next)?;
+                    }
+                    power = self.read_bit_live(*area, *index, *bit)?;
+                    if power {
+                        active_elements.insert(element_id.clone());
+                    }
+                }
+                Instruction::Function {
+                    op,
+                    data_type,
+                    a,
+                    b,
+                    c,
+                    d,
+                    dest,
+                    element_id,
+                } => {
+                    if power {
+                        let inputs = (*a, [*b, *c], *d);
+                        self.function(*op, *data_type, inputs, *dest, &input_image)?;
                         active_elements.insert(element_id.clone());
                     }
                 }

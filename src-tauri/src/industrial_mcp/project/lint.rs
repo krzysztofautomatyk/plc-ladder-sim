@@ -68,7 +68,7 @@ pub(super) fn uses(rung: &Rung) -> Vec<(Address, Use)> {
             }
             E::Math { op, a, b, dest, .. } => {
                 add(a, Use::Read);
-                let divides = *op == crate::plc::compiler::MathOp::Div;
+                let divides = op.divides();
                 add(b, if divides { Use::Divisor } else { Use::Read });
                 add(dest, Use::Write);
             }
@@ -80,7 +80,24 @@ pub(super) fn uses(rung: &Rung) -> Vec<(Address, Use)> {
                 add(a, Use::Read);
                 add(b, Use::Read);
             }
-            E::Wire { .. } => {}
+            E::Bistable {
+                address,
+                other_address,
+                ..
+            } => {
+                add(address, Use::Write);
+                add(other_address, Use::Read);
+            }
+            E::Function {
+                a, b, c, d, dest, ..
+            } => {
+                [a, b, c]
+                    .into_iter()
+                    .chain(d)
+                    .for_each(|a| add(a, Use::Read));
+                add(dest, Use::Write);
+            }
+            E::Wire { .. } | E::Edge { .. } => {}
             E::ParallelGroup { branches, .. } => {
                 branches.iter().flatten().for_each(|e| of(e, found));
             }

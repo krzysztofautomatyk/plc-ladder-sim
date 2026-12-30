@@ -293,6 +293,9 @@ fn new_id(e: &mut LadderElement, prefix: &str, count: &mut usize) {
         | E::Tp { id, .. }
         | E::Ctud { id, .. }
         | E::Convert { id, .. }
+        | E::Edge { id, .. }
+        | E::Bistable { id, .. }
+        | E::Function { id, .. }
         | E::Ctu { id, .. }
         | E::Ctd { id, .. }
         | E::Math { id, .. }

@@ -86,6 +86,12 @@ pub enum CompileError {
          coils stand at the end of the network"
     )]
     CoilInBranch { network: usize, element: String },
+    #[error("{name} has no REAL: network {network}, element {element}; use WORD, INT or DINT")]
+    BadType {
+        name: &'static str,
+        network: usize,
+        element: String,
+    },
     #[error("serialization failed: {0}")]
     Serialize(String),
 }
@@ -172,6 +178,18 @@ impl Coded for CompileError {
             Self::CoilInBranch { network, element } => Fault::new(
                 "COMPILE_COIL_IN_BRANCH",
                 [
+                    ("network", network.to_string()),
+                    ("element", element.clone()),
+                ],
+            ),
+            Self::BadType {
+                name,
+                network,
+                element,
+            } => Fault::new(
+                "COMPILE_BAD_TYPE",
+                [
+                    ("name", text(name)),
                     ("network", network.to_string()),
                     ("element", element.clone()),
                 ],

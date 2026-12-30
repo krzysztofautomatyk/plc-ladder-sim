@@ -24,6 +24,13 @@ Znaczenie kolumny „Podstawa”:
 | INT, DINT, REAL | DINT i REAL zajmują dwa rejestry, starsze słowo pierwsze; REAL → INT zaokrągla do parzystej | test |
 | CTU, CTD | `Q` porównuje się w każdym skanie: CTU `CV >= PV`, CTD `CV <= 0`, także przed pierwszym `LD` | test |
 | Zakres liczników | jak INT w S7: od −32 768 do 32 767, także poniżej zera; przy `PV` powyżej 32 767 od 0 do 65 535. Rejestr `CV` ma te same 16 bitów, więc −1 czytane jako WORD to 65 535 | test |
+| MIN, MAX, MOD, AND, OR, XOR | jak w STEP 7; MOD i działania na bitach nie mają typu REAL | test |
+| SHL, SHR, ROL, ROR | `IN2` to liczba miejsc; SHR na INT i DINT zachowuje znak; ujemna liczba miejsc to FAULT | test |
+| LIMIT | gdy `MN` > `MX`, wynikiem jest `IN` | test |
+| SEL, MUX | MUX ma dwa wejścia i `ELSE`; bez `ELSE` inny numer nie zmienia wyniku | test |
+| NORM_X, SCALE_X | gdy `MIN` >= `MAX`, NORM_X nic nie zapisuje; wynik SCALE_X poza typem to FAULT | test |
+| SR, RS | wygrywa wejście z cyfrą 1: `R1` w SR, `S1` w RS; dalej idzie stan bitu | test |
+| P_TRIG, N_TRIG | zbocze zasilania sieci, przez jeden skan; pamięć ma element, nie adres | test |
 | Dzielenie przez zero, wynik poza zakresem | CPU przechodzi w FAULT i wyłącza wyjścia; S7-1500 liczy dalej z `ENO` = 0 | test |
 
 ## Symulator S7 (kopia projektu TIA)

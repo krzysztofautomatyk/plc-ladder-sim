@@ -18,7 +18,9 @@ pub use address::*;
 pub use format::*;
 use tokens::*;
 
-use super::compiler::{Address, CmpOp, LadderElement, MathOp, MemArea, NumType, Rung};
+use super::compiler::{
+    Address, BistableOp, CmpOp, EdgeOp, FnOp, LadderElement, MathOp, MemArea, NumType, Rung,
+};
 use super::memory::{COUNTER_HR_BASE, COUNTER_INSTANCE_COUNT, TIMER_HR_BASE, TIMER_INSTANCE_COUNT};
 use super::siemens::parse_siemens;
 

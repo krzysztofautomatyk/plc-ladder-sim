@@ -154,6 +154,33 @@ pub enum Instruction {
         dest: (MemArea, u16),
         element_id: String,
     },
+    EdgePower {
+        op: EdgeOp,
+        element_id: String,
+    },
+    Bistable {
+        op: BistableOp,
+        target: BitRef,
+        other: BitRef,
+        element_id: String,
+    },
+    Function {
+        op: FnOp,
+        data_type: NumType,
+        a: Choice,
+        b: ValueRef,
+        c: ValueRef,
+        d: Option<ValueRef>,
+        dest: (MemArea, u16),
+        element_id: String,
+    },
+}
+
+/// The first operand of a box with three inputs: a number, or the bit G of SEL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Choice {
+    Number(ValueRef),
+    Bit(MemArea, u16, Option<u8>),
 }
 
 /// Operand of a box that has a number type.

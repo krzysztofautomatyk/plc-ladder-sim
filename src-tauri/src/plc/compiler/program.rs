@@ -153,6 +153,32 @@ pub enum LadderElement {
     Wire {
         id: String,
     },
+    /// P_TRIG and N_TRIG: the power goes on for one scan when the power before it changes
+    Edge {
+        id: String,
+        op: EdgeOp,
+    },
+    /// SR and RS: the power is one input, `other_address` the other one, which wins
+    Bistable {
+        id: String,
+        op: BistableOp,
+        address: Address,
+        other_address: Address,
+    },
+    /// Boxes with three inputs, and MUX with a fourth
+    Function {
+        id: String,
+        op: FnOp,
+        a: Address,
+        b: Address,
+        c: Address,
+        /// ELSE of MUX
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        d: Option<Address>,
+        dest: Address,
+        #[serde(default, skip_serializing_if = "NumType::is_word")]
+        data_type: NumType,
+    },
     /// Parallel OR group placed inline within a rung's series (nestable).
     /// power = incoming AND (branch0 OR branch1 OR …).
     #[serde(rename = "parallel")]
@@ -169,6 +195,142 @@ pub enum MathOp {
     Sub,
     Mul,
     Div,
+    // Bytecode counts the variants: new ones only at the end.
+    Mod,
+    Min,
+    Max,
+    And,
+    Or,
+    Xor,
+    Shl,
+    Shr,
+    Rol,
+    Ror,
+}
+
+impl MathOp {
+    pub const ALL: [(&'static str, MathOp); 14] = [
+        ("ADD", Self::Add),
+        ("SUB", Self::Sub),
+        ("MUL", Self::Mul),
+        ("DIV", Self::Div),
+        ("MOD", Self::Mod),
+        ("MIN", Self::Min),
+        ("MAX", Self::Max),
+        ("AND", Self::And),
+        ("OR", Self::Or),
+        ("XOR", Self::Xor),
+        ("SHL", Self::Shl),
+        ("SHR", Self::Shr),
+        ("ROL", Self::Rol),
+        ("ROR", Self::Ror),
+    ];
+
+    pub fn name(self) -> &'static str {
+        let found = Self::ALL.iter().find(|(_, op)| *op == self);
+        found.map_or("", |(name, _)| name)
+    }
+
+    /// Whether it needs whole numbers or patterns of bits.
+    pub fn needs_whole(self) -> bool {
+        !matches!(
+            self,
+            Self::Add | Self::Sub | Self::Mul | Self::Div | Self::Min | Self::Max
+        )
+    }
+
+    pub fn divides(self) -> bool {
+        matches!(self, Self::Div | Self::Mod)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EdgeOp {
+    /// 0 → 1
+    P,
+    /// 1 → 0
+    N,
+}
+
+impl EdgeOp {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::P => "P_TRIG",
+            Self::N => "N_TRIG",
+        }
+    }
+
+    pub fn passes(self, before: bool, now: bool) -> bool {
+        before != now && now == (self == Self::P)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BistableOp {
+    /// The power sets, the other input resets and wins.
+    Sr,
+    /// The power resets, the other input sets and wins.
+    Rs,
+}
+
+impl BistableOp {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Sr => "SR",
+            Self::Rs => "RS",
+        }
+    }
+
+    /// What the bit becomes; `None` leaves it.
+    pub fn next(self, power: bool, other: bool) -> Option<bool> {
+        match (self, other, power) {
+            (Self::Sr, true, _) | (Self::Rs, false, true) => Some(false),
+            (Self::Rs, true, _) | (Self::Sr, false, true) => Some(true),
+            (_, false, false) => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FnOp {
+    /// a = MN, b = IN, c = MX
+    Limit,
+    /// a = G, a bit; b = IN0, c = IN1
+    Sel,
+    /// a = K; b = IN0, c = IN1, d = ELSE
+    Mux,
+    /// a = MIN, b = VALUE, c = MAX; OUT is REAL
+    NormX,
+    /// a = MIN, b = VALUE as REAL, c = MAX
+    ScaleX,
+}
+
+impl FnOp {
+    pub const ALL: [(&'static str, FnOp); 5] = [
+        ("LIMIT", Self::Limit),
+        ("SEL", Self::Sel),
+        ("MUX", Self::Mux),
+        ("NORM_X", Self::NormX),
+        ("SCALE_X", Self::ScaleX),
+    ];
+
+    pub fn name(self) -> &'static str {
+        let found = Self::ALL.iter().find(|(_, op)| *op == self);
+        found.map_or("", |(name, _)| name)
+    }
+
+    /// The types of a, b with c, and OUT in a box of `t`.
+    pub fn types(self, t: NumType) -> [NumType; 4] {
+        match self {
+            Self::Limit | Self::Sel => [t, t, t, t],
+            Self::Mux => [NumType::Int, t, t, t],
+            Self::NormX => [t, t, t, NumType::Real],
+            Self::ScaleX => [t, NumType::Real, t, t],
+        }
+    }
 }
 
 /// One rung: optional parallel OR network, then series elements (AND + coils).

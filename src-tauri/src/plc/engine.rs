@@ -22,7 +22,7 @@ use operands::*;
 use values::*;
 
 use super::compiler::{
-    BitRef, CmpOp, CompiledProgram, Instruction, MathOp, MemArea, NumType, ValueRef,
+    BitRef, Choice, CmpOp, CompiledProgram, FnOp, Instruction, MathOp, MemArea, NumType, ValueRef,
 };
 use super::memory::{ForceRecord, MemorySnapshot, PlcMemory, PlcRunState};
 #[cfg(test)]

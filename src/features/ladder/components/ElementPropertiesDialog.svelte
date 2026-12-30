@@ -9,7 +9,7 @@
   import { t } from "../../../shared/i18n/index.svelte";
   import { untrack } from "svelte";
   import Dialog from "../../../shared/components/Dialog.svelte";
-  import type { CmpOp, LadderElement, MathOp, NumType } from "../../../shared/types";
+  import type { LadderElement, NumType } from "../../../shared/types";
   import { plc } from "../../../shared/stores/plc.svelte";
   import { getRegistryEntry } from "../../../shared/ladder/elements";
   import { formatAddress } from "../../../shared/ladder/address/addressFormat";
@@ -28,7 +28,7 @@
     type FieldDef,
     type NewTag,
   } from "../../../shared/ladder/elementFields";
-  import { COMPARE_OPS, MATH_OPS, NUM_TYPE_HELP, TYPE_HELP } from "../../../shared/ladder/elementHelp";
+  import { NUM_TYPE_HELP, opsOf, TYPE_HELP } from "../../../shared/ladder/elementHelp";
   import { NUM_NAMES, NUM_TYPES, operandText, typeOfField } from "../../../shared/ladder/numberTypes";
   import { ladder } from "../lib/ladderEditing.svelte";
   import ValueInput from "./shared/ValueInput.svelte";
@@ -48,15 +48,15 @@
   let draft = $state.raw(untrack(() => $state.snapshot(element) as LadderElement));
   let caption = $state(untrack(() => label));
   const textsOf = (el: LadderElement) =>
-    Object.fromEntries(fieldsOf(el.type).map((f) => [f.key, fieldText(el, f.key)]));
+    Object.fromEntries(fieldsOf(el).map((f) => [f.key, fieldText(el, f.key)]));
   let texts = $state<Record<string, string>>(untrack(() => textsOf(draft)));
   let touched = $state<Record<string, boolean>>({});
   /** Why the last key was not let in; gone with the next good one. */
   let refused = $state<Record<string, string>>({});
 
-  const fields = $derived(fieldsOf(draft.type));
+  const fields = $derived(fieldsOf(draft));
   const family = $derived(typeFamily(draft.type));
-  const ops = $derived(draft.type === "math" ? MATH_OPS() : draft.type === "compare" ? COMPARE_OPS() : []);
+  const ops = $derived(opsOf(draft.type));
   const result = $derived(writeFields(draft, texts, ladder.fieldContext()));
 
   const errorOf = (f: FieldDef) => refused[f.key] || (touched[f.key] ? (result.errors[f.key] ?? "") : "");
@@ -91,7 +91,7 @@
         { key: "to", label: t("Typ OUT"), value: draft.to },
       ];
     }
-    return draft.type === "math" || draft.type === "move" || draft.type === "compare"
+    return draft.type === "math" || draft.type === "move" || draft.type === "compare" || draft.type === "function"
       ? [{ key: "data_type", label: t("Typ liczb"), value: draft.data_type ?? "word" }]
       : [];
   });
@@ -103,6 +103,14 @@
     for (const f of fields) if (f.kind === "word") touched[f.key] = true;
   }
 
+  function setOp(op: string) {
+    draft = { ...draft, op } as LadderElement;
+    refused = {};
+    // SEL has a bit where the others have a number, and MUX one input more.
+    texts = Object.fromEntries(fieldsOf(draft).map((f) => [f.key, texts[f.key] ?? ""]));
+    if (draft.type === "function") touched = Object.fromEntries(fields.map((f) => [f.key, true]));
+  }
+
   function setType(type: LadderElement["type"]) {
     if (type === draft.type) return;
     // Keep what is typed: write the good values, then carry the rest over.
@@ -112,7 +120,7 @@
     draft = next;
     refused = {};
     texts = Object.fromEntries(
-      fieldsOf(type).map((f) => [f.key, old[f.key] ?? old[from[f.key] ?? ""] ?? fieldText(next, f.key)]),
+      fieldsOf(next).map((f) => [f.key, old[f.key] ?? old[from[f.key] ?? ""] ?? fieldText(next, f.key)]),
     );
   }
 
@@ -179,7 +187,7 @@
           aria-label={o.name}
           title={o.name}
           tabindex={on ? 0 : -1}
-          onclick={() => (draft = { ...draft, op: o.op as MathOp & CmpOp } as LadderElement)}
+          onclick={() => setOp(o.op)}
           ><b>{o.sign}</b></button
         >
       {/each}
@@ -230,7 +238,7 @@
     </Field>
   {/each}
 
-  {#if draft.type !== "wire"}
+  {#if draft.type !== "wire" && draft.type !== "edge"}
     <Field beside label={t("Podpis")} hint={t("Do 10 znaków. Puste pole: nazwa tagu.")}>
       {#snippet children(id, describedby)}
         <input {id} aria-describedby={describedby} type="text" maxlength="10" bind:value={caption} autocomplete="off" spellcheck="false" />

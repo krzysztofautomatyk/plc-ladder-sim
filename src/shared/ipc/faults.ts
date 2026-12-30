@@ -16,6 +16,7 @@ const WORDS = perLanguage((): Record<string, string> => ({
   COMPILE_CONSTANT: t("Stała {value} nie może stać w tym miejscu: Network {network}"),
   COMPILE_READ_ONLY: t("Do {address} nie można zapisywać: Network {network}"),
   COMPILE_COIL_IN_BRANCH: t("Cewka stoi w gałęzi równoległej, a jej miejsce jest na końcu sieci: Network {network}"),
+  COMPILE_BAD_TYPE: t("{name} nie działa na liczbach REAL: Network {network}. Wybierz WORD, INT albo DINT"),
   COMPILE_SERIALIZE: t("Nie zapisano programu: {reason}"),
   ALREADY_RUNNING: t("Symulacja już działa"),
   ENGINE_THREAD: t("System nie uruchomił wątku skanu: {reason}"),

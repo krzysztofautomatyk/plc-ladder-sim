@@ -194,7 +194,7 @@ function ownNumber(u: AddressUsage, kind: "timer" | "counter", n: number, units:
 /** Faults of an element by the address that has them. */
 function faultsOf(el: LadderElement, memory: MemoryConfig): Map<string, string> {
   const out = new Map<string, string>();
-  for (const f of fieldsOf(el.type)) {
+  for (const f of fieldsOf(el)) {
     const a = (el as unknown as Record<string, unknown>)[f.key] as Address | null | undefined;
     if ((f.kind !== "bit" && f.kind !== "word") || !a) continue;
     const error = addressError(a, f.kind, memory, typeOfField(el, f.key));
@@ -205,7 +205,7 @@ function faultsOf(el: LadderElement, memory: MemoryConfig): Map<string, string> 
 
 function mapPlain(el: LadderElement, map: AddressMap): LadderElement {
   const out = { ...el } as unknown as Record<string, unknown>;
-  for (const { key, kind } of fieldsOf(el.type)) {
+  for (const { key, kind } of fieldsOf(el)) {
     if ((kind === "bit" || kind === "word") && out[key] && (out[key] as Address).area !== "constant") out[key] = map.address!(out[key] as Address);
   }
   return out as unknown as LadderElement;

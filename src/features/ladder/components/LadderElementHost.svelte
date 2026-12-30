@@ -159,7 +159,7 @@
 
   function editAddress(e: MouseEvent) {
     if (adds(e)) return;
-    const first = fieldsOf(element.type)[0];
+    const first = fieldsOf(element)[0];
     if (!first) return;
     e.stopPropagation();
     ladder.startInline(element.id, first.key);

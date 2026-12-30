@@ -2,7 +2,7 @@
 
 use super::*;
 
-const KIND_COUNT: usize = 21;
+const KIND_COUNT: usize = 24;
 
 const KIND_NAMES: [&str; KIND_COUNT] = [
     "ContactNo",
@@ -25,6 +25,9 @@ const KIND_NAMES: [&str; KIND_COUNT] = [
     "Convert",
     "Tp",
     "Ctud",
+    "Edge",
+    "Bistable",
+    "Function",
     "ParallelGroup",
 ];
 
@@ -52,7 +55,10 @@ fn kind_index(element: &LadderElement) -> usize {
         LadderElement::Convert { .. } => 17,
         LadderElement::Tp { .. } => 18,
         LadderElement::Ctud { .. } => 19,
-        LadderElement::ParallelGroup { .. } => 20,
+        LadderElement::Edge { .. } => 20,
+        LadderElement::Bistable { .. } => 21,
+        LadderElement::Function { .. } => 22,
+        LadderElement::ParallelGroup { .. } => 23,
     }
 }
 
@@ -315,11 +321,9 @@ impl Fuzz {
             },
             13 => LadderElement::Math {
                 id: id.clone(),
-                op: match self.pick(4) {
-                    0 => MathOp::Add,
-                    1 => MathOp::Sub,
-                    2 => MathOp::Mul,
-                    _ => MathOp::Div,
+                op: match data_type {
+                    NumType::Real => MathOp::ALL[self.pick(4) as usize].1,
+                    _ => MathOp::ALL[self.pick(14) as usize].1,
                 },
                 a: self.operand(data_type),
                 b: self.operand(data_type),
@@ -373,6 +377,33 @@ impl Fuzz {
                 done_address: self.optional_target(),
                 zero_address: self.optional_target(),
             },
+            20 => LadderElement::Edge {
+                id: id.clone(),
+                op: [EdgeOp::P, EdgeOp::N][self.pick(2) as usize],
+            },
+            21 => LadderElement::Bistable {
+                id: id.clone(),
+                op: [BistableOp::Sr, BistableOp::Rs][self.pick(2) as usize],
+                address: self.target(),
+                other_address: self.address(),
+            },
+            22 => {
+                let op = FnOp::ALL[self.pick(5) as usize].1;
+                let [of_a, of_b, of_c, of_dest] = op.types(data_type);
+                LadderElement::Function {
+                    id: id.clone(),
+                    op,
+                    a: match op {
+                        FnOp::Sel => self.address(),
+                        _ => self.operand(of_a),
+                    },
+                    b: self.operand(of_b),
+                    c: self.operand(of_c),
+                    d: (self.pick(2) == 0).then(|| self.operand(data_type)),
+                    dest: self.number_target(of_dest),
+                    data_type,
+                }
+            }
             _ => {
                 self.nested_group |= depth > 0;
                 let count = 1 + self.pick(3);

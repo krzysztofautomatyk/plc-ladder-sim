@@ -46,7 +46,7 @@ export function elementMenu(id: string): MenuSection[] {
   if (ladder.readOnly) return [watchItems(id)];
   const one = ladder.selection.length === 1;
   const family = typeFamily(el.type);
-  const field = fieldsOf(el.type)[0];
+  const field = fieldsOf(el)[0];
   const siblings = ladder.siblings(id);
   return [
     {

@@ -159,7 +159,7 @@ impl Reader<'_> {
         };
         if name != "SET" && name != "RESET" {
             let (bare, _) = split_types(&name);
-            if matches!(bare, "MOVE" | "CONV" | "ADD" | "SUB" | "MUL" | "DIV") {
+            if matches!(bare, "MOVE" | "CONV") || math(bare).is_some() || function(bare).is_some() {
                 return self.block(&name);
             }
             return self.fail(format!(
@@ -182,7 +182,8 @@ impl Reader<'_> {
         let typed = match (name, types.len()) {
             ("CONV", 2) => true,
             ("CONV", _) => return self.fail("write both types, as in `CONV.INT.REAL(IW4, R10)`"),
-            ("MOVE" | "ADD" | "SUB" | "MUL" | "DIV", 0 | 1) => true,
+            ("MOVE", 0 | 1) => true,
+            (name, 0 | 1) if math(name).is_some() || function(name).is_some() => true,
             (_, 1) => comparison.is_some(),
             (_, 0) => false,
             _ => return self.fail(format!("`{name}` does not have so many types")),
@@ -215,11 +216,13 @@ impl Reader<'_> {
                 | "CTUD"
                 | "CONV"
                 | "MOVE"
-                | "ADD"
-                | "SUB"
-                | "MUL"
-                | "DIV"
-        ) || (typed && comparison.is_some());
+                | "P_TRIG"
+                | "N_TRIG"
+                | "SR"
+                | "RS"
+        ) || math(name).is_some()
+            || function(name).is_some()
+            || (typed && comparison.is_some());
         if !known {
             return self.fail(format!("there is no block `{name}`"));
         }
@@ -256,23 +259,68 @@ impl Reader<'_> {
                     dest,
                 }
             }
-            "ADD" | "SUB" | "MUL" | "DIV" => {
+            "P_TRIG" | "N_TRIG" => LadderElement::Edge {
+                id: self.id(),
+                op: match name {
+                    "P_TRIG" => EdgeOp::P,
+                    _ => EdgeOp::N,
+                },
+            },
+            "SR" | "RS" => {
+                let address = self.writable()?;
+                let (op, key) = match name {
+                    "SR" => (BistableOp::Sr, "reset"),
+                    _ => (BistableOp::Rs, "set"),
+                };
+                self.need(&Token::Comma, ",")?;
+                self.key(name, key)?;
+                LadderElement::Bistable {
+                    id: self.id(),
+                    op,
+                    address,
+                    other_address: self.address()?,
+                }
+            }
+            _ if math(name).is_some() => {
                 let a = self.value(data_type)?;
                 self.need(&Token::Comma, ",")?;
                 let b = self.value(data_type)?;
                 self.need(&Token::Comma, ",")?;
                 let dest = self.writable()?;
-                let op = match name {
-                    "ADD" => MathOp::Add,
-                    "SUB" => MathOp::Sub,
-                    "MUL" => MathOp::Mul,
-                    _ => MathOp::Div,
-                };
                 LadderElement::Math {
+                    id: self.id(),
+                    op: math(name).unwrap_or(MathOp::Add),
+                    a,
+                    b,
+                    dest,
+                    data_type,
+                }
+            }
+            _ if function(name).is_some() => {
+                let op = function(name).unwrap_or(FnOp::Limit);
+                let [of_a, of_b, of_c, _] = op.types(data_type);
+                let a = match op {
+                    FnOp::Sel => self.address()?,
+                    _ => self.value(of_a)?,
+                };
+                self.need(&Token::Comma, ",")?;
+                let b = self.value(of_b)?;
+                self.need(&Token::Comma, ",")?;
+                let c = self.value(of_c)?;
+                self.need(&Token::Comma, ",")?;
+                let dest = self.writable()?;
+                let mut d = None;
+                if op == FnOp::Mux && self.take(&Token::Comma) {
+                    self.key(name, "else")?;
+                    d = Some(self.value(data_type)?);
+                }
+                LadderElement::Function {
                     id: self.id(),
                     op,
                     a,
                     b,
+                    c,
+                    d,
                     dest,
                     data_type,
                 }
@@ -293,6 +341,15 @@ impl Reader<'_> {
         };
         self.need(&Token::Close, ")")?;
         Ok(element)
+    }
+
+    /// `reset=` and the like, where only one name can stand.
+    fn key(&mut self, block: &str, name: &str) -> Parsed<()> {
+        match self.peek() {
+            Some(Token::Word(word)) if word.eq_ignore_ascii_case(name) => self.next += 1,
+            _ => return self.fail(format!("{block} takes {name}= here")),
+        }
+        self.need(&Token::Assign, "=")
     }
 
     /// A timer or a counter: number, preset and the named addresses.
@@ -486,6 +543,16 @@ impl Reader<'_> {
 }
 
 /// `ADD.REAL` is ADD with the type REAL.
+fn math(name: &str) -> Option<MathOp> {
+    let found = MathOp::ALL.iter().find(|(known, _)| *known == name);
+    found.map(|(_, op)| *op)
+}
+
+fn function(name: &str) -> Option<FnOp> {
+    let found = FnOp::ALL.iter().find(|(known, _)| *known == name);
+    found.map(|(_, op)| *op)
+}
+
 fn split_types(name: &str) -> (&str, Vec<&str>) {
     let mut parts = name.split('.');
     (parts.next().unwrap_or_default(), parts.collect())

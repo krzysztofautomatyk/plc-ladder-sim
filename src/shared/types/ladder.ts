@@ -12,7 +12,9 @@ export type MemArea =
 /** The PLC a project is written for. It decides the notation of the addresses. */
 export type Controller = "plc_sim" | "siemens";
 export type CmpOp = "eq" | "ne" | "gt" | "ge" | "lt" | "le";
-export type MathOp = "add" | "sub" | "mul" | "div";
+export type MathOp = "add" | "sub" | "mul" | "div" | "mod" | "min" | "max" | "and" | "or" | "xor" | "shl" | "shr" | "rol" | "ror";
+/** Boxes with three inputs, and MUX with a fourth. */
+export type FnOp = "limit" | "sel" | "mux" | "norm_x" | "scale_x";
 /** Number type of a box; a box without one works on plain words. */
 export type NumType = "word" | "int" | "d_int" | "real";
 export type DataType = "bool" | "word" | "int" | "d_int" | "u_int" | "real";
@@ -106,6 +108,25 @@ export type LadderElement =
   | { type: "move"; id: string; data_type?: NumType; source: Address; dest: Address }
   | { type: "convert"; id: string; from: NumType; to: NumType; source: Address; dest: Address }
   | { type: "compare"; id: string; op: CmpOp; data_type?: NumType; a: Address; b: Address }
+  /** P_TRIG and N_TRIG: one scan when the power before it comes or goes. */
+  | { type: "edge"; id: string; op: "p" | "n" }
+  /** The power is one input, `other_address` the other one, which wins. */
+  | { type: "bistable"; id: string; op: "sr" | "rs"; address: Address; other_address: Address }
+  | {
+      /**
+       * LIMIT: a = MN, b = IN, c = MX. SEL: a = G, a bit, b = IN0, c = IN1. MUX: a = K, b = IN0, c = IN1, d = ELSE.
+       * NORM_X and SCALE_X: a = MIN, b = VALUE, c = MAX.
+       */
+      type: "function";
+      id: string;
+      op: FnOp;
+      data_type?: NumType;
+      a: Address;
+      b: Address;
+      c: Address;
+      d?: Address | null;
+      dest: Address;
+    }
   | { type: "wire"; id: string };
 
 /** A parallel OR group placed inline within a rung's series (branches of contacts). */
@@ -154,5 +175,8 @@ export type PaletteKind =
   | "move"
   | "convert"
   | "compare"
+  | "edge"
+  | "bistable"
+  | "function"
   | "wire"
   | "or_branch";

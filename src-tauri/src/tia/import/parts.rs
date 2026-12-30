@@ -254,7 +254,30 @@ fn touched(list: &[LadderElement]) -> (Words, Words) {
                 reads.extend(inputs.into_iter().flatten().map(|a| (a.area, a.index)));
                 continue;
             }
-            E::Wire { .. } => continue,
+            // These do not come from TIA Portal yet.
+            E::Bistable {
+                address,
+                other_address,
+                ..
+            } => (vec![other_address], vec![address]),
+            E::Function {
+                op,
+                a,
+                b,
+                c,
+                d,
+                dest,
+                data_type,
+                ..
+            } => {
+                let [of_a, of_b, of_c, of_dest] = op.types(*data_type);
+                let inputs = [(a, of_a), (b, of_b), (c, of_c)].into_iter();
+                let inputs = inputs.chain(d.iter().map(|d| (d, *data_type)));
+                reads.extend(inputs.flat_map(|(a, t)| registers(a, t)));
+                writes.extend(registers(dest, of_dest));
+                continue;
+            }
+            E::Wire { .. } | E::Edge { .. } => continue,
             E::ParallelGroup { branches, .. } => {
                 for branch in branches {
                     let (r, w) = touched(branch);

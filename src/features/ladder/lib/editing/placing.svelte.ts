@@ -210,7 +210,7 @@ export class Placing extends Selection {
   }
 
   protected editFirstField(el: LadderElement) {
-    const field = fieldsOf(el.type)[0];
+    const field = fieldsOf(el)[0];
     this.inline = field ? { elementId: el.id, field: field.key } : null;
   }
 

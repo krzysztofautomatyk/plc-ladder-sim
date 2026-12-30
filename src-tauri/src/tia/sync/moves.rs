@@ -108,7 +108,20 @@ impl Moves {
                 self.address(a);
                 self.address(b);
             }
-            E::Wire { .. } => {}
+            E::Bistable {
+                address,
+                other_address,
+                ..
+            } => [address, other_address]
+                .into_iter()
+                .for_each(|a| self.address(a)),
+            E::Function {
+                a, b, c, d, dest, ..
+            } => [a, b, c, dest]
+                .into_iter()
+                .chain(d)
+                .for_each(|a| self.address(a)),
+            E::Wire { .. } | E::Edge { .. } => {}
             E::ParallelGroup { branches, .. } => {
                 branches.iter_mut().flatten().for_each(|e| self.element(e));
             }

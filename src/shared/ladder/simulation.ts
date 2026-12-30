@@ -18,7 +18,8 @@ import {
   timerDoneAddress,
   timerValueAddress,
 } from "./address/addressFormat";
-import { isDouble, secondWord } from "./numberTypes";
+import { fieldsOf } from "./elementFields";
+import { isDouble, secondWord, typeOfField } from "./numberTypes";
 
 export interface SimulationField {
   key: string;
@@ -163,6 +164,18 @@ export function simulationFields(el: LadderElement): SimulationField[] {
         ...bitField("done", "QU →", el.done_address),
         ...bitField("zero", "QD →", el.zero_address),
       ];
+    case "bistable":
+      return [
+        ...bitField("address", "Q", el.address),
+        ...bitField("other_address", el.op === "sr" ? "R1" : "S1", el.other_address),
+      ];
+    case "function":
+      return fieldsOf(el).flatMap(({ key, label, kind }) => {
+        const address = (el as unknown as Record<string, Address | null | undefined>)[key];
+        if (!address) return [];
+        return kind === "bit" ? bitField(key, label, address) : numberFields(key, label, address, typeOfField(el, key));
+      });
+    case "edge":
     case "wire":
       return [];
   }

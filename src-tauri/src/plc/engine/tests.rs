@@ -3,6 +3,7 @@
 mod block_state;
 mod block_steps;
 mod bounds;
+mod boxes;
 mod faults;
 mod fuzz;
 mod malformed;
@@ -16,8 +17,8 @@ mod typed;
 
 use super::*;
 use crate::plc::compiler::{
-    compile, demo_program, export_bytecode, import_bytecode, Address, LadderElement, LadderProgram,
-    Rung,
+    compile, demo_program, export_bytecode, import_bytecode, Address, BistableOp, EdgeOp,
+    LadderElement, LadderProgram, Rung,
 };
 use crate::plc::memory::{
     COIL_COUNT, COUNTER_INSTANCE_COUNT, DISCRETE_INPUT_COUNT, HOLDING_REGISTER_COUNT,

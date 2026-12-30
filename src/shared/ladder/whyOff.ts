@@ -236,6 +236,19 @@ export function whyOff(id: string, ctx: WhyContext): WhyAnswer | null {
         [e.address],
       );
     }
+    if (e.type === "edge") {
+      return reason(e, e.op === "p" ? t("Przewodzi przez jeden skan, gdy zasilanie przed nim się pojawi.") : t("Przewodzi przez jeden skan, gdy zasilanie przed nim zaniknie."), [], true);
+    }
+    if (e.type === "bistable") {
+      if (!scanned && readMemoryBit(memory, e.address)) return null;
+      const other = readMemoryBit(memory, e.other_address);
+      const text = e.op === "sr"
+        ? other
+          ? t("{0} = 0: wejście R1 ({1}) = 1 kasuje i wygrywa.", formatAddress(e.address), named(e.other_address))
+          : t("{0} = 0: ustawi go zasilanie przed SR.", formatAddress(e.address))
+        : t("{0} = 0: ustawi go wejście S1 ({1}).", formatAddress(e.address), named(e.other_address));
+      return reason(e, text, [e.address, e.other_address]);
+    }
     if (e.type !== "contact_no" && e.type !== "contact_nc") return null;
     const known = shown(memory, e.address);
     const need = e.type === "contact_no";

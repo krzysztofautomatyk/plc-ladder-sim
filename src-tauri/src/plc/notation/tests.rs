@@ -34,6 +34,10 @@ fn text_comes_back_as_it_was() {
         "I0 & CTUD(C2, 5, down=I1, reset=I2, load=I3, done=M1, zero=M2) -> Q0",
         "GT.INT(R1, -5) & LE.REAL(R2, 3.25) -> ADD.REAL(R2, 100, R4), Q0",
         "TRUE -> MOVE.DINT(-100000, R0), CONV.INT.REAL(IW4, R10), DIV.INT(R1, 2, R3)",
+        "I0 & P_TRIG() & SR(M1, reset=I1) & RS(Q3, set=M2) & N_TRIG() -> Q0",
+        "TRUE -> MIN.REAL(R0, 1.5, R2), SHL(R0, 3, R1), MOD.DINT(R4, 7, R6)",
+        "TRUE -> LIMIT.INT(-10, IW4, 10, R0), SEL(I0, R1, 5, R2), MUX.DINT(R9, 1, 2, R4, else=-3)",
+        "TRUE -> NORM_X.INT(0, IW4, 27648, R10), SCALE_X.INT(0, R10, 100, R12)",
         "I0 & TOF(T1, 1ms, done=R7.15) -> SUB(R1, R2, R3), DIV(R1, R2, R4)",
     ] {
         assert_eq!(format_rung(&rung(text), &|_| None), text);

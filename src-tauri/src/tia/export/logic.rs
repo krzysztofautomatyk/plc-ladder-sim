@@ -239,6 +239,13 @@ impl Exporter<'_> {
         net.output(part, pin, access);
     }
 
+    /// The form of this box in the files of TIA Portal has not been tried yet.
+    fn cannot_go(&mut self, name: &str) {
+        self.error(format!(
+            "{name} does not go to TIA Portal yet; make this network there"
+        ));
+    }
+
     fn element(&mut self, net: &mut Net, e: &LadderElement, power: Source) -> Source {
         use LadderElement as E;
         match e {
@@ -357,6 +364,14 @@ impl Exporter<'_> {
                 self.value(net, b, data_type, part, "in2");
                 return Source::Pin(part, "out");
             }
+            E::Edge { op, .. } => self.cannot_go(op.name()),
+            E::Bistable { op, .. } => self.cannot_go(op.name()),
+            E::Function { op, .. } => self.cannot_go(op.name()),
+            E::Math { op, .. }
+                if !matches!(op, MathOp::Add | MathOp::Sub | MathOp::Mul | MathOp::Div) =>
+            {
+                self.cannot_go(op.name());
+            }
             E::Math {
                 op,
                 a,
@@ -373,7 +388,7 @@ impl Exporter<'_> {
                     MathOp::Add => ("Add", card),
                     MathOp::Sub => ("Sub", ""),
                     MathOp::Mul => ("Mul", card),
-                    MathOp::Div => ("Div", ""),
+                    _ => ("Div", ""),
                 };
                 let inner = format!("{card}{}", source_type(data_type));
                 let part = net.part(name, " DisabledENO=\"true\"", &inner);

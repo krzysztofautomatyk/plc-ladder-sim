@@ -18,10 +18,11 @@
   const named: { title: string; kinds: readonly ElementType[] }[] = $derived([
     { title: t("Timery"), kinds: TIMER_TYPES },
     { title: t("Liczniki"), kinds: COUNTER_TYPES },
-    { title: t("Obliczenia"), kinds: ["math", "move", "convert", "compare"] },
+    { title: t("Obliczenia"), kinds: ["math", "move", "convert", "compare", "function"] },
+    { title: t("Pamięć i zbocza"), kinds: ["bistable", "edge"] },
   ]);
 
-  const TEXTS: Partial<Record<ElementType, string>> = { math: "MATH", move: "MOVE", convert: "CONV", compare: "CMP" };
+  const TEXTS: Partial<Record<ElementType, string>> = { math: "MATH", move: "MOVE", convert: "CONV", compare: "CMP", function: "LIMIT", bistable: "SR", edge: "P_TRIG" };
 
   const ink = "var(--text)";
   const hint = (kind: ElementType) => {

@@ -383,6 +383,13 @@ fn what_the_transfer_cannot_carry_stops_it() {
             "cannot have 32 bits yet",
         ),
         ("TRUE -> MOVE(%MW60, %MW22)", "used here as a word"),
+        (
+            "TRUE -> SHL(%MW20, 1, %MW22)",
+            "SHL does not go to TIA Portal yet",
+        ),
+        ("%I0.0 & P_TRIG() -> %Q2.0", "P_TRIG does not go"),
+        ("%I0.0 & SR(%M1.0, reset=%I0.1) -> %Q2.0", "SR does not go"),
+        ("TRUE -> LIMIT.INT(0, %MW20, 5, %MW22)", "LIMIT does not go"),
     ] {
         let mut project = everything();
         project

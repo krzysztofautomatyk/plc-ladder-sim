@@ -3,7 +3,7 @@
  * diagram and in the properties dialog, so both accept and refuse the same.
  */
 import { perLanguage, t } from "../i18n/index.svelte";
-import type { Address, LadderElement, MemArea, MemoryConfig, NumType, PlcSymbol } from "../types";
+import type { Address, FnOp, LadderElement, MemArea, MemoryConfig, NumType, PlcSymbol } from "../types";
 import { newId } from "./elements/_shared/id";
 import { formatAddress, isSiemens, parseVarString } from "./address/addressFormat";
 import { bankOf } from "./address/banks";
@@ -64,6 +64,9 @@ export const TYPE_NAMES = perLanguage((): Record<ElementType, string> => ({
   move: t("Przepisanie wartości (MOVE)"),
   convert: t("Zamiana typu liczby (CONV)"),
   compare: t("Porównanie"),
+  edge: t("Zbocze zasilania (P_TRIG, N_TRIG)"),
+  bistable: t("Przerzutnik (SR, RS)"),
+  function: t("Ograniczenie, wybór i skalowanie"),
   wire: t("Przewód"),
 }));
 
@@ -151,11 +154,39 @@ const FIELDS = perLanguage((): Record<ElementType, FieldDef[]> => ({
     { key: "a", label: t("Wartość IN1"), kind: "word" },
     { key: "b", label: t("Wartość IN2"), kind: "word" },
   ],
+  edge: [],
+  bistable: [],
+  function: [],
   wire: [],
 }));
 
-export function fieldsOf(type: ElementType): FieldDef[] {
-  return FIELDS()[type];
+/** The inputs of a box change their names with what it does. */
+const FUNCTIONS = perLanguage((): Record<FnOp, FieldDef[]> => {
+  const out: FieldDef = { key: "dest", label: t("Wynik OUT"), kind: "word" };
+  const word = (key: string, label: string): FieldDef => ({ key, label, kind: "word" });
+  const range = [word("a", t("Dół zakresu MIN")), word("b", t("Wartość VALUE")), word("c", t("Góra zakresu MAX")), out];
+  return {
+    limit: [word("a", t("Najmniej MN")), word("b", t("Wejście IN")), word("c", t("Najwięcej MX")), out],
+    sel: [{ key: "a", label: t("Wybór G"), kind: "bit", hint: t("0 wybiera IN0, 1 wybiera IN1.") }, word("b", t("Wejście IN0")), word("c", t("Wejście IN1")), out],
+    mux: [
+      { ...word("a", t("Numer K")), hint: t("0 wybiera IN0, 1 wybiera IN1, inny numer ELSE.") },
+      word("b", t("Wejście IN0")),
+      word("c", t("Wejście IN1")),
+      { ...word("d", t("Wejście ELSE")), optional: true },
+      out,
+    ],
+    norm_x: range,
+    scale_x: range,
+  };
+});
+
+export function fieldsOf(el: LadderElement): FieldDef[] {
+  if (el.type === "function") return FUNCTIONS()[el.op];
+  if (el.type === "bistable") {
+    const other = el.op === "sr" ? t("Kasowanie R1") : t("Ustawianie S1");
+    return [{ key: "address", label: t("Bit Q"), kind: "bit" }, { key: "other_address", label: other, kind: "bit", hint: t("To wejście wygrywa, gdy oba są aktywne.") }];
+  }
+  return FIELDS()[el.type];
 }
 
 const valueOf = (el: LadderElement, key: string): unknown =>
@@ -163,7 +194,7 @@ const valueOf = (el: LadderElement, key: string): unknown =>
 
 /** The value as a person would type it. */
 export function fieldText(el: LadderElement, key: string): string {
-  const def = FIELDS()[el.type].find((f) => f.key === key);
+  const def = fieldsOf(el).find((f) => f.key === key);
   const value = valueOf(el, key);
   if (!def || value == null) return "";
   if (def.kind === "word") return operandText(value as Address, typeOfField(el, key));
@@ -327,7 +358,7 @@ export function readValue(
 }
 
 /** Fields where a box reads a number, so a constant can stand there; nothing can be written to one. */
-export const takesConstant = (key: string) => ["a", "b", "source"].includes(key);
+export const takesConstant = (key: string) => ["a", "b", "c", "d", "source"].includes(key);
 
 function wordFor(key: string, type: NumType, text: string): Address | null {
   return (isDouble(type) ? parseDouble(text) : null) ?? (takesConstant(key) ? parseNumber(type, text) : null);
@@ -392,7 +423,7 @@ function parseField(el: LadderElement | null, def: FieldDef, raw: string, ctx: F
 
 /** Write one typed value into a copy of the element. */
 export function writeField(el: LadderElement, key: string, raw: string, ctx: FieldContext): FieldResult {
-  const def = FIELDS()[el.type].find((f) => f.key === key);
+  const def = fieldsOf(el).find((f) => f.key === key);
   if (!def) return { ok: false, error: t("Ten element nie ma takiej wartości.") };
   const parsed = parseField(el, def, raw, ctx);
   if ("error" in parsed) return { ok: false, error: parsed.error };
@@ -415,7 +446,7 @@ export function writeFields(
   const errors: Record<string, string> = {};
   const tags: NewTag[] = [];
   let element = el;
-  for (const def of FIELDS()[el.type]) {
+  for (const def of fieldsOf(el)) {
     // A tag named in one field is known in the next one.
     const symbols = [...ctx.symbols, ...tags.map(tagSymbol)];
     const result = writeField(element, def.key, texts[def.key] ?? "", { ...ctx, symbols });
