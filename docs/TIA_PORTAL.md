@@ -2,7 +2,7 @@
 
 Projekt może być napisany dla **PLC Sim** albo dla **Siemens S7-1200 / S7-1500**. Wybiera się to
 przy tworzeniu projektu. Projekt Siemens używa adresów, tagów i bloków jak w TIA Portal, a jego
-program można przenieść do TIA Portal i pobrać z powrotem.
+program można przenieść do TIA Portal i pobrać z powrotem. Po angielsku: [en/TIA_PORTAL.md](en/TIA_PORTAL.md).
 
 > Transfer zmienia tylko projekt inżynierski. Aplikacja łączy się ze sterownikiem tylko w „Porównaj ze sterownikiem”, wyłącznie do odczytu,
 > i niczego do niego nie wgrywa. Kompilacja bez błędów nie zastępuje odbioru programu na obiekcie.
@@ -151,8 +151,8 @@ Podczas importu widać postęp, przybliżony czas do końca etapu i **Przerwij**
 nowej dacie zmiany i wypisuje, co jest nowe, zmienione i usunięte. Panele nie mają takiej daty, więc odświeża się je w całości,
 na życzenie.
 
-- To podgląd: symulator tych bloków nie wykonuje i nie odsyła ich do TIA Portal. Program do symulacji stoi w
-  drzewie osobno.
+- Import jest kopią. Wykonuje go [symulator S7](S7_SIMULATOR.md), a zmiany wracają tylko przez [wysłanie](#zmienione-bloki-z-powrotem).
+  Program zwykłego PLC stoi w drzewie osobno.
 - TIA Portal nie wydaje bloków nieskompilowanych ani chronionych. Są w drzewie z kłódką i powodem. Program Safety z
   hasłem kompiluje się tylko w TIA Portal.
 - Schemat jest rozmieszczany na nowo, bo TIA Portal nie zapisuje położenia elementów. Połączenia, operandy i

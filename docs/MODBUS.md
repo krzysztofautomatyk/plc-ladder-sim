@@ -164,7 +164,7 @@ the same PLC index in the matching process-image area.
 The app installs the **Water Tank** map at start, which turns identity fallback
 off. With that map only its six R/W registers are writable, and the timer and
 counter banks below are not reachable over Modbus. See
-[WATER_TANK_MODBUS_MAP.md](WATER_TANK_MODBUS_MAP.md).
+[WATER_TANK_MODBUS_MAP.md](en/WATER_TANK_MODBUS_MAP.md).
 
 ## Writes in the audit log
 

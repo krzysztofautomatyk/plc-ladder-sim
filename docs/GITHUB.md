@@ -1,6 +1,7 @@
-# Projekty na GitHubie / Projects on GitHub
+# Projekty na GitHubie
 
 Widok **GitHub** (drzewo projektu, menu File albo `Ctrl+Shift+H`, na Macu `⇧⌘H`). Git nie musi być zainstalowany.
+Po angielsku: [en/GITHUB.md](en/GITHUB.md).
 
 ## Jak używać
 
@@ -25,44 +26,43 @@ Aplikacja wysyła i pobiera tylko domyślną gałąź repozytorium. Inne gałęz
 i issues są na stronie GitHuba. Wizualnie porównują się programy i tagi; tabele Watch, mapa Modbus, pamięć i import z TIA
 Portal są tylko wymienione.
 
-## Sign-in through the browser
+## Logowanie przez przeglądarkę
 
-GitHub needs a registered application for it, and the owner of the application has to register it once:
-<https://github.com/settings/developers> → *New OAuth App*, any homepage and callback address, then tick *Enable Device
-Flow*. Build with the Client ID (it is public, not a secret):
+GitHub wymaga do tego zarejestrowanej aplikacji. Właściciel programu rejestruje ją raz:
+<https://github.com/settings/developers> → *New OAuth App*, dowolna strona domowa i adres zwrotny, potem zaznacza *Enable Device
+Flow*. Program buduje się z Client ID (jest jawny, to nie sekret):
 
 ```bash
 PLC_GITHUB_CLIENT_ID=<client id> npm run tauri:build
 ```
 
-Without it the button is not shown; the other two ways work.
+Bez niego nie ma tego przycisku; dwa pozostałe sposoby działają.
 
-## How it works
+## Jak to działa
 
-The repository has one file, `project.plcproj`, which the application can also open from the disk. Its keys are sorted,
-and it leaves out what is not the program: time of saving, layout of the window, the chosen Watch table. Other files of the
-repository, such as a README, are never touched.
+Repozytorium ma jeden plik, `project.plcproj`, który aplikacja otwiera także z dysku. Klucze są w nim posortowane i nie ma w nim tego,
+co nie jest programem: czasu zapisu, układu okna i wybranej tabeli Watch. Innych plików repozytorium, na przykład README, program nie
+rusza.
 
-| Module of `src-tauri/src/github/` | |
+| Moduł w `src-tauri/src/github/` | |
 | --- | --- |
-| `project.rs` | text of the file, differences, joining two versions |
-| `repo.rs` | the bare Git repository of a project in the data folder, under `github/`; there are no working files |
-| `api.rs` | questions to `api.github.com` |
-| `account.rs`, `sign_in.rs` | the token and the ways to get one |
-| `compare.rs` | the branches, and two states of the project side by side |
-| `problem.rs` | errors as single words; `src/features/github/words.ts` turns them into sentences |
-| `commands.rs` | what the window asks for; changes go into the audit trail |
+| `project.rs` | tekst pliku, różnice, łączenie dwóch wersji |
+| `repo.rs` | gołe repozytorium Git projektu w folderze danych, w `github/`; plików roboczych nie ma |
+| `api.rs` | pytania do `api.github.com` |
+| `account.rs`, `sign_in.rs` | token i sposoby, żeby go dostać |
+| `compare.rs` | gałęzie i dwa stany projektu obok siebie |
+| `problem.rs` | błędy jako pojedyncze słowa; w zdania zamienia je `src/features/github/words.ts` |
+| `commands.rs` | o co pyta okno; zmiany trafiają do dziennika audytu |
 
-The drawing of a comparison is in `src/features/github/compare/`: `projects.ts` pairs programs, networks and tags,
-`elements.ts` the elements of one network (by id, then by content, then by a shared value, so an import with new ids is
-still compared), and `NetworkRow.svelte` draws both sides with `LadderNetwork` and its `marks`.
+Rysunek porównania jest w `src/features/github/compare/`: `projects.ts` łączy w pary programy, sieci i tagi, `elements.ts` elementy
+jednej sieci (po id, potem po treści, potem po wspólnej wartości, więc import z nowymi id też się porównuje), a `NetworkRow.svelte`
+rysuje obie strony przez `LadderNetwork` i jego `marks`.
 
-Rules that must stay:
+Zasady, które muszą zostać:
 
-- **Nothing gets lost.** Sending never uses force. Changes that are in no version become one before anything is fetched.
-- **The window first, the history second.** A fetched or joined project becomes the last version here (`github_accept`,
-  `github_arrived`) only after the window has taken it over. The other way round, a refused question would leave the
-  history ahead of the program, and the next version would silently undo the work of somebody else.
-- **The token goes only to GitHub.** `Access::covers` checks the address each time, because the settings of Git on the
-  computer can redirect it.
-- Tests use a folder in place of GitHub and never touch the keychain.
+- **Nic nie ginie.** Wysyłanie nigdy nie używa siły (*force*). Zmiany, których nie ma w żadnej wersji, stają się wersją, zanim cokolwiek zostanie pobrane.
+- **Najpierw okno, potem historia.** Pobrany albo połączony projekt staje się tu ostatnią wersją (`github_accept`, `github_arrived`)
+  dopiero wtedy, gdy okno go przejęło. W odwrotnej kolejności odmowa na pytanie zostawiłaby historię przed programem, a następna wersja po
+  cichu cofnęłaby cudzą pracę.
+- **Token idzie tylko do GitHuba.** `Access::covers` sprawdza adres za każdym razem, bo ustawienia Gita na komputerze mogą go przekierować.
+- Testy używają folderu zamiast GitHuba i nigdy nie dotykają pęku kluczy.

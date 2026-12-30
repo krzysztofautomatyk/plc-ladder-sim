@@ -2,7 +2,7 @@
 
 Symulator służy do nauki i do prób logiki. **Żadnego wyniku z tej strony nie porównano z PLCSIM ani ze sterownikiem S7.**
 Zachowanie wzięto z normy IEC 61131-3 i z pomocy STEP 7, a testy pilnują, żeby się nie zmieniło. Program na maszynę
-sprawdza się w PLCSIM albo na sterowniku.
+sprawdza się w PLCSIM albo na sterowniku. Po angielsku: [en/COMPATIBILITY.md](en/COMPATIBILITY.md).
 
 Znaczenie kolumny „Podstawa”:
 

@@ -2,6 +2,7 @@
 
 Wykonuje w aplikacji program zaimportowany z TIA Portal: bez TIA Portal, bez PLCSIM i bez sterownika. Służy do nauki
 i prób. Nie zastępuje testu na sterowniku ani odbioru programu Safety.
+Po angielsku: [en/S7_SIMULATOR.md](en/S7_SIMULATOR.md).
 
 ## Jak używać
 
@@ -54,8 +55,9 @@ Co z tego sprawdzono i czym, mówi [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Instalacja
 
-Strona **Instalacja** łączy wyjścia programu z jego wejściami, więc linia odpowiada tak, jakby stała obok. Opis jest plikiem
-JSON (**Wczytaj opis…**), zapisuje się z projektem i ma te części:
+Strona **Instalacja** łączy wyjścia programu z jego wejściami, więc linia odpowiada tak, jakby stała obok. **Edytuj opis**
+pokazuje tabele napędów, torów, wózków, powiązań, impulsów i wartości początkowych; karta **JSON** ma cały opis jako tekst. Można go też
+wczytać z pliku (**Wczytaj opis…**). Zapisuje się z projektem i ma te części:
 
 | Część | Co robi |
 | --- | --- |
@@ -171,6 +173,8 @@ Kliknięty blok otwiera się od razu do zmian, a w trakcie symulacji pokazuje wa
   można upuścić. Elementy przenosi się między networkami, z Ctrl kopiuje. Timer, licznik i FB dostają instancję same.
   Network zmienia język między LAD i FBD.
 - **STL i SCL:** podpowiedzi, wywołanie bloku z parametrami, błędy w trakcie pisania, znajdź i zamień (Ctrl+F).
+- **SCL dodatkowo:** ostrzeżenie, gdy wartość nie pasuje do typu zmiennej albo parametru; `REGION`, `IF`, `CASE` i pętle zwija strzałka
+  obok wiersza albo Ctrl+Shift+[ i ]; w czasie symulacji zmienna pod myszą albo kursorem pokazuje swoją wartość.
 - **GRAPH:** schemat z gałęziami alternatywnymi i równoległymi, skokami i końcem; obok kroku tabela akcji, Interlock
   i Supervision. Krok przenosi się myszą.
 - **Interfejs, DB i typ danych:** tabela z typami, wartościami początkowymi i kolejnością zmienianą myszą.

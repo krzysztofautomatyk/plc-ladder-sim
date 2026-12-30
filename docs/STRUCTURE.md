@@ -15,7 +15,7 @@ maps below, and no path in the documentation that does not exist. It is also one
 | `src-tauri/tia-bridge/` | the C# worker that talks to TIA Portal ([README](../src-tauri/tia-bridge/README.md)) |
 | `programs/` | ladder programs and maps that both sides read |
 | `scripts/` | checks, end-to-end test, licences, colours and icons of IBM Carbon, release |
-| `docs/` | documentation; `docs/release-notes/` has one file for each version, `docs/WINDOWS_HANDOFF.md` the work left for a Windows computer |
+| `docs/` | documentation; `docs/en/` has the English pages of documents that are Polish in `docs/` (`scripts/docs.test.ts` keeps both alike); `docs/release-notes/` has one file for each version, `docs/WINDOWS_HANDOFF.md` the work left for a Windows computer |
 | `.github/` | instructions for Copilot; no checks run on GitHub |
 | `.planning/` | plans and state of the GSD workflow |
 

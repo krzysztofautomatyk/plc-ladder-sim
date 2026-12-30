@@ -1,7 +1,7 @@
 # Wsparcie
 
 To oprogramowanie na licencji MIT. **Domyślnie jest bez gwarancji i bez umówionego czasu odpowiedzi.** Płatne wsparcie wymaga
-osobnej umowy; tej strony nie można tak czytać.
+osobnej umowy; tej strony nie można tak czytać. Po angielsku: [en/SUPPORT.md](en/SUPPORT.md).
 
 ## Jak zgłosić problem
 

@@ -1,0 +1,69 @@
+# Projects on GitHub
+
+View **GitHub** (tree of the project, menu File or `Ctrl+Shift+H`, on a Mac `⇧⌘H`). Git does not have to be installed.
+Polish: [GITHUB.md](../GITHUB.md).
+
+## How to use it
+
+1. **Sign in.** Either with the account of the GitHub CLI (`gh`), if the computer has it, or with a token with the scope `repo`.
+   The token stays in the keychain of the system (Keychain, Credential Manager, Secret Service).
+2. **Send the project.** Give it a name and choose whether the repository is private (it is by default). Repository of a company:
+   create an empty one on GitHub and click "Send here" beside it.
+3. **Save versions.** The view shows what has changed: programs with their networks before and after, tags, Watch tables, the
+   Modbus map. "Save the version and send" does both, "Only save the version" works without the internet.
+4. **Fetch changes** from another computer or another person. Different parts are joined by themselves. When both sides have changed
+   the same program, tag or table, you choose which version stays.
+5. **Go back to older versions** from the history. Going back is an ordinary change that you save as a new version.
+6. **Open the project on another computer** from the list of repositories.
+7. **Compare** branches, versions or the project that is open in the application ("Compare versions"). The ladder of both sides
+   stands side by side: red and `−` is removed, green and `+` added, yellow and `~` changed, `↔` moved. Below a network it says the
+   same in words, for example "Time PT: 2 s → 5 s". Networks without changes are folded. The button "Show the changes in the
+   ladder" leads there from the history and from the changes.
+
+Nothing is sent by itself. Saving the project (`Ctrl+S`, Auto Save) makes no version.
+
+The application sends and fetches only the default branch of the repository. Other branches can be compared, not changed. Pull requests
+and issues are on the page of GitHub. Programs and tags are compared as drawings; Watch tables, the Modbus map, the memory and the
+import from TIA Portal are only listed.
+
+## Sign-in through the browser
+
+GitHub needs a registered application for it, and the owner of the application has to register it once:
+<https://github.com/settings/developers> → *New OAuth App*, any homepage and callback address, then tick *Enable Device
+Flow*. Build with the Client ID (it is public, not a secret):
+
+```bash
+PLC_GITHUB_CLIENT_ID=<client id> npm run tauri:build
+```
+
+Without it the button is not shown; the other two ways work.
+
+## How it works
+
+The repository has one file, `project.plcproj`, which the application can also open from the disk. Its keys are sorted,
+and it leaves out what is not the program: time of saving, layout of the window, the chosen Watch table. Other files of the
+repository, such as a README, are never touched.
+
+| Module of `src-tauri/src/github/` | |
+| --- | --- |
+| `project.rs` | text of the file, differences, joining two versions |
+| `repo.rs` | the bare Git repository of a project in the data folder, under `github/`; there are no working files |
+| `api.rs` | questions to `api.github.com` |
+| `account.rs`, `sign_in.rs` | the token and the ways to get one |
+| `compare.rs` | the branches, and two states of the project side by side |
+| `problem.rs` | errors as single words; `src/features/github/words.ts` turns them into sentences |
+| `commands.rs` | what the window asks for; changes go into the audit trail |
+
+The drawing of a comparison is in `src/features/github/compare/`: `projects.ts` pairs programs, networks and tags,
+`elements.ts` the elements of one network (by id, then by content, then by a shared value, so an import with new ids is
+still compared), and `NetworkRow.svelte` draws both sides with `LadderNetwork` and its `marks`.
+
+Rules that must stay:
+
+- **Nothing gets lost.** Sending never uses force. Changes that are in no version become one before anything is fetched.
+- **The window first, the history second.** A fetched or joined project becomes the last version here (`github_accept`,
+  `github_arrived`) only after the window has taken it over. The other way round, a refused question would leave the
+  history ahead of the program, and the next version would silently undo the work of somebody else.
+- **The token goes only to GitHub.** `Access::covers` checks the address each time, because the settings of Git on the
+  computer can redirect it.
+- Tests use a folder in place of GitHub and never touch the keychain.

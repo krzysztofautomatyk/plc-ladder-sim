@@ -82,7 +82,7 @@ Proposals are kept until the app is closed.
 With the access **Programowanie** the client also reads the project imported from TIA Portal
 that is open in the window: blocks, data types, tags, hardware and panels
 (`s7_list_items`, `s7_read_item`, `s7_find`). `s7_read_values` reads the
-[simulated CPU](S7_SIMULATOR.md), and `s7_test_program` runs the program on a CPU of its own,
+[simulated CPU](en/S7_SIMULATOR.md), and `s7_test_program` runs the program on a CPU of its own,
 in virtual time, from the start values or from a copy of the running simulation. The
 simulation in the window is not touched. For example: *"Dlaczego nie startuje przenośnik?
 Sprawdź na kopii, których warunków brakuje."*
@@ -98,7 +98,7 @@ For a chat without MCP, **File → Eksport dla AI (Markdown)…** writes the sam
 - loads, runs, pauses, stops and restarts the simulated S7 CPU, writes and forces its values
   and operates the simulated machines,
 - runs and stops the ladder simulation, writes and forces its values and clears its memory,
-- prepares the [signals and the visualization](S7_SIMULATOR.md) of the line. It sends changes
+- prepares the [signals and the visualization](en/S7_SIMULATOR.md) of the line. It sends changes
   against the revision that it has read. The window asks before it takes them up, and says
   when you have changed something in the meantime; then they are one step that **Cofnij** takes
   back. For example: *"Przeanalizuj otwarty projekt S7, przygotuj sygnały
@@ -122,7 +122,7 @@ block instead), and start values in an array inside an array.
 
 ## TIA Portal
 
-For a [project written for Siemens](TIA_PORTAL.md) the engineer has five more tools.
+For a [project written for Siemens](en/TIA_PORTAL.md) the engineer has five more tools.
 `tia_status` lists the running TIA Portals and their CPUs, `tia_preview_transfer` shows
 what a transfer would change, `tia_read_program` reads the program of a CPU. They change
 nothing. `tia_request_transfer` puts a request into the **TIA Portal** view, where you see

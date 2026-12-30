@@ -1,7 +1,7 @@
 # Znane ograniczenia
 
-Stan na 2026-12-29. Lista jest po to, żeby nikt nie odkrywał tego na zajęciach albo przy maszynie. Zachowanie poszczególnych instrukcji:
-[COMPATIBILITY.md](COMPATIBILITY.md).
+Stan na 2026-12-30. Lista jest po to, żeby nikt nie odkrywał tego na zajęciach albo przy maszynie. Zachowanie poszczególnych instrukcji:
+[COMPATIBILITY.md](COMPATIBILITY.md). Po angielsku: [en/LIMITATIONS.md](en/LIMITATIONS.md).
 
 ## Do czego aplikacja się nie nadaje
 
@@ -17,7 +17,7 @@ Stan na 2026-12-29. Lista jest po to, żeby nikt nie odkrywał tego na zajęciac
 
 ## Symulator S7
 
-- Nie ma pamięci trwałej (*retain*) ani bitu pierwszego skanu z CPU, OB80, `GET_ERROR`, OB zdarzeń sprzętowych, komunikacji między CPU i diagnostyki sprzętu.
+- Nie ma pamięci trwałej (*retain*) ani bitu pierwszego skanu z CPU, `GET_ERROR`, OB zdarzeń sprzętowych, komunikacji między CPU i diagnostyki sprzętu.
 - OB cykliczne nie przerywają OB1 w środku, tylko wykonują się między cyklami.
 - Zmienne tymczasowe zaczynają od zera; w sterowniku bez przypisania mają wartość przypadkową. Program, który tego nie ustawia, tutaj zadziała, a na maszynie może nie.
 - Adresowanie bezwzględne bloku DB o dostępie zoptymalizowanym tutaj przejdzie, w sterowniku jest błędem.
@@ -38,7 +38,7 @@ Stan na 2026-12-29. Lista jest po to, żeby nikt nie odkrywał tego na zajęciac
 ## Aplikacja
 
 - Jedna kopia na konto użytkownika. Bez wspólnej pracy na żywo w jednym projekcie.
-- Komunikaty z rdzenia i z systemu są po angielsku także w polskim oknie.
+- Część komunikatów z rdzenia i komunikaty systemu są po angielsku także w polskim oknie.
 - Instalatory nie mają certyfikatu Apple ani Microsoft, więc system ostrzega przy pierwszym uruchomieniu.
 - Dziennik audytu nie ma klucza. Kto może zapisać plik, może go też przepisać. To pomoc w odtworzeniu zdarzeń, nie dowód.
 - Czytnik ekranu nazywa elementy drabinki i ich stan. Pełnego sprawdzenia z VoiceOver ani NVDA nie było.

@@ -74,7 +74,7 @@ npm run dev
 | `PLC_MCP_TOKEN` | Bearer token of the dev MCP server, 32+ characters (`dev-mcp` builds only) |
 | `PLC_MCP_PORT` | Port of the dev MCP server (default `5030`) |
 | `PLC_INDUSTRIAL_MCP_CONFIG` | Configuration file of the read-only [industrial MCP server](INDUSTRIAL_MCP.md), instead of the MCP view of the window |
-| `PLC_GITHUB_CLIENT_ID` | At build time: turns on signing in to GitHub [through the browser](GITHUB.md#sign-in-through-the-browser) |
+| `PLC_GITHUB_CLIENT_ID` | At build time: turns on signing in to GitHub [through the browser](en/GITHUB.md#sign-in-through-the-browser) |
 
 ```bash
 RUST_LOG=debug npm run tauri:dev

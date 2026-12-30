@@ -3,7 +3,7 @@
 Polski: [PODRECZNIK.md](PODRECZNIK.md)
 
 The application is for learning and trying out PLC logic on an ordinary computer. It controls no machine and is **not a certified
-controller or safety tool**. What it leaves out or does differently from hardware: [Known limitations](OGRANICZENIA.md) (Polish).
+controller or safety tool**. What it leaves out or does differently from hardware: [Known limitations](en/LIMITATIONS.md).
 
 ## 1. The first five minutes
 
@@ -46,7 +46,7 @@ and switches the outputs off. The status bar says what happened. Correct the pro
 
 - A project is one `.plcproj` file (Ctrl+S).
 - Each saving keeps the version before it beside the file as `.bak`. When a file is damaged, the application reads that copy and tells you.
-- Versions and a comparison of changes: [GitHub](GITHUB.md). Nothing is sent without your click.
+- Versions and a comparison of changes: [GitHub](en/GITHUB.md). Nothing is sent without your click.
 
 ## 5. Modbus TCP
 
@@ -55,8 +55,8 @@ consent. Functions, addresses and errors: [MODBUS.md](MODBUS.md).
 
 ## 6. TIA Portal and the S7 simulator
 
-The transfer needs Windows with TIA Portal and Openness: [TIA_PORTAL.md](TIA_PORTAL.md). Always work on a copy of the project. A project
-that was read runs on every computer: [S7_SIMULATOR.md](S7_SIMULATOR.md). Without TIA Portal begin with the packing line in **Help**.
+The transfer needs Windows with TIA Portal and Openness: [TIA_PORTAL.md](en/TIA_PORTAL.md). Always work on a copy of the project. A project
+that was read runs on every computer: [S7_SIMULATOR.md](en/S7_SIMULATOR.md). Without TIA Portal begin with the packing line in **Help**.
 
 ## 7. When something does not work
 
@@ -70,4 +70,4 @@ that was read runs on every computer: [S7_SIMULATOR.md](S7_SIMULATOR.md). Withou
 | The application crashed | at the next start it says where the description is |
 
 **Help → Save diagnostics…** puts the log and the crashes into one ZIP file, without programs and without your user name. It stays with
-you; whom to send it to: [WSPARCIE.md](WSPARCIE.md).
+you; whom to send it to: [SUPPORT.md](en/SUPPORT.md).

@@ -3,7 +3,8 @@
 **Slave:** `127.0.0.1:5020`  
 **FC03** odczyt holding · **FC06/16** zapis, tylko HR **R/W** (gdy *Allow SCADA writes*)  
 **Aplikacja:** toolbar → **Mapa rejestrów** · drzewo → *Device config → Mapa rejestrów*  
-**Kod:** `src/shared/samples/waterTankModbusMap.ts` · JSON: `programs/water_tank_modbus_map.json`
+**Kod:** `src/shared/samples/waterTankModbusMap.ts` · JSON: `programs/water_tank_modbus_map.json`  
+**Po angielsku:** [en/WATER_TANK_MODBUS_MAP.md](en/WATER_TANK_MODBUS_MAP.md)
 
 Cały obraz stacji dla SCADA jest w **holding 100–121** (bity w HR100–103); reszta bloku, HR122–150, to rezerwa.
 
