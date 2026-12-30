@@ -3,6 +3,7 @@
   import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
+  import ExerciseScene from "./ExerciseScene.svelte";
   import { exercises, said, verdictText } from "./exercises.svelte";
 
   let { onlist }: { onlist: () => void } = $props();
@@ -11,6 +12,8 @@
   const result = $derived(exercises.result);
   const next = $derived(exercises.next);
   let hintOf = $state("");
+  /** Open at first where there is room for it and the program. */
+  let drawn = $state(typeof window === "undefined" || window.innerHeight >= 800);
 </script>
 
 {#if exercise}
@@ -22,6 +25,7 @@
         <Icon name="check" size={16} /> {t("Sprawdź")}
       </Button>
       <Button aria-expanded={hintOf === exercise.id} onclick={() => (hintOf = hintOf === exercise.id ? "" : exercise.id)}>{t("Podpowiedź")}</Button>
+      <Button aria-expanded={drawn} onclick={() => (drawn = !drawn)}>{t("Maszyna")}</Button>
       {#if exercises.solved}
         <Button onclick={() => void exercises.open(exercise)}>{t("Wróć do zadania")}</Button>
       {:else}
@@ -31,6 +35,7 @@
     </div>
     <p>{said(exercise.task)}</p>
     {#if hintOf === exercise.id}<p class="hint">{said(exercise.hint)}</p>{/if}
+    {#if drawn}<ExerciseScene {exercise} />{/if}
     <div role="status">
       {#if result?.error}
         <p class="wrong">{t("Nie da się sprawdzić: {0}", result.error)}</p>
@@ -49,7 +54,7 @@
 <style>
   .exercise {
     flex-shrink: 0;
-    max-height: 40%;
+    max-height: 46%;
     overflow: auto;
     padding: 8px 14px;
     background: var(--bg-card);

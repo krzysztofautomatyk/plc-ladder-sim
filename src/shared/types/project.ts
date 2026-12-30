@@ -27,9 +27,14 @@ export interface WorkspaceFile {
   favorites: string[];
   /** Saved networks (`LadderTemplate`), checked when they are read. */
   templates?: unknown[];
+  /** What was done of the exercises, by their ids. */
+  exercises?: ExerciseProgress;
   lastProjectId: string | null;
   theme?: ThemeMode;
 }
+
+/** How often it was checked, and when it passed for the first time. */
+export type ExerciseProgress = Record<string, { tries: number; done?: string }>;
 
 /** What a project for Siemens says of a tag besides its type. Left out: all as usual. */
 export interface SiemensTag {

@@ -11,6 +11,7 @@ import type {
   AppView,
   AuditStatus,
   Controller,
+  ExerciseProgress,
   ForceRecord,
   LadderElement,
   LogEntry,
@@ -51,6 +52,7 @@ export class PlcState {
   favorites = $state<string[]>([]);
   /** Networks saved for later use; they belong to the workspace, not to a project. */
   templates = $state.raw<LadderTemplate[]>([]);
+  exerciseProgress = $state.raw<ExerciseProgress>({});
   /** Projects of the workspace file that this version cannot read. They are written back as they came. */
   unreadableProjects = $state.raw<unknown[]>([]);
   lastProjectId = $state<string | null>(null);

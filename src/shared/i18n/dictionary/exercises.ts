@@ -2,6 +2,23 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "Maszyna": "Machine",
+  "w trakcie": "in progress",
+  "Osoba": "Person",
+  "Poziom": "Level",
+  "Próby": "Tries",
+  "Zaliczone": "Passed on",
+  "postepy-cwiczenia": "exercise-progress",
+  "Maszyna ćwiczenia": "Machine of the exercise",
+  "Uruchom PLC, aby maszyna ruszyła.": "Start the PLC to make the machine move.",
+  "Podstawy": "Basics",
+  "Czas, liczniki i pamięć": "Time, counters and memory",
+  "Sekwencje i liczby": "Sequences and numbers",
+  "Zapisz postępy": "Save the progress",
+  "Imię albo numer, zostaje tylko w pliku": "Name or number, it stays only in the file",
+  "Próby: {0}": "Tries: {0}",
+  "Tabela dla prowadzącego (CSV): poziom, próby i data zaliczenia": "A table for the teacher (CSV): level, tries and the date it passed",
+  "Zapisz postępy…": "Save the progress…",
   "Ćwiczenia…": "Exercises…",
   "Ćwiczenia": "Exercises",
   "Ćwiczenie": "Exercise",

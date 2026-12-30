@@ -7,12 +7,14 @@
   import { api } from "../../shared/ipc/api";
   import { plc } from "../../shared/stores/plc.svelte";
   import { noteImport, unusable } from "../hmi/sceneFiles";
-  import { count, DRIVE_STATES, parsePlan, problemText } from "./plant";
+  import PlanEditor from "./PlanEditor.svelte";
+  import { count, DRIVE_STATES, parsePlan, problemText, type PlantPlan } from "./plant";
   import { s7 } from "./s7.svelte";
 
   const plan = $derived(s7.plan);
   const picture = $derived(s7.picture);
-  let editing = $state<string | null>(null);
+  /** The plan that is written on; a new one has nothing in it. */
+  let editing = $state.raw<PlantPlan | null>(null);
   let wrong = $state("");
   let search = $state("");
   let moving = $state<number | null>(null);
@@ -84,25 +86,19 @@
     <FileButton accept=".json" onchange={read}><Icon name="folder-open" size={16} /> {t("Wczytaj opis…")}</FileButton>
     {#if plan}
       {#if s7.on && plan.start?.length}<Button kind="primary" disabled={s7.status?.state === "fault"} onclick={() => void s7.launch()}><Icon name="play" size={16} /> {t("Rozruch linii")}</Button>{/if}
-      <Button onclick={() => (editing = JSON.stringify(plan, null, 2))}><Icon name="edit" size={16} /> {t("Edytuj opis")}</Button>
+      <Button onclick={() => (editing = plan)}><Icon name="edit" size={16} /> {t("Edytuj opis")}</Button>
       <Button onclick={save}><Icon name="download" size={16} /> {t("Zapisz do pliku…")}</Button>
       <Button onclick={() => void s7.setPlan(null)}>{t("Usuń")}</Button>
     {:else}
-      <Button onclick={() => (editing = JSON.stringify({ name: "Instalacja", spacing: 1, links: [], drives: [], pulses: [], tracks: [], carriers: [] }, null, 2))}><Icon name="plus" size={16} /> {t("Nowy opis")}</Button>
+      <Button onclick={() => (editing = { name: "Instalacja", spacing: 1, links: [], drives: [], pulses: [], tracks: [], carriers: [] })}><Icon name="plus" size={16} /> {t("Nowy opis")}</Button>
     {/if}
   </div>
 </div>
 
 <p class="none"><b>{t("Model, nie dowód bezpieczeństwa.")}</b> {t("Zachowanie obwodu safety jest tu opisane, a nie sprawdzone na sterowniku.")}</p>
 {#if wrong}<p class="wrong" role="alert">{wrong}</p>{/if}
-{#if editing !== null}
-  <section>
-    <textarea aria-label={t("Opis instalacji")} spellcheck="false" bind:value={editing}></textarea>
-    <p>
-      <Button kind="primary" onclick={() => void take(editing ?? "")}>{t("Zastosuj")}</Button>
-      <Button onclick={() => ((editing = null), (wrong = ""))}>{t("Anuluj")}</Button>
-    </p>
-  </section>
+{#if editing}
+  {#key editing}<PlanEditor plan={editing} onapply={(text) => void take(text)} oncancel={() => ((editing = null), (wrong = ""))} />{/key}
 {:else if !plan}
   <p class="none">{t("Ten projekt nie ma jeszcze opisu instalacji. Bez niego wejścia mają tylko wartości, które wpiszesz.")}</p>
 {:else}
@@ -186,12 +182,6 @@
     gap: 8px 12px;
     align-items: center;
     margin: 4px 16px 12px;
-  }
-  textarea {
-    width: 100%;
-    height: 60vh;
-    font-family: var(--font-mono);
-    font-size: 14px;
   }
   .none {
     margin: 4px 16px;

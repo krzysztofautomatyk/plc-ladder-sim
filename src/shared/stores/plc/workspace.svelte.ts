@@ -2,6 +2,7 @@
 import { messages } from "../messages.svelte";
 import { t } from "../../i18n/index.svelte";
 import { formatAddress, setNotation } from "../../ladder/address/addressFormat";
+import { parseProgress } from "../../project/exerciseProgress";
 import { parseTemplates } from "../../ladder/templates";
 import { api } from "../../ipc/api";
 import {
@@ -261,6 +262,7 @@ export class Workspace extends Loading {
       unreadable,
       favorites,
       templates: parseTemplates(r.templates),
+      exercises: parseProgress(r.exercises),
       lastProjectId: last,
       theme,
     };
@@ -284,6 +286,7 @@ export class Workspace extends Loading {
     this.projects = ws.projects;
     this.favorites = ws.favorites;
     this.templates = parseTemplates(ws.templates);
+    this.exerciseProgress = ws.exercises ?? {};
     this.theme = ws.theme ?? "system";
     if (!target) return this.restoreFailed(lost);
     const errors = await this.restoreProjectFile(target);

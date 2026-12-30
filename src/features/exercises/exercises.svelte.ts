@@ -6,12 +6,14 @@
  */
 import { language, localeTag, t } from "../../shared/i18n/index.svelte";
 import { api } from "../../shared/ipc/api";
+import { downloadText } from "../../shared/lib/downloadText";
 import { parseVarString } from "../../shared/ladder/address/addressFormat";
 import { createMainProgram, createUserProgram, flattenProjectPrograms, MAIN_PROGRAM_ID, programsContent } from "../../shared/project/projectPrograms";
 import { createWatchTable } from "../../shared/project/watchTables";
 import { plc } from "../../shared/stores/plc.svelte";
 import type { ExerciseStep, ExerciseVerdict, PlcProgramUnit, PlcSymbol, ProjectFile, Rung, TiaProject } from "../../shared/types";
 import list from "./exercises.json";
+import { levelOf } from "./scenes";
 
 export interface Bilingual {
   pl: string;
@@ -74,7 +76,8 @@ export function verdictText(exercise: Exercise, verdict: ExerciseVerdict): strin
   return t("{0} Po {1} s {2} = {3}, a powinno być {4}.", said(step.why), after, name ? `${verdict.at} (${name})` : verdict.at, number(verdict.value), right);
 }
 
-function readPassed(): string[] {
+/** Before 1.17 the ticks stood in the storage of the window. */
+function oldPassed(): string[] {
   try {
     const found: unknown = JSON.parse(localStorage.getItem(STORE) ?? "[]");
     return Array.isArray(found) ? found.filter((id): id is string => typeof id === "string") : [];
@@ -83,8 +86,11 @@ function readPassed(): string[] {
   }
 }
 
+const csv = (cells: (string | number)[]) => cells.map((c) => `"${String(c).replaceAll('"', '""')}"`).join(";");
+
 class Exercises {
-  passed = $state.raw<string[]>(readPassed());
+  private readonly old = oldPassed();
+  readonly passed = $derived([...new Set([...this.old, ...Object.entries(plc.exerciseProgress).flatMap(([id, one]) => (one.done ? [id] : []))])]);
   busy = $state(false);
   private answer = $state.raw<{ of: string; programs: string; verdict: ExerciseVerdict | null; error: string } | null>(null);
 
@@ -152,13 +158,25 @@ class Exercises {
     this.busy = false;
     const verdict = res.ok ? (res.data ?? null) : null;
     this.answer = { of, programs, verdict, error: verdict ? "" : (res.error ?? t("Sprawdzanie działa tylko w aplikacji na komputerze.")) };
-    if (!verdict?.passed || this.solved || this.passed.includes(exercise.id)) return;
-    this.passed = [...this.passed, exercise.id];
-    try {
-      localStorage.setItem(STORE, JSON.stringify(this.passed));
-    } catch {
-      // The tick is then gone after a restart.
-    }
+    // A look at the solution is no try.
+    if (!verdict || this.solved) return;
+    const before = plc.exerciseProgress[exercise.id] ?? { tries: 0 };
+    const done = before.done ?? (verdict.passed ? new Date().toISOString() : undefined);
+    // After it has passed the number of tries tells how long it took.
+    const tries = before.done ? before.tries : before.tries + 1;
+    if (done !== before.done || tries !== before.tries) await plc.saveExercises({ ...plc.exerciseProgress, [exercise.id]: { tries, ...(done ? { done } : {}) } });
+  }
+
+  /** A table for the teacher: every exercise with its level, the tries and the date. The user gives the name. */
+  async report(name: string) {
+    const rows = EXERCISES.map((e) => {
+      const one = plc.exerciseProgress[e.id];
+      const done = one?.done ? new Date(one.done).toLocaleString(localeTag()) : "";
+      return csv([name, said(e.title), levelOf(e), this.passed.includes(e.id) ? t("zrobione") : one ? t("w trakcie") : "", one?.tries ?? 0, done]);
+    });
+    const head = csv([t("Osoba"), t("Ćwiczenie"), t("Poziom"), t("Stan"), t("Próby"), t("Zaliczone")]);
+    // The mark at the beginning tells Excel that this is UTF-8.
+    await downloadText(`${t("postepy-cwiczenia")}.csv`, `\ufeff${[head, ...rows].join("\r\n")}\r\n`);
   }
 }
 

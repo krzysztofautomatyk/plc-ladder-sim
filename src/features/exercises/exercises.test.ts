@@ -6,6 +6,8 @@ vi.mock("../../shared/ipc/api", async (original) => {
   return { ...real, api: { ...real.api, gradeExercise: grade, saveWorkspace: vi.fn(async () => ({ ok: true, data: "x" })) } };
 });
 
+import { parseProgress } from "../../shared/project/exerciseProgress";
+import { levelOf, sceneOf, topOf } from "./scenes";
 import { plc } from "../../shared/stores/plc.svelte";
 import { contentOf, exercises, EXERCISES, verdictText } from "./exercises.svelte";
 
@@ -84,5 +86,40 @@ describe("an exercise", () => {
     const scaling = EXERCISES.find((e) => e.id === "scaling")!;
     expect(verdictText(scaling, { ...verdict, step: 1, at: "R10", value: 13824 })).toContain("a powinno być od 49,9 do 50,1");
     expect(verdictText(first!, { ...verdict, fault: "division by zero" })).toContain("division by zero");
+  });
+});
+
+describe("the machine of an exercise", () => {
+  it("has a drawing with an input and an output for every task", () => {
+    for (const e of EXERCISES) {
+      const parts = sceneOf(e);
+      expect(parts.some((p) => p.input) && parts.some((p) => !p.input), e.id).toBe(true);
+      expect(new Set(e.tags.map((tag) => tag.address)), e.id).toEqual(new Set([...parts.map((p) => p.address), ...e.tags.map((tag) => tag.address).filter((a) => a.startsWith("M"))]));
+    }
+    expect([topOf(EXERCISES.find((e) => e.id === "tank")!, "R0")]).toEqual([100]);
+  });
+
+  it("knows only tags that the task has", () => {
+    for (const e of EXERCISES) expect([1, 2, 3]).toContain(levelOf(e));
+  });
+});
+
+describe("progress", () => {
+  it("counts the tries until it passes, and stays with the projects", async () => {
+    await exercises.open(second!);
+    grade.mockResolvedValue({ ok: true, data: verdict });
+    await exercises.check();
+    grade.mockResolvedValue({ ok: true, data: { ...verdict, passed: true } });
+    await exercises.check();
+    await exercises.check();
+    const one = plc.exerciseProgress[second!.id]!;
+    expect(one.tries).toBe(2);
+    expect(Date.parse(one.done!)).not.toBeNaN();
+    expect(exercises.passed).toContain(second!.id);
+  });
+
+  it("is read only when it has the right form", () => {
+    expect(parseProgress({ a: { tries: 2, done: "2026-12-30T10:00:00Z" }, b: { tries: -1 }, c: 5, d: { tries: 1, done: "never" } })).toEqual({ a: { tries: 2, done: "2026-12-30T10:00:00Z" }, d: { tries: 1 } });
+    expect([parseProgress(null), parseProgress([1])]).toEqual([{}, {}]);
   });
 });

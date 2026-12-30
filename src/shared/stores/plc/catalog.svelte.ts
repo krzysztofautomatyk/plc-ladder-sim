@@ -6,6 +6,7 @@ import { downloadText } from "../../lib/downloadText";
 import { programsContent } from "../../project/projectPrograms";
 import { SaveQueue } from "../../project/saveQueue";
 import type {
+  ExerciseProgress,
   LadderProgram,
   MemoryConfig,
   ModbusMapSnapshot,
@@ -117,6 +118,7 @@ export class Catalog extends WatchItems {
       ...(this.unreadableProjects.length ? { unreadable: this.unreadableProjects } : {}),
       favorites: [...this.favorites],
       ...(this.templates.length ? { templates: this.templates } : {}),
+      ...(Object.keys(this.exerciseProgress).length ? { exercises: this.exerciseProgress } : {}),
       lastProjectId: this.activeProjectId ?? this.lastProjectId,
       theme: this.theme,
     };
@@ -207,6 +209,12 @@ export class Catalog extends WatchItems {
   }
 
   /** Keeps the saved networks on disk at once, without the open project's edits. */
+  /** Kept with the projects, so a copy of the application data has it too. */
+  async saveExercises(progress: ExerciseProgress) {
+    this.exerciseProgress = progress;
+    await this.persistWorkspace(false);
+  }
+
   async saveTemplates(templates: LadderTemplate[]): Promise<string | null> {
     const before = this.templates;
     this.templates = templates;
