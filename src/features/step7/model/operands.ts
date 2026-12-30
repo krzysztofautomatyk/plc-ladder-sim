@@ -12,6 +12,8 @@ export interface Scope {
   blocks?: string[];
   /** Members of a data block or data type, when they are known already. */
   inside: (name: string) => MirrorMember[] | undefined;
+  /** Parameters of a block, or of the block of an instance, when they are known already. */
+  params?: (name: string) => MirrorMember[] | undefined;
 }
 export interface Offer {
   text: string;

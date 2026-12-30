@@ -2,6 +2,16 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "Rozwiń od wiersza {0}": "Unfold from line {0}",
+  "Zwiń od wiersza {0}": "Fold from line {0}",
+  "{0} zwija część kodu, {1} ją rozwija.": "{0} folds a part of the code, {1} unfolds it.",
+  "{0} nie mieści się w {1}": "{0} does not fit into {1}",
+  "{0} to nie jest wartość {1}": "{0} is no value of {1}",
+  "{0} do {1}: ułamek przepadnie. TIA Portal wymaga konwersji, na przykład {2}": "{0} to {1}: the fraction is lost. TIA Portal wants a conversion, for example {2}",
+  "{0} do {1}: wartość może się nie zmieścić. TIA Portal wymaga konwersji, na przykład {2}": "{0} to {1}: the value may not fit. TIA Portal wants a conversion, for example {2}",
+  "{0} nie pasuje do {1}": "{0} does not go with {1}",
+  "{0} nie ma parametru {1}": "{0} has no parameter {1}",
+  "Wyjście {0} ma typ {1}, a zmienna {2}": "The output {0} has the type {1}, and the variable {2}",
   "Zaznaczono elementów: {0}": "Elements selected: {0}",
   "Połącz z…": "Connect to…",
   "Połącz z": "Connect to",

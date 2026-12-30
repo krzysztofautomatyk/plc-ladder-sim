@@ -7,15 +7,19 @@
   import { keymap } from "../../../shared/stores/keymap.svelte";
   import type { MirrorItem } from "../../../shared/types/mirror";
   import { mirror } from "../../mirror/mirror.svelte";
+  import { s7 } from "../../sim7/s7.svelte";
   import { offers, type Scope } from "../model/operands";
   import { drag, type Load } from "../desk/drag.svelte";
-  import { linesOf, type Code } from "./codeText";
+  import { linesOf, operandAt, type Code } from "./codeText";
   import FindBar from "./FindBar.svelte";
+  import { fold, lineNumbers, opened, ranges, signIn, toView, unfold, unfolded, type Folds } from "./fold";
+  import FoldMarks from "./FoldMarks.svelte";
+  import LiveValue from "./LiveValue.svelte";
   import { lint } from "./lint";
   import { deleteLines, duplicateLines, goToLine, indent, lineAt, moveLines, newLine, outdent, toggleComment, formatStl, type Sel } from "./textEdit";
   import { SCL_FUNCTIONS, SCL_WORDS, SNIPPETS, STL } from "./words";
 
-  let { text, language, scope, change, undo, redo, call }: {
+  let { text: whole, language, scope, change, undo, redo, call }: {
     text: string;
     language: string;
     scope: () => Scope;
@@ -32,6 +36,16 @@
   let root = $state<HTMLDivElement>();
   let area = $state<HTMLTextAreaElement>();
   let caret = $state({ from: 0, to: 0 });
+  // The field has the text without what is folded. A text that came from elsewhere, as by undo, is shown in full.
+  let last = $state.raw<{ view: string; folds: Folds }>({ view: "", folds: new Map() });
+  const mine = $derived(last.folds.size > 0 && unfolded(last.view, last.folds) === whole);
+  const text = $derived(mine ? last.view : whole);
+  const folds = $derived<Folds>(mine ? last.folds : new Map());
+  function edit(view: string, kind?: string) {
+    const next = unfolded(view, folds);
+    last = { view, folds };
+    if (next !== whole) change(next, kind);
+  }
   let letter = $state(8.4);
   const lines = $derived(linesOf(text, code));
   const longest = $derived(Math.max(40, ...text.split("\n").map((l) => l.length)) + 4);
@@ -52,16 +66,22 @@
   const shown = $derived(lines.slice(seen.first, seen.last).map((pieces, i) => ({ pieces, n: seen.first + i })));
 
   // The check waits until one stops for a moment.
-  let faults = $state.raw<ReturnType<typeof lint>>([]);
+  let still = $state.raw("");
   $effect(() => {
-    const now = text;
-    const names = scope();
-    const wait = setTimeout(() => (faults = lint(now, code, names)), 250);
+    const now = whole;
+    const wait = setTimeout(() => (still = now), 250);
     return () => clearTimeout(wait);
   });
+  // It goes again when a block has come whose members are asked for.
+  const faults = $derived(lint(still, code, scope()));
   const byLine = $derived.by(() => {
     const all = new Map<number, typeof faults>();
-    for (const f of faults) all.set(f.line, [...(all.get(f.line) ?? []), f]);
+    const at = toView(text, folds);
+    for (const f of faults) {
+      const from = at(f.from);
+      const line = folds.size ? lineAt(text, from) : f.line;
+      all.set(line, [...(all.get(line) ?? []), { ...f, from, to: Math.max(from + 1, at(f.to)) }]);
+    }
     return all;
   });
   const first = $derived(faults.find((f) => !f.mild));
@@ -72,11 +92,57 @@
     return starts;
   });
   const row = $derived(lineAt(text, caret.to));
+  const numbers = $derived(lineNumbers(text, folds));
+
+  // -- folding ---------------------------------------------------------------------
+  const parts = $derived(code === "SCL" ? ranges(text) : []);
+  const marks = $derived.by(() => {
+    const rows = text.split("\n");
+    const all = new Map(parts.map((p) => [p.first, { line: p.first, number: numbers[p.first]!, folded: false }]));
+    if (folds.size) rows.forEach((line, i) => signIn(line, folds) && all.set(i, { line: i, number: numbers[i]!, folded: true }));
+    return [...all.values()].filter((m) => m.line >= seen.first && m.line < seen.last);
+  });
+  function turn(line: number, open?: boolean) {
+    const sign = signIn(text.split("\n")[line] ?? "", folds);
+    if (sign && open !== false) last = unfold(text, sign, folds);
+    else if (!open) {
+      const part = parts.find((p) => p.first === line) ?? parts.findLast((p) => p.first <= line && line <= p.last);
+      if (!part) return;
+      last = fold(text, part, folds);
+      const end = (lineStart[part.first + 1] ?? text.length + 1) - 1;
+      void put({ text: last.view, from: Math.min(caret.from, end), to: Math.min(caret.from, end) });
+    }
+  }
+  /** For commands on whole lines: they take what is folded along. */
+  function full(): Sel {
+    const sel = now();
+    const { view, from, to } = opened(sel.text, sel.from, sel.to, folds);
+    return { text: view, from, to };
+  }
+  function copied(e: ClipboardEvent) {
+    const { from, to } = now();
+    if (from === to || !signIn(text.slice(from, to), folds)) return;
+    e.preventDefault();
+    e.clipboardData?.setData("text/plain", unfolded(text.slice(from, to), folds));
+    if (e.type === "cut") void put({ text: text.slice(0, from) + text.slice(to), from, to: from });
+  }
+
+  // -- the value of what the mouse or the caret is on --------------------------------
+  let over = $state<{ name: string; left: number; top: number } | null>(null);
+  const atCaret = $derived(operandAt(lines[row - 1] ?? [], caret.to - (lineStart[row - 1] ?? 0)));
+  function point(e: PointerEvent & { currentTarget: HTMLTextAreaElement }) {
+    if (!s7.on) return void (over = null);
+    const box = e.currentTarget.getBoundingClientRect();
+    const line = Math.floor((e.clientY - box.top) / ROW);
+    const found = operandAt(lines[line] ?? [], (e.clientX - box.left) / letter);
+    if (!found) over = null;
+    else if (over?.name !== found.name || over.top !== (line + 1) * ROW) over = { name: found.name, left: found.from * letter, top: (line + 1) * ROW };
+  }
 
   const now = (): Sel => ({ text: area!.value, from: area!.selectionStart, to: area!.selectionEnd });
   const kept = () => (caret = { from: area!.selectionStart, to: area!.selectionEnd });
   async function put(next: Sel, kind = "") {
-    if (next.text !== text) change(next.text, kind);
+    if (next.text !== text) edit(next.text, kind);
     await tick();
     area?.setSelectionRange(next.from, next.to);
     kept();
@@ -164,20 +230,26 @@
     const mod = isMod(e);
     const k = e.key.toLowerCase();
     if (e.key === "Enter" && !mod) return stop(), (asked = false), void put(newLine(now(), code, scope()));
-    if (e.key === "Tab" && !leaving) return stop(), void put(e.shiftKey ? outdent(now()) : indent(now()));
+    if (e.key === "Tab" && !leaving) return stop(), void put(e.shiftKey ? outdent(full()) : indent(caret.from === caret.to ? now() : full()));
     if (e.altKey && !mod && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       const by = e.key === "ArrowUp" ? -1 : 1;
       return stop(), void put(e.shiftKey ? duplicateLines(now(), by) : moveLines(now(), by));
     }
     if (mod && !e.altKey) {
-      if (k === "/") return stop(), void put(toggleComment(now()));
-      if (e.shiftKey && (k === "y" || k === "u")) return stop(), void put(toggleComment(now(), k === "y"));
-      if (code === "SCL" && k === "r") return stop(), void put(e.shiftKey ? outdent(now()) : indent(now()));
+      if (k === "/") return stop(), void put(toggleComment(full()));
+      if (e.shiftKey && (k === "y" || k === "u")) return stop(), void put(toggleComment(full(), k === "y"));
+      if (code === "SCL" && k === "r") return stop(), void put(e.shiftKey ? outdent(full()) : indent(caret.from === caret.to ? now() : full()));
       if (e.key === " " || k === "i") return stop(), kept(), (at = 0), void (asked = true);
       if (e.shiftKey && k === "k") return stop(), void put(deleteLines(now()));
       if (k === "d" && !e.shiftKey) return stop(), void put(duplicateLines(now(), 1));
       if (k === "f" || k === "h") return stop(), void (finding = "find");
       if (k === "g") return stop(), void (finding = "line");
+    }
+    if (mod && e.shiftKey && (e.code === "BracketLeft" || e.code === "BracketRight")) return stop(), turn(row - 1, e.code === "BracketRight");
+    // What is folded does not go away with one key.
+    if ((e.key === "Backspace" || e.key === "Delete") && folds.size && area!.selectionStart === area!.selectionEnd) {
+      const place = area!.selectionStart - (e.key === "Backspace" ? 1 : 0);
+      if (folds.has(text[place] ?? "")) return stop(), turn(lineAt(text, place) - 1, true);
     }
     leaving = e.key === "Escape";
   }
@@ -185,16 +257,24 @@
     kept();
     at = 0;
     asked = true;
-    change(e.currentTarget.value, "text");
+    edit(e.currentTarget.value, "text");
   }
   function left() {
     asked = false;
     if (code !== "STL") return;
     const names = scope();
     const next = text.split("\n").map((l) => formatStl(l, names)).join("\n");
-    if (next !== text) change(next, "text");
+    if (next !== text) edit(next, "text");
   }
-  async function show(from: number, to: number) {
+  /** Places of the whole text: what is folded there opens. */
+  async function show(start: number, end: number) {
+    const place = toView(text, folds);
+    let [from, to] = [place(start), place(end)];
+    if (folds.has(text[from] ?? "")) {
+      last = { view: whole, folds: new Map() };
+      [from, to] = [start, end];
+      await tick();
+    }
     area!.focus({ preventScroll: true });
     area!.setSelectionRange(from, to);
     kept();
@@ -232,16 +312,17 @@
     </div>
   {/if}
   {#if finding}
-    <FindBar {text} mode={finding} close={() => ((finding = ""), area?.focus())} {show} line={(n) => { const p = goToLine(text, n); void show(p.from, p.from); finding = ""; }} replace={(next) => change(next)} />
+    <FindBar text={whole} mode={finding} close={() => ((finding = ""), area?.focus())} {show} line={(n) => { const p = goToLine(whole, n); void show(p.from, p.from); finding = ""; }} replace={(next) => change(next)} />
   {/if}
   <div class="page" style:height="{Math.max(lines.length, 4) * ROW}px">
     <div class="numbers" aria-hidden="true">
-      {#each shown as { n } (n)}<span class:bad={byLine.get(n + 1)?.some((f) => !f.mild)} class:mild={byLine.has(n + 1)} class:here={n + 1 === row} style:top="{n * ROW}px">{n + 1}</span>{/each}
+      {#each shown as { n } (n)}<span class:bad={byLine.get(n + 1)?.some((f) => !f.mild)} class:mild={byLine.has(n + 1)} class:here={n + 1 === row} style:top="{n * ROW}px">{numbers[n]}</span>{/each}
     </div>
+    {#if code === "SCL"}<FoldMarks {marks} row={ROW} toggle={turn} />{/if}
     <div class="scroll">
       <div class="sheet" style:width="max(100%, {longest}ch)">
         <div class="here" style:top="{(row - 1) * ROW}px"></div>
-        <pre aria-hidden="true">{#each shown as { pieces, n } (n)}<div class="row" style:top="{n * ROW}px">{#each pieces as p, i (i)}<span class="k-{p.kind}">{p.text}</span>{/each}{#each byLine.get(n + 1) ?? [] as f, i (i)}<i class:mild={f.mild} style:left="{f.from - lineStart[n]!}ch" style:width="{Math.max(1, Math.min(f.to, lineStart[n + 1] ?? text.length + 1) - f.from)}ch"></i>{/each}</div>{/each}</pre>
+        <pre aria-hidden="true">{#each shown as { pieces, n } (n)}<div class="row" style:top="{n * ROW}px">{#each pieces as p, i (i)}<span class="k-{p.kind}">{folds.size ? [...p.text].map((c) => (folds.has(c) ? " ⋯" : c)).join("") : p.text}</span>{/each}{#each byLine.get(n + 1) ?? [] as f, i (i)}<i class:mild={f.mild} style:left="{f.from - lineStart[n]!}ch" style:width="{Math.max(1, Math.min(f.to, lineStart[n + 1] ?? text.length + 1) - f.from)}ch"></i>{/each}</div>{/each}</pre>
         <textarea
           bind:this={area}
           aria-label={t("Kod")}
@@ -260,8 +341,13 @@
           onkeyup={kept}
           onselect={kept}
           onblur={left}
+          oncopy={copied}
+          oncut={copied}
+          onpointermove={point}
+          onpointerleave={() => (over = null)}
           onkeydown={key}
         ></textarea>
+        {#if over && !found.length}<div class="tip" style:left="{over.left}px" style:top="{over.top}px"><LiveValue name={over.name} /></div>{/if}
         {#if found.length}
           <ul class="names" id="{uid}-names" role="listbox" aria-label={t("Podpowiedzi")} style:left="{popup.left}px" style:top="{popup.top}px">
             {#each found as r, i (`${r.text}|${i}`)}
@@ -272,11 +358,12 @@
       </div>
     </div>
   </div>
-  <p class="sr-only" id="{uid}-help">{t("Tab wstawia wcięcie. Aby wyjść z pola klawiszem Tab, naciśnij przedtem Escape.")}</p>
+  <p class="sr-only" id="{uid}-help">{t("Tab wstawia wcięcie. Aby wyjść z pola klawiszem Tab, naciśnij przedtem Escape.")} {code === "SCL" ? t("{0} zwija część kodu, {1} ją rozwija.", withMod("Shift+["), withMod("Shift+]")) : ""}</p>
   <div class="sr-only" role="status">{hard ? t("Błędy w kodzie: {0}. Pierwszy w wierszu {1}: {2}", hard, first!.line, first!.text) : ""}</div>
   <div class="foot">
     <button type="button" onclick={() => (finding = finding === "find" ? "" : "find")}>{t("Znajdź i zamień")} <kbd>{withMod("F")}</kbd></button>
-    <span>{t("Wiersz {0} z {1}", row, lines.length)}</span>
+    <span>{t("Wiersz {0} z {1}", numbers[row - 1] ?? row, whole.split("\n").length)}</span>
+    {#if s7.on && atCaret}<span><LiveValue name={atCaret.name} /></span>{/if}
     {#if faults.length}
       <ul class="faults">
         {#each faults.slice(0, 6) as f, i (i)}<li class:mild={f.mild}><button type="button" onclick={() => void show(f.from, f.to)}>{f.line}: {f.text}</button></li>{/each}
@@ -420,6 +507,16 @@
   }
   .k-bad {
     color: var(--cds-text-error);
+  }
+  .tip {
+    position: absolute;
+    z-index: 4;
+    padding: 1px 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-lg);
+    white-space: nowrap;
+    pointer-events: none;
   }
   .names {
     position: absolute;

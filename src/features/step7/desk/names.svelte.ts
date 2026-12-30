@@ -18,6 +18,18 @@ function inside(name: string): MirrorMember[] | undefined {
   return SYSTEM[of.toUpperCase()] ?? (/^CT(U|D|UD)_/i.test(of) ? SYSTEM.IEC_COUNTER : (membersOf(of) ?? undefined));
 }
 
+/** What a call of a block, or of its instance, can have between the brackets. Blocks of Siemens are not in the project. */
+function params(name: string): MirrorMember[] | undefined {
+  const item = mirror.byName.get(name.toLowerCase());
+  const of = item?.class?.endsWith("DB") ? mirror.item(item.id)?.body?.facts.InstanceOfName : name;
+  // Loads the block when it is not there yet.
+  if (!of || !membersOf(of)) return undefined;
+  const block = mirror.byName.get(of.toLowerCase());
+  if (!block || !["FB", "FC"].includes(block.class ?? "")) return undefined;
+  const sections = mirror.item(block.id)?.body?.sections.filter((s) => ["Input", "Output", "InOut"].includes(s.name));
+  return sections?.flatMap((s) => s.members);
+}
+
 export class Names {
   private readonly session: () => Session;
   private readonly tags = $derived.by(() => mirror.allTags.map((tag) => ({ ...tag, comment: mirror.tr(tag.comment) })));
@@ -29,7 +41,7 @@ export class Names {
     this.session = session;
   }
 
-  scope = (): Scope => ({ local: this.local, tags: this.tags, data: this.data, blocks: this.blocks, inside });
+  scope = (): Scope => ({ local: this.local, tags: this.tags, data: this.data, blocks: this.blocks, inside, params });
 
   /** A place for the values of a timer, a counter or an FB: in the FB itself, or a new data block. */
   instance = async (part: MirrorPart, kind: string): Promise<string> => {

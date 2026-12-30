@@ -2,6 +2,7 @@
 import { t } from "../../../shared/i18n/index.svelte";
 import { unknown, type Scope } from "../model/operands";
 import { pieces, STL_LINE, type Code } from "./codeText";
+import { checkTypes, type Token } from "./types";
 import { STL } from "./words";
 
 export interface Fault {
@@ -12,12 +13,6 @@ export interface Fault {
   text: string;
   /** It may be right: the name is not known here. */
   mild?: boolean;
-}
-
-interface Token {
-  text: string;
-  kind: string;
-  at: number;
 }
 
 export function lint(text: string, language: Code, scope: Scope): Fault[] {
@@ -48,7 +43,10 @@ export function lint(text: string, language: Code, scope: Scope): Fault[] {
     else if (language === "SCL" && /^(\(\*|\/\*)/.test(p.text) && !/(\*\)|\*\/)$/.test(p.text)) tell(at, 2, t("Komentarz nie ma końca"));
     at += p.text.length;
   }
-  if (language === "SCL") scl(tokens, tell, lineOf);
+  if (language === "SCL") {
+    scl(tokens, tell, lineOf);
+    checkTypes(tokens, scope, tell);
+  }
   else stl(text, starts, tell);
   return faults.sort((a, b) => a.from - b.from);
 }

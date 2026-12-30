@@ -67,3 +67,20 @@ export function linesOf(text: string, language: Code): Piece[][] {
   }
   return out;
 }
+
+/** The variable at a column of a line, up to the member that is there: on `b` of `#a.b.c` it is `#a.b`. */
+export function operandAt(line: Piece[], column: number): { name: string; from: number } | null {
+  let at = 0;
+  for (const p of line) {
+    const end = at + p.text.length;
+    if (column >= at && column < end + (line.at(-1) === p ? 1 : 0)) {
+      if (p.kind !== "local" && p.kind !== "global") return null;
+      const rest = /^[^.[]*/.exec(p.text.slice(Math.floor(column) - at))![0].length;
+      // A dot in quotes or a bracket is part of a name; then all of it is meant.
+      const name = /"[^"]*[.[]|\[|%/.test(p.text) ? p.text : p.text.slice(0, Math.floor(column) - at + rest);
+      return { name, from: at };
+    }
+    at = end;
+  }
+  return null;
+}

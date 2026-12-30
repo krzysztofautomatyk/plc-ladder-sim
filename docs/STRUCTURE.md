@@ -78,7 +78,7 @@ fails when one path imports another.
 | `model/` | instructions, operands and changes of a network without a window |
 | `ladfbd/` | LAD and FBD: tree of a rung, edits, layout, drawing, conversion between the two |
 | `sequence/` | GRAPH: chart, steps, actions, checks |
-| `text/` | editor of STL and SCL: colours, hints, checks, find and replace |
+| `text/` | editor of STL and SCL: colours, hints, checks of syntax (`lint`) and types (`types`), folding (`fold`), values of the simulation, find and replace |
 | `interface/` | table of the interface, of a data block and a data type |
 | `desk/` | what is chosen, dragged and typed on the page; instructions and favorites |
 | `session/` | drafts of the open blocks, their undo and the way into the project |

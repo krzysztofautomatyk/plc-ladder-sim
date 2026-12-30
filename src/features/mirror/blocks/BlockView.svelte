@@ -58,9 +58,11 @@
 
   // -- the simulated CPU ----------------------------------------------------------
   const sim = $derived(s7.on);
-  const followed = $derived(sim && !session && head?.kind === "block" && ["OB", "FB", "FC"].includes(head.class ?? "") && !!body);
+  const runs = $derived(sim && head?.kind === "block" && ["OB", "FB", "FC"].includes(head.class ?? "") && !!body);
+  const followed = $derived(runs && !session);
+  // The editor asks for values too, and needs the instance that the block runs with.
   $effect(() => {
-    if (!followed) return;
+    if (!runs) return;
     const mine = id;
     void s7.look(mine);
     return () => s7.leave(mine);
