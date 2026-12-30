@@ -164,14 +164,14 @@ async function server(app) {
 
 async function fault(app) {
   const divide = { type: "math", id: "m1", op: "div", a: { area: "constant", index: 1 }, b: word(10), dest: word(11) };
-  const program = { name: "Fault", version: "1", rungs: [network([divide])], metadata: {} };
+  const program = { name: "Fault", version: "1", description: "", rungs: [network([divide])], metadata: {} };
   await app.good("update_program", { program });
   const state = await until(async () => {
     const now = await app.plc();
     return now.run_state === "fault" && now;
   }, "FAULT");
   check(state.fault_code === 3 && state.outputs_on.length === 0, `a division by zero is a FAULT and all outputs are off (${state.fault_message})`);
-  const wrong = { name: "Wrong", version: "1", metadata: {}, rungs: [network([{ type: "math", id: "m2", op: "add", a: { area: "coil", index: 1 }, b: word(1), dest: word(2) }])] };
+  const wrong = { name: "Wrong", version: "1", description: "", metadata: {}, rungs: [network([{ type: "math", id: "m2", op: "add", a: { ...word(1), bit: 3 }, b: word(1), dest: word(2) }])] };
   const refused = await app.invoke("update_program", { program: wrong });
   check(!refused.ok && refused.fault?.code === "COMPILE_BIT_AS_WORD" && refused.fault.params.network === "0", "the compiler refuses with a code and the network");
   await app.good("load_demo_program");

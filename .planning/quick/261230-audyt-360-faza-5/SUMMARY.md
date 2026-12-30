@@ -23,6 +23,11 @@ date: 2026-12-30
 - **Nowe instrukcje w transferze do TIA.** Transfer wymienia je z nazwy i odmawia, zamiast wysłać coś niesprawdzonego.
 - **`UInt := Int` i inne pary tej samej szerokości.** Edytor milczy: wynik zależy od ustawienia *IEC check* bloku.
 
+## Weryfikacja (2026-12-30, Windows 11)
+
+- `node scripts/checks.mjs`: wszystkie 10 kontroli przeszło.
+- `npm run test:desktop`: prawdziwa aplikacja, 12 z 12 (skan, FAULT, Modbus, przykład S7, dziennik audytu po restarcie). Dwa błędne programy w samym teście zostały poprawione.
+
 ## Nie sprawdzono
 
 PLCopen w CODESYS i OpenPLC, wartości w edytorze przy prawdziwej symulacji (w przeglądarce były podstawione). Kroki: `docs/WINDOWS_HANDOFF.md`, 6b.
