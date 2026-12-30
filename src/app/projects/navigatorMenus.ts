@@ -49,16 +49,10 @@ export function navigatorMenu(
   openCalls: (id: string) => void,
 ): MenuSection[] {
   if (kind === "project") {
-    const favorite = plc.favorites.includes(id);
     return [
       {
         items: [
           { label: t("Open project"), icon: "folder-open", run: () => plc.openProject(id) },
-          {
-            label: favorite ? t("Remove from favorites") : t("Add to favorites"),
-            icon: favorite ? "star-filled" : "star",
-            run: () => plc.toggleFavorite(id),
-          },
           { label: t("Duplicate project"), icon: "copy", run: () => plc.duplicateProject(id) },
         ],
       },

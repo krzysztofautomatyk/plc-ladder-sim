@@ -274,7 +274,7 @@ describe("workspace catalog and project switching", () => {
     expect(plc.projectName).toBe("Transport 5 Stations");
   });
 
-  it("creates, duplicates, renames, favorites, reorders and deletes projects", async () => {
+  it("creates, duplicates, renames and deletes projects, and keeps the history", async () => {
     const { plc } = await store();
     await plc.init();
     plc.destroy();
@@ -296,12 +296,13 @@ describe("workspace catalog and project switching", () => {
     expect(plc.projectId).toBe(copyId);
     expect(plc.projects.find((p) => p.id === copyId)?.name).toBe("Line 2 Copy");
 
-    plc.toggleFavorite(copyId!);
-    expect(plc.favorites).toContain(copyId);
-    plc.reorderFavorite(copyId!, plc.favorites[0]);
-    expect(plc.favorites[0]).toBe(copyId);
-    plc.toggleFavorite(copyId!);
-    expect(plc.favorites).not.toContain(copyId);
+    // The history has the one that was opened last on top, also after a restart.
+    const { projectHistory } = await import("../../app/projects/history");
+    expect(projectHistory()[0]).toMatchObject({ id: copyId, opened: true });
+    await plc.openProject(demo.id!);
+    expect(projectHistory()[0]!.id).toBe(demo.id);
+    expect(JSON.parse(backend.state.workspace!).opened).toHaveProperty(demo.id!);
+    await plc.openProject(copyId!);
 
     expect(plc.renameProject(copyId!, "Renamed Line")).toBe(true);
     expect(plc.projectName).toBe("Renamed Line");

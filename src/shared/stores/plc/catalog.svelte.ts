@@ -97,6 +97,11 @@ export class Catalog extends WatchItems {
     this.activeProjectId = this.projectId;
   }
 
+  /** For the history of what was opened. */
+  protected noteOpened(id: string) {
+    this.openedAt = { ...this.openedAt, [id]: new Date().toISOString() };
+  }
+
   protected ensureCatalogHasCurrent() {
     const doc = this.buildProjectFile();
     doc.id = this.projectId;
@@ -105,6 +110,7 @@ export class Catalog extends WatchItems {
     this.recordProjectDoc(doc);
     this.activeProjectId = this.projectId;
     this.lastProjectId = this.projectId;
+    this.noteOpened(this.projectId);
     if (!this.favorites.includes(this.projectId)) {
       this.favorites = [...this.favorites, this.projectId];
     }
@@ -117,6 +123,7 @@ export class Catalog extends WatchItems {
       projects: $state.snapshot(this.projects) as ProjectFile[],
       ...(this.unreadableProjects.length ? { unreadable: this.unreadableProjects } : {}),
       favorites: [...this.favorites],
+      opened: this.openedAt,
       ...(this.templates.length ? { templates: this.templates } : {}),
       ...(Object.keys(this.exerciseProgress).length ? { exercises: this.exerciseProgress } : {}),
       lastProjectId: this.activeProjectId ?? this.lastProjectId,
@@ -262,29 +269,6 @@ export class Catalog extends WatchItems {
     void this.persistWorkspace();
     this.message = t("Project renamed · {0}", clean);
     return true;
-  }
-
-  toggleFavorite(id: string) {
-    if (!this.projects.some((p) => p.id === id)) return;
-    if (this.favorites.includes(id)) {
-      this.favorites = this.favorites.filter((f) => f !== id);
-    } else {
-      this.favorites = [...this.favorites, id];
-    }
-    void this.persistWorkspace();
-  }
-
-  /** Drag & drop reorder of favorite projects. */
-  reorderFavorite(dragId: string, targetId: string) {
-    if (dragId === targetId) return;
-    const list = [...this.favorites];
-    const from = list.indexOf(dragId);
-    const to = list.indexOf(targetId);
-    if (from < 0 || to < 0) return;
-    const [moved] = list.splice(from, 1);
-    if (moved) list.splice(to, 0, moved);
-    this.favorites = list;
-    void this.persistWorkspace();
   }
 
   setTheme(theme: ThemeMode) {

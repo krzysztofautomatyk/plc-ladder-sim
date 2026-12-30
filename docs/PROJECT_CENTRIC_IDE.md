@@ -50,9 +50,8 @@ work; legacy v1 project files are migrated on load.
 
 ## 2. Project navigator
 
-- **Favorite Projects** are always shown above the active project tree.
-- Favorites support **drag & drop reorder**, context menu (open, pin/unpin,
-  duplicate, rename, delete), add and delete, quick one-click switching.
+- The navigator shows **only the open project**. Other projects are in **File → Opened before**, the one opened
+  last on top; **All projects…** has the whole history with search, rename, duplicate and delete.
 - **Active project tree** contains only: PLC Programs (`Main` + user programs),
   Watch / Force Tables, the single Modbus Register Map, PLC Tags, Process Image
   and Memory Allocation.
@@ -155,14 +154,14 @@ it would drop what this version does not know; in the workspace it is kept unrea
 | Open | File menu / Open / navigator | `.plcproj` / JSON file input |
 | Save | toolbar / `⌘S` | commits drafts, writes app-data project + workspace |
 | Save As | File menu / `⇧⌘S` / Import-Export | downloads `.plcproj` |
-| Close | File menu | closes active project view; it stays in favorites/workspace |
+| Close | File menu | closes active project view; it stays in the workspace and in the history of the File menu |
 | Duplicate | project context menu / menu | copies all programs/tags/tables/map with a new ProjectId |
 | Import / Export | File menu / Import-Export | project `.plcproj` and program JSON/bytecode |
 | Auto Save | 15 s timer (toggle in settings/View) | commits dirty drafts and saves when dirty |
 | Backup / crash recovery | backend `desktop.rs` | atomic temp-write+rename; previous file copied to `.bak`; damaged/missing primary falls back to valid backup |
 
 Workspace catalog (`workspace.json` in app data, browser fallback
-`localStorage`) stores all projects, favorites, last project and theme, written
+`localStorage`) stores all projects, when each was opened last, the last project and the theme, written
 atomically with the same backup mechanism.
 
 ## 5. Backend additions

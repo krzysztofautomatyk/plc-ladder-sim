@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Project-centric navigator: favorites above the active project tree. */
+  /** The tree of the open project. Other projects are in the history of the File menu. */
   import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
@@ -16,7 +16,6 @@
   import type { MenuRequest } from "../../shared/components/menu";
   import NavigatorFooter from "./NavigatorFooter.svelte";
   import ProgramGroup from "./ProgramGroup.svelte";
-  import ProjectLists from "./ProjectLists.svelte";
   import WatchGroup from "./WatchGroup.svelte";
   import { navigatorMenu, type NavigatorEntry } from "./navigatorMenus";
   import "./navGroup.css";
@@ -41,14 +40,6 @@
     return text.toLowerCase().includes(search.trim().toLowerCase());
   }
 
-  const favoriteProjects = $derived(
-    plc.favorites
-      .map((id) => plc.projects.find((p) => p.id === id))
-      .filter((p): p is NonNullable<typeof p> => !!p && matches(p.name)),
-  );
-  const otherProjects = $derived(
-    plc.projects.filter((p) => !plc.favorites.includes(p.id ?? "") && matches(p.name)),
-  );
   const tagsVisible = $derived(
     matches("plc tags") || matches("inputs") || matches("outputs") || matches("internal"),
   );
@@ -74,8 +65,6 @@
   }
 
   // ── Size ────────────────────────────────────────────────────────────────────
-  /** With an imported project the tree needs the room more than the list of projects. */
-  const listsOpen = $derived(filtering || (navLayout.lists ?? !mirror.id));
   let resizing = $state(false);
   function startResize(e: PointerEvent) {
     e.preventDefault();
@@ -178,23 +167,13 @@
       <Icon name="search" size={16} />
       <input
         type="search"
-        placeholder={t("Search projects, programs, tables…")}
+        placeholder={t("Search programs, blocks, tables…")}
         aria-label={t("Search project navigator")}
         bind:value={search}
       />
     </div>
 
     <div class="nav-scroll">
-      <ProjectLists
-        favorites={favoriteProjects}
-        others={otherProjects}
-        {filtering}
-        open={listsOpen}
-        onmenu={(e, id) => openContext(e, "project", id)}
-      />
-
-      <div class="nav-divider"></div>
-
       {#if activeProject || plc.activeProjectId}
         <div class="nav-project-heading">
           <strong title={plc.projectName}>{plc.projectName}</strong>
@@ -274,9 +253,10 @@
           </div>
         {/if}
 
-        {#if !mirror.id || ladderToo}
+        {#if !mirror.index || ladderToo}
         <div class="nav-items nav-bottom-items">
-          {#if !mirror.id}
+          <!-- They are among the tools of an S7 project, but its tree is not there while its data are missing. -->
+          {#if !mirror.index}
           <button
             type="button"
             class="nav-item"
@@ -301,6 +281,7 @@
             </button>
           {/if}
           {/if}
+          {#if !mirror.id || ladderToo}
           <button
             type="button"
             class="nav-item"
@@ -321,13 +302,15 @@
             <span class="nav-ico"><Icon name="memory" size={16} /></span>
             <span class="nav-label">{t("Memory Allocation")}</span>
           </button>
+          {/if}
         </div>
         {/if}
       {:else}
         <div class="no-project">
           <Icon name="folder-open" size={24} />
           <strong>{t("No project open")}</strong>
-          <p>{t("Select a favorite project or create a new project to start.")}</p>
+          <p>{t("Projekty, które były otwierane, są w menu Plik.")}</p>
+          <Button onclick={() => (shell.projectsOpen = true)}><Icon name="folder-open" size={16} /> {t("Wszystkie projekty…")}</Button>
           <Button kind="primary" onclick={() => askNewProject()}>
             <Icon name="plus" size={16} /> {t("New project")}
           </Button>

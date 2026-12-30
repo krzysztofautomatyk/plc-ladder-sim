@@ -1,5 +1,6 @@
 <script lang="ts">
   /** A line of text in which names of variables, blocks and steps are offered while one types. */
+  import { nameBefore } from "../text/suggest";
   import type { Offer, Scope } from "../model/operands";
   import { offers } from "../model/operands";
 
@@ -23,7 +24,7 @@
   $effect(() => {
     if (el) take?.(el);
   });
-  const word = $derived(value.slice(0, caret).match(/(?:#?(?:"[^"]*"?|[\p{L}\d_[\]%])+(?:\.(?:"[^"]*"?|[\p{L}\d_[\]%]*))*)$/u)?.[0] ?? "");
+  const word = $derived(nameBefore(value.slice(0, caret)));
   const found = $derived.by(() => {
     if (!open || !word) return [];
     const wanted = word.toLowerCase();

@@ -17,8 +17,7 @@
     --text: ButtonText;
   }
   /* A line that is there but not seen would be drawn. */
-  .nav-item,
-  .fav-item {
+  .nav-item {
     border-left-color: Canvas;
   }
   [role="tab"]:not([aria-selected="true"]) {
@@ -39,7 +38,6 @@
   .rail,
   .status-dot,
   .tab-dot,
-  .fav-dirty,
   .dirty-dot,
   svg:not(.icon) {
     forced-color-adjust: none;

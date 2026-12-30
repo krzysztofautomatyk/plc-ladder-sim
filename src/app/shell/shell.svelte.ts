@@ -23,6 +23,8 @@ class Shell {
   quitOpen = $state(false);
   usageSearchOpen = $state(false);
   exercisesOpen = $state(false);
+  /** All projects, in the order in which they were opened. */
+  projectsOpen = $state(false);
   /** The program whose calls are being edited. */
   callsOf = $state<string | null>(null);
   /** The hidden file inputs; only the browser uses the one for projects. */

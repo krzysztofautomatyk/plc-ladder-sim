@@ -189,6 +189,32 @@ async function siemens(app) {
   await app.good("s7_unload").catch(() => {});
 }
 
+/** SCL written in the window of the example: an unknown function is told, and the list at the caret is whole. */
+async function writing(app) {
+  const press = (words, where) => app.js(`const b = [...document.querySelectorAll(${JSON.stringify(where)})].find((x) => ${words}.test(x.innerText.trim())); b?.click(); return !!b;`);
+  await until(() => press("/^(Pomoc|Help)$/", ".app-menu-btn"), "the menu Help");
+  await until(() => press("/Przykład S7|S7 example/", "[role=menuitem]"), "the example in the menu");
+  await until(() => app.js("return !!document.querySelector('.tree')"), "the tree of the project", 20_000);
+  await until(async () => (await press("/^Statistics/", ".tree button")) || ((await press("/^(Linia|Line)\\s/", ".tree button[aria-expanded=false]")), false), "the block Statistics");
+  await until(() => app.js("return !!document.querySelector('.code textarea')"), "the editor of SCL");
+  const type = (text) => app.js(`const a = document.querySelector('.code textarea'); a.focus(); a.setSelectionRange(a.value.length, a.value.length); return document.execCommand('insertText', false, ${JSON.stringify(text)});`);
+  await type('\n"Line".packed := RealToIngfgft("Line".progress);');
+  await until(() => app.js("return /RealToIngfgft.*REAL_TO_INT/.test(document.querySelector('.code .faults')?.innerText ?? '')"), "the fault");
+  check(true, "a function of SCL that does not exist is an error, with the one that was meant");
+  await type('\n"Line".packed := i');
+  const list = await until(
+    () => app.js("const l = document.querySelector('[role=listbox].names'); if (!l) return null; const seen = [...l.children].filter((x) => { const b = x.getBoundingClientRect(); const e = document.elementFromPoint(b.left + 40, b.top + b.height / 2); return e && x.contains(e); }); return { all: l.children.length, seen: seen.length };"),
+    "the list at the caret",
+  );
+  check(list.seen >= 10, `the list behind a name in quotes is not cut off (${list.seen} of ${list.all} rows in sight)`);
+  await app.js("return document.execCommand('delete')");
+  await type("lim");
+  await until(() => app.js("return /LIMIT/.test(document.querySelector('[role=listbox].names')?.innerText ?? '')"), "LIMIT in the list");
+  await app.js("document.querySelector('.code textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true;");
+  await until(() => app.js("return document.querySelector('.code textarea').value.endsWith('LIMIT(MN := , IN :=, MX :=)')"), "the call");
+  check(await app.js("return /MN.*IN.*MX/s.test(document.querySelector('.code .hint')?.innerText ?? '')"), "Enter writes the function, and its parameters are told");
+}
+
 async function main() {
   if (!process.argv.includes("--no-build")) await build();
   if (!existsSync(program)) throw new Error(`${program} is missing; run without --no-build`);
@@ -199,6 +225,7 @@ async function main() {
     await server(app);
     await fault(app);
     await siemens(app);
+    await writing(app);
     const bad = await app.tool("logs", { limit: 50, level: "error" });
     // The fault above is logged as an error, and nothing else is.
     const other = bad.filter((line) => !/fault|divide/i.test(JSON.stringify(line)));

@@ -1,4 +1,4 @@
-/** Width of the project navigator and its folded lists, kept on this computer. */
+/** Width of the project navigator, kept on this computer. */
 const STORE = "plc-sim-navigator";
 export const NARROWEST = 180;
 /** What stays for the editor when the navigator is as wide as it can be. */
@@ -7,17 +7,15 @@ const REST = 240;
 interface State {
   /** 0 is the width of the style sheet. */
   width: number;
-  /** Lists of projects shown; null as long as the user has not chosen. */
-  lists: boolean | null;
 }
 
 function read(): State {
   try {
     const known = JSON.parse(localStorage.getItem(STORE) ?? "{}") as Partial<State>;
     const width = Number(known.width);
-    return { width: Number.isFinite(width) ? width : 0, lists: typeof known.lists === "boolean" ? known.lists : null };
+    return { width: Number.isFinite(width) ? width : 0 };
   } catch {
-    return { width: 0, lists: null };
+    return { width: 0 };
   }
 }
 
@@ -28,9 +26,6 @@ class NavLayout {
 
   get width() {
     return this.state.width;
-  }
-  get lists() {
-    return this.state.lists;
   }
 
   set(change: Partial<State>) {

@@ -1,4 +1,5 @@
 // Keyboard, screen reader and small windows. Part of scripts/e2e.mjs.
+import { openProject } from "./e2e-projects.mjs";
 
 /** Stops of Tab inside a bar. */
 const stops = (page, bar) => page.locator(bar).evaluate((el) => [...el.querySelectorAll("button")].filter((b) => b.tabIndex === 0 && !b.disabled).length);
@@ -11,7 +12,7 @@ export async function checkAccess(page, check) {
     localStorage.setItem("plc-sim-language", "source");
   });
   await page.reload({ waitUntil: "load" });
-  await page.locator(".fav-item", { hasText: "Demo Start Stop" }).click();
+  await openProject(page, "Demo Start Stop");
   const discard = page.getByRole("alertdialog").getByRole("button").last();
   await page.locator(".nav-item", { hasText: "Demo_Start_Stop" }).or(discard).first().waitFor();
   if (await discard.count()) await discard.click();

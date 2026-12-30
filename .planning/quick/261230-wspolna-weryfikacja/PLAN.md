@@ -33,7 +33,7 @@ Ja uruchamiam `npm run tauri:dev`, Ty klikasz i mówisz, co widzisz.
 | Nr | Co robimy | Zaliczone, gdy | Wynik |
 | --- | --- | --- | --- |
 | 1.1 | Przykład S7 działa, otwieramy *Statistics* do edycji, mysz na zmiennej | wartość zmienia się razem z symulacją | **OK** 2026-12-30 |
-| 1.2 | W tym samym bloku wpisujemy przypisanie o złym typie | jest ostrzeżenie, a po poprawce znika | ostrzeżenie **OK**; **BŁĄD**: nieznana funkcja bez błędu, słabe podpowiedzi. Poprawione, do powtórzenia |
+| 1.2 | W tym samym bloku wpisujemy przypisanie o złym typie | jest ostrzeżenie, a po poprawce znika | **OK** 2026-12-30 w prawdziwym oknie (`npm run test:desktop`): błąd nieznanej funkcji i cała lista. Po drodze poprawione: lista znikała za nazwą w cudzysłowie |
 | 1.3 | Przykład S7 → Instalacja → **Edytuj opis**: zmiana nazwy toru, zastosowanie | linia dalej działa, nazwa jest nowa | |
 | 1.4 | Pierwsze ćwiczenie rozwiązane ręcznie, bez gotowego rozwiązania | maszyna rusza się z PLC, ćwiczenie zaliczone | |
 | 1.5 | Zamknięcie i ponowny start | postęp ćwiczeń został | |
@@ -51,6 +51,7 @@ Ja uruchamiam `npm run tauri:dev`, Ty klikasz i mówisz, co widzisz.
 | Klik w pasku ma zmieniać zaznaczony element | zmienia element tego samego rodzaju, bez zaznaczenia dodaje; czerwony × usuwa |
 | GitHub nie pokazuje zmian w blokach S7 | import był pomijany; teraz bloki stoją obok siebie, a niezapisany kod jest zgłaszany |
 | Dwa programy w drzewie projektu S7 | jedno drzewo i jeden sterownik; pusta druga drabinka jest ukryta, Watch i mapa Modbus zostają |
+| Projekty i ulubione zajmują nawigator | nawigator pokazuje tylko otwarty projekt; historia otwieranych jest w menu Plik |
 
 ## Etap 2. TIA Portal V19
 

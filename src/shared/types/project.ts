@@ -24,7 +24,10 @@ export interface WorkspaceFile {
   projects: ProjectFile[];
   /** Entries that could not be read as a project, kept as they came. */
   unreadable?: unknown[];
+  /** Only for versions before 1.17, which had a list of them. */
   favorites: string[];
+  /** When each project was opened last. */
+  opened?: Record<string, string>;
   /** Saved networks (`LadderTemplate`), checked when they are read. */
   templates?: unknown[];
   /** What was done of the exercises, by their ids. */

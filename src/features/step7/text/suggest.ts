@@ -17,6 +17,20 @@ export interface Row {
 }
 
 const MOST = 14;
+/** One step of a name, whole. */
+const STEP = '(?:"[^"]*"|[\\p{L}\\d_[\\]%])+';
+/** A name with its members up to the end of the text; the last member can be empty yet. */
+const WORD = new RegExp(`#?${STEP}(?:\\.(?:${STEP})?)*$|#$`, "u");
+/** What stands before the quote of a name that is being written: `#` or the members above it. */
+const PATH = new RegExp(`(?:#?${STEP}\\.(?:${STEP}\\.)*|#)$`, "u");
+
+/** The name at the end of a line, also one that is still being written. */
+export function nameBefore(line: string): string {
+  // Quotes come in pairs, so a last one without its pair begins a name that is still being written.
+  const open = (line.match(/"/g)?.length ?? 0) % 2 ? line.lastIndexOf('"') : -1;
+  if (open >= 0) return (line.slice(0, open).match(PATH)?.[0] ?? "") + line.slice(open);
+  return line.match(WORD)?.[0] ?? "";
+}
 
 /** The part of a name before the caret; nothing in a comment or a text. */
 export function wordAt(text: string, caret: number): string {
@@ -24,7 +38,7 @@ export function wordAt(text: string, caret: number): string {
   if (/^(?:[^"']|"[^"]*"|'[^']*')*\/\//.test(line) || (line.match(/'/g)?.length ?? 0) % 2) return "";
   const before = text.slice(0, caret);
   if (before.lastIndexOf("(*") > before.lastIndexOf("*)") || before.lastIndexOf("/*") > before.lastIndexOf("*/")) return "";
-  return line.match(/(?:#?(?:"[^"]*"?|[\p{L}\d_[\]%])+(?:\.(?:"[^"]*"?|[\p{L}\d_[\]%]*))*)$/u)?.[0] ?? "";
+  return nameBefore(line);
 }
 
 /** `first`: the caret stands where an instruction of STL begins. */

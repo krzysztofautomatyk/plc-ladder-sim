@@ -261,6 +261,7 @@ export class Workspace extends Loading {
       projects,
       unreadable,
       favorites,
+      opened: Object.fromEntries(Object.entries(r.opened ?? {}).filter(([id, at]) => ids.has(id) && typeof at === "string")),
       templates: parseTemplates(r.templates),
       exercises: parseProgress(r.exercises),
       lastProjectId: last,
@@ -285,6 +286,7 @@ export class Workspace extends Loading {
     const target = ws.projects.find((p) => p.id === ws.lastProjectId) ?? ws.projects[0];
     this.projects = ws.projects;
     this.favorites = ws.favorites;
+    this.openedAt = ws.opened ?? {};
     this.templates = parseTemplates(ws.templates);
     this.exerciseProgress = ws.exercises ?? {};
     this.theme = ws.theme ?? "system";
@@ -376,6 +378,7 @@ export class Workspace extends Loading {
     }
     this.activeProjectId = target.id ?? this.projectId;
     this.lastProjectId = this.activeProjectId;
+    this.noteOpened(this.activeProjectId);
     this.message = this.withRestoreWarnings(t("Project opened · {0}", target.name));
     await this.persistWorkspace();
     return true;

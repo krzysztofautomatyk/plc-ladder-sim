@@ -7,8 +7,10 @@
   import { openExample } from "../../features/sim7/example";
   import { exercises, EXERCISES, said } from "../../features/exercises/exercises.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
+  import { projectHistory, when } from "../projects/history";
   import { shell } from "./shell.svelte";
 
+  const past = $derived(projectHistory());
   const next = $derived(EXERCISES.find((e) => !exercises.passed.includes(e.id)) ?? EXERCISES[0]!);
 </script>
 
@@ -16,9 +18,15 @@
   <span class="welcome-mark">{t("PLC")}</span>
   <h1>{t("PLC Ladder Simulator")}</h1>
   <p>
-    {t("No project is open. Choose a favorite project in the Project Navigator, open a")}
+    {t("No project is open. Choose one that was opened before, open a")}
     <code>.plcproj</code> {t("file, or create a new project.")}
   </p>
+  {#if past.length}
+    <ul class="past" aria-label={t("Historia otwieranych")}>
+      {#each past.slice(0, 5) as p (p.id)}<li><button type="button" onclick={() => void plc.openProject(p.id)}><Icon name="clock" size={16} /><span>{p.name}</span><small>{p.kind} · {when(p.at)}</small></button></li>{/each}
+      {#if past.length > 5}<li><button type="button" onclick={() => (shell.projectsOpen = true)}><Icon name="folder-open" size={16} /><span>{t("Wszystkie projekty… ({0})", past.length)}</span></button></li>{/if}
+    </ul>
+  {/if}
   <Button kind="primary" onclick={() => void exercises.open(next)}>
     <Icon name="play" size={16} />
     {exercises.passed.length ? t("Następne ćwiczenie: {0}", said(next.title)) : t("Zacznij od pierwszego ćwiczenia: {0}", said(next.title))}
@@ -74,6 +82,41 @@
   .welcome .how {
     margin: 6px 0 16px;
     font-size: 13px;
+  }
+  .past {
+    width: min(480px, 100%);
+    margin: 0 0 16px;
+    padding: 0;
+    border-top: 1px solid var(--border-subtle);
+    list-style: none;
+  }
+  .past button {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    min-height: 36px;
+    padding: 0 10px;
+    border: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .past button:hover {
+    background: var(--bg-hover);
+  }
+  .past span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .past small {
+    color: var(--text-muted);
   }
   .learn {
     display: flex;

@@ -45,7 +45,6 @@ describe("the application shell", () => {
     plc.projectName = "Transport 5 Stations";
     const doc = plc.buildProjectFile();
     plc.projects = [doc];
-    plc.favorites = [doc.id!];
     plc.activeProjectId = doc.id!;
     const { default: App } = await import("../App.svelte");
     const html = render(App).body.replace(/<!--.*?-->/g, "");
@@ -74,7 +73,7 @@ describe("the application shell", () => {
     }
     expect(html).not.toContain("app-brand");
     expect(html).toContain("Project Navigator");
-    expect(html).toContain("Favorite Projects");
+    expect(html).not.toContain("Favorite Projects");
     expect(html).toContain("Transport 5 Stations");
     expect(html).not.toContain("Active Project");
     expect(html).toContain("nav-project-heading");
@@ -100,7 +99,6 @@ describe("the application shell", () => {
     const { plc, render } = await shell();
     const doc = plc.buildProjectFile();
     plc.projects = [doc];
-    plc.favorites = [doc.id!];
     plc.activeProjectId = doc.id!;
     const { default: App } = await import("../App.svelte");
     const html = render(App).body.replace(/<!--.*?-->/g, "");

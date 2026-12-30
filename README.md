@@ -42,7 +42,7 @@ v1 builds are **unsigned** (expect Gatekeeper / SmartScreen prompts). Details: [
 
 ## Features
 
-- **Project-centric workspace** — multiple independent projects with stable `ProjectId`, favorites, drag & drop, one-click switching, versioned `.plcproj` v2 with v1 migration, atomic save/backup recovery and Auto Save ([details](./docs/PROJECT_CENTRIC_IDE.md))
+- **Project-centric workspace** — multiple independent projects with stable `ProjectId` and a history in the File menu, versioned `.plcproj` v2 with v1 migration, atomic save/backup recovery and Auto Save ([details](./docs/PROJECT_CENTRIC_IDE.md))
 - **Main entry point calling real PLC programs** — `Main → Transport`, `Operator`, `Auxiliary`; missing/duplicate/cyclic calls are detected before RUN ([details](./docs/PROJECT_CENTRIC_IDE.md))
 - **Premium Light / Dark / System UI** — quick icons with configurable shortcuts, Project Navigator, editor tabs, docked/floating Watch/Force panel, status bar ([screenshots](./docs/screenshots/))
 - **Graphical LAD editor** — rungs, drag-and-drop, multi-coil stack, address dialog (I/Q/M/R, `R1.x`)

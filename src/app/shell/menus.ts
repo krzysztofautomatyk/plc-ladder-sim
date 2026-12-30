@@ -15,12 +15,13 @@ import { keymap } from "../../shared/stores/keymap.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
 import { askDeleteProject } from "../../features/projects/projectActions";
 import { projectFiles } from "../../features/projects/projectFiles.svelte";
+import { projectHistory, when } from "../projects/history";
 import { command } from "./commands";
 import { zoom } from "../../shared/stores/zoom.svelte";
 import { saveDiagnostics } from "../../features/diagnostics/saveDiagnostics";
 import { shell, type MenuId } from "./shell.svelte";
 
-const RECENT = 8;
+const RECENT = 6;
 
 const open = (view: AppView, icon: IconName, label: string): MenuItem => ({ label, icon, run: () => plc.setView(view) });
 
@@ -62,7 +63,13 @@ const blockFiles = (): MenuItem[] => [
 ];
 
 function file(): MenuSection[] {
-  const recent = projectFiles.projects.slice(0, RECENT).map(
+  const past = projectHistory();
+  const inside = new Set(past.map((p) => p.id));
+  const here = past
+    .filter((p) => p.id !== plc.activeProjectId)
+    .map((p): MenuItem => ({ label: p.name, icon: "clock", keys: `${p.kind} · ${when(p.at)}`, title: projectFiles.pathOf(p.id) || t("Projekt zapisany w aplikacji"), run: () => plc.openProject(p.id) }));
+  // A file whose project is not in the application, for example one from another computer.
+  const files = projectFiles.projects.filter((f) => !inside.has(f.id)).map(
     (f): MenuItem => ({
       label: f.name,
       icon: "clock",
@@ -82,7 +89,13 @@ function file(): MenuSection[] {
       ],
     },
     { items: [{ ...item("github"), label: t("GitHub: wersje i wysyłanie…") }] },
-    { title: t("Ostatnie projekty"), items: recent },
+    {
+      title: t("Historia otwieranych"),
+      items: [
+        ...[...here, ...files].slice(0, RECENT),
+        { label: t("Wszystkie projekty… ({0})", past.length), icon: "folder-open", title: t("Cała historia: otwórz, zmień nazwę, powiel albo usuń projekt"), run: () => (shell.projectsOpen = true) },
+      ],
+    },
     { items: [{ label: t("Close Project"), icon: "x", run: () => plc.closeProject() }] },
     { items: [forAi()] },
     {
@@ -92,7 +105,6 @@ function file(): MenuSection[] {
         { label: t("Zapisz jako PLCopen XML"), icon: "download", title: t("Programy, zmienne i kolejność wywołań według IEC 61131-10"), disabled: !shell.hasProject, run: () => plcopen.write() },
       ],
     },
-    { title: t("Aktywny blok LAD: {0}", plc.program.name), items: blockFiles() },
     { items: [{ label: t("Quit"), icon: "x", keys: QUIT_KEYS, run: () => (shell.quitOpen = true) }] },
   ];
 }
@@ -298,5 +310,5 @@ export const MENUS = perLanguage((): ReadonlyArray<{ id: MenuId; label: string; 
 ]);
 
 export function importExport(): MenuSection[] {
-  return [{ items: [openProject(), saveAs()] }, { items: [forAi()] }, { items: blockFiles() }];
+  return [{ items: [openProject(), saveAs()] }, { items: [forAi()] }, { title: t("Aktywny blok LAD: {0}", plc.program.name), items: blockFiles() }];
 }

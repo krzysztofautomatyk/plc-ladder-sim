@@ -81,6 +81,18 @@ describe("the list at the caret", () => {
     expect(rows("#count := co").map((r) => r.text)).toContain("#count");
     expect(rows('"Line".').map((r) => r.text)).toEqual(['"Line".packed', '"Line".progress']);
   });
+  it("comes also behind names in quotes, the most usual line there is", () => {
+    const word = (text: string) => wordAt(text, text.length);
+    expect(word('"Line".packed := lim')).toBe("lim");
+    expect(rows('"Line".packed := lim')[0]).toMatchObject({ text: "LIMIT" });
+    expect(rows('IF "Line".done AND "Line".').map((r) => r.text)).toEqual(['"Line".packed', '"Line".progress']);
+    expect(word('"A" := "Lin')).toBe('"Lin');
+    expect(word('"A" := "Line".pa')).toBe('"Line".pa');
+    expect(word('"A" := "Line"."my v')).toBe('"Line"."my v');
+    expect(word('"A" := #"my v')).toBe('#"my v');
+    expect(word('"A" := #inst.list[2].')).toBe("#inst.list[2].");
+    expect([word('"A" := '), word('"A" := #')]).toEqual(["", "#"]);
+  });
   it("stays away from numbers, comments and texts", () => {
     for (const text of ["#count := 1", "// if", "#x := 'if", "(* if"]) expect(rows(text)).toEqual([]);
     expect(rows("#count := if").some((r) => r.kind === "snippet")).toBe(false);

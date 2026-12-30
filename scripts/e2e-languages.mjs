@@ -1,5 +1,6 @@
 // Every menu, view and dialog in Polish and in English: nothing in the other language, no broken placeholder and
 // nothing cut off at 1024×700. Part of scripts/e2e.mjs.
+import { openProject } from "./e2e-projects.mjs";
 
 const POLISH = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
 /** Names of data and of languages stay as they are. */
@@ -31,7 +32,7 @@ async function tour(page, language) {
     localStorage.setItem("plc-sim-language", language);
   }, language);
   await page.reload({ waitUntil: "load" });
-  await page.locator(".fav-item", { hasText: "Demo Start Stop" }).click();
+  await openProject(page, "Demo Start Stop");
   await page.locator(".nav-item", { hasText: "Demo_Start_Stop" }).first().click();
   await page.locator(".ins-bar").waitFor();
 

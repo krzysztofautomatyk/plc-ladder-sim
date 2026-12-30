@@ -21,6 +21,7 @@
   import { unsaved } from "../../shared/stores/unsaved.svelte";
   import AboutDialog from "../dialogs/AboutDialog.svelte";
   import NewProjectDialog from "../projects/NewProjectDialog.svelte";
+  import ProjectsDialog from "../projects/ProjectsDialog.svelte";
   import ShortcutsDialog from "../dialogs/ShortcutsDialog.svelte";
   import QuitDialog from "../dialogs/QuitDialog.svelte";
   import SavedFileNotice from "../dialogs/SavedFileNotice.svelte";
@@ -64,6 +65,7 @@
 />
 <input bind:this={shell.plcopenInput} type="file" accept=".xml,application/xml,text/xml" hidden onchange={(e) => take(e, (file) => plcopen.read(file))} />
 <PlcopenDialog />
+{#if shell.projectsOpen}<ProjectsDialog onClose={() => (shell.projectsOpen = false)} />{/if}
 
 {#if plc.dialogOpen && plc.editingElement}
   <ElementPropertiesDialog

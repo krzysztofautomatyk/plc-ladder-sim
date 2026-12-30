@@ -8,7 +8,7 @@ vi.mock("../../shared/ipc/api", () => ({
 }));
 beforeEach(() => vi.resetModules());
 
-async function tree(imported: boolean, drawn: boolean) {
+async function tree(imported: boolean, drawn: boolean, here = true) {
   const { render } = await import("svelte/server");
   const { plc } = await import("../../shared/stores/plc.svelte");
   const { mirror } = await import("../../features/mirror/mirror.svelte");
@@ -20,7 +20,7 @@ async function tree(imported: boolean, drawn: boolean) {
   plc.programs = plc.programs.filter((p) => p.kind === "main");
   const rungs = drawn ? [{ id: "r", comment: "", enabled: true, elements: [], or_branches: [] }] : [];
   plc.mainProgram.program = { ...plc.mainProgram.program, rungs, metadata: imported ? { "tia:mirror": "m" } : {} };
-  if (imported) {
+  if (imported && here) {
     const block = { id: 1, kind: "block", name: "Statistics", group: "", class: "FC", number: 1 };
     mirror.index = { name: "TIA", path: "", readAt: "", subnets: [], devices: [], cpus: [{ name: "PLC_1", type: "CPU 1511", order: "", items: [block], messages: [] }] } as never;
   }
@@ -40,6 +40,12 @@ describe("the tree of a project", () => {
     const text = await tree(true, true);
     expect(text).toContain("Dodatkowa drabinka");
     expect(text.match(/Program blocks/g)).toHaveLength(1);
+  });
+  it("still leads to TIA Portal and GitHub when the data of the import are not on this computer", async () => {
+    const text = await tree(true, false, false);
+    expect(text).toContain("TIA Portal");
+    expect(text).toContain("GitHub");
+    expect(text).not.toContain("Process Image");
   });
   it("of a ladder stays as it was", async () => {
     const text = await tree(false, true);

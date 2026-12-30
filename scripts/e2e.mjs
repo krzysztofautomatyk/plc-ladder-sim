@@ -12,6 +12,7 @@ import { hardToReadInProject } from "./e2e-contrast.mjs";
 import { checkAccess } from "./e2e-access.mjs";
 import { checkLanguages } from "./e2e-languages.mjs";
 import { checkGithub } from "./e2e-github.mjs";
+import { checkHistory, openProject } from "./e2e-projects.mjs";
 import { checkShortcuts } from "./e2e-shortcuts.mjs";
 import { checkFormats, checkStep7 } from "./e2e-step7.mjs";
 
@@ -94,17 +95,11 @@ try {
     localStorage.setItem("plc-sim-language", "source");
   });
   await page.reload({ waitUntil: "load" });
-  await page.locator(".fav-item").first().waitFor();
+  await page.locator(".past button").first().waitFor();
 
-  // ── Startup and favorites ────────────────────────────────────────────────
-  const favorites = await page.locator(".fav-item .fav-name").allTextContents();
-  check(favorites.length === 3, "fresh workspace shows 3 favorite starter projects");
-  check(
-    favorites.some((n) => n.includes("Transport 5 Stations")) &&
-      favorites.some((n) => n.includes("Water_Tank_Dual_Pump")) &&
-      favorites.some((n) => n.includes("Demo Start Stop")),
-    "favorite projects are Transport, Water Tank and Demo",
-  );
+  // ── Startup and the projects that are there ───────────────────────────────
+  const starters = await page.locator(".past button span").allTextContents();
+  check(starters.length === 3 && ["Transport 5 Stations", "Water_Tank_Dual_Pump", "Demo Start Stop"].every((n) => starters.includes(n)), "a fresh workspace offers its three examples on the first page");
   const startup = await page.evaluate(() => {
     const n = performance.getEntriesByType("navigation")[0];
     return {
@@ -118,7 +113,7 @@ try {
   });
 
   // ── Project switching + isolation + persistence ──────────────────────────
-  await page.locator(".fav-item", { hasText: "Transport 5 Stations" }).click();
+  await openProject(page, "Transport 5 Stations");
   await page.locator(".nav-project-heading strong", { hasText: "Transport 5 Stations" }).waitFor();
   const transportPrograms = await page.locator(".nav-group").first().locator(".nav-item .nav-label").allTextContents();
   check(
@@ -132,7 +127,7 @@ try {
 
   // One-click switch to Demo: different program set, then back to Transport.
   const switchStart = Date.now();
-  await page.locator(".fav-item", { hasText: "Demo Start Stop" }).click();
+  await openProject(page, "Demo Start Stop");
   await page.locator(".nav-project-heading strong", { hasText: "Demo Start Stop" }).waitFor();
   const switchMeasured = Date.now() - switchStart;
   const demoPrograms = await page.locator(".nav-group").first().locator(".nav-item .nav-label").allTextContents();
@@ -140,20 +135,19 @@ try {
     demoPrograms.includes("Main") && demoPrograms.includes("Demo_Start_Stop") && !demoPrograms.includes("Transport"),
     "Demo project is isolated from Transport programs",
   );
-  await page.locator(".fav-item", { hasText: "Transport 5 Stations" }).click();
+  await openProject(page, "Transport 5 Stations");
   await page.locator(".nav-project-heading strong", { hasText: "Transport 5 Stations" }).waitFor();
   check(
     (await page.locator(".nav-group").first().locator(".nav-item .nav-label").allTextContents()).includes("Transport"),
     "switching back restores the Transport project",
   );
 
-  // Reload restores the last project + favorites from the persisted workspace.
+  await checkHistory(page, check);
+
+  // Reload restores the last project and the history from the persisted workspace.
   await page.reload({ waitUntil: "load" });
   await page.locator(".nav-project-heading strong", { hasText: "Transport 5 Stations" }).waitFor();
-  check(
-    (await page.locator(".fav-item").count()) === 3,
-    "last project and favorites survive a reload",
-  );
+  await checkHistory(page, check);
 
   // ── Main entry point + call graph cycle detect/fix ───────────────────────
   const navProgram = (name) =>
@@ -273,7 +267,7 @@ try {
   check(true, "Watch/Force panel can be undocked and docked again");
 
   // ── Ladder editor: select, drag, clipboard, inline edit, errors ──────────
-  await page.locator(".fav-item", { hasText: "Demo Start Stop" }).click();
+  await openProject(page, "Demo Start Stop");
   await page.locator(".nav-project-heading strong", { hasText: "Demo Start Stop" }).waitFor();
   await page.locator(".nothing").waitFor();
   check(true, "a project opens with no program open");

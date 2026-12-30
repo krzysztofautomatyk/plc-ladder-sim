@@ -50,6 +50,8 @@ export class PlcState {
   /** Workspace catalog: all projects, favorites and last-open project. */
   projects = $state<ProjectFile[]>([]);
   favorites = $state<string[]>([]);
+  /** When each project was opened last, by its id. */
+  openedAt = $state.raw<Record<string, string>>({});
   /** Networks saved for later use; they belong to the workspace, not to a project. */
   templates = $state.raw<LadderTemplate[]>([]);
   exerciseProgress = $state.raw<ExerciseProgress>({});
