@@ -2,10 +2,7 @@
 //
 //   npm run test:e2e
 //
-// It builds and serves the real production bundle (Vite preview) with the
-// browser mock backend, then drives the UI: project switching/isolation, persist
-// last project, Main entry point and cycle detection/fix, Watch/Force
-// Edycja/Praca, columns 1–10, dock/float/hide and Light/Dark/System themes.
+// It serves the production bundle with the browser stand-in and drives the window. The real application is in desktop.mjs.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -13,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { hardToReadInProject } from "./e2e-contrast.mjs";
 import { checkAccess } from "./e2e-access.mjs";
+import { checkLanguages } from "./e2e-languages.mjs";
 import { checkGithub } from "./e2e-github.mjs";
 import { checkShortcuts } from "./e2e-shortcuts.mjs";
 import { checkFormats, checkStep7 } from "./e2e-step7.mjs";
@@ -564,7 +562,7 @@ try {
   check((await drop.getAttribute("aria-label")) === "Communication", "the right arrow goes to the next menu");
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const part of [checkShortcuts, checkFormats, checkGithub, checkStep7, checkAccess]) await part(page, check);
+  for (const part of [checkShortcuts, checkFormats, checkGithub, checkStep7, checkAccess, checkLanguages]) await part(page, check);
 
   // ── Result ───────────────────────────────────────────────────────────────
   if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);

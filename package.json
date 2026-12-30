@@ -32,7 +32,8 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "test:e2e": "npm run build && node scripts/e2e.mjs"
+    "test:e2e": "npm run build && node scripts/e2e.mjs",
+    "test:desktop": "node scripts/desktop.mjs"
   },
   "dependencies": {
     "@carbon/colors": "^11.64.0",

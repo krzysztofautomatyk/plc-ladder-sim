@@ -109,6 +109,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            keychain::belong_to(&app.config().identifier);
             let folder = app.path().app_log_dir().map_err(|e| e.to_string());
             if let Err(e) = folder.and_then(|f| support::open(&f).map_err(|e| e.to_string())) {
                 error!(error = %e, "the log is only in memory");

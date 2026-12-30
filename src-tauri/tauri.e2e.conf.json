@@ -1,0 +1,4 @@
+{
+  "identifier": "com.plc-ladder-sim.e2e",
+  "bundle": { "active": false, "createUpdaterArtifacts": false }
+}

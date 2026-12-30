@@ -120,6 +120,16 @@ return document.body.innerText;
 > listens on `127.0.0.1` only, refuses requests carrying an `Origin` header, and
 > is never part of a release build.
 
+### The real application in a test
+
+```bash
+npm run test:desktop
+```
+
+builds a debug version with the identifier `com.plc-ladder-sim.e2e`, opens its window for some seconds and drives it: the scan, a FAULT,
+Modbus TCP, the example for S7 and the audit log after a restart. It has a data folder and secrets of its own, so nothing of yours is
+touched, and it removes them at the end. The first build takes some minutes (`src-tauri/target/desktop`); `-- --no-build` uses the last one.
+
 ## 4. Demo workflow
 
 1. Launch app; click **Demo** on the toolbar to load **Demo_Start_Stop**, which the next steps use

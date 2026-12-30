@@ -2,9 +2,16 @@
 //! Secret Service. They are never in a file.
 
 use keyring_core::Entry;
+use once_cell::sync::OnceCell;
 use parking_lot::Mutex;
 
-const SERVICE: &str = "com.plc-ladder-sim.pro";
+/// The identifier of the application, so that a build for tests has secrets of its own.
+static SERVICE: OnceCell<String> = OnceCell::new();
+
+/// Before the first secret is read.
+pub fn belong_to(identifier: &str) {
+    let _ = SERVICE.set(identifier.to_string());
+}
 
 fn open_keychain() -> keyring_core::Result<()> {
     #[cfg(target_os = "macos")]
@@ -24,7 +31,8 @@ pub fn entry(user: &str) -> Result<Entry, String> {
         open_keychain().map_err(|e| e.to_string())?;
         *open = true;
     }
-    Entry::new(SERVICE, user).map_err(|e| e.to_string())
+    let service = SERVICE.get().ok_or("the keychain is not ready yet")?;
+    Entry::new(service, user).map_err(|e| e.to_string())
 }
 
 /// The key for the seal of the audit log, made at the first start.
