@@ -1,5 +1,7 @@
 // The format of values, and the editors of S7 blocks in the bundled example. Part of scripts/e2e.mjs.
 
+import { checkSpoken } from "./e2e-access.mjs";
+
 /** A register of a Watch table in hexadecimal; the choice is saved with the project. */
 export async function checkFormats(page, check) {
   if (!(await page.locator(".watch-dock").count())) await page.locator("[data-command=watch]").click();
@@ -34,6 +36,7 @@ export async function checkStep7(page, check) {
     check(true, what);
   };
   const last = nets.last();
+  await checkSpoken(page, check);
 
   // LAD: a contact typed on the keyboard, a block dragged from the project tree.
   await page.getByRole("button", { name: "Dodaj nowy network", exact: true }).click();

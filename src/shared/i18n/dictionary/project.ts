@@ -2,6 +2,23 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "W przeglądarce tego nie ma. To działa tylko w aplikacji na komputerze.": "The browser does not have this. It works only in the desktop application.",
+  "TIA Portal działa tylko z aplikacją desktopową": "TIA Portal works only with the desktop application",
+  "Sieć jest pusta: nie ma elementów ani gałęzi": "The network is empty: it has no elements and no branches",
+  "W sieci jest pusta gałąź równoległa": "The network has an empty parallel branch",
+  "{address} to bit, a w tym miejscu potrzebne jest słowo ({operand}): Network {network}": "{address} is a bit, and a word is needed here ({operand}): Network {network}",
+  "{instance} jest użyty dwa razy: Network {network}, a przedtem Network {firstNetwork}": "{instance} is used twice: Network {network}, and before in Network {firstNetwork}",
+  "{address} nie pomieści liczby 32-bitowej ({operand}): Network {network}. Potrzebne są dwa rejestry R, MR albo IW": "{address} cannot hold a 32-bit number ({operand}): Network {network}. It takes two registers of R, MR or IW",
+  "Stała {value} nie może stać w tym miejscu: Network {network}": "The constant {value} cannot stand here: Network {network}",
+  "Do {address} nie można zapisywać: Network {network}": "{address} cannot be written: Network {network}",
+  "Cewka stoi w gałęzi równoległej, a jej miejsce jest na końcu sieci: Network {network}": "A coil stands in a parallel branch, and its place is at the end of the network: Network {network}",
+  "Nie zapisano programu: {reason}": "The program was not written: {reason}",
+  "Symulacja już działa": "The simulation runs already",
+  "System nie uruchomił wątku skanu: {reason}": "The system did not start the scan thread: {reason}",
+  "Adres poza pamięcią: {area} {index}": "Address outside the memory: {area} {index}",
+  "Tej wartości nie można wymusić: {value} ({area})": "This value cannot be forced: {value} ({area})",
+  "Tego bitu nie można wymusić: {bit} ({area})": "This bit cannot be forced: {bit} ({area})",
+  "Stała nie leży w pamięci": "A constant is not in the memory",
   "Usunąć projekt „{0}”?": "Delete the project “{0}”?",
   "Znikną wszystkie jego programy, tagi i tabele. Tego nie można cofnąć.": "All its programs, tags and tables will disappear. This cannot be undone.",
   "Usuń projekt": "Delete project",
@@ -115,6 +132,8 @@ export const english: Record<string, string> = {
 
 /** English text of the code → Polish. */
 export const polish: Record<string, string> = {
+  "arithmetic overflow": "przepełnienie w obliczeniu",
+  "divide by zero": "dzielenie przez zero",
   "Hide audit log warning": "Ukryj ostrzeżenie dziennika audytu",
   "Audit trail": "Dziennik audytu",
   "Operator, system and Modbus client actions in a SHA-256 hash chain.": "Działania operatora, systemu i klienta Modbus w łańcuchu skrótów SHA-256.",

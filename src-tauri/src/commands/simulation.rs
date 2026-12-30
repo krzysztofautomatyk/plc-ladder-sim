@@ -26,7 +26,7 @@ pub fn start_simulation<R: tauri::Runtime>(
     state: State<'_, AppState>,
 ) -> CommandResult<SimStatus> {
     if state.engine.is_running() {
-        return CommandResult::err("simulation already running");
+        return CommandResult::coded(&crate::plc::engine::EngineError::AlreadyRunning);
     }
     match state.engine.start(app) {
         Ok(()) => {
@@ -45,7 +45,7 @@ pub fn start_simulation<R: tauri::Runtime>(
                 e.to_string(),
                 state.memory.program_hash(),
             );
-            CommandResult::err(e.to_string())
+            CommandResult::coded(&e)
         }
     }
 }

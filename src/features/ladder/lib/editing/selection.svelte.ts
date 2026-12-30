@@ -15,6 +15,8 @@ import type { LadderDialog, LadderDrag, SelectMode } from "./helpers";
 import { tick } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 
+const EMPTY: Rung = { id: "", comment: "", enabled: true, or_branches: [], elements: [] };
+
 export class Selection {
   protected chosen = $state<string[]>([]);
   protected chosenNetworks = $state<string[]>([]);
@@ -50,6 +52,14 @@ export class Selection {
   /** Chosen elements that still exist: Undo or another program can drop them. */
   readonly selection = $derived(this.chosen.filter((id) => this.owners.has(id)));
   readonly selected = $derived(new Set(this.selection));
+  /** The one element that Tab goes to; the arrows walk from there. A folded network shows none. */
+  readonly stop = $derived.by(() => {
+    const last = this.selection.at(-1);
+    if (last && !this.collapsed.has(this.owners.get(last)!)) return last;
+    const open = plc.program.rungs.filter((r) => !this.collapsed.has(r.id));
+    const near = open.find((r) => r.id === plc.selectedRungId && rungElements(r).length > 0);
+    return rungElements(near ?? open.find((r) => rungElements(r).length > 0) ?? { ...EMPTY })[0]?.id ?? "";
+  });
   readonly networks = $derived(
     this.chosenNetworks.filter((id) => plc.program.rungs.some((r) => r.id === id)),
   );

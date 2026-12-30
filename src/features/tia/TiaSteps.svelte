@@ -5,8 +5,8 @@
 
   let { list }: { list: TiaPreview["steps"] } = $props();
 
-  const ACTIONS = { create: t("utworzy"), replace: t("zastąpi"), keep: t("bez zmian") };
-  const KINDS: Record<string, string> = { tag: "Tag", IDB: t("DB instancji") };
+  const ACTIONS = $derived({ create: t("utworzy"), replace: t("zastąpi"), keep: t("bez zmian") });
+  const KINDS: Record<string, string> = $derived({ tag: "Tag", IDB: t("DB instancji") });
 </script>
 
 <div class="scroll">

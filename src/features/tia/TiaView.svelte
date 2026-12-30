@@ -28,7 +28,7 @@
   import { mirror } from "../mirror/mirror.svelte";
 
   type Way = Exclude<TiaMode, "home">;
-  const WAYS: Record<Way, { title: string; icon: IconName; text: string }> = {
+  const WAYS: Record<Way, { title: string; icon: IconName; text: string }> = $derived({
     whole: {
       title: t("Importuj cały projekt"),
       icon: "layers",
@@ -59,7 +59,7 @@
       icon: "swap",
       text: t("Pracowałeś po obu stronach? Zobacz różnice, wybierz wersje i wyrównaj obie strony."),
     },
-  };
+  });
 
   /** The request of an AI client that the user is working on. */
   let answering = $state.raw<TiaRequest | null>(null);

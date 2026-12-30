@@ -76,7 +76,7 @@ export function lintPrograms(
           if (called && !called.has(unit.id)) continue;
           const first = owners.get(n);
           if (first) add(el.id, t("{0} jest już zajęty: {1}. Zmień numer.", `${letter}${n}`, first));
-          else owners.set(n, `${unit.name}, Network ${i + 1}`);
+          else owners.set(n, t("{0}, Network {1}", unit.name, i + 1));
         }
       }
     });

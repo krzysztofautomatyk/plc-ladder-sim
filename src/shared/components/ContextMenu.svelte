@@ -84,10 +84,12 @@
   {#each sections.filter((s) => s.items.length) as section, i (i)}
     {#if i > 0}<div class="menu-sep"></div>{/if}
     {#if section.title}<div class="menu-title">{section.title}</div>{/if}
+    <!-- One of several is a choice, a mark on its own a switch. -->
+    {@const choice = section.items.filter((one) => one.checked !== undefined).length > 1}
     {#each section.items as item, n (n)}
       <button
         type="button"
-        role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+        role={item.checked === undefined ? "menuitem" : choice ? "menuitemradio" : "menuitemcheckbox"}
         aria-checked={item.checked}
         class:danger={item.danger}
         disabled={item.disabled}
@@ -106,6 +108,8 @@
 <style>
   .menu {
     position: fixed;
+    /* Also above a dialog that has opened it. */
+    z-index: 1250;
     min-width: 230px;
     max-height: calc(100vh - 12px);
     overflow: auto;

@@ -19,7 +19,7 @@ pub fn set_discrete_input(
             );
             CommandResult::ok(value)
         }
-        Err(e) => CommandResult::err(e.to_string()),
+        Err(e) => CommandResult::coded(&e),
     }
 }
 
@@ -36,7 +36,7 @@ pub fn set_coil(state: State<'_, AppState>, address: u16, value: bool) -> Comman
             );
             CommandResult::ok(value)
         }
-        Err(e) => CommandResult::err(e.to_string()),
+        Err(e) => CommandResult::coded(&e),
     }
 }
 
@@ -57,7 +57,7 @@ pub fn set_holding_register(
             );
             CommandResult::ok(value)
         }
-        Err(e) => CommandResult::err(e.to_string()),
+        Err(e) => CommandResult::coded(&e),
     }
 }
 
@@ -78,7 +78,7 @@ pub fn set_memory_bit(
             );
             CommandResult::ok(value)
         }
-        Err(e) => CommandResult::err(e.to_string()),
+        Err(e) => CommandResult::coded(&e),
     }
 }
 
@@ -95,7 +95,7 @@ pub fn set_memory_word(state: State<'_, AppState>, address: u16, value: u16) -> 
             );
             CommandResult::ok(value)
         }
-        Err(e) => CommandResult::err(e.to_string()),
+        Err(e) => CommandResult::coded(&e),
     }
 }
 
@@ -124,7 +124,7 @@ pub fn set_force_value(
                 value,
             })
         }
-        Err(e) => CommandResult::err(e.to_string()),
+        Err(e) => CommandResult::coded(&e),
     }
 }
 

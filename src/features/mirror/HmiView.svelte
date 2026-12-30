@@ -26,7 +26,7 @@
   );
   const linkOf = (tag: string) => tags.get(tag.toLowerCase())?.link ?? "";
 
-  const TITLES: Record<string, string> = {
+  const TITLES: Record<string, string> = $derived({
     screen: t("Ekran"),
     popup: t("Okno"),
     template: t("Szablon"),
@@ -34,7 +34,7 @@
     alarms: t("Alarmy HMI"),
     textlist: t("Lista tekstów"),
     connection: t("Połączenie"),
-  };
+  });
 
   let search = $state("");
   let room = $state(0);

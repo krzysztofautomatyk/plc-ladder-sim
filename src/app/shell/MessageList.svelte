@@ -12,7 +12,12 @@
     e.stopPropagation();
     messages.toggle();
   }
-  const focus = (node: HTMLElement) => node.focus();
+  function focus(node: HTMLElement) {
+    const before = document.activeElement as HTMLElement | null;
+    node.focus();
+    // Somebody who clicks elsewhere keeps the new place.
+    return { destroy: () => void ((node.contains(document.activeElement) || document.activeElement === document.body) && before?.isConnected && before.focus({ preventScroll: true })) };
+  }
 </script>
 
 <div class="messages" role="dialog" aria-label={t("Komunikaty")} tabindex="-1" onkeydown={onKey} use:focus>

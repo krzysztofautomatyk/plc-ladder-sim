@@ -8,6 +8,7 @@ import { Workspace } from "./workspace.svelte";
 
 export class PlcStore extends Workspace {
   async init() {
+    this.gone = false;
     const st = await api.getStatus();
     if (st.ok && st.data) {
       this.status = st.data;
@@ -42,34 +43,41 @@ export class PlcStore extends Workspace {
     onListenFailure((event, error) => {
       this.problem = t("Okno nie odbiera zdarzeń symulatora ({0}): {1}. Wartości na ekranie mogą być stare.", event, error);
     });
-    this.unsubs.push(
+    this.keep(
       await listenScanTick((payload) => {
         const tick = payload as ScanTickEvent;
         this.applyScanEvent(tick);
         // The end of a run releases the forces of Q.
         if (tick.run_state !== "run" && this.forces.length) void this.refreshForces();
-      })
+      }),
     );
-    this.unsubs.push(
+    this.keep(
       await listenMemory((payload) => {
         const image = payload as MemorySnapshot;
         if (!this.isLateRunEvent(image)) this.memory = image;
-      })
+      }),
     );
-    this.unsubs.push(
+    this.keep(
       await listenFault((payload) => {
         const t = payload as ScanTickEvent;
         this.applyScanEvent(t);
         this.problem = faultText(t.fault_code, t.fault_message);
-      })
+      }),
     );
 
     // No scan events arrive outside RUN, but a Modbus client can still write.
     const refresh = setInterval(() => void this.refreshIdleMemory(), IDLE_REFRESH_MS);
-    this.unsubs.push(() => clearInterval(refresh));
+    this.keep(() => clearInterval(refresh));
+  }
+
+  /** `init()` waits several times, and the window can close meanwhile. */
+  private keep(stop: () => void) {
+    if (this.gone) stop();
+    else this.unsubs.push(stop);
   }
 
   destroy() {
+    this.gone = true;
     for (const u of this.unsubs) u();
     this.unsubs = [];
   }

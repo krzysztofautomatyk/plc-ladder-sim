@@ -87,6 +87,8 @@ export const same: string[] = [
   "Word",
   "Int",
   "DInt",
+  "Network {0} · ∥{1} (AND)",
+  "Network {0} · OR{1} (AND)",
   "Real",
   "M (Marker)",
   "STW1",

@@ -1,5 +1,6 @@
 <script lang="ts">
   /** One variable of a watch table: address, name, value and what may be done with it. */
+  import { onDestroy } from "svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { formatted } from "../../shared/lib/valueFormat";
   import { formats } from "../../shared/stores/formats.svelte";
@@ -43,12 +44,24 @@
   const access = $derived(accessOf(item));
   const mode = $derived(writeModeOf(item));
   const color = $derived(colorNow(item, parsed, colors));
+  /** A button that writes while it is held is down, by the pointer or a key. */
+  let held = false;
+  // It must not stay so when the cell goes away.
+  onDestroy(() => {
+    if (held && parsed) void holdBit(parsed, mode, false);
+  });
 </script>
 
 {#snippet bit(parsed: ParsedVar, on: boolean)}
+  {@const hold = (on: boolean) => {
+    if (mode === "toggle" || held === on) return;
+    held = on;
+    void holdBit(parsed, mode, on);
+  }}
   <button
     type="button"
     class="wf-bit"
+    aria-label={[nameFor(parsed) || parsed.display, on ? "1" : "0"].join(", ")}
     class:on={on}
     aria-pressed={on}
     title={writeHint(mode)}
@@ -58,15 +71,20 @@
     onpointerdown={(e) => {
       if (mode !== "toggle") {
         e.currentTarget.setPointerCapture(e.pointerId);
-        void holdBit(parsed, mode, true);
+        hold(true);
       }
     }}
-    onpointerup={() => {
-      if (mode !== "toggle") void holdBit(parsed, mode, false);
+    onpointerup={() => hold(false)}
+    onpointercancel={() => hold(false)}
+    onkeydown={(e) => {
+      if (mode === "toggle" || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      if (!e.repeat) hold(true);
     }}
-    onpointercancel={() => {
-      if (mode !== "toggle") void holdBit(parsed, mode, false);
+    onkeyup={(e) => {
+      if (mode !== "toggle" && (e.key === "Enter" || e.key === " ")) hold(false);
     }}
+    onblur={() => hold(false)}
     >{on ? "1" : "0"}</button
   >
   {#if mode !== "toggle"}
@@ -153,6 +171,7 @@
           type="button"
           class="wf-del"
           title={t("Usuń z tabeli")}
+          aria-label={t("Usuń {0} z tabeli", parsed.display)}
           onclick={() => plc.removeWatchItem(table.id, section.id, item.id)}
           >×</button
         >
@@ -176,6 +195,7 @@
         <button
           type="button"
           class="wf-del"
+          aria-label={t("Usuń {0} z tabeli", item.address)}
           onclick={() => plc.removeWatchItem(table.id, section.id, item.id)}
           >×</button
         >
@@ -232,7 +252,9 @@
     color: var(--text-muted);
     font-size: 16px;
     line-height: 1;
-    padding: 0 2px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
     flex-shrink: 0;
   }
   .wf-del:hover {
@@ -343,8 +365,8 @@
     border: 1px solid var(--tia-border-light);
     background: var(--bg-card);
     color: var(--tia-blue-dark);
-    width: 18px;
-    height: 18px;
+    width: 24px;
+    height: 24px;
     line-height: 1;
     font-size: 12px;
     font-weight: 600;

@@ -38,7 +38,7 @@
       if (signs.chosen === wanted) uses = res.data ?? [];
     });
   });
-  const ACCESS = { R: "czyta", W: "zapisuje", RW: t("czyta i zapisuje"), "": t("w tekście") };
+  const ACCESS = $derived({ R: t("czyta"), W: t("zapisuje"), RW: t("czyta i zapisuje"), "": t("w tekście") });
 
   const driveNo = $derived((s7.plan?.drives ?? []).findIndex((d) => d.name === signs.drive));
   const drive = $derived(s7.picture?.drives[driveNo] ?? null);

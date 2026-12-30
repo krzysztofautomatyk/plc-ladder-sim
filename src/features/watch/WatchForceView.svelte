@@ -27,7 +27,6 @@
   import WatchSectionHead from "./WatchSectionHead.svelte";
 
   let addDrafts = $state<Record<string, string>>({});
-  let sectionMenu = $state<string | null>(null);
   let scrollEl = $state<HTMLDivElement | null>(null);
   /** Width available to the table inside .wf-scroll (after its padding). */
   let availableWidth = $state(0);
@@ -116,12 +115,6 @@
     window.addEventListener("pointerup", up);
   }
 </script>
-
-<svelte:window
-  onclick={(e) => {
-    if (!(e.target as HTMLElement | null)?.closest(".wf-sec-more")) sectionMenu = null;
-  }}
-/>
 
 <div
   class="wf-view"
@@ -256,8 +249,6 @@
               {table}
               {section}
               index={si}
-              menuOpen={sectionMenu === section.id}
-              onmenu={(open) => (sectionMenu = open ? section.id : null)}
             />
             {#if section.collapsed !== true}
             <div class="wf-grid" style={gridStyle}>

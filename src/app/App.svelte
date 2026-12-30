@@ -14,6 +14,8 @@
   import { scene } from "../features/sim7/scene.svelte";
   import { updates } from "../features/updates/updates.svelte";
   import { language } from "../shared/i18n/index.svelte";
+  import { announcer } from "../shared/stores/announce.svelte";
+  import { api } from "../shared/ipc/api";
   import { listenCloseRequested, listenUpdateProgress } from "../shared/ipc/events";
   import { mcp } from "../shared/stores/mcp.svelte";
   import { plc } from "../shared/stores/plc.svelte";
@@ -68,7 +70,10 @@
 
   $effect(() => {
     document.documentElement.dataset.theme = plc.theme;
-    if (language.current) document.documentElement.lang = language.current;
+    if (!language.current) return;
+    document.documentElement.lang = language.current;
+    // The windows of the system for files speak it too.
+    void api.setLanguage(language.current);
   });
 
   const anyDirty = $derived(unsaved.anyDirty);
@@ -96,44 +101,43 @@
   });
 
   function focusOpenTab() {
-    document.querySelector<HTMLElement>(".editor-tab.active")?.focus();
+    document.querySelector<HTMLElement>(".editor-tab.active [role=tab]")?.focus();
   }
 </script>
 
 <svelte:window onbeforeunload={onBeforeUnload} oncontextmenu={onContextMenu} onkeydowncapture={keepFromBrowser} onkeydown={onShortcut} />
 
-<!-- Another language builds the window anew, also texts that a component reads only once. -->
-{#key language.current}
-  <div class="app-shell">
-    <MenuBar />
+<div class="app-shell">
+  <MenuBar />
 
-    <div class="app-workspace">
-      <ProjectNavigator onOpenProgramCalls={(id) => (shell.callsOf = id)} />
+  <div class="app-workspace">
+    <ProjectNavigator onOpenProgramCalls={(id) => (shell.callsOf = id)} />
 
-      <main class="center-column">
-        {#if plc.faultBanner}
-          <p class="fault-banner" role="alert">{plc.faultBanner}</p>
-        {/if}
-        <AuditBanner onHide={focusOpenTab} />
-        <OfferBar />
+    <main class="center-column">
+      {#if plc.faultBanner}
+        <p class="fault-banner" role="alert">{plc.faultBanner}</p>
+      {/if}
+      <AuditBanner onHide={focusOpenTab} />
+      <OfferBar />
 
-        {#if shell.hasProject}
-          <EditorTabs />
-          {#if exercises.current && plc.view === "ladder"}<ExerciseBar onlist={() => (shell.exercisesOpen = true)} />{/if}
-          <div class="center-body"><ViewHost view={plc.view} /></div>
-        {:else if plc.view === "github"}
-          <!-- A project can come from there when none is open yet. -->
-          <div class="center-body"><ViewHost view="github" /></div>
-        {:else}
-          <Welcome />
-        {/if}
-      </main>
+      {#if shell.hasProject}
+        <EditorTabs />
+        {#if exercises.current && plc.view === "ladder"}<ExerciseBar onlist={() => (shell.exercisesOpen = true)} />{/if}
+        <div class="center-body" id="editor-panel" role="tabpanel" aria-labelledby="open-editor"><ViewHost view={plc.view} /></div>
+      {:else if plc.view === "github"}
+        <!-- A project can come from there when none is open yet. -->
+        <div class="center-body"><ViewHost view="github" /></div>
+      {:else}
+        <Welcome />
+      {/if}
+    </main>
 
-      {#if shell.hasProject}<WatchDock />{/if}
-    </div>
-
-    <StatusBar />
+    {#if shell.hasProject}<WatchDock />{/if}
   </div>
 
-  <ShellDialogs />
-{/key}
+  <StatusBar />
+</div>
+
+<ShellDialogs />
+<!-- Stands here for good: a reader tells only what changes in a region that it already knows. -->
+<div class="sr-only" role="status" data-announcer>{announcer.text}</div>

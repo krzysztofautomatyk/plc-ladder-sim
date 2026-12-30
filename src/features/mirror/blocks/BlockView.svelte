@@ -91,7 +91,7 @@
     (body?.networks ?? []).map((net, i) => ({ net, number: i + 1 })).filter(({ net }) => net.graph || net.text !== undefined || !body?.sequence).filter(({ net }) => !wanted || textOf(net).includes(wanted)),
   );
   const fold = (all: boolean) => (closed = all ? Object.fromEntries((body?.networks ?? []).map((_, i) => [i + 1, true])) : {});
-  const FACTS: Record<string, string> = {
+  const FACTS: Record<string, string> = $derived({
     InstanceOfName: t("Instancja bloku"),
     HeaderAuthor: t("Autor"),
     HeaderFamily: t("Rodzina"),
@@ -100,7 +100,7 @@
     ArrayDataType: t("Typ elementów"),
     ArrayLimitUpperBound: t("Ostatni element"),
     SecondaryType: t("Zdarzenie"),
-  };
+  });
   const LAYOUT: Record<string, string> = { Optimized: "zoptymalizowany", Standard: "standardowy" };
   const facts = $derived(Object.entries(body?.facts ?? {}).filter(([k, v]) => k in FACTS && v !== "0.0.0.0"));
 </script>

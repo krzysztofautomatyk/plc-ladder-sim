@@ -10,11 +10,11 @@
     set,
   }: { name: string; of: { siemens?: SiemensTag | null }; set: (change: Partial<SiemensTag>) => unknown } = $props();
   const access = $derived(accessOf(of));
-  const COLUMNS = [
+  const COLUMNS = $derived([
     ["accessible", t("Dostępna z HMI/OPC UA/Web API")],
     ["writable", t("Zapis z HMI/OPC UA/Web API")],
     ["visible", t("Widoczna w HMI engineering")],
-  ] as const;
+  ] as const);
 </script>
 
 {#each COLUMNS as [key, label] (key)}

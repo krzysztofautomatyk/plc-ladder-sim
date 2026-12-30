@@ -19,9 +19,6 @@
   .nav-panel {
     width: 220px;
   }
-  .watch-dock {
-    width: 340px !important;
-  }
 }
 
 @media (max-width: 1080px) {
@@ -37,7 +34,24 @@
   .nav-panel {
     width: 200px;
   }
-  .watch-dock {
-    width: 320px !important;
+}
+
+/* 1024 px at 125 to 150 % of zoom. The menu, the messages and the clock always stay in the window. */
+@media (max-width: 900px) {
+  .app-menubar .quick {
+    flex: 0 1 auto;
+    min-width: 92px;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  .app-menu-btn {
+    padding-inline: 6px;
+  }
+  .menubar-context strong,
+  .menubar-context .saved {
+    display: none;
+  }
+  .status-item.shrinks {
+    min-width: 26px;
   }
 }

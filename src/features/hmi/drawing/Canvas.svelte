@@ -2,6 +2,7 @@
   /** A screen: used while the program runs, or changed with the mouse and the keyboard. */
   import { t } from "../../../shared/i18n/index.svelte";
   import { tick, untrack } from "svelte";
+  import { say } from "../../../shared/stores/announce.svelte";
   import { s7 } from "../../sim7/s7.svelte";
   import { editor } from "../editor/editor.svelte";
   import { asked, boxOf, colorOf, GRID, HANDLES, resizedTurned, snap, type Box, type Handle } from "../hmi";
@@ -102,7 +103,7 @@
     if (e.button) return;
     if (using) {
       const view = svg!.parentElement!;
-      if (!(e.target as Element).closest('[role="button"]')) pan = { x: e.clientX, y: e.clientY, left: view.scrollLeft, top: view.scrollTop, moved: false };
+      if (!(e.target as Element).closest('[role="button"]:not([data-sign], [data-group])')) pan = { x: e.clientX, y: e.clientY, left: view.scrollLeft, top: view.scrollTop, moved: false };
       return;
     }
     svg!.parentElement!.focus({ preventScroll: true });
@@ -213,6 +214,32 @@
     editor.set(one.id, { points: [...one.points.slice(0, leg), to, ...one.points.slice(leg)] });
   }
 
+  /** What is chosen and where it stands, for the one who does not see the frame. */
+  function tell() {
+    const { one, chosen } = editor;
+    if (!one) return say(chosen.size ? t("Zaznaczono elementów: {0}", chosen.size) : t("Nic nie jest zaznaczone"));
+    const b = boxOf(one, editor.symbols);
+    const tags = [one.track, one.drive, one.value, one.action?.to].filter(Boolean).join(", ");
+    const at = editor.items.findIndex((i) => i.id === one.id) + 1;
+    say([one.label || one.name || one.text || one.id, tags, t("x {0}, y {1}, {2} na {3}", Math.round(b.x), Math.round(b.y), Math.round(b.w), Math.round(b.h)), t("{0} z {1}", at, editor.items.length)].filter(Boolean).join(", "));
+  }
+  /** The next element, in the order in which they are drawn. */
+  function step(by: 1 | -1) {
+    const { items } = editor;
+    if (!items.length) return;
+    const last = items.findIndex((i) => i.id === [...editor.chosen].at(-1));
+    const next = items[last < 0 ? (by > 0 ? 0 : items.length - 1) : (last + by + items.length) % items.length]!;
+    editor.pick([next.id]);
+    svg?.querySelector(`[data-item="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  /** Bigger and smaller at the lower right corner, as with the handle there. */
+  function grow(dx: number, dy: number) {
+    const { one } = editor;
+    if (one?.kind !== "symbol") return;
+    const b = boxOf(one, editor.symbols);
+    editor.set(one.id, { w: Math.max(GRID, b.w + dx), h: Math.max(GRID, b.h + dy) });
+  }
+
   function key(e: KeyboardEvent) {
     if (using) return;
     const far = e.shiftKey ? 1 : GRID;
@@ -220,6 +247,8 @@
     const mod = e.metaKey || e.ctrlKey;
     const k = e.key.toLowerCase();
     if (e.key === "Escape") (cancel(), editor.pick([]));
+    else if (e.key === "PageDown" || e.key === "PageUp") step(e.key === "PageDown" ? 1 : -1);
+    else if (steps[e.key] && e.altKey) grow(...steps[e.key]!);
     else if (steps[e.key]) editor.move(...steps[e.key]!);
     else if (e.key === "Delete" || e.key === "Backspace") editor.remove();
     else if (mod && k === "c") editor.copy();
@@ -232,6 +261,7 @@
     else return;
     e.preventDefault();
     e.stopPropagation();
+    tell();
   }
   // Handles and counters are as big as before when the picture gets smaller.
   $effect(() => {
@@ -249,7 +279,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div class="canvas" class:fit={!zoom} class:editing={!using} role="application" aria-label={using ? t("Wizualizacja") : t("Edytor wizualizacji")} tabindex="0" onkeydown={key} use:wheel>
+<div class="canvas" class:fit={!zoom} class:editing={!using} role="application" aria-label={using ? t("Wizualizacja") : t("Edytor wizualizacji. Page Down i Page Up wybierają element, strzałki go przesuwają, Alt i strzałki zmieniają rozmiar.")} tabindex="0" onkeydown={key} use:wheel>
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
   <svg
     bind:this={svg}
@@ -313,6 +343,7 @@
   .editing svg {
     cursor: default;
   }
+  /* Not --cds-focus: it is white in the dark theme, and the drawing keeps its light paper there. */
   .chosen {
     fill: transparent;
     stroke: #2563eb;

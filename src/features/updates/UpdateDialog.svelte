@@ -5,11 +5,11 @@
   import Dialog from "../../shared/components/Dialog.svelte";
   import { updates, type UpdatePolicy } from "./updates.svelte";
 
-  const POLICIES: { id: UpdatePolicy; label: string }[] = [
+  const POLICIES: { id: UpdatePolicy; label: string }[] = $derived([
     { id: "notify", label: t("Sprawdzaj i powiadamiaj") },
     { id: "download", label: t("Sprawdzaj i pobieraj") },
     { id: "manual", label: t("Tylko na żądanie") },
-  ];
+  ]);
 
   const info = $derived(updates.info);
   const step = $derived(updates.step);

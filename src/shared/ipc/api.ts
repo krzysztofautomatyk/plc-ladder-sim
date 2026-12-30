@@ -279,6 +279,7 @@ export const api = {
   s7Notes: () => invoke<S7Note[]>("s7_notes"),
   s7Control: (action: S7Action) => invoke<S7Status>("s7_control", { action }),
   s7Settings: (cycleMs: number, speed: number) => invoke<S7Status>("s7_settings", { cycleMs, speed }),
+  setLanguage: (language: "pl" | "en") => invoke<null>("set_language", { language }),
   s7Read: (names: string[]) => invoke<Array<S7Reading | null>>("s7_read", { names }),
   s7Curves: (names: string[]) => invoke<Array<S7Point[] | null>>("s7_curves", { names }),
   s7Write: (name: string, value: string) => invoke<null>("s7_write", { name, value }),

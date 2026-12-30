@@ -28,22 +28,22 @@
   const set = (more: Partial<HmiItem>) => item && editor.set(item.id, more);
   const number = (e: Event & { currentTarget: HTMLInputElement }) => (Number.isFinite(e.currentTarget.valueAsNumber) ? e.currentTarget.valueAsNumber : undefined);
 
-  const ACTIONS: [Do | "", string][] = [
-    ["", "nic"],
+  const ACTIONS: [Do | "", string][] = $derived([
+    ["", t("nic")],
     ["hold", t("naciska, dopóki trzymasz (przycisk)")],
     ["toggle", t("przełącza bit")],
     ["set", t("wpisuje wartość")],
     ["apply", t("ustawia zestaw zmiennych")],
     ["screen", t("otwiera ekran")],
     ["launch", t("uruchamia rozruch linii")],
-  ];
+  ]);
   function act(what: Do | "") {
     if (!item) return;
     set({ action: what ? { do: what, to: what === "screen" ? (editor.screens.find((s) => s !== editor.screen)?.id ?? "") : what === "launch" ? "" : what === "apply" ? (sets.all[0]?.id ?? sets.create(item.label || t("Ustaw zmienne"))) : (["screen", "apply"].includes(item.action?.do ?? "") ? "" : (item.action?.to ?? "")), value: "" } : undefined });
   }
   const action = (more: Partial<Action>) => item?.action && set({ action: { ...item.action, ...more } });
-  const SIDES: [Side, string][] = [["left", t("Do lewej")], ["center", t("Środek ↔")], ["right", t("Do prawej")], ["top", t("Do góry")], ["middle", t("Środek ↕")], ["bottom", t("Do dołu")]];
-  const KINDS: Record<HmiItem["kind"], string> = { symbol: "Symbol", text: t("Tekst"), value: t("Wartość"), track: t("Tor"), signals: t("Grupa sygnałów") };
+  const SIDES: [Side, string][] = $derived([["left", t("Do lewej")], ["center", t("Środek ↔")], ["right", t("Do prawej")], ["top", t("Do góry")], ["middle", t("Środek ↕")], ["bottom", t("Do dołu")]]);
+  const KINDS: Record<HmiItem["kind"], string> = $derived({ symbol: "Symbol", text: t("Tekst"), value: t("Wartość"), track: t("Tor"), signals: t("Grupa sygnałów") });
 </script>
 
 {#snippet num(label: string, value: number | undefined, change: (n: number | undefined) => void, step = 1)}

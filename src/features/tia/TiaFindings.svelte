@@ -5,7 +5,7 @@
 
   let { list }: { list: TiaFinding[] } = $props();
 
-  const LEVELS = { error: t("BŁĄD"), warning: t("UWAGA"), info: t("INFO") };
+  const LEVELS = $derived({ error: t("BŁĄD"), warning: t("UWAGA"), info: t("INFO") });
   const BADGES = { error: "fault", warning: "warn", info: "" };
 </script>
 

@@ -3,6 +3,7 @@
   import { updates } from "../../features/updates/updates.svelte";
   import ContextMenu from "../../shared/components/ContextMenu.svelte";
   import Icon from "../../shared/components/Icon.svelte";
+  import { roving } from "../../shared/lib/roving";
   import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { MENUS } from "./menus";
@@ -23,14 +24,19 @@
     shell.menu = MENUS()[next]!.id;
   }
 
+  /** The arrows are in `roving`. A letter goes to the next menu that begins with it. */
   function onKey(e: KeyboardEvent, index: number) {
-    const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
-    if (step) {
+    const all = MENUS();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      buttons[(index + step + MENUS().length) % MENUS().length]?.focus();
-    } else if (e.key === "ArrowDown") {
+      shell.menu = all[index]!.id;
+    } else if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const begins = (i: number) => t(all[i % all.length]!.label).toLowerCase().startsWith(e.key.toLowerCase());
+      const step = all.findIndex((_, i) => begins(index + 1 + i));
+      if (step < 0) return;
       e.preventDefault();
-      shell.menu = MENUS()[index]!.id;
+      e.stopPropagation();
+      buttons[(index + 1 + step) % all.length]?.focus();
     }
   }
 </script>
@@ -38,7 +44,7 @@
 <header class="app-menubar">
   <QuickAccess />
 
-  <div class="app-menu-root" role="menubar" aria-label={t("Menu główne")}>
+  <div class="app-menu-root" role="menubar" aria-label={t("Menu główne")} use:roving>
     {#each MENUS() as menu, i (menu.id)}
       <button
         type="button"
@@ -81,7 +87,7 @@
       <strong title={plc.projectName}>{plc.projectName}</strong>
       {#if plc.programGraphErrors.length > 0}
         <span class="menubar-chip" class:broken={true} title={plc.programGraphErrors[0]}>
-          <Icon name="warning" size={12} /> {t("Call graph")}
+          <Icon name="warning" size={12} /> {t("Call graph")}<span class="sr-only">: {plc.programGraphErrors.join("; ")}</span>
         </span>
       {/if}
       <span class="menubar-chip" class:saved={!shell.dirty} class:dirty={shell.dirty}>

@@ -2,6 +2,9 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "Nie wczytano listy licencji: {0}": "The list of licences was not loaded: {0}",
+  "{0}: miejsce {1} z {2}": "{0}: place {1} of {2}",
+  "przypięta": "pinned",
   "Zapisz diagnostykę…": "Save diagnostics…",
   "Dziennik, awarie i dane instalacji w jednym pliku ZIP; bez programów i bez nazwy użytkownika": "The log, crashes and facts about the installation in one ZIP file; without programs and without the name of the user",
   "Nie zapisano diagnostyki: {0}": "The diagnostics were not saved: {0}",
@@ -235,10 +238,8 @@ export const polish: Record<string, string> = {
   "Active Program:": "Aktywny program:",
   "Allocated inputs / outputs": "Przydzielone wejścia / wyjścia",
   "Fault {0}: {1}": "Błąd {0}: {1}",
-  "Modbus TCP server state": "Stan serwera Modbus TCP",
   "Connected (Port {0})": "Połączony (port {0})",
   "Disconnected (Port {0})": "Rozłączony (port {0})",
-  "MCP AI server state": "Stan serwera MCP AI",
   "Active": "Aktywny",
   "Inactive": "Nieaktywny",
   "Project save state": "Stan zapisu projektu",

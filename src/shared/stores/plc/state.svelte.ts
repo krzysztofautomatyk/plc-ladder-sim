@@ -63,10 +63,11 @@ export class PlcState {
   watchFloating = $state({ x: 80, y: 80, width: 420, height: 640 });
   /** Increments when a whole project/program is loaded; clears Undo history. */
   historyEpoch = $state(0);
-  memory = $state<MemorySnapshot>(emptyMemory());
+  // Always replaced as a whole, many times a second: nothing in them is watched on its own.
+  memory = $state.raw<MemorySnapshot>(emptyMemory());
   /** Active process-image forces (overrides scan/Modbus reads until released). */
-  forces = $state<ForceRecord[]>([]);
-  status = $state<SimStatus | null>(null);
+  forces = $state.raw<ForceRecord[]>([]);
+  status = $state.raw<SimStatus | null>(null);
   // Reactive sets: a single SvelteSet instance mutated in place keeps power-flow
   // highlighting reactive without relying on whole-object reassignment.
   activeElements = new SvelteSet<string>();
@@ -95,7 +96,15 @@ export class PlcState {
   }
   /** Why the engine refused the editor program, shown on the networks it names. */
   compileError = $state<{ text: string; rungIds: string[] } | null>(null);
-  busy = $state(false);
+  private loadingProgram = $state(false);
+  /** From the click on RUN to the answer, also between the load and the start. */
+  protected starting = $state(false);
+  get busy(): boolean {
+    return this.loadingProgram || this.starting;
+  }
+  set busy(on: boolean) {
+    this.loadingProgram = on;
+  }
   /** A project is being put in, part by part. */
   applying = $state(false);
   /** What the last proposal replaced. */
@@ -116,7 +125,7 @@ export class PlcState {
     identity_fallback: true,
     write_protect_mode: "strict",
   });
-  logs = $state<LogEntry[]>([]);
+  logs = $state.raw<LogEntry[]>([]);
   /** The PLC that the open project is written for. */
   controller = $state<Controller>("plc_sim");
   memoryConfig = $state<MemoryConfig>({
@@ -148,6 +157,8 @@ export class PlcState {
   dialogOpen = $state(false);
 
   protected unsubs: Array<() => void> = [];
+  /** The window is gone: what arrives now is stopped at once. */
+  protected gone = false;
   /** Fault that a scan event reported since `start()` sent its command. */
   protected faultSeen: EngineState | null = null;
   protected refreshInFlight = false;

@@ -1,6 +1,7 @@
 /** The running simulation: start, stop, scans, faults and loading a program. */
 import { t } from "../../i18n/index.svelte";
 import { api } from "../../ipc/api";
+import type { Fault } from "../../ipc/faults";
 import {
   defaultActiveProgramId,
   flattenProjectPrograms,
@@ -105,12 +106,13 @@ export class Runtime extends ProgramGraph {
   /** The compiler names networks by their position in the program it was given. */
   protected markCompileError(
     sent: LadderProgram,
-    error: string,
+    fault: Fault | undefined,
     text: string,
     rungSource?: Array<{ programId: string; rungId: string }>,
   ) {
-    const rungIds = [...error.matchAll(/\bnetwork (\d+)\b/g)]
-      .map((m) => rungSource?.[Number(m[1])]?.rungId ?? sent.rungs[Number(m[1])]?.id)
+    const { network, firstNetwork, rung } = fault?.params ?? {};
+    const rungIds = [network, firstNetwork, rung === undefined ? undefined : String(sent.rungs.findIndex((r) => r.id === rung))]
+      .map((at) => (at === undefined ? undefined : (rungSource?.[Number(at)]?.rungId ?? sent.rungs[Number(at)]?.id)))
       .filter((id): id is string => !!id);
     this.compileError = { text, rungIds };
   }
@@ -170,7 +172,7 @@ export class Runtime extends ProgramGraph {
       this.loadedLogic = programsLogic(units);
     } else if (!res.ok) {
       this.problem = this.loadErrorText(res.error);
-      this.markCompileError(sent, res.error ?? "", this.message, flattened.rungSource);
+      this.markCompileError(sent, res.fault, this.message, flattened.rungSource);
     }
     return res;
   }
@@ -189,6 +191,15 @@ export class Runtime extends ProgramGraph {
   }
 
   async start() {
+    this.starting = true;
+    try {
+      await this.loadAndRun();
+    } finally {
+      this.starting = false;
+    }
+  }
+
+  private async loadAndRun() {
     const pushed = await this.pushProgram();
     // The engine still holds the previous program, which the editor no longer shows.
     if (!pushed.ok) return;

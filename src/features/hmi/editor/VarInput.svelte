@@ -88,6 +88,8 @@
     role="combobox"
     aria-expanded={hints.length > 0}
     aria-controls="{uid}-list"
+    aria-autocomplete="list"
+    aria-activedescendant={hints[chosen] ? `${uid}-${chosen}` : undefined}
     value={text}
     oninput={(e) => ((draft = e.currentTarget.value), (open = true), (chosen = 0), follow())}
     onkeyup={follow}
@@ -100,10 +102,10 @@
   {/if}
   {#if now}<small class:on={now.holds} title={now.error ?? ""}>{now.error ? t("Nie ma w programie: {0}", now.error) : t("teraz {0}", now.value)}</small>{/if}
   {#if hints.length}
-    <ul id="{uid}-list" role="listbox">
+    <ul id="{uid}-list" role="listbox" aria-label={t("Podpowiedzi")}>
       {#each hints as h, i (h.name)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <li role="option" aria-selected={i === chosen} class:chosen={i === chosen} onmousedown={(e) => (e.preventDefault(), void take(h))}><span>{h.name}</span><i>{h.type}</i></li>
+        <li id="{uid}-{i}" role="option" aria-selected={i === chosen} class:chosen={i === chosen} onmousedown={(e) => (e.preventDefault(), void take(h))}><span>{h.name}</span><i>{h.type}</i></li>
       {/each}
     </ul>
   {/if}

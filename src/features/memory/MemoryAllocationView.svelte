@@ -25,7 +25,7 @@
     note: string;
   }
 
-  const ROWS: Row[] = [
+  const ROWS: Row[] = $derived([
     { key: "inputs", label: t("Inputs"), prefix: "I", kind: "bit", internal: false, note: t("Discrete inputs (Modbus 1x)") },
     { key: "outputs", label: t("Outputs"), prefix: "Q", kind: "bit", internal: false, note: t("Coils / outputs (Modbus 0x)") },
     { key: "markers", label: t("Markers"), prefix: "M", kind: "bit", internal: true, note: t("Marker bits — Modbus only via explicit matrix rule") },
@@ -34,7 +34,7 @@
     { key: "internal16", label: t("Internal registers"), prefix: "MR", kind: "word", internal: true, note: t("Internal words — Modbus only via explicit matrix rule") },
     { key: "timers", label: t("Timers"), prefix: "T", kind: "instance", internal: true, note: t("TON/TOF/RTO/TP instances → status at R2048+2n") },
     { key: "counters", label: t("Counters"), prefix: "C", kind: "instance", internal: true, note: t("CTU/CTD instances → status at R3072+2n") },
-  ];
+  ]);
 
   $effect(() => {
     draft.sync(plc.memoryConfig);

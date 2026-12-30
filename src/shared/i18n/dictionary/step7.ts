@@ -2,6 +2,22 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "Zaznaczono elementów: {0}": "Elements selected: {0}",
+  "Połącz z…": "Connect to…",
+  "Połącz z": "Connect to",
+  "Stąd nie ma dokąd poprowadzić linii.": "A line from here has nowhere to go.",
+  "edytor sieci": "network editor",
+  "Network, elementów: {0}. Strzałki wybierają, Enter wpisuje zmienną, klawisz menu pokazuje polecenia.": "Network, elements: {0}. The arrows choose, Enter writes the variable, the menu key shows the commands.",
+  "zanegowane: {0}": "negated: {0}",
+  "{0}, {1} z {2}": "{0}, {1} of {2}",
+  "wejście {0}": "input {0}",
+  "początkowy": "initial",
+  "akcji: {0}": "actions: {0}",
+  "z błędem": "with an error",
+  "dalej: {0}": "then: {0}",
+  "Schemat sekwencji. Strzałki wybierają krok albo przejście, Enter otwiera jego treść, Alt i strzałki zmieniają kolejność gałęzi.": "Chart of the sequence. The arrows choose a step or a transition, Enter opens what is in it, Alt and the arrows change the order of the branches.",
+  "Tab wstawia wcięcie. Aby wyjść z pola klawiszem Tab, naciśnij przedtem Escape.": "Tab indents. To leave the field with Tab, press Escape first.",
+  "Błędy w kodzie: {0}. Pierwszy w wierszu {1}: {2}": "Errors in the code: {0}. The first one in line {1}: {2}",
   "Nic nie jest otwarte.": "Nothing is open.",
   "Wybierz program, blok albo tabelę z drzewa projektu po lewej.": "Choose a program, a block or a table from the project tree on the left.",
   "Dodaj nowy network": "Add new network",

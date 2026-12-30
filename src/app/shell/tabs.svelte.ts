@@ -197,7 +197,7 @@ class EditorTabs {
     }
   }
 
-  close(e: MouseEvent | null, tab: TabItem) {
+  close(e: Event | null, tab: TabItem) {
     e?.stopPropagation();
     if (!tab.closable) return;
     this.lastClosed = [...this.lastClosed.filter((x) => x.key !== tab.key).slice(-19), tab];

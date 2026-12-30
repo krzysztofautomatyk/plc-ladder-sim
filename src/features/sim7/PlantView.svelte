@@ -59,6 +59,20 @@
     void s7.carry(moving, track, Math.min(length, Math.max(0, at * longest)));
     moving = null;
   }
+
+  // The same with the keyboard: the track from a list and the place in metres.
+  let goal = $state({ track: 0, at: 0 });
+  function choose(carrier: number, track: number, at: number) {
+    moving = moving === carrier ? null : carrier;
+    goal = { track, at: Number(at.toFixed(1)) };
+  }
+  function carry(e: SubmitEvent) {
+    e.preventDefault();
+    const length = plan?.tracks?.[goal.track]?.length ?? 0;
+    if (moving === null || !Number.isFinite(goal.at)) return;
+    void s7.carry(moving, goal.track, Math.min(length, Math.max(0, goal.at)));
+    moving = null;
+  }
 </script>
 
 <div class="tia-page-header">
@@ -127,18 +141,24 @@
   {#if plan.tracks?.length}
     <section>
       <h2>{t("Tory")} <input type="search" placeholder={t("Filtruj tory…")} aria-label={t("Filtruj tory")} bind:value={search} /></h2>
-      {#if moving !== null}<p class="none">{t("Kliknij miejsce na torze, na które ma trafić wózek {0}.", plan.carriers?.[moving]?.name)}</p>{/if}
+      {#if moving !== null}<p class="none">{t("Kliknij miejsce na torze, na które ma trafić wózek {0}.", plan.carriers?.[moving]?.name)}</p>
+        <form class="carry" onsubmit={carry}>
+          <label>{t("Tor")} <select bind:value={goal.track}>{#each plan.tracks as one, i (one.name)}<option value={i}>{one.name}</option>{/each}</select></label>
+          <label>{t("Miejsce [m]")} <input type="number" step="0.1" min="0" max={plan.tracks[goal.track]?.length} bind:value={goal.at} /></label>
+          <Button type="submit" kind="primary">{t("Przestaw")}</Button>
+          <Button onclick={() => (moving = null)}>{t("Anuluj")}</Button>
+        </form>{/if}
       {#each tracks as { track, i } (track.name)}
         <div class="track">
           <span title={track.drive}>{track.name}</span>
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-          <svg viewBox="0 0 {WIDTH} 30" role="img" aria-label={t("Tor {0}", track.name)} onclick={(e) => place(e, i, track.length)}>
+          <svg viewBox="0 0 {WIDTH} 30" role="group" aria-label={t("Tor {0}", track.name)} onclick={(e) => place(e, i, track.length)}>
             <path class="rail" d="M8 20H{x(track.length)}" />
             {#each track.sensors ?? [] as s, n (n)}<rect class="sensor" x={x(s.from)} y="22" width={Math.max(3, x(s.until) - x(s.from))} height="5"><title>{s.to}</title></rect>{/each}
             {#each track.stops ?? [] as s, n (n)}<path class="stop" class:open={picture?.stops[i]?.[n]} d="M{x(s.at)} 8V20"><title>{s.open}</title></path>{/each}
             {#each loads.get(i) ?? [] as c (c.i)}
               <!-- svelte-ignore a11y_click_events_have_key_events -->
-              <circle class="carrier" class:second={kinds.indexOf(plan.carriers?.[c.i]?.kind ?? "") > 0} class:chosen={moving === c.i} cx={x(c.at)} cy="15" r="6" role="button" tabindex="-1" onclick={(e) => (e.stopPropagation(), (moving = moving === c.i ? null : c.i))}><title>{plan.carriers?.[c.i]?.name} {t("{0}: {1} m; kliknij, aby przestawić", plan.carriers?.[c.i]?.kind ?? "", c.at.toFixed(1))}</title></circle>
+              <circle class="carrier" class:second={kinds.indexOf(plan.carriers?.[c.i]?.kind ?? "") > 0} class:chosen={moving === c.i} cx={x(c.at)} cy="15" r="6" role="button" tabindex="0" aria-pressed={moving === c.i} aria-label={t("Wózek {0}, tor {1}, {2} m", plan.carriers?.[c.i]?.name, track.name, c.at.toFixed(1))} onkeydown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); choose(c.i, i, c.at); }} onclick={(e) => (e.stopPropagation(), choose(c.i, i, c.at))}><title>{plan.carriers?.[c.i]?.name} {t("{0}: {1} m; kliknij, aby przestawić", plan.carriers?.[c.i]?.kind ?? "", c.at.toFixed(1))}</title></circle>
             {/each}
           </svg>
           <small>{(track.exits ?? []).map((e) => e.to).join(", ")}</small>
@@ -159,6 +179,13 @@
     align-items: center;
     margin: 12px 0 8px;
     font-size: 14px;
+  }
+  .carry {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    margin: 4px 16px 12px;
   }
   textarea {
     width: 100%;

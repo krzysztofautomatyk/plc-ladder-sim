@@ -13,6 +13,7 @@ mod commands;
 mod desktop;
 #[cfg(all(feature = "dev-mcp", debug_assertions))]
 mod dev_mcp;
+mod fault;
 mod files;
 mod github;
 mod industrial_mcp;
@@ -272,6 +273,7 @@ pub fn run() {
             commands::set_memory_config,
             commands::get_app_info,
             commands::set_zoom,
+            commands::set_language,
             commands::open_project_link,
             commands::save_text_file,
             commands::show_saved_file,

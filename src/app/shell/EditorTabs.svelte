@@ -1,10 +1,12 @@
 <script lang="ts">
   /** The row of open editors: click, drag, pin, close with the middle button. */
+  import { tick } from "svelte";
   import ContextMenu from "../../shared/components/ContextMenu.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import type { MenuRequest } from "../../shared/components/menu";
   import { onTabKey } from "../../shared/components/tabKeys";
   import { t } from "../../shared/i18n/index.svelte";
+  import { say } from "../../shared/stores/announce.svelte";
   import { tabOrder } from "./tabOrder.svelte";
   import { editorTabs, type TabItem } from "./tabs.svelte";
 
@@ -28,6 +30,27 @@
     dropAt = { key: tab.key, behind: e.clientX > box.left + box.width / 2 };
   }
 
+  /** Delete closes the tab; Alt+Shift with an arrow moves it, as dragging does. */
+  async function onKey(e: KeyboardEvent, tab: TabItem) {
+    const by = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+    if (e.altKey && e.shiftKey && by) {
+      e.preventDefault();
+      e.stopPropagation();
+      const keys = editorTabs.list.map((one) => one.key);
+      const target = keys[keys.indexOf(tab.key) + by];
+      if (!target) return;
+      const button = e.currentTarget as HTMLElement;
+      tabOrder.move(keys, tab.key, target, by > 0);
+      await tick();
+      button.focus();
+      say(t("{0}: miejsce {1} z {2}", tab.label, editorTabs.list.findIndex((one) => one.key === tab.key) + 1, keys.length));
+    } else if (e.key === "Delete" && tab.closable && !tabOrder.isPinned(tab.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      editorTabs.close(e, tab);
+    }
+  }
+
   function dropTab(e: DragEvent) {
     e.preventDefault();
     if (draggedTab && dropAt) tabOrder.move(editorTabs.list.map((t) => t.key), draggedTab, dropAt.key, dropAt.behind);
@@ -47,8 +70,9 @@
   }}
 >
   {#each editorTabs.list as tab (tab.key)}
+    <!-- The tab and its × are two controls side by side: one inside the other cannot be reached by a reader. -->
     <div
-      role="tab"
+      role="presentation"
       class="editor-tab"
       class:active={editorTabs.isActive(tab)}
       class:pinned={tabOrder.isPinned(tab.key)}
@@ -67,31 +91,32 @@
       onauxclick={(e) => {
         if (e.button === 1) editorTabs.close(e, tab);
       }}
-      aria-selected={editorTabs.isActive(tab)}
-      tabindex={tab === stop ? 0 : -1}
-      title={tab.label}
-      onclick={() => editorTabs.activate(tab)}
-      onkeydown={(e) => {
-        if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          editorTabs.activate(tab);
-        }
-      }}
     >
-      <span class="tab-ico"><Icon name={tab.icon} size={16} /></span>
-      <span class="tab-label">{tab.label}</span>
-      {#if tab.dirty}<span class="tab-dot" title={t("Unsaved edits")}></span>{/if}
+      <button
+        type="button"
+        role="tab"
+        class="tab-main"
+        id={editorTabs.isActive(tab) ? "open-editor" : undefined}
+        aria-selected={editorTabs.isActive(tab)}
+        aria-controls={editorTabs.isActive(tab) ? "editor-panel" : undefined}
+        aria-label={[tab.label, tab.dirty && t("Unsaved edits"), tabOrder.isPinned(tab.key) && t("przypięta")].filter(Boolean).join(", ")}
+        tabindex={tab === stop ? 0 : -1}
+        title={tab.label}
+        onclick={() => editorTabs.activate(tab)}
+        onkeydown={(e) => onKey(e, tab)}
+      >
+        <span class="tab-ico"><Icon name={tab.icon} size={16} /></span>
+        <span class="tab-label">{tab.label}</span>
+        {#if tab.dirty}<span class="tab-dot" title={t("Unsaved edits")}></span>{/if}
+      </button>
       {#if tabOrder.isPinned(tab.key)}
         <button
           type="button"
           class="tab-close"
+          tabindex={tab === stop ? 0 : -1}
           aria-label={t("Odepnij {0}", tab.label)}
           title={t("Przypięta. Kliknij, aby odpiąć")}
-          onclick={(e) => {
-            e.stopPropagation();
-            tabOrder.pin(tab.key, false);
-          }}
+          onclick={() => tabOrder.pin(tab.key, false)}
         >
           <Icon name="pin" size={12} />
         </button>
@@ -99,6 +124,7 @@
         <button
           type="button"
           class="tab-close"
+          tabindex={tab === stop ? 0 : -1}
           aria-label={t("Close {0}", tab.label)}
           title={t("Close {0}", tab.label)}
           onclick={(e) => editorTabs.close(e, tab)}

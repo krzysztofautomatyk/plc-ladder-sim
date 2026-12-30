@@ -1,5 +1,29 @@
 /** Answers without a backend, for the window opened in a browser. */
+import { t } from "../i18n/index.svelte";
 import type { CommandResult, ForceRecord, MemArea, PlcSymbol } from "../types";
+
+/** The editor goes on without an answer to these. Everything else says that it is not there. */
+const NOTHING_TO_SAY = new Set([
+  "update_program",
+  "check_program",
+  "load_demo_program",
+  "import_program_json",
+  "start_simulation",
+  "stop_simulation",
+  "get_program",
+  "set_cycle_ms",
+  "set_discrete_input",
+  "set_coil",
+  "set_holding_register",
+  "set_memory_bit",
+  "set_memory_word",
+  "reset_memory",
+  "set_unsaved_changes",
+  "discard_and_close",
+  "set_zoom",
+  "set_language",
+  "leave_windows",
+]);
 
 const mockForces: ForceRecord[] = [];
 let mockSymbols: PlcSymbol[] = [];
@@ -72,7 +96,7 @@ export function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): Com
   // TIA Portal is out of reach in the browser. Not logged: the store asks often.
   if (cmd === "tia_requests") return { ok: true, data: [] as T };
   if (cmd === "tia_set_project") return { ok: true, data: null as T };
-  if (cmd.startsWith("tia_")) return { ok: false, error: "TIA Portal działa tylko z aplikacją desktopową" };
+  if (cmd.startsWith("tia_")) return { ok: false, error: t("TIA Portal działa tylko z aplikacją desktopową") };
   if (cmd === "get_start_notices") return { ok: true, data: { recovered: [], crash: null } as T };
   if (cmd === "log_window_error") return { ok: true, data: null as T };
   // The browser has nothing to update.
@@ -161,5 +185,6 @@ export function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): Com
     const config = (cmd === "set_memory_config" && _args?.config) || def;
     return { ok: true, data: { config, limits: lim, register_pool: 4096 } as T };
   }
-  return { ok: true, data: null as T };
+  if (NOTHING_TO_SAY.has(cmd)) return { ok: true, data: null as T };
+  return { ok: false, error: t("W przeglądarce tego nie ma. To działa tylko w aplikacji na komputerze.") };
 }

@@ -16,6 +16,7 @@ pub use points::*;
 pub use snapshot::*;
 
 use super::compiler::MemArea;
+use crate::fault::{Coded, Fault};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::atomic::{fence, AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -310,6 +311,24 @@ pub enum MemoryError {
     InvalidForceBit { area: &'static str, bit: u8 },
     #[error("a constant is not in the memory")]
     NotMemory,
+}
+
+impl Coded for MemoryError {
+    fn fault(&self) -> Fault {
+        let area = |a: &str| ("area", a.to_string());
+        match self {
+            Self::OutOfRange { area: a, addr } => {
+                Fault::new("OUT_OF_RANGE", [area(a), ("index", addr.to_string())])
+            }
+            Self::InvalidForceValue { area: a, value } => {
+                Fault::new("BAD_FORCE_VALUE", [area(a), ("value", value.to_string())])
+            }
+            Self::InvalidForceBit { area: a, bit } => {
+                Fault::new("BAD_FORCE_BIT", [area(a), ("bit", bit.to_string())])
+            }
+            Self::NotMemory => Fault::new("NOT_MEMORY", []),
+        }
+    }
 }
 
 #[cfg(test)]

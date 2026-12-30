@@ -7,7 +7,7 @@
   import { mirror } from "../mirror/mirror.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
-  const KINDS = [["FB", t("FB: blok funkcyjny z pamięcią")], ["FC", t("FC: funkcja")], ["OB", t("OB: wykonywany w każdym cyklu")], ["DB", t("DB: blok danych")], ["UDT", t("Typ danych PLC")]] as const;
+  const KINDS = $derived([["FB", t("FB: blok funkcyjny z pamięcią")], ["FC", t("FC: funkcja")], ["OB", t("OB: wykonywany w każdym cyklu")], ["DB", t("DB: blok danych")], ["UDT", t("Typ danych PLC")]] as const);
   let kind = $state<(typeof KINDS)[number][0]>("FB");
   let language = $state("FBD");
   let name = $state("");

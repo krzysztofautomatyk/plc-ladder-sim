@@ -3,6 +3,7 @@
   import type { MenuItem } from "../../../shared/components/menu";
   import { t } from "../../../shared/i18n/index.svelte";
   import { DELETE_KEY, isMod, isModClick, withMod } from "../../../shared/lib/keys";
+  import { say } from "../../../shared/stores/announce.svelte";
   import { keymap } from "../../../shared/stores/keymap.svelte";
   import type { MirrorGraph } from "../../../shared/types/mirror";
   import { mirror } from "../../mirror/mirror.svelte";
@@ -14,6 +15,7 @@
   import { layoutGraph } from "./graphLayout";
   import { lintGraph } from "./lint";
   import { fixed, nameOf, spotKey, type Spot } from "./ladEdit";
+  import { about, joinTargets } from "./told";
   import { aims, fieldsOf, isLadder, nearest, pinSpots, type Aim } from "./spots";
 
   let { sheet: key, graph, ladder, desk, zoom = 1, change }: {
@@ -145,6 +147,11 @@
   function menu(e: MouseEvent, id: number) {
     e.preventDefault();
     e.stopPropagation();
+    // The menu key gives no place: the chosen element is meant.
+    const [one] = desk.ids;
+    const byKey = !id && e.target === root && mine && desk.ids.size === 1 && one !== undefined;
+    if (byKey) id = one;
+    const spot = (byKey && where(id, "")) || { x: e.clientX, y: e.clientY };
     if (id && !desk.isChosen(key, id)) desk.choose(key, [id]);
     else if (!id) desk.active = key;
     const part = graph.parts.find((p) => p.id === id);
@@ -158,13 +165,13 @@
         items.push({ label: known(part)!.more === "in" ? t("Usuń ostatnie wejście") : t("Usuń ostatnie wyjście"), disabled: resize(graph, id, -1) === graph, run: () => change(resize(graph, id, -1)) });
       }
       if (ladder && !isCoil(part)) items.push({ label: t("Styk równolegle"), keys: "Shift+F10", run: () => void desk.parallel() });
+      items.push({ label: t("Połącz z…"), keys: ladder ? withMod("Shift+L") : "Shift+F9", run: () => setTimeout(join) });
       if (part.call) items.push({ label: t("Wejdź do {0}", part.name), icon: "folder-open", run: () => mirror.goTo(part.name) });
       const text = part.reads?.operand;
       if (text) items.push({ label: t("Pokaż użycia {0}", text), icon: "search", run: () => mirror.select(text, true) });
     }
     desk.menu = {
-      x: e.clientX,
-      y: e.clientY,
+      ...spot,
       label: t("Network"),
       sections: [
         ...(part && desk.kinOf(part, ladder).length > 1 ? [{ title: t("Zamień na"), items: kin(id) }] : []),
@@ -201,6 +208,26 @@
     })));
   }
 
+  // -- for a screen reader -----------------------------------------------------------
+  // The focus stays on the paper and only a frame moves, so what it is on is said.
+  $effect(() => {
+    if (!mine || desk.entry || document.activeElement !== root) return;
+    const text = about(graph, desk.ids);
+    if (text) say(text);
+  });
+  /** Lines without a mouse: every place that the chosen output or open branch can go to. */
+  function join() {
+    const [id] = desk.ids;
+    const goals = id === undefined ? [] : joinTargets(graph, ladder, plan, key, id, desk.scope());
+    if (!goals.length) return void say(t("Stąd nie ma dokąd poprowadzić linii."));
+    const at = where(id!, "") ?? { x: 200, y: 200 };
+    desk.menu = {
+      ...at,
+      label: t("Połącz z"),
+      sections: [{ title: t("Połącz z"), items: goals.map((g) => ({ label: g.label, run: () => (g.aim.to ? desk.closeBranch(id, g.aim.to, key) : "pin" in g.aim.spot && desk.wire(key, id!, g.pin, g.aim.spot.id, g.aim.spot.pin)) })) }],
+    };
+  }
+
   // -- keys ------------------------------------------------------------------------
   const pick = (name: string, negated = false) => INSTRUCTIONS().find((i) => i.name === name && !!i.negated === negated)!;
   function onkeydown(e: KeyboardEvent) {
@@ -227,7 +254,8 @@
       "Shift+F5": () => desk.emptyBox(),
       "Shift+F7": () => desk.insert(pick("Coil")),
       "Shift+F8": () => desk.openBranch(),
-      "Shift+F9": () => desk.closeBranch(),
+      "Shift+F9": () => (ladder ? desk.closeBranch() : join()),
+      "Mod+Shift+l": join,
       "Shift+F10": () => desk.parallel(),
       "Alt+F9": () => desk.invert(),
       Delete: () => desk.remove(),
@@ -289,8 +317,9 @@
   data-net={key}
   bind:this={root}
   tabindex="0"
-  role="group"
-  aria-label={t("Edytor sieci")}
+  role="application"
+  aria-roledescription={t("edytor sieci")}
+  aria-label={t("Network, elementów: {0}. Strzałki wybierają, Enter wpisuje zmienną, klawisz menu pokazuje polecenia.", graph.parts.length)}
   use:drag.take={target}
   {onkeydown}
   onfocus={() => { if (desk.active !== key) desk.point(key, null); }}

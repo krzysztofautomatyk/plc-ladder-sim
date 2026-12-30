@@ -1,11 +1,14 @@
 /** The application itself and the answer of every command. */
+import type { Fault } from "../ipc/faults";
 
 export type ThemeMode = "system" | "light" | "dark";
 
 export interface CommandResult<T> {
   ok: boolean;
   data?: T | null;
+  /** In the language of the window where the error has a code, else as the backend wrote it. */
   error?: string | null;
+  fault?: Fault;
 }
 
 export interface AppInfo {

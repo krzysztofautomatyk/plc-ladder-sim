@@ -114,6 +114,7 @@ fn start_simulation_refusal_changes_nothing() {
     assert!(!answer.ok);
     assert!(answer.data.is_none(), "{:?}", answer.data);
     assert_eq!(answer.error.as_deref(), Some("simulation already running"));
+    assert_eq!(answer.fault.map(|f| f.code), Some("ALREADY_RUNNING"));
     wait_for_next_scan(&state);
     assert_eq!(state.memory.run_state(), PlcRunState::Run);
     assert_eq!(entries(&state), []);

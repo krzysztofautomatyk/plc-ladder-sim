@@ -2,6 +2,8 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "zmieniony": "changed",
+  "nowy": "new",
   "zapis": "write",
   "nie": "no",
   "wymagane": "required",
@@ -174,7 +176,6 @@ export const english: Record<string, string> = {
   "Kod": "Code",
   "Wejdź do {0}": "Enter {0}",
   "Kliknij, aby zaznaczyć wszędzie; dwa razy, aby otworzyć blok": "Click to highlight everywhere; double-click to open the block",
-  "Edytor sieci": "Network editor",
   "Instrukcja albo blok…": "Instruction or block…",
   "Szukaj instrukcji": "Search for an instruction",
   "Instancja": "Instance",

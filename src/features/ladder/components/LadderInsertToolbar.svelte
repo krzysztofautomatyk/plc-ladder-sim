@@ -3,6 +3,7 @@
    * Instructions in groups. A click inserts after the selected element; dragging
    * shows where the instruction can go. The bar wraps, so nothing is cut off.
    */
+  import { roving } from "../../../shared/lib/roving";
   import { t } from "../../../shared/i18n/index.svelte";
   import type { ElementType } from "../../../shared/ladder/elements/_shared/types";
   import { getRegistryEntry } from "../../../shared/ladder/elements";
@@ -10,15 +11,15 @@
   import { ladder } from "../lib/ladderEditing.svelte";
   import { shortcutFor } from "../lib/shortcuts";
 
-  const drawn: { title: string; kinds: readonly ElementType[] }[] = [
+  const drawn: { title: string; kinds: readonly ElementType[] }[] = $derived([
     { title: t("Styki"), kinds: CONTACT_TYPES },
     { title: t("Cewki"), kinds: COIL_TYPES },
-  ];
-  const named: { title: string; kinds: readonly ElementType[] }[] = [
+  ]);
+  const named: { title: string; kinds: readonly ElementType[] }[] = $derived([
     { title: t("Timery"), kinds: TIMER_TYPES },
     { title: t("Liczniki"), kinds: COUNTER_TYPES },
     { title: t("Obliczenia"), kinds: ["math", "move", "convert", "compare"] },
-  ];
+  ]);
 
   const TEXTS: Partial<Record<ElementType, string>> = { math: "MATH", move: "MOVE", convert: "CONV", compare: "CMP" };
 
@@ -57,12 +58,12 @@
         />
       </span>
     {/if}
-    {#if key}<kbd>{key.toUpperCase()}</kbd>{/if}
+    {#if key}<kbd aria-hidden="true">{key.toUpperCase()}</kbd>{/if}
   </button>
 {/snippet}
 
 <div class="ins-wrap">
-<div class="ins-bar" role="toolbar" aria-label={t("Instrukcje")}>
+<div class="ins-bar" role="toolbar" aria-label={t("Instrukcje")} use:roving>
   {#each drawn as g (g.title)}
     <div class="grp" role="group" aria-label={g.title}>
       <span class="cap">{g.title}</span>
@@ -79,7 +80,7 @@
         type="button"
         class="tool txt"
         title={t("Dodaje gałąź równoległą do zaznaczonych elementów (klawisz O)")}
-        onclick={() => ladder.addBranch()}>{t("Gałąź")}<kbd>O</kbd></button
+        onclick={() => ladder.addBranch()}>{t("Gałąź")}<kbd aria-hidden="true">O</kbd></button
       >
       <button
         type="button"
@@ -107,13 +108,13 @@
         type="button"
         class="tool txt"
         title={t("Wstawia nową sieć pod wybraną (klawisz N)")}
-        onclick={() => ladder.addNetwork("below")}>{t("＋ Nowa")}<kbd>N</kbd></button
+        onclick={() => ladder.addNetwork("below")}>{t("＋ Nowa")}<kbd aria-hidden="true">N</kbd></button
       >
       <button
         type="button"
         class="tool txt"
         title={t("Start/stop, miganie, dwie pompy na zmianę, licznik i sieci zapisane przez Ciebie (klawisz G)")}
-        onclick={() => ladder.openDialog("templates")}>{t("Gotowe…")}<kbd>G</kbd></button
+        onclick={() => ladder.openDialog("templates")}>{t("Gotowe…")}<kbd aria-hidden="true">G</kbd></button
       >
     </div>
   </div>

@@ -8,6 +8,7 @@
   import { t } from "../../shared/i18n/index.svelte";
   import { onMount } from "svelte";
   import Icon from "../../shared/components/Icon.svelte";
+  import { say } from "../../shared/stores/announce.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { parseVarString } from "../../shared/ladder/address/addressFormat";
   import { symbolAt, timeText } from "../../shared/ladder/elementFields";
@@ -117,6 +118,8 @@
         if (to < t0 || to > t1) freeze(to + seconds * 500);
         else freeze(t1);
         cursor = to;
+        // The values stand beside the names, where a reader does not look.
+        say([ago(Math.round(to)), ...lanes.map((l) => `${l.name || l.address} ${show(valueAt(samples, l.row, to), l.time)}`)].join(", "));
       }
     } else if (e.key === "Escape" && (cursor !== null || frozen !== null)) run();
     else return;
@@ -366,8 +369,8 @@
     right: 4px;
     display: grid;
     place-items: center;
-    width: 18px;
-    height: 18px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: 0;
     background: var(--bg-card);

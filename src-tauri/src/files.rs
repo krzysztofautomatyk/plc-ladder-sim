@@ -20,6 +20,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager, Runtime};
 
 const LIST: &str = "recent.json";
@@ -260,6 +261,28 @@ fn read(path: &Path) -> Result<String, String> {
 // The windows
 // ---------------------------------------------------------------------------
 
+/// Whether the window of the application speaks English. It tells it when it opens.
+static ENGLISH: AtomicBool = AtomicBool::new(false);
+
+pub fn speak(language: Language) {
+    ENGLISH.store(language == Language::En, Ordering::Relaxed);
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    Pl,
+    En,
+}
+
+/// The text in the language of the window.
+pub(crate) fn said<'t>(polish: &'t str, english: &'t str) -> &'t str {
+    match ENGLISH.load(Ordering::Relaxed) {
+        true => english,
+        false => polish,
+    }
+}
+
 fn dialog<R: Runtime>(app: &AppHandle<R>, title: &str) -> rfd::AsyncFileDialog {
     let dialog = rfd::AsyncFileDialog::new().set_title(title);
     match app.get_webview_window("main") {
@@ -298,8 +321,14 @@ pub async fn pick_tia<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>,
         .and_then(|r| Some(r.path.parent()?.parent()?.to_path_buf()))
         .or_else(|| Some(app.path().document_dir().ok()?.join("Automation")));
     let endings = ["ap20", "ap19", "ap18", "ap17"];
-    let dialog =
-        dialog(app, "Wybierz projekt TIA Portal").add_filter("Projekt TIA Portal", &endings);
+    let dialog = dialog(
+        app,
+        said(
+            "Wybierz projekt TIA Portal",
+            "Choose a project of TIA Portal",
+        ),
+    )
+    .add_filter(said("Projekt TIA Portal", "TIA Portal project"), &endings);
     let chosen = begin_in(dialog, start).pick_file().await;
     let Some(path) = chosen.map(|f| f.path().to_path_buf()) else {
         return Ok(None);
@@ -324,8 +353,13 @@ pub async fn open<R: Runtime>(
             let last = app.state::<Files>().list(&folder);
             let last = last.iter().find(|r| r.kind == Kind::Project);
             let start = last.and_then(|r| Some(r.path.parent()?.to_path_buf()));
-            let dialog = dialog(app, "Otwórz projekt")
-                .add_filter("Projekt PLC Ladder Simulator", &["plcproj", "json"]);
+            let dialog = dialog(app, said("Otwórz projekt", "Open project")).add_filter(
+                said(
+                    "Projekt PLC Ladder Simulator",
+                    "PLC Ladder Simulator project",
+                ),
+                &["plcproj", "json"],
+            );
             let start = start.or_else(|| app.path().document_dir().ok());
             match begin_in(dialog, start).pick_file().await {
                 Some(file) => file.path().to_path_buf(),
@@ -366,8 +400,14 @@ pub async fn save<R: Runtime>(
             let start = known
                 .and_then(|p| Some(p.parent()?.to_path_buf()))
                 .or_else(|| app.path().document_dir().ok());
-            let dialog = dialog(app, "Zapisz projekt jako")
-                .add_filter("Projekt PLC Ladder Simulator", &["plcproj"])
+            let dialog = dialog(app, said("Zapisz projekt jako", "Save project as"))
+                .add_filter(
+                    said(
+                        "Projekt PLC Ladder Simulator",
+                        "PLC Ladder Simulator project",
+                    ),
+                    &["plcproj"],
+                )
                 .set_file_name(format!("{stem}.plcproj"));
             let Some(file) = begin_in(dialog, start).save_file().await else {
                 return Ok(None);
@@ -383,7 +423,14 @@ pub async fn save<R: Runtime>(
 
 /// The content of an Excel workbook that the user chooses.
 pub async fn pick_workbook<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Vec<u8>>, String> {
-    let dialog = dialog(app, "Wybierz plik z alarmami HMI").add_filter("Excel", &["xlsx"]);
+    let dialog = dialog(
+        app,
+        said(
+            "Wybierz plik z alarmami HMI",
+            "Choose the file with HMI alarms",
+        ),
+    )
+    .add_filter("Excel", &["xlsx"]);
     let start = app.path().document_dir().ok();
     let Some(file) = begin_in(dialog, start).pick_file().await else {
         return Ok(None);
@@ -402,7 +449,11 @@ pub async fn save_workbook<R: Runtime>(
     sheets: &[Sheet],
 ) -> Result<Option<PathBuf>, String> {
     let data = crate::xlsx::write(sheets)?;
-    let what = ("Zapisz arkusz Excela", "Excel", "xlsx");
+    let what = (
+        said("Zapisz arkusz Excela", "Save the Excel workbook"),
+        "Excel",
+        "xlsx",
+    );
     save_as(app, what, name, &data).await
 }
 
@@ -412,7 +463,17 @@ pub async fn save_archive<R: Runtime>(
     name: &str,
     data: &[u8],
 ) -> Result<Option<PathBuf>, String> {
-    save_as(app, ("Zapisz diagnostykę", "ZIP", "zip"), name, data).await
+    save_as(
+        app,
+        (
+            said("Zapisz diagnostykę", "Save the diagnostics"),
+            "ZIP",
+            "zip",
+        ),
+        name,
+        data,
+    )
+    .await
 }
 
 /// Asks where to write a file; `(title, kind, ending)` say what it is.

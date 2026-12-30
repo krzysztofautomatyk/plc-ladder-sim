@@ -52,26 +52,26 @@
     return root;
   }
 
-  const PARTS: { key: string; kind: MirrorItem["kind"]; label: string; icon: IconName }[] = [
+  const PARTS: { key: string; kind: MirrorItem["kind"]; label: string; icon: IconName }[] = $derived([
     { key: "blocks", kind: "block", label: t("Program blocks"), icon: "folder" },
     { key: "system", kind: "system", label: t("System blocks"), icon: "cpu" },
     { key: "tags", kind: "tags", label: t("PLC tags"), icon: "tag" },
     { key: "types", kind: "type", label: t("PLC data types"), icon: "grid" },
     { key: "watch", kind: "watch", label: t("Watch tables"), icon: "eye" },
-  ];
+  ]);
   const cpus = $derived(
     (mirror.index?.cpus ?? []).map((cpu) => ({
       cpu,
       parts: PARTS.map((p) => ({ ...p, tree: tree(cpu.items.filter((i) => i.kind === p.kind)) })).filter((p) => p.tree.count),
     })),
   );
-  const PANEL_PARTS: { kinds: MirrorItem["kind"][]; label: string; icon: IconName }[] = [
+  const PANEL_PARTS: { kinds: MirrorItem["kind"][]; label: string; icon: IconName }[] = $derived([
     { kinds: ["screen", "popup", "template"], label: t("Screens"), icon: "monitor" },
     { kinds: ["hmitags"], label: t("HMI tags"), icon: "tag" },
     { kinds: ["alarms"], label: t("HMI alarms"), icon: "warning" },
     { kinds: ["textlist"], label: t("Text lists"), icon: "file" },
     { kinds: ["connection"], label: t("Connections"), icon: "swap" },
-  ];
+  ]);
   const panels = $derived(
     (mirror.index?.panels ?? []).map((panel, i) => ({
       key: `hmi${i}`,
@@ -79,7 +79,7 @@
       parts: PANEL_PARTS.map((p) => ({ ...p, tree: tree(panel.items.filter((item) => p.kinds.includes(item.kind))) })).filter((p) => p.tree.count),
     })),
   );
-  const UNGROUPED = t("Ungrouped devices");
+  const UNGROUPED = $derived(t("Ungrouped devices"));
   const groups = $derived.by(() => {
     const all = new Map<string, typeof mirror.devices>();
     for (const d of mirror.devices) {

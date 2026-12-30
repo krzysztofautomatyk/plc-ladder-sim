@@ -16,7 +16,7 @@
   let at = $state(0);
   let asked = 0;
 
-  const KINDS: Record<string, { title: string; icon: IconName }> = {
+  const KINDS: Record<string, { title: string; icon: IconName }> = $derived({
     device: { title: t("Urządzenia"), icon: "cpu" },
     block: { title: t("Bloki, typy i ekrany"), icon: "layers" },
     tag: { title: t("Tagi i adresy"), icon: "tag" },
@@ -24,7 +24,7 @@
     network: { title: t("Tytuły i komentarze sieci"), icon: "file" },
     text: { title: t("Kod SCL i STL"), icon: "terminal" },
     screen: { title: t("Elementy ekranów HMI"), icon: "monitor" },
-  };
+  });
 
   interface Row {
     kind: string;

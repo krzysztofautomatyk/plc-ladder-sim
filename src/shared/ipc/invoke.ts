@@ -1,5 +1,5 @@
 /** The way to the backend, and to the stand-in of the browser. */
-import { mockInvoke } from "./mock";
+import { faultWords } from "./faults";
 import type { CommandResult } from "../types";
 
 export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<CommandResult<T>> {
@@ -14,9 +14,10 @@ export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Pr
         if (answer) return answer as CommandResult<T>;
       }
       if (cmd.startsWith("github_")) return (await import("./mockGithub")).mockGithub(cmd, args) as CommandResult<T>;
-      return mockInvoke<T>(cmd, args);
+      return (await import("./mock")).mockInvoke<T>(cmd, args);
     }
-    return await tauriInvoke<CommandResult<T>>(cmd, args);
+    const res = await tauriInvoke<CommandResult<T>>(cmd, args);
+    return res?.ok === false ? { ...res, error: faultWords(res.fault) ?? res.error } : res;
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }

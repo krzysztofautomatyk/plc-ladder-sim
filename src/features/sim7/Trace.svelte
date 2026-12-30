@@ -23,7 +23,7 @@
 
   const MOST = 12;
   const DEEP = 15;
-  const HOW = { assign: t("ustawia, gdy"), set: t("włącza (S), gdy"), reset: t("kasuje (R), gdy"), value: t("wpisuje wartość"), text: t("wpisuje w tekście"), step: t("ustawia w kroku") };
+  const HOW = $derived({ assign: t("ustawia, gdy"), set: t("włącza (S), gdy"), reset: t("kasuje (R), gdy"), value: t("wpisuje wartość"), text: t("wpisuje w tekście"), step: t("ustawia w kroku") });
 
   let all = $state(false);
   let open = $state.raw<Record<string, S7Origin | string | null>>({});

@@ -32,6 +32,7 @@
             type="button"
             class="wf-color-del"
             title={t("Usuń kolor z palety")}
+            aria-label={t("Usuń kolor {0} z palety", color.name)}
             onclick={() => plc.removeWatchColor(table.id, color.id)}>×</button
           >
         {/if}
@@ -119,8 +120,8 @@
     border: none;
     background: var(--border);
     color: inherit;
-    width: 18px;
-    height: 18px;
+    width: 24px;
+    height: 24px;
     line-height: 1;
     font-weight: 600;
     padding: 0;
@@ -149,7 +150,7 @@
   }
   .wf-color-pickers input[type="color"] {
     width: 26px;
-    height: 20px;
+    height: 24px;
     border: 1px solid var(--border-strong);
     padding: 1px;
     background: var(--bg-card);

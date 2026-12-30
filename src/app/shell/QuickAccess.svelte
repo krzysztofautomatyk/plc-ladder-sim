@@ -3,6 +3,7 @@
   import ContextMenu from "../../shared/components/ContextMenu.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { inside } from "../../shared/components/menu";
+  import { roving } from "../../shared/lib/roving";
   import { t } from "../../shared/i18n/index.svelte";
   import type { CommandId } from "../../shared/lib/keymap";
   import { keymap } from "../../shared/stores/keymap.svelte";
@@ -11,6 +12,8 @@
   import { shell } from "./shell.svelte";
 
   const WAIT_MS = 250;
+  /** Time for the pointer to go from the icon to its tooltip. */
+  const STAY_MS = 120;
   const uid = $props.id();
   const places: Partial<Record<CommandId, HTMLElement>> = $state({});
   let pointed = $state<CommandId | null>(null);
@@ -33,15 +36,26 @@
     clearTimeout(timer);
     pointed = null;
   }
+  function away() {
+    clearTimeout(timer);
+    timer = setTimeout(leave, STAY_MS);
+  }
+  function onKey(e: KeyboardEvent) {
+    if (e.key !== "Escape" || !pointed) return;
+    e.stopPropagation();
+    leave();
+  }
   $effect(() => () => clearTimeout(timer));
 </script>
 
-<div class="quick" role="toolbar" aria-label={t("Main toolbar")} tabindex="-1" onpointerleave={leave}>
+<svelte:window onkeydowncapture={onKey} />
+
+<div class="quick" role="toolbar" aria-label={t("Main toolbar")} tabindex="-1" onpointerleave={away} use:roving>
   {#each QUICK as group, i (i)}
     {#if i > 0}<span class="quick-sep"></span>{/if}
     {#each group as id (id)}
       {@const one = command(id)}
-      <!-- A disabled button gets no pointer events, so the place around it asks for the tooltip. -->
+      <!-- A button that is off stays in the row: RUN does not lose the focus when the PLC starts, and its name can be read. -->
       <span class="place" role="presentation" bind:this={places[id]} onpointerenter={() => point(id)}>
         <button
           type="button"
@@ -52,8 +66,9 @@
           aria-pressed={one.lamp ? one.lamp !== "off" : undefined}
           aria-haspopup={id === "transfer" ? "menu" : undefined}
           aria-expanded={id === "transfer" ? shell.transferOpen : undefined}
-          disabled={one.disabled}
+          aria-disabled={one.disabled || undefined}
           onclick={() => {
+            if (one.disabled) return;
             leave();
             shell.menu = null;
             void one.run();
@@ -74,7 +89,7 @@
 {#if pointed && told && !shell.transferOpen}
   {@const at = under(pointed, 4)}
   {@const keys = keymap.hint(pointed)}
-  <div class="tip" id="{uid}-tip" role="tooltip" bind:clientWidth={width} style="left:{inside(at.x, width, window.innerWidth)}px; top:{at.y}px">
+  <div class="tip" id="{uid}-tip" role="tooltip" onpointerenter={() => clearTimeout(timer)} onpointerleave={away} bind:clientWidth={width} style="left:{inside(at.x, width, window.innerWidth)}px; top:{at.y}px">
     <span>{told.name}</span>
     {#if keys}<kbd>{keys}</kbd>{/if}
     {#if told.state}<small>{told.state}</small>{/if}
@@ -132,10 +147,10 @@
   .quick-btn.stop {
     color: var(--header-stop);
   }
-  .quick-btn:disabled {
-    pointer-events: none;
+  .quick-btn[aria-disabled] {
+    background: transparent;
     color: var(--header-off);
-    opacity: 1;
+    cursor: default;
   }
   .lamp {
     position: absolute;
@@ -174,7 +189,6 @@
     box-shadow: var(--shadow-lg);
     font-size: 14px;
     line-height: 1.3;
-    pointer-events: none;
   }
   .tip kbd {
     padding: 1px 6px;

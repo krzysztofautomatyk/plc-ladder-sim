@@ -2,6 +2,7 @@
   /** One element of a screen: how it looks now, and in the running picture what it does. */
   import { t } from "../../../shared/i18n/index.svelte";
   import { onDestroy } from "svelte";
+  import { DRIVE_STATES } from "../../sim7/plant";
   import { s7 } from "../../sim7/s7.svelte";
   import Art from "./Art.svelte";
   import { along, boxOf, colorOf, rulesOf, shownOf, written } from "../hmi";
@@ -113,6 +114,14 @@
   /** A drive without another task tells what stops it. */
   const asks = $derived(using && !action && !!item.drive && item.kind === "symbol");
   const lit = $derived(using && item.kind === "symbol" && !!item.drive && !!signs.lit?.drives.has(item.drive));
+  /** For a reader: what a symbol that is only looked at shows by its colours. */
+  const told = $derived(
+    [
+      item.label || item.name || symbol?.name || item.id,
+      s7.on && item.drive && drive && DRIVE_STATES()[drive.state],
+      ...(s7.on ? rules.filter((r) => r.when && s7.said.get(r.when)?.holds).map((r) => r.when) : []),
+    ].filter(Boolean).join(", "),
+  );
   const about = $derived([item.name || item.label || item.text || item.id, ...(shown.unknown.length ? [t("Nieznane w programie: {0}", shown.unknown.join(", "))] : [])].join("\n"));
 </script>
 
@@ -165,9 +174,9 @@
   class:off={!!action && !live}
   class:holding
   class:asks
-  role={action || asks ? "button" : undefined}
+  role={action || asks ? "button" : using && item.kind === "symbol" ? "img" : undefined}
   tabindex={action || asks ? 0 : undefined}
-  aria-label={action ? item.label || item.name || item.id : asks ? t("Napęd {0}: co go zatrzymuje", item.drive) : undefined}
+  aria-label={action ? item.label || item.name || item.id : asks ? t("Napęd {0}: co go zatrzymuje", item.drive) : using && item.kind === "symbol" ? told : undefined}
   onclick={apply ?? (asks ? () => signs.chooseDrive(item.drive ?? "") : undefined)}
   onpointerdown={action && !apply
     ? (e) => {

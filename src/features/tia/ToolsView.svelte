@@ -12,18 +12,18 @@
   import TiaBusy from "./TiaBusy.svelte";
   import TiaLog from "./TiaLog.svelte";
 
-  const READ: { key: string; title: string; about: string }[] = [
+  const READ: { key: string; title: string; about: string }[] = $derived([
     { key: "references", title: t("Odsyłacze"), about: t("Gdzie co jest używane i co jest nieużywane, według TIA. Duży projekt: około pół godziny.") },
     { key: "sums", title: t("Sumy kontrolne bloków"), about: t("Dowód, że od odbioru nic się nie zmieniło.") },
     { key: "safety", title: t("Safety"), about: t("Ustawienia, grupy czasowe i sygnatury bloków F.") },
     { key: "technology", title: t("Obiekty technologiczne"), about: t("Osie i regulatory z parametrami.") },
     { key: "alarms", title: t("Alarmy sterownika"), about: t("Teksty alarmów i listy tekstów.") },
-  ];
-  const WRITE: { key: string; title: string; about: string }[] = [
+  ]);
+  const WRITE: { key: string; title: string; about: string }[] = $derived([
     { key: "aml", title: t("EPLAN i inne CAD (AML)"), about: t("Urządzenia, moduły i adresy; duży projekt kilka minut.") },
     { key: "texts", title: t("Teksty do tłumaczenia (Excel)"), about: t("Po jednym pliku na język; duży projekt kilkanaście minut na każdy.") },
     { key: "archive", title: t("Archiwum projektu (.zapNN)"), about: t("Cały projekt w jednym pliku, z datą w nazwie.") },
-  ];
+  ]);
   let read = $state<Record<string, boolean>>({ sums: true, safety: true, technology: true, alarms: true });
   let write = $state<Record<string, boolean>>({ archive: true });
   let ways = $state.raw<PlcInterface[] | null>(null);

@@ -41,6 +41,7 @@
     onEnter,
   }: Props = $props();
 
+  const uid = $props.id();
   let input = $state<HTMLInputElement>();
   /** The text while somebody types, else null: then the box follows `value`. */
   let draft = $state<string | null>(null);
@@ -104,20 +105,26 @@
   {style}
   {disabled}
   title={title ?? range}
+  role="spinbutton"
   aria-label={label}
+  aria-valuemin={min}
+  aria-valuemax={max}
+  aria-valuenow={value ?? undefined}
+  aria-invalid={draft !== null && wholeNumber(draft, min, max) === null}
+  aria-describedby={why ? `${uid}-why` : undefined}
   value={shown}
   oninput={(e) => type(e.currentTarget.value)}
   onkeydown={onKey}
   onblur={commit}
 />
 {#if why}
-  <span class="why" role="alert" style="left:{why.x}px;top:{why.y}px">{why.text}</span>
+  <span class="why" id="{uid}-why" role="alert" style="left:{why.x}px;top:{why.y}px">{why.text}</span>
 {/if}
 
 <style>
   .why {
     position: fixed;
-    z-index: 200;
+    z-index: 1300;
     max-width: 260px;
     padding: 5px 9px;
     font-size: 12px;

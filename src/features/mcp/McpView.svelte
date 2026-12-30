@@ -68,7 +68,7 @@
   const saveInstruction = (a: ClientAccess) =>
     downloadText(`plc-sim-mcp-${a.id}-instrukcja.md`, instruction(a));
 
-  const CHECKS: Record<McpCheck["id"], { label: string; help: string }> = {
+  const CHECKS: Record<McpCheck["id"], { label: string; help: string }> = $derived({
     clients: { label: t("Ważni klienci"), help: t("Dodaj klienta albo odnów dostęp po terminie.") },
     tags: { label: t("Tagi do odczytu"), help: t("Dodaj tagi w widoku PLC tags.") },
     engine: { label: t("Symulacja"), help: t("Kliknij ▶ RUN, żeby wartości były aktualne.") },
@@ -77,20 +77,20 @@
     login: { label: t("Logowanie tokenem"), help: t("Token nie pasuje do klienta.") },
     tools: { label: t("Lista narzędzi"), help: "" },
     read: { label: t("Odczyt stanu"), help: "" },
-  };
-  const STATES: Record<McpCheck["state"], { label: string; badge: string }> = {
+  });
+  const STATES: Record<McpCheck["state"], { label: string; badge: string }> = $derived({
     ok: { label: "OK", badge: "run" },
     warn: { label: t("UWAGA"), badge: "warn" },
     fail: { label: t("BŁĄD"), badge: "fault" },
     skipped: { label: t("POMINIĘTO"), badge: "" },
-  };
-  const DECIDED = {
+  });
+  const DECIDED = $derived({
     pending: "czeka",
     applying: t("w trakcie wgrywania"),
     applied: "zastosowana",
     rejected: "odrzucona",
     superseded: t("zastąpiona nowszą"),
-  };
+  });
   const decided = $derived(mcp.proposals.filter((p) => !mcp.waiting.includes(p)));
   const time = (iso: string) => new Date(iso).toLocaleTimeString(localeTag());
 </script>

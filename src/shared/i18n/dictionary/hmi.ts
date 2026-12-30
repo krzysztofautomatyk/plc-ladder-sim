@@ -2,6 +2,13 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "Nic nie jest zaznaczone": "Nothing is selected",
+  "x {0}, y {1}, {2} na {3}": "x {0}, y {1}, {2} by {3}",
+  "{0} z {1}": "{0} of {1}",
+  "Edytor wizualizacji. Page Down i Page Up wybierają element, strzałki go przesuwają, Alt i strzałki zmieniają rozmiar.": "Visualization editor. Page Down and Page Up choose an element, the arrows move it, Alt and the arrows change its size.",
+  "nic": "nothing",
+  "czyta": "reads",
+  "zapisuje": "writes",
   "Nowy ekran": "New screen",
   "Usunąć ekran?": "Delete the screen?",
   "Ekran „{0}” ma {1} elementów.": "Screen “{0}” has {1} elements.",
@@ -49,7 +56,6 @@ export const english: Record<string, string> = {
   "Klient MCP (AI) zmienił wartości startowe w otwartym projekcie S7. Symulator może już z nich korzystać.": "An MCP client (AI) changed start values in the open S7 project. The simulator may use them already.",
   "Weź wersję AI": "Take the version of the AI",
   "Zostaw moją": "Keep mine",
-  "Edytor wizualizacji": "Visualization editor",
   "Już przed próbą bez momentu: {0}. Dla nich wynik nic nie mówi.": "Without torque already before the trial: {0}. The result says nothing about them.",
   "Bez bitu STO w opisie: {0}.": "Without an STO bit in the description: {0}.",
   "Obwód safety odtwarza {0} powiązań z opisu instalacji, a nie program sterownika.": "The safety circuit is recreated by {0} links of the plant description, not by the program of the controller.",

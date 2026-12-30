@@ -48,7 +48,7 @@
 <PictureDefs />
 {#if mirror.searching && mirror.index}<SearchDialog onClose={() => (mirror.searching = false)} />{/if}
 <PrintDialog />
-<div class="lad-paper" bind:this={paper}>
+<div class="lad-paper" class:filled={active === "visual"} bind:this={paper}>
   {#if mirror.index}
     <div class="tools">
       <button type="button" class="find" onclick={() => (mirror.searching = true)}><Icon name="search" size={16} /> {t("Szukaj w całym projekcie…")} {#if keymap.hint("search")}<kbd>{keymap.hint("search")}</kbd>{/if}</button>
@@ -127,6 +127,13 @@
 </div>
 
 <style>
+  .filled {
+    display: flex;
+    flex-direction: column;
+  }
+  .filled > :global(:not(.page)) {
+    flex-shrink: 0;
+  }
   .tools {
     display: flex;
     flex-wrap: wrap;

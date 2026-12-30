@@ -90,7 +90,8 @@
     width: 100%;
   }
   select {
-    width: 64px;
+    /* As wide as the short name; the list shows the rest. */
+    width: 6.5em;
   }
   button {
     display: grid;

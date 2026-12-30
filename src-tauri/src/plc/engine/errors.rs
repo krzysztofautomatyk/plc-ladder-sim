@@ -1,11 +1,22 @@
 //! Why the engine did not start or a scan failed.
 
+use crate::fault::{Coded, Fault};
+
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
-    #[error("engine already running")]
+    #[error("simulation already running")]
     AlreadyRunning,
     #[error("failed to spawn engine thread: {0}")]
     Spawn(String),
+}
+
+impl Coded for EngineError {
+    fn fault(&self) -> Fault {
+        match self {
+            Self::AlreadyRunning => Fault::new("ALREADY_RUNNING", []),
+            Self::Spawn(e) => Fault::new("ENGINE_THREAD", [("reason", e.clone())]),
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

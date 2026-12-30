@@ -192,10 +192,11 @@ export class Loading extends Catalog {
 
     const errors: string[] = [];
     const before: ProjectParts = {
-      program: this.program,
-      tags: this.symbols,
+      // A copy: the objects in the store go on being edited.
+      program: $state.snapshot(this.program) as LadderProgram,
+      tags: $state.snapshot(this.symbols) as PlcSymbol[],
       seeds: [],
-      map: this.modbusMap,
+      map: $state.snapshot(this.modbusMap) as ModbusMapSnapshot,
     };
     // Not `busy`, which the steps below set and clear for themselves.
     this.applying = true;

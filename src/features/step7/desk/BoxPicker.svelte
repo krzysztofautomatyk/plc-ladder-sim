@@ -42,10 +42,10 @@
 </script>
 
 <div class="picker" style:left="{Math.max(8, Math.min(picker.x, window.innerWidth - 340))}px" style:top="{Math.min(picker.y, window.innerHeight - 320)}px">
-  <input use:start bind:value={text} oninput={() => (at = 0)} {onkeydown} onblur={() => (desk.picker = null)} placeholder={t("Instrukcja albo blok…")} aria-label={t("Szukaj instrukcji")} spellcheck="false" autocomplete="off" />
-  <ul role="listbox" aria-label={t("Instrukcje")}>
+  <input use:start bind:value={text} oninput={() => (at = 0)} {onkeydown} onblur={() => (desk.picker = null)} placeholder={t("Instrukcja albo blok…")} aria-label={t("Szukaj instrukcji")} role="combobox" aria-expanded="true" aria-controls="box-rows" aria-autocomplete="list" aria-activedescendant={rows[at] ? `box-row-${at}` : undefined} spellcheck="false" autocomplete="off" />
+  <ul id="box-rows" role="listbox" aria-label={t("Instrukcje")}>
     {#each rows as row, i (i)}
-      <li role="option" aria-selected={i === at} class:on={i === at} use:seen={i === at} onpointerdown={(e) => { e.preventDefault(); void take(row); }}><b>{row.title}</b> <small>{row.about}</small></li>
+      <li id="box-row-{i}" role="option" aria-selected={i === at} class:on={i === at} use:seen={i === at} onpointerdown={(e) => { e.preventDefault(); void take(row); }}><b>{row.title}</b> <small>{row.about}</small></li>
     {/each}
   </ul>
 </div>

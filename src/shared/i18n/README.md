@@ -18,3 +18,7 @@ t("Zapisano {0}", name);        // values go into {0}, {1}…
   come from the Rust core, which are shown as they are.
 - In tests there is no window, so `t` returns the text of the code. `localStorage["plc-sim-language"] = "source"`
   does the same in a browser; the end-to-end test uses it.
+
+The language changes without building the window anew, so the focus and open dialogs stay. A constant of a component with `t(...)` in it
+is therefore a `$derived`, and a table at the top of a module goes through `perLanguage`; `scripts/check-language.test.ts` looks for others.
+Errors of the backend with a code get their words in `src/shared/ipc/faults.ts`.

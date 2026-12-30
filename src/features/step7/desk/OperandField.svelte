@@ -76,6 +76,8 @@
     role="combobox"
     aria-expanded={shown.length > 0}
     aria-controls="operand-offers"
+    aria-autocomplete="list"
+    aria-activedescendant={shown[at] ? `operand-offer-${at}` : undefined}
     spellcheck="false"
     autocomplete="off"
   />
@@ -83,7 +85,7 @@
     <ul id="operand-offers" role="listbox">
       {#each shown as o, i (o.text)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <li role="option" aria-selected={i === at} class:on={i === at} onpointerdown={(e) => { e.preventDefault(); take(o.text); }}>
+        <li id="operand-offer-{i}" role="option" aria-selected={i === at} class:on={i === at} onpointerdown={(e) => { e.preventDefault(); take(o.text); }}>
           <span class:local={o.text.startsWith("#")}>{o.text}</span><small>{o.type} {o.note}</small>
         </li>
       {/each}

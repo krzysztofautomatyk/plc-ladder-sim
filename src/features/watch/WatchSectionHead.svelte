@@ -1,5 +1,7 @@
 <script lang="ts">
   /** The bar above a section of a watch table: its name, order and menu. */
+  import ContextMenu from "../../shared/components/ContextMenu.svelte";
+  import type { MenuRequest } from "../../shared/components/menu";
   import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import type { WatchSection, WatchTable } from "../../shared/types";
@@ -8,15 +10,37 @@
     table,
     section,
     index: si,
-    menuOpen,
-    onmenu,
   }: {
     table: WatchTable;
     section: WatchSection;
     index: number;
-    menuOpen: boolean;
-    onmenu: (open: boolean) => void;
   } = $props();
+
+  let menu = $state.raw<MenuRequest | null>(null);
+  function open(e: MouseEvent & { currentTarget: HTMLElement }) {
+    if (menu) return void (menu = null);
+    const at = e.currentTarget.getBoundingClientRect();
+    const own = [table.id, section.id] as const;
+    menu = {
+      x: at.right - 230,
+      y: at.bottom + 2,
+      label: t("Opcje sekcji {0}", section.name),
+      sections: [
+        { items: [{ label: section.collapsed ? t("Pokaż") : t("Ukryj"), run: () => plc.toggleWatchSectionCollapsed(...own) }] },
+        ...(plc.watchMode === "edit"
+          ? [
+              {
+                items: [
+                  { label: t("Przenieś wcześniej"), disabled: si === 0, run: () => plc.moveWatchSection(...own, -1) },
+                  { label: t("Przenieś później"), disabled: si === table.sections.length - 1, run: () => plc.moveWatchSection(...own, 1) },
+                ],
+              },
+              { items: [{ label: t("Usuń sekcję"), danger: true, run: () => plc.removeWatchSection(...own) }] },
+            ]
+          : []),
+      ],
+    };
+  }
 </script>
 
 <div
@@ -49,6 +73,7 @@
       oninput={(e) =>
         plc.renameWatchSection(table.id, section.id, e.currentTarget.value)}
       title={t("Nazwa sekcji")}
+      aria-label={t("Nazwa sekcji")}
     />
   {:else}
     <span class="wf-sec-title">{section.name}</span>
@@ -76,59 +101,14 @@
       type="button"
       class="wf-mini wf-more-btn"
       aria-haspopup="menu"
-      aria-expanded={menuOpen}
+      aria-expanded={!!menu}
       aria-label={t("Opcje sekcji {0}: Pokaż / Ukryj", section.name)}
       title={t("Opcje sekcji: Pokaż / Ukryj")}
-      onclick={(e) => {
-        e.stopPropagation();
-        onmenu(!menuOpen);
-      }}>⋯</button
+      onclick={open}>⋯</button
     >
-    {#if menuOpen}
-      <div class="wf-sec-menu" role="menu" aria-label={t("Opcje sekcji {0}", section.name)}>
-        <button
-          type="button"
-          role="menuitem"
-          onclick={() => {
-            plc.toggleWatchSectionCollapsed(table.id, section.id);
-            onmenu(false);
-          }}
-          >{section.collapsed ? t("Pokaż") : t("Ukryj")}</button
-        >
-        {#if plc.watchMode === "edit"}
-          <div class="wf-sec-menu-sep"></div>
-          <button
-            type="button"
-            role="menuitem"
-            disabled={si === 0}
-            onclick={() => {
-              plc.moveWatchSection(table.id, section.id, -1);
-              onmenu(false);
-            }}>{t("Przenieś wcześniej")}</button
-          >
-          <button
-            type="button"
-            role="menuitem"
-            disabled={si === table.sections.length - 1}
-            onclick={() => {
-              plc.moveWatchSection(table.id, section.id, 1);
-              onmenu(false);
-            }}>{t("Przenieś później")}</button
-          >
-          <div class="wf-sec-menu-sep"></div>
-          <button
-            type="button"
-            role="menuitem"
-            onclick={() => {
-              plc.removeWatchSection(table.id, section.id);
-              onmenu(false);
-            }}>{t("Usuń sekcję")}</button
-          >
-        {/if}
-      </div>
-    {/if}
   </div>
 </div>
+{#if menu}<ContextMenu {...menu} keep=".wf-more-btn" onClose={() => (menu = null)} />{/if}
 
 <style>
   .wf-sec-head {
@@ -210,8 +190,8 @@
     border: 1px solid var(--tia-border-light);
     background: var(--bg-card);
     color: var(--tia-blue-dark);
-    width: 18px;
-    height: 18px;
+    width: 24px;
+    height: 24px;
     line-height: 1;
     font-size: 12px;
     font-weight: 600;
@@ -235,36 +215,5 @@
     min-width: 24px;
     padding: 1px 6px;
     font-weight: 600;
-  }
-  .wf-sec-menu {
-    position: absolute;
-    right: 0;
-    top: calc(100% + 3px);
-    z-index: 40;
-    min-width: 155px;
-    padding: 4px;
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-lg);
-    display: flex;
-    flex-direction: column;
-  }
-  .wf-sec-menu button {
-    border: none;
-    background: transparent;
-    color: var(--text);
-    text-align: left;
-    padding: 5px 8px;
-    font-size: 12px;
-    white-space: nowrap;
-  }
-  .wf-sec-menu button:hover:not(:disabled) {
-    background: var(--accent);
-    color: var(--cds-text-on-color);
-  }
-  .wf-sec-menu-sep {
-    height: 1px;
-    margin: 3px 4px;
-    background: var(--border-subtle);
   }
 </style>

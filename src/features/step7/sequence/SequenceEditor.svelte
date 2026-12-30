@@ -3,6 +3,8 @@
   import { t } from "../../../shared/i18n/index.svelte";
   import type { MenuItem } from "../../../shared/components/menu";
   import { DELETE_KEY, isMod, withMod } from "../../../shared/lib/keys";
+  import { roving } from "../../../shared/lib/roving";
+  import { say } from "../../../shared/stores/announce.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
   import type { MirrorNet } from "../../../shared/types/mirror";
   import type { Desk } from "../desk/desk.svelte";
@@ -30,10 +32,25 @@
   let pane = $state<HTMLDivElement>();
   let sheet = $state<HTMLDivElement>();
 
+  /** A step with its actions, or a transition; then where it leads. */
+  function spoken(key: string): string {
+    const number = Number(key.slice(1));
+    const step = isStep(key) ? q.steps.find((s) => s.number === number) : undefined;
+    const name = step?.name ?? q.transitions.find((x) => x.number === number)?.name ?? "";
+    const on = ways.get(key) ?? [];
+    return [
+      `${step ? t("Krok") : t("Przejście")} ${key} ${name}`,
+      step?.init && t("początkowy"),
+      step && t("akcji: {0}", step.actions?.length ?? 0),
+      wrong.has(key) && t("z błędem"),
+      on.length ? t("dalej: {0}", on.join(", ")) : t("koniec"),
+    ].filter(Boolean).join(", ");
+  }
   function choose(key: string, more = false) {
     const next = new Set(more ? chosen : []);
     if (!next.delete(key)) next.add(key);
     picked = next;
+    if (next.size) say(next.size > 1 ? t("Zaznaczono elementów: {0}", next.size) : spoken(key));
     requestAnimationFrame(() => pane?.querySelector(`[data-key="${key}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }));
   }
   function run(done: Done) {
@@ -93,9 +110,11 @@
   function menu(e: MouseEvent, key: string) {
     e.preventDefault();
     if (!chosen.has(key)) choose(key);
+    // The menu key gives no place of its own.
+    const box = e.target === pane ? pane!.querySelector(`[data-key="${key}"]`)?.getBoundingClientRect() : undefined;
     desk.menu = {
-      x: e.clientX,
-      y: e.clientY,
+      x: box?.left ?? e.clientX,
+      y: box?.bottom ?? e.clientY,
       label: key,
       sections: [
         { items: TOOLS.filter((x) => !x.off).map((x) => ({ label: x.label, keys: x.keys, run: () => x.go(e) })) },
@@ -203,7 +222,7 @@
 
 {@render around("before", t("Instrukcje stałe przed sekwencją"), "Permanent pre-instructions")}
 <section>
-  <div class="tools" role="toolbar" aria-label={t("Elementy sekwencji")}>
+  <div class="tools" role="toolbar" aria-label={t("Elementy sekwencji")} use:roving>
     {#each TOOLS as x (x.sign)}
       <button type="button" data-tool={x.sign} disabled={x.off} title={x.keys ? `${x.label} (${x.keys})` : x.label} aria-label={x.label} onclick={(e) => { x.go(e); pane?.focus({ preventScroll: true }); }}>
         <svg width="24" height="20" viewBox="0 0 24 20"><path d={SIGNS[x.sign]} /></svg>
@@ -213,7 +232,7 @@
   </div>
   <div class="both">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div class="pane" bind:this={pane} tabindex="0" role="application" aria-label={t("Schemat sekwencji")} {onkeydown}>
+    <div class="pane" bind:this={pane} tabindex="0" role="application" aria-label={t("Schemat sekwencji. Strzałki wybierają krok albo przejście, Enter otwiera jego treść, Alt i strzałki zmieniają kolejność gałęzi.")} {onkeydown} oncontextmenu={(e) => e.target === pane && menu(e, now)}>
       <SequenceChart sequence={q} {chosen} {wrong} zoom={session.zoom} {choose} edit={rename} {menu} {takes} {drop} />
     </div>
     <div class="sheet" bind:this={sheet}>

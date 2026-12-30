@@ -29,10 +29,10 @@
     if ("why" in done) return void (plc.problem = done.why);
     session.set(edit(session.body, key, { language: ladder ? "FBD" : "LAD", graph: done.graph }));
   }
-  const KINDS: Record<string, [string, string]> = {
+  const KINDS: Record<string, [string, string]> = $derived({
     Interlock: ["Interlock -(C)-", t("Warunek blokady: akcje z -(C)- działają tylko, gdy jest spełniony")],
     Supervision: ["Supervision -(V)-", t("Nadzór: gdy warunek jest spełniony, krok ma błąd i sekwencja nie idzie dalej")],
-  };
+  });
   const order = $derived((step?.conditions ?? []).map((c, i) => ({ c, i })).sort((a, b) => a.c[0].localeCompare(b.c[0])));
 </script>
 

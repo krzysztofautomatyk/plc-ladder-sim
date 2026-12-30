@@ -30,6 +30,7 @@ pub use window::*;
 use crate::audit::{AuditEntry, AuditReport, AuditStatus, AuditTrail};
 use crate::close_guard::CloseGuard;
 use crate::desktop::{self, AppInfo, LastSaved, ProjectLink, SavedFile};
+use crate::fault::{Coded, Fault};
 use crate::files::{self, Ask, Opened, Recent};
 use crate::industrial_mcp::{
     Decision, McpCheck, McpController, McpNewClient, McpStatus, Proposal, Role,
@@ -85,6 +86,9 @@ pub struct CommandResult<T: Serialize> {
     pub ok: bool,
     pub data: Option<T>,
     pub error: Option<String>,
+    /// What went wrong as a code with its values, where the error has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fault: Option<Fault>,
 }
 impl<T: Serialize> CommandResult<T> {
     pub(crate) fn ok(data: T) -> Self {
@@ -92,6 +96,7 @@ impl<T: Serialize> CommandResult<T> {
             ok: true,
             data: Some(data),
             error: None,
+            fault: None,
         }
     }
 
@@ -100,6 +105,14 @@ impl<T: Serialize> CommandResult<T> {
             ok: false,
             data: None,
             error: Some(msg.into()),
+            fault: None,
+        }
+    }
+
+    pub(crate) fn coded(e: &impl Coded) -> Self {
+        Self {
+            fault: Some(e.fault()),
+            ..Self::err(e.to_string())
         }
     }
 }

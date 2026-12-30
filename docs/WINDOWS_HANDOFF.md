@@ -166,6 +166,16 @@ With a certificate for signing code (the owner buys it; Azure Trusted Signing or
 With NVDA and without a mouse: start the first exercise, add a network, put in two contacts and a coil, start the PLC, change an input in Watch, hear the state of
 the contact, open and close the messages, change the width of the Watch panel with the arrow keys. Write down where one gets stuck.
 
+Since 30 December the drawings speak through one region in `App.svelte`. Listen that each of them says one sentence for one key, and none twice:
+
+- a block of S7 in LAD and in FBD: the arrows, Shift+F9 (connect to…), the menu key;
+- a sequence of GRAPH: the arrows, Enter, Alt with an arrow;
+- the visualization while it is edited: Page Down, the arrows, Alt with an arrow; and while it is used: a group of signals with the arrows;
+- the plant: a carrier with Enter, then the track and the place;
+- the chart of Watch: ← and →; a button that writes while it is held, with Space.
+
+Change the language in the menu with the reader on: the focus stays. Then the scale of Windows at 125 % and 150 %: the messages and the clock stay in the window.
+
 ## When you are done
 
 Write each result in the table (date, what was checked, what is still open). When steps 1 to 6 are finished, set the status

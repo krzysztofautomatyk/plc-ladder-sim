@@ -67,13 +67,30 @@
       .filter(Boolean)
       .join("\n");
   };
+  const many = $derived(`${item.label || t("Sygnały")}${t(": {0}{1}{2}. Kliknij, aby przybliżyć.", shown.length, safe ? t(", w tym safety {0}", safe) : "", odd ? t(", nietypowych {0}", odd) : "")}`);
+
+  /** One stop of Tab for the group: the chosen signal, else the first one. */
+  const stop = $derived(Math.max(0, shown.findIndex((s) => keyOf(signs.chosen) === keyOf(s.mark.to))));
+  function key(e: KeyboardEvent & { currentTarget: SVGGElement }) {
+    if (!using) return;
+    const me = e.currentTarget;
+    const steps: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns };
+    if (e.key === "Enter" || e.key === " ") me.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    else if (steps[e.key] && me.dataset.sign) {
+      const all = [...me.parentElement!.querySelectorAll<SVGGElement>("[data-sign]")];
+      all[all.indexOf(me) + steps[e.key]!]?.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
 </script>
 
 {#if shown.length || !using}
   <g class:dim>
     {#if !near}
-      <g data-group={item.id} class="far" class:lit class:proposed={item.proposed}>
-        <title>{item.label || t("Sygnały")}{t(": {0}{1}{2}. Kliknij, aby przybliżyć.", shown.length, safe ? t(", w tym safety {0}", safe) : "", odd ? t(", nietypowych {0}", odd) : "")}</title>
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex (the click is taken by the canvas) -->
+      <g data-group={item.id} class="far" class:lit class:proposed={item.proposed} role={using ? "button" : undefined} tabindex={using ? 0 : undefined} aria-label={using ? many : undefined} onkeydown={key}>
+        <title>{many}</title>
         <rect class="pill" class:safe={safe > 0} x={pill.x} y={pill.y} width={pill.width} height={pill.height} rx={4 * unit} />
         <text class="count" class:safe={safe > 0} x={w / 2} y={h / 2 + 3.6 * unit} font-size={10 * unit}>{pill.text}</text>
         {#if odd}<circle class="odd" cx={pill.x + pill.width} cy={pill.y} r={3.5 * unit} />{/if}
@@ -81,14 +98,14 @@
     {:else}
       <rect class="frame" class:proposed={item.proposed} class:lit x="-2" width={w + 4} height={h + 2} rx="4"><title>{item.label}{item.proposed ? t(" (propozycja, jeszcze niezatwierdzona)") : ""}</title></rect>
       <text class="head" x="2" y="11" font-size="11">{fitting(item.label ?? "", room)}</text>
-      {#each shown as s (s.mark.to)}
+      {#each shown as s, n (s.mark.to)}
         {@const now = reading(s)}
         {@const one = s7.on ? s7.value(s.mark.to) : null}
         {@const two = s7.on && s.mark.second ? s7.value(s.mark.second) : null}
         {@const forced = !!(one?.forced || two?.forced)}
         {@const split = !!one && !!two && one.value !== two.value}
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <g class="sign" class:on={now === "1"} class:none={now === "?" || now === "–"} class:lit={using && signs.isLit(s.mark)} data-sign={using ? s.mark.to : undefined} transform="translate({s.x + CELL / 2} {s.y + CELL / 2 - 1})">
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
+        <g class="sign" class:on={now === "1"} class:none={now === "?" || now === "–"} class:lit={using && signs.isLit(s.mark)} data-sign={using ? s.mark.to : undefined} role={using ? "button" : undefined} tabindex={using ? (n === stop ? 0 : -1) : undefined} aria-label={using ? about(s) : undefined} onkeydown={key} transform="translate({s.x + CELL / 2} {s.y + CELL / 2 - 1})">
           <title>{about(s)}</title>
           <rect class="room" x={-CELL / 2} y={-CELL / 2} width={CELL} height={CELL} />
           {#if using && keyOf(signs.chosen) === keyOf(s.mark.to)}<rect class="chosen" x="-11.5" y="-11.5" width="23" height="23" rx="4" />{/if}
@@ -161,6 +178,13 @@
   .head {
     fill: #334155;
     font-weight: 600;
+  }
+  .far:focus-visible .pill,
+  .sign:focus-visible .room {
+    outline: none;
+    stroke: #2563eb;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
   }
   .sign {
     cursor: pointer;

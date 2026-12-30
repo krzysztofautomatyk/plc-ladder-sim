@@ -1,5 +1,6 @@
 //! Which paths count: those that the user has chosen or agreed to.
 
+use super::said;
 use super::*;
 
 /// Windows writes one path in several ways, and TIA Portal another one than its window.
@@ -48,7 +49,10 @@ pub async fn allow_tia<R: Runtime>(app: &AppHandle<R>, path: &str) -> Result<(),
     if path.as_os_str().is_empty() || app.state::<Files>().known(&folder, path, Kind::Tia).is_ok() {
         return Ok(());
     }
-    let question = "Ten projekt TIA Portal nie był tu jeszcze wybierany. Otworzyć go?";
+    let question = said(
+        "Ten projekt TIA Portal nie był tu jeszcze wybierany. Otworzyć go?",
+        "This project of TIA Portal was not chosen here yet. Open it?",
+    );
     ask(app, question, path).await?;
     remember_tia(app, path)
 }
@@ -76,7 +80,10 @@ pub async fn allow_folder<R: Runtime>(app: &AppHandle<R>, folder: &str) -> Resul
     }
     ask(
         app,
-        "Zapisać nowy projekt w tym folderze sieciowym?",
+        said(
+            "Zapisać nowy projekt w tym folderze sieciowym?",
+            "Save the new project in this network folder?",
+        ),
         folder,
     )
     .await

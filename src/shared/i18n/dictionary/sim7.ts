@@ -2,6 +2,9 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "Miejsce [m]": "Place [m]",
+  "Przestaw": "Move",
+  "Wózek {0}, tor {1}, {2} m": "Carrier {0}, track {1}, {2} m",
   "pracuje": "running",
   "zestaw „{0}”, gdy ktoś go użyje": "set “{0}”, when somebody uses it",
   "sygnał z „Obsługi”": "signal from “Operation”",

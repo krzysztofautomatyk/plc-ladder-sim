@@ -103,6 +103,7 @@ fails when one path imports another.
 | --- | --- |
 | `lib.rs`, `main.rs` | start; every Tauri command is registered in `lib.rs` |
 | `commands.rs` | commands of the ladder simulator, one file for each subject in `commands/` |
+| `fault.rs` | errors as a code with values; their words are in `src/shared/ipc/faults.ts` |
 | `plc/` | the ladder PLC: compiler, scan engine, memory, Modbus ([README](../src-tauri/src/plc/README.md)) |
 | `s7/` | the simulated CPU of Siemens ([README](../src-tauri/src/s7/README.md)) |
 | `tia/` | SimaticML and TIA Portal; `write/` makes files of changed S7 blocks ([README](../src-tauri/src/tia/README.md)) |

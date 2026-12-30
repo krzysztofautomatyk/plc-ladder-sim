@@ -22,8 +22,11 @@ export class Services extends Values {
     const timer = setInterval(async () => {
       if (asking) return;
       asking = true;
-      await this.askModbusStatus();
-      asking = false;
+      try {
+        await this.askModbusStatus();
+      } finally {
+        asking = false;
+      }
     }, MODBUS_REFRESH_MS);
     this.unsubs.push(() => clearInterval(timer));
   }
@@ -37,7 +40,7 @@ export class Services extends Values {
     const problem = res.data.last_error;
     if (problem && problem !== before.last_error) {
       this.problem = t("Modbus: {0}", problem);
-    } else if (!problem && this.message === `Modbus: ${before.last_error}`) {
+    } else if (!problem && this.message === t("Modbus: {0}", before.last_error)) {
       this.message = t("Modbus: accepting connections again");
     }
     this.modbus = res.data;

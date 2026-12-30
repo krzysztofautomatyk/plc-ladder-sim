@@ -185,4 +185,4 @@ class Sessions {
 }
 
 export const sessions = new Sessions();
-unsaved.register("blocks", { label: t("Bloki sterownika S7"), isDirty: () => sessions.anyDirty, reload: () => sessions.discardAll(), save: () => sessions.applyAll() });
+unsaved.register("blocks", { get label() { return t("Bloki sterownika S7"); }, isDirty: () => sessions.anyDirty, reload: () => sessions.discardAll(), save: () => sessions.applyAll() });

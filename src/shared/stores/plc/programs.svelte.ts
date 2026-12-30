@@ -240,9 +240,9 @@ export class Programs extends Services {
     const i = this.selectedRungIndex;
     if (i < 0) return t("new network");
     if (this.selectedParallel)
-      return `Network ${i} · ∥${this.selectedParallel.branch} (AND)`;
+      return t("Network {0} · ∥{1} (AND)", i, this.selectedParallel.branch);
     return this.selectedBranch != null
-      ? `Network ${i} · OR${this.selectedBranch} (AND)`
+      ? t("Network {0} · OR{1} (AND)", i, this.selectedBranch)
       : t("Network {0} · series", i);
   }
 }

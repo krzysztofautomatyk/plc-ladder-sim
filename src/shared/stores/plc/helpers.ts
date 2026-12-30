@@ -62,7 +62,9 @@ export function faultText(code: number, message: string): string {
     code === RUNTIME_FAULT_CODE
       ? t("press RUN again or restart the app.")
       : t("fix the cause and press RUN.");
-  return t("FAULT {0}: {1}. Outputs Q cleared: {2}", code, message, next);
+  // Codes of `ScanError`; the rest has only the words of the backend.
+  const why = code === 2 ? t("arithmetic overflow") : code === 3 ? t("divide by zero") : message;
+  return t("FAULT {0}: {1}. Outputs Q cleared: {2}", code, why, next);
 }
 
 export function errorDetail(error: string | null | undefined): string {

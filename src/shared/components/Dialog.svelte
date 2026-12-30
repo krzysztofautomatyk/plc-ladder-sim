@@ -33,7 +33,8 @@
 
   const FOCUSABLE =
     "button:not(:disabled):not([tabindex=\"-1\"]), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex=\"0\"]";
-  const stops = () => [...(card?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
+  /** Without what is hidden or folded away: the focus would be lost there. */
+  const stops = () => [...(card?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((el) => el.checkVisibility?.({ visibilityProperty: true }) ?? true);
 
   onMount(() => {
     const previous = document.activeElement as HTMLElement | null;

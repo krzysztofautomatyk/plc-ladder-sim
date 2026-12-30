@@ -19,7 +19,7 @@
   let start = $state<Start>("empty");
   let touched = $state(false);
 
-  const CONTROLLERS: { id: Controller; name: string; icon: IconName; text: string; example: string }[] = [
+  const CONTROLLERS: { id: Controller; name: string; icon: IconName; text: string; example: string }[] = $derived([
     {
       id: "plc_sim",
       name: "PLC Sim",
@@ -34,7 +34,7 @@
       text: t("Adresy, tagi, OB1, FC i DB jak w TIA Portal. Program przeniesiesz do TIA Portal i z powrotem."),
       example: "%I0.0 · %Q0.1 · %M10.5 · %MW20 · %DB1.DBW4",
     },
-  ];
+  ]);
 
   const text = $derived(name.trim());
   const error = $derived(

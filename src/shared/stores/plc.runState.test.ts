@@ -410,11 +410,12 @@ describe("fault banner", () => {
 
 describe("compile error on the networks", () => {
   const refusal = "timer T14 used twice: network 2, element ton_b (first: network 0, element ton_a)";
+  const fault = { code: "COMPILE_USED_TWICE", params: { instance: "timer T14", network: "2", element: "ton_b", firstNetwork: "0", firstElement: "ton_a" } };
 
   it("marks the networks that the refusal names, until a load succeeds", async () => {
     const { plc, api } = await freshStore();
     const named = [plc.program.rungs[0].id, plc.program.rungs[2].id];
-    api.updateProgram.mockResolvedValueOnce({ ok: false, error: refusal });
+    api.updateProgram.mockResolvedValueOnce({ ok: false, error: refusal, fault });
 
     await plc.pushProgram();
 

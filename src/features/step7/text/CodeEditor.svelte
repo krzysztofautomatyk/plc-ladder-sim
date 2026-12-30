@@ -26,6 +26,7 @@
     call?: (item: MirrorItem, language: Code) => Promise<string> | string;
   } = $props();
 
+  const uid = $props.id();
   const code = $derived<Code>(language === "STL" ? "STL" : "SCL");
   const ROW = 21;
   let root = $state<HTMLDivElement>();
@@ -63,6 +64,7 @@
     for (const f of faults) all.set(f.line, [...(all.get(f.line) ?? []), f]);
     return all;
   });
+  const first = $derived(faults.find((f) => !f.mild));
   const hard = $derived(faults.filter((f) => !f.mild).length);
   const lineStart = $derived.by(() => {
     const starts = [0];
@@ -243,6 +245,11 @@
         <textarea
           bind:this={area}
           aria-label={t("Kod")}
+          aria-describedby="{uid}-help"
+          aria-autocomplete="list"
+          aria-controls={found.length ? `${uid}-names` : undefined}
+          aria-activedescendant={found[at] ? `${uid}-${at}` : undefined}
+          aria-invalid={hard > 0}
           spellcheck="false"
           autocapitalize="off"
           autocomplete="off"
@@ -256,15 +263,17 @@
           onkeydown={key}
         ></textarea>
         {#if found.length}
-          <ul class="names" role="listbox" aria-label={t("Podpowiedzi")} style:left="{popup.left}px" style:top="{popup.top}px">
+          <ul class="names" id="{uid}-names" role="listbox" aria-label={t("Podpowiedzi")} style:left="{popup.left}px" style:top="{popup.top}px">
             {#each found as r, i (`${r.text}|${i}`)}
-              <li role="option" aria-selected={i === at} class:on={i === at} onpointerdown={(e) => { e.preventDefault(); void complete(r); }}><span>{r.text}</span><small>{r.note}</small></li>
+              <li id="{uid}-{i}" role="option" aria-selected={i === at} class:on={i === at} onpointerdown={(e) => { e.preventDefault(); void complete(r); }}><span>{r.text}</span><small>{r.note}</small></li>
             {/each}
           </ul>
         {/if}
       </div>
     </div>
   </div>
+  <p class="sr-only" id="{uid}-help">{t("Tab wstawia wcięcie. Aby wyjść z pola klawiszem Tab, naciśnij przedtem Escape.")}</p>
+  <div class="sr-only" role="status">{hard ? t("Błędy w kodzie: {0}. Pierwszy w wierszu {1}: {2}", hard, first!.line, first!.text) : ""}</div>
   <div class="foot">
     <button type="button" onclick={() => (finding = finding === "find" ? "" : "find")}>{t("Znajdź i zamień")} <kbd>{withMod("F")}</kbd></button>
     <span>{t("Wiersz {0} z {1}", row, lines.length)}</span>

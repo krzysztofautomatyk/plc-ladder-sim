@@ -23,6 +23,7 @@ pub use operands::*;
 pub use package::*;
 pub use program::*;
 
+use crate::fault::{Coded, Fault};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::btree_map::{BTreeMap, Entry};
@@ -87,6 +88,97 @@ pub enum CompileError {
     CoilInBranch { network: usize, element: String },
     #[error("serialization failed: {0}")]
     Serialize(String),
+}
+
+impl Coded for CompileError {
+    fn fault(&self) -> Fault {
+        let text = |t: &str| t.to_string();
+        match self {
+            Self::EmptyRung(rung) => Fault::new("COMPILE_EMPTY_NETWORK", [("rung", rung.clone())]),
+            Self::InvalidElement(rung, _) => {
+                Fault::new("COMPILE_EMPTY_BRANCH", [("rung", rung.clone())])
+            }
+            Self::BitAddressAsWord {
+                address,
+                network,
+                element,
+                operand,
+            } => Fault::new(
+                "COMPILE_BIT_AS_WORD",
+                [
+                    ("address", address.clone()),
+                    ("network", network.to_string()),
+                    ("element", element.clone()),
+                    ("operand", text(operand)),
+                ],
+            ),
+            Self::DuplicateInstance {
+                pool,
+                number,
+                network,
+                element,
+                first_network,
+                first_element,
+            } => Fault::new(
+                "COMPILE_USED_TWICE",
+                [
+                    ("instance", format!("{pool}{number}")),
+                    ("network", network.to_string()),
+                    ("element", element.clone()),
+                    ("firstNetwork", first_network.to_string()),
+                    ("firstElement", first_element.clone()),
+                ],
+            ),
+            Self::NotTwoWords {
+                address,
+                network,
+                element,
+                operand,
+            } => Fault::new(
+                "COMPILE_NOT_TWO_WORDS",
+                [
+                    ("address", address.clone()),
+                    ("network", network.to_string()),
+                    ("element", element.clone()),
+                    ("operand", text(operand)),
+                ],
+            ),
+            Self::ConstantMisused {
+                value,
+                network,
+                element,
+                ..
+            } => Fault::new(
+                "COMPILE_CONSTANT",
+                [
+                    ("value", value.to_string()),
+                    ("network", network.to_string()),
+                    ("element", element.clone()),
+                ],
+            ),
+            Self::NotWritable {
+                address,
+                network,
+                element,
+                ..
+            } => Fault::new(
+                "COMPILE_READ_ONLY",
+                [
+                    ("address", address.clone()),
+                    ("network", network.to_string()),
+                    ("element", element.clone()),
+                ],
+            ),
+            Self::CoilInBranch { network, element } => Fault::new(
+                "COMPILE_COIL_IN_BRANCH",
+                [
+                    ("network", network.to_string()),
+                    ("element", element.clone()),
+                ],
+            ),
+            Self::Serialize(e) => Fault::new("COMPILE_SERIALIZE", [("reason", e.clone())]),
+        }
+    }
 }
 
 /// Compile ladder AST to bytecode with content hash for traceability.

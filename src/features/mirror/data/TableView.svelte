@@ -39,7 +39,7 @@
     }),
   );
   const MOST = 1500;
-  const STATES: Record<State, string> = { same: t("bez zmian"), changed: "zmieniony", added: "nowy", removed: t("usunięty") };
+  const STATES: Record<State, string> = $derived({ same: t("bez zmian"), changed: t("zmieniony"), added: t("nowy"), removed: t("usunięty") });
   const time = (text: string) => new Date(text).toLocaleString(localeTag());
 
   /** The block that a cell names, if it is one of the import. */

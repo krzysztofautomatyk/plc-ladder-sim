@@ -16,6 +16,18 @@
     if (!narrow) peek = false;
   });
 
+  let strip = $state<HTMLButtonElement>();
+  /** The panel above the editor goes away, and the focus back to the button that opened it. */
+  function unpeek() {
+    peek = false;
+    strip?.focus({ preventScroll: true });
+  }
+  function onPeekKey(e: KeyboardEvent) {
+    if (e.key !== "Escape" || !narrow || e.defaultPrevented) return;
+    e.stopPropagation();
+    unpeek();
+  }
+
   /** Arrows for the ones who do not use a mouse; Shift goes faster. */
   function arrows(e: KeyboardEvent, move: (dx: number, dy: number) => void) {
     const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
@@ -51,6 +63,7 @@
   <button
     type="button"
     class="watch-strip"
+    bind:this={strip}
     aria-expanded={peek}
     title={peek ? t("Hide Watch / Force panel") : t("Watch / Force panel")}
     onclick={() => (peek = !peek)}
@@ -77,7 +90,8 @@
     onpointerdown={startWatchResize}
   ></div>
   {/if}
-  <aside class="watch-dock" class:above={narrow} style="width:{plc.watchWidth}px" aria-label={t("Watch / Force panel")}>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape only; the × does the same) -->
+  <aside class="watch-dock" onkeydown={onPeekKey} class:above={narrow} style="width:{plc.watchWidth}px" aria-label={t("Watch / Force panel")}>
     <div class="watch-dock-header">
       <span class="watch-dock-title">{t("Watch / Force")}</span>
       <button
@@ -94,7 +108,7 @@
         class="icon-btn"
         title={t("Hide Watch / Force panel")}
         aria-label={t("Hide Watch / Force panel")}
-        onclick={() => (narrow ? (peek = false) : plc.setWatchDock("hidden"))}
+        onclick={() => (narrow ? unpeek() : plc.setWatchDock("hidden"))}
       >
         <Icon name="x" size={16} />
       </button>
@@ -150,6 +164,8 @@
       role="separator"
       tabindex="0"
       aria-valuenow={plc.watchFloating.width}
+      aria-valuemin={280}
+      aria-valuemax={windowWidth}
       aria-label={t("Rozmiar panelu, strzałki zmieniają szerokość i wysokość")}
       title={t("Drag to resize")}
       onkeydown={(e) =>
@@ -203,8 +219,8 @@
     position: absolute;
     right: 0;
     bottom: 0;
-    width: 16px;
-    height: 16px;
+    width: 24px;
+    height: 24px;
     cursor: nwse-resize;
     background: linear-gradient(135deg, transparent 50%, var(--border-strong) 50%, var(--border-strong) 60%, transparent 60%, transparent 70%, var(--border-strong) 70%, var(--border-strong) 80%, transparent 80%);
     border-bottom-right-radius: 10px;

@@ -8,6 +8,7 @@
   import { t } from "../../shared/i18n/index.svelte";
   import { onMount } from "svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
+  import licencesFile from "../../assets/third-party-licenses.json?url";
   import icon from "../../../src-tauri/icons/128x128.png";
   import { api } from "../../shared/ipc/api";
   import { copyToClipboard } from "../../shared/lib/copyToClipboard";
@@ -31,13 +32,13 @@
   }
 
   const build = __BUILD__;
-  const LINKS: { id: ProjectLink; label: string }[] = [
+  const LINKS: { id: ProjectLink; label: string }[] = $derived([
     { id: "documentation", label: t("Dokumentacja") },
     { id: "releases", label: t("Nowe wersje") },
     { id: "issues", label: t("Zgłoś problem") },
     { id: "repository", label: t("Kod źródłowy") },
     { id: "security", label: t("Bezpieczeństwo") },
-  ];
+  ]);
 
   let info = $state<AppInfo | null>(null);
   let tab = $state<"about" | "licences">("about");
@@ -62,7 +63,12 @@
   async function showLicences() {
     tab = "licences";
     // Large, so it is read only when somebody wants to see it.
-    licences ??= (await import("../../assets/third-party-licenses.json")).default as Licences;
+    if (licences) return;
+    try {
+      licences = (await (await fetch(licencesFile)).json()) as Licences;
+    } catch (e) {
+      error = t("Nie wczytano listy licencji: {0}", e instanceof Error ? e.message : String(e));
+    }
   }
 
   async function follow(link: ProjectLink) {

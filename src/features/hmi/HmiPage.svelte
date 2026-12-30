@@ -193,8 +193,9 @@
   .page {
     display: flex;
     flex-direction: column;
-    height: calc(100vh - 236px);
-    min-height: 480px;
+    flex: 1 1 0;
+    /* The bars above may take more lines; in a very low window the page scrolls. */
+    min-height: 260px;
   }
   .bar {
     display: flex;

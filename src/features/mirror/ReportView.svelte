@@ -27,14 +27,14 @@
     });
   });
 
-  const KINDS: { key: string; title: string; about: string }[] = [
+  const KINDS: { key: string; title: string; about: string }[] = $derived([
     { key: "written_twice", title: t("Zmienne przypisywane w kilku miejscach"), about: t("Cewka „=” na tym samym bicie w kilku sieciach: wygrywa ostatnia w cyklu. S i R nie są liczone.") },
     { key: "no_module", title: t("Wejścia i wyjścia bez modułu"), about: t("Adres tagu nie należy do żadnego modułu w konfiguracji.") },
     { key: "unused_block", title: t("Bloki, których nic nie wywołuje"), about: t("FB i FC bez wywołania w programie.") },
     { key: "unused_db", title: t("Bloki danych, których nic nie używa"), about: t("Mogą być używane przez panel, OPC UA albo inny sterownik.") },
     { key: "unused_tia", title: t("Nieużywane według TIA Portal"), about: t("Z odsyłaczy, które TIA Portal zna sam. Odczytujesz je w „Narzędzia TIA”.") },
     { key: "unused_tag", title: t("Tagi, których nic nie używa"), about: t("Nie występują w programie ani na zaimportowanych panelach.") },
-  ];
+  ]);
   const all = $derived<MirrorProblem[]>([
     ...(found ?? []),
     ...tia.map((row) => ({ kind: "unused_tia", text: row[0] ?? "", more: `${row[1] ?? ""} ${row[2] ?? ""}`, places: placeOf(row[0] ?? "") })),

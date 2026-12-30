@@ -154,6 +154,7 @@ pub async fn tia_send_blocks<R: Runtime>(
         ok: result.ok,
         data: result.data.as_ref().map(|d| d.result.clone()),
         error: result.error.clone(),
+        fault: None,
     };
     log_transfer(&handle, "TIA_SEND_BLOCKS", &what, &told);
     result

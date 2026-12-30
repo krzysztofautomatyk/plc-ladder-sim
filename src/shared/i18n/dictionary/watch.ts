@@ -2,6 +2,8 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "Usuń {0} z tabeli": "Remove {0} from the table",
+  "Usuń kolor {0} z palety": "Remove the colour {0} from the palette",
   "Wykres sygnałów w czasie": "Chart of signals over time",
   "Ile czasu widać": "How much time is visible",
   "Zatrzymaj": "Stop",

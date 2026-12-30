@@ -19,6 +19,13 @@ pub fn set_zoom<R: tauri::Runtime>(
     answer(window.set_zoom(factor).map_err(|e| e.to_string()))
 }
 
+/// The windows of the system for files speak as the window does.
+#[tauri::command]
+pub fn set_language(language: crate::files::Language) -> CommandResult<()> {
+    crate::files::speak(language);
+    CommandResult::ok(())
+}
+
 /// Opens a page of the project in the browser. The window names one of a fixed set
 /// and never an address.
 #[tauri::command]

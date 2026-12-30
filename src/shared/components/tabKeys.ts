@@ -14,7 +14,7 @@ export function tabTarget(key: string, index: number, count: number): number | n
 /** For `onkeydown` of the row. Opens the tab that the key goes to and puts the focus on it. */
 export function onTabKey(e: KeyboardEvent, open: (index: number) => void): void {
   const from = e.target as HTMLElement;
-  if (from.getAttribute("role") !== "tab" || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (from.getAttribute("role") !== "tab" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
   const tabs = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="tab"]')];
   const to = tabTarget(e.key, tabs.indexOf(from), tabs.length);
   if (to === null) return;

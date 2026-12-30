@@ -45,7 +45,7 @@ pub fn update_program(
                 e.to_string(),
                 state.memory.program_hash(),
             );
-            CommandResult::err(e.to_string())
+            CommandResult::coded(&e)
         }
     })
 }
@@ -56,7 +56,7 @@ pub fn update_program(
 pub fn check_program(program: LadderProgram) -> CommandResult<()> {
     waiting(|| match compile(program) {
         Ok(_) => CommandResult::ok(()),
-        Err(e) => CommandResult::err(e.to_string()),
+        Err(e) => CommandResult::coded(&e),
     })
 }
 
@@ -64,13 +64,11 @@ pub fn check_program(program: LadderProgram) -> CommandResult<()> {
 #[tauri::command(async)]
 pub fn grade_exercise(program: LadderProgram, steps: Vec<Step>) -> CommandResult<Verdict> {
     waiting(|| {
-        let graded = compile(program)
-            .map_err(|e| e.to_string())
-            .and_then(|compiled| exercise::grade(compiled, &steps));
-        match graded {
-            Ok(verdict) => CommandResult::ok(verdict),
-            Err(e) => CommandResult::err(e),
-        }
+        let compiled = match compile(program) {
+            Ok(compiled) => compiled,
+            Err(e) => return CommandResult::coded(&e),
+        };
+        answer(exercise::grade(compiled, &steps))
     })
 }
 
@@ -176,7 +174,7 @@ pub fn import_program_bytecode(
                             );
                             CommandResult::ok(info)
                         }
-                        Err(e) => CommandResult::err(e.to_string()),
+                        Err(e) => CommandResult::coded(&e),
                     }
                 }
                 Err(e) => CommandResult::err(e.to_string()),

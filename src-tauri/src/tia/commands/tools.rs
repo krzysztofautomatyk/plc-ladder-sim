@@ -16,7 +16,15 @@ pub async fn tia_tools<R: Runtime>(
         return CommandResult::err(e);
     }
     let out = if what.iter().any(|w| FILES.contains(&w.as_str())) {
-        match crate::files::pick_folder(&app, "Folder na pliki z TIA Portal").await {
+        match crate::files::pick_folder(
+            &app,
+            crate::files::said(
+                "Folder na pliki z TIA Portal",
+                "Folder for the files from TIA Portal",
+            ),
+        )
+        .await
+        {
             Ok(Some(folder)) => Some(folder),
             Ok(None) => return CommandResult::ok(None),
             Err(e) => return CommandResult::err(e),
@@ -58,7 +66,13 @@ pub async fn tia_take<R: Runtime>(
     what: String,
 ) -> CommandResult<Option<Value>> {
     let ending = if what == "aml" { "aml" } else { "xlsx" };
-    let file = match crate::files::pick_file(&app, "Plik do TIA Portal", ending).await {
+    let file = match crate::files::pick_file(
+        &app,
+        crate::files::said("Plik do TIA Portal", "File for TIA Portal"),
+        ending,
+    )
+    .await
+    {
         Ok(Some(file)) => file,
         Ok(None) => return CommandResult::ok(None),
         Err(e) => return CommandResult::err(e),

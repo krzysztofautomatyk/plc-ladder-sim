@@ -32,10 +32,10 @@
     const taken = siemens.blocks.filter((b) => b.kind === kind).map((b) => b.number);
     return freeNumber(kind === "DB" ? [1, ...taken] : taken);
   });
-  const KINDS = [
+  const KINDS = $derived([
     { id: "FC", title: t("Funkcja (FC)"), text: t("Program w LAD, wywoływany z OB1 albo z innego bloku."), icon: "layers" },
     { id: "DB", title: t("Blok danych (DB)"), text: t("Zmienne z wartością początkową, Retain i dostępem z HMI/OPC UA."), icon: "table" },
-  ] as const;
+  ] as const);
 
   async function submit() {
     const number = manual ? Number(wanted || NaN) : null;

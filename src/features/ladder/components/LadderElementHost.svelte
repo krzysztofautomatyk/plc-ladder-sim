@@ -193,7 +193,7 @@
   ondblclick={onDblClick}
   onkeydown={onKey}
   onfocus={onFocus}
-  {...editable || simulation ? { role: "group", tabindex: 0, "aria-roledescription": t("element drabinki") } : { role: "img" }}
+  {...editable || simulation ? { role: "group", tabindex: ladder.stop === element.id ? 0 : -1, "aria-roledescription": t("element drabinki") } : { role: "img" }}
   aria-label={editable && selected ? t("{0}, zaznaczone", name) : name}
   title={simulation
     ? forced

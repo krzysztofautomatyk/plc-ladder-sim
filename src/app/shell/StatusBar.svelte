@@ -55,24 +55,24 @@
     </span>
   {/if}
   <span class="status-spacer"></span>
-  <span class="status-item" title={t("Modbus TCP server state")}>
+  <span class="status-item shrinks" title={t("Modbus TCP: {0}", plc.modbus.running ? t("Connected (Port {0})", plc.modbus.port) : t("Disconnected (Port {0})", plc.modbus.port))}>
     <span class="status-dot" class:green={plc.modbus.running}></span>
-    <span>{t("Modbus TCP: {0}", plc.modbus.running ? t("Connected (Port {0})", plc.modbus.port) : t("Disconnected (Port {0})", plc.modbus.port))}</span>
+    <span class="status-text">{t("Modbus TCP: {0}", plc.modbus.running ? t("Connected (Port {0})", plc.modbus.port) : t("Disconnected (Port {0})", plc.modbus.port))}</span>
   </span>
-  <span class="status-item" title={t("MCP AI server state")}>
+  <span class="status-item shrinks" title={t("MCP AI: {0}", shell.mcpRunning ? t("Active") : t("Inactive"))}>
     <span class="status-dot" class:green={shell.mcpRunning} class:amber={shell.mcpWaiting}></span>
-    {t("MCP AI: {0}", shell.mcpRunning ? t("Active") : t("Inactive"))}
+    <span class="status-text">{t("MCP AI: {0}", shell.mcpRunning ? t("Active") : t("Inactive"))}</span>
   </span>
   {#if github.link}
-    <button type="button" class="status-item status-link" title={github.link.full_name} onclick={() => plc.setView("github")}>
-      <Icon name="github" size={12} /> <span class="status-label">GitHub:</span> {github.summary}
+    <button type="button" class="status-item shrinks status-link" title={github.link.full_name} onclick={() => plc.setView("github")}>
+      <Icon name="github" size={12} /> <span class="status-label">GitHub:</span> <span class="status-text">{github.summary}</span>
     </button>
   {/if}
-  <span class="status-item" title={projectFiles.pathOf(plc.activeProjectId) || plc.savedProjectPath || t("Project save state")}>
+  <span class="status-item shrinks" title={projectFiles.pathOf(plc.activeProjectId) || plc.savedProjectPath || t("Project save state")}>
     {#if shell.dirty}
-      <span class="status-dot amber"></span> {savedLabel}
+      <span class="status-dot amber"></span> <span class="status-text">{savedLabel}</span>
     {:else}
-      <Icon name="check" size={12} /> {savedLabel}
+      <Icon name="check" size={12} /> <span class="status-text">{savedLabel}</span>
     {/if}
   </span>
   <button

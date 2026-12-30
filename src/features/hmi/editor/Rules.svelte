@@ -20,7 +20,7 @@
   }
   let { rules, layers, onchange, drive = false, params, layer = "" }: Props = $props();
 
-  const EFFECTS: [key: keyof Look, label: string, start: string | number | boolean][] = [
+  const EFFECTS: [key: keyof Look, label: string, start: string | number | boolean][] = $derived([
     ["fill", t("Wypełnienie"), "#22a45d"],
     ["stroke", t("Kontur"), "#22a45d"],
     ["blink", t("Miga"), true],
@@ -30,8 +30,8 @@
     ["dx", t("W prawo (px)"), 10],
     ["dy", t("W dół (px)"), 10],
     ["text", t("Tekst"), "ON"],
-  ];
-  const labelOf = new Map(EFFECTS.map(([k, label]) => [k, label]));
+  ]);
+  const labelOf = $derived(new Map(EFFECTS.map(([k, label]) => [k, label])));
   const effects = (r: Rule) => EFFECTS.map(([k]) => k).filter((k) => r[k] !== undefined && r[k] !== null && r[k] !== false);
 
   const put = (at: number, rule: Rule) => onchange(rules.map((r, i) => (i === at ? rule : r)));

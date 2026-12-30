@@ -12,6 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { hardToReadInProject } from "./e2e-contrast.mjs";
+import { checkAccess } from "./e2e-access.mjs";
 import { checkGithub } from "./e2e-github.mjs";
 import { checkShortcuts } from "./e2e-shortcuts.mjs";
 import { checkFormats, checkStep7 } from "./e2e-step7.mjs";
@@ -251,14 +252,14 @@ try {
 
   // Section menu (⋯) with Pokaż/Ukryj on each section.
   await page.locator(".wf-sec-more .wf-more-btn").first().click();
-  const sectionMenu = page.locator(".wf-sec-menu").first();
+  const sectionMenu = page.getByRole("menu", { name: /^Opcje sekcji/ });
   await sectionMenu.waitFor();
   check((await sectionMenu.innerText()).includes("Ukryj"), "section ⋯ menu exposes Pokaż/Ukryj");
-  await sectionMenu.locator("button", { hasText: /^Ukryj$/ }).click();
+  await sectionMenu.getByRole("menuitem", { name: "Ukryj", exact: true }).click();
   const collapsed = await page.locator(".wf-sec-head.sec-hidden").count();
   check(collapsed >= 1, "section menu Ukryj collapses the section");
   await page.locator(".wf-sec-more .wf-more-btn").first().click();
-  await page.locator(".wf-sec-menu").first().locator("button", { hasText: /^Pokaż$/ }).click();
+  await page.getByRole("menu", { name: /^Opcje sekcji/ }).getByRole("menuitem", { name: "Pokaż", exact: true }).click();
   check((await page.locator(".wf-sec-head.sec-hidden").count()) === 0, "section menu Pokaż expands it");
 
   // Hide/restore and undock/dock.
@@ -276,7 +277,8 @@ try {
   // ── Ladder editor: select, drag, clipboard, inline edit, errors ──────────
   await page.locator(".fav-item", { hasText: "Demo Start Stop" }).click();
   await page.locator(".nav-project-heading strong", { hasText: "Demo Start Stop" }).waitFor();
-  check((await page.locator(".nothing").count()) === 1, "a project opens with no program open");
+  await page.locator(".nothing").waitFor();
+  check(true, "a project opens with no program open");
   await navProgram("Demo_Start_Stop").click();
   const cell = (id) => page.locator(`.editor-canvas [data-element-id="${id}"]`);
   const cellsOf = (n) =>
@@ -562,7 +564,7 @@ try {
   check((await drop.getAttribute("aria-label")) === "Communication", "the right arrow goes to the next menu");
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const part of [checkShortcuts, checkFormats, checkGithub, checkStep7]) await part(page, check);
+  for (const part of [checkShortcuts, checkFormats, checkGithub, checkStep7, checkAccess]) await part(page, check);
 
   // ── Result ───────────────────────────────────────────────────────────────
   if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);
