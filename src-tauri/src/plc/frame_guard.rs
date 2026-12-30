@@ -109,8 +109,47 @@ pub(super) struct FrameGuard<T> {
     malformed: Option<FrameError>,
     /// The place of this client among those the server takes, free again with it.
     _seat: Option<OwnedSemaphorePermit>,
-    /// Ends a client that sends nothing: how long it may, and the clock of it.
-    idle: Option<(Duration, Pin<Box<Sleep>>)>,
+    /// Ends a client that sends nothing, or only parts of a frame.
+    idle: Option<Patience>,
+}
+
+/// How long a frame may take from its first byte to its last one. A client that sends a byte
+/// now and then would hold its place for good.
+const FRAME_LIMIT: Duration = Duration::from_secs(10);
+
+struct Patience {
+    /// How long a client may send no whole frame.
+    limit: Duration,
+    whole: Instant,
+    /// When the frame that is not whole yet has begun.
+    begun: Option<Instant>,
+    clock: Pin<Box<Sleep>>,
+}
+
+impl Patience {
+    fn new(limit: Duration) -> Self {
+        Self {
+            limit,
+            whole: Instant::now(),
+            begun: None,
+            clock: Box::pin(sleep(limit)),
+        }
+    }
+
+    /// After something was received: did it complete a frame, and is there a part of one?
+    fn received(&mut self, whole: bool, part: bool) {
+        let now = Instant::now();
+        if whole {
+            self.whole = now;
+            self.begun = None;
+        }
+        self.begun = part.then(|| self.begun.unwrap_or(now));
+        let idle = self.whole.checked_add(self.limit).unwrap_or(now);
+        let frame = self.begun.and_then(|begun| begun.checked_add(FRAME_LIMIT));
+        self.clock
+            .as_mut()
+            .reset(frame.map_or(idle, |f| f.min(idle)));
+    }
 }
 
 impl<T> FrameGuard<T> {
@@ -125,13 +164,13 @@ impl<T> FrameGuard<T> {
         }
     }
 
-    /// The same for one of a limited number of clients, which leaves when nothing
-    /// came from it for `limit`. Without this a client that lost its network, or
+    /// The same for one of a limited number of clients, which leaves when no whole
+    /// frame came from it for `limit`. Without this a client that lost its network, or
     /// opens connections and forgets them, would hold its place for good.
     pub(super) fn seated(inner: T, seat: OwnedSemaphorePermit, limit: Duration) -> Self {
         Self {
             _seat: Some(seat),
-            idle: Some((limit, Box::pin(sleep(limit)))),
+            idle: Some(Patience::new(limit)),
             ..Self::new(inner)
         }
     }
@@ -182,16 +221,12 @@ impl<T: AsyncRead + Unpin> AsyncRead for FrameGuard<T> {
             match Pin::new(&mut this.inner).poll_read(cx, &mut chunk) {
                 Poll::Ready(read) => read?,
                 Poll::Pending => {
-                    if let Some((_, clock)) = &mut this.idle {
-                        ready!(clock.as_mut().poll(cx));
+                    if let Some(patience) = &mut this.idle {
+                        ready!(patience.clock.as_mut().poll(cx));
                         return Poll::Ready(Err(io::ErrorKind::TimedOut.into()));
                     }
                     return Poll::Pending;
                 }
-            }
-            if let Some((limit, clock)) = &mut this.idle {
-                let now = Instant::now();
-                clock.as_mut().reset(now.checked_add(*limit).unwrap_or(now));
             }
             if chunk.filled().is_empty() {
                 return Poll::Ready(if this.buffer.is_empty() {
@@ -202,6 +237,9 @@ impl<T: AsyncRead + Unpin> AsyncRead for FrameGuard<T> {
             }
             this.buffer.extend_from_slice(chunk.filled());
             this.check_buffer();
+            if let Some(patience) = &mut this.idle {
+                patience.received(this.checked > 0, this.buffer.len() > this.checked);
+            }
         }
     }
 }
@@ -363,6 +401,36 @@ mod tests {
         assert_eq!(seats.available_permits(), 0);
         drop(guard);
         assert_eq!(seats.available_permits(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_client_that_sends_byte_by_byte_is_ended() {
+        let seats = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
+        let seat = seats.try_acquire_owned().unwrap();
+        let (mut client, server) = tokio::io::duplex(64);
+        let mut guard = FrameGuard::seated(server, seat, Duration::from_secs(900));
+        let good = frame(&[3, 0, 0, 0, 1]);
+        let started = Instant::now();
+        let drip = async {
+            // One whole frame first: its time does not count for the next one.
+            sleep(Duration::from_secs(20)).await;
+            let _ = tokio::io::AsyncWriteExt::write_all(&mut client, &good).await;
+            loop {
+                sleep(Duration::from_secs(3)).await;
+                let _ = tokio::io::AsyncWriteExt::write_all(&mut client, &good[..1]).await;
+            }
+        };
+        let mut out = [0u8; 64];
+        let read = async {
+            assert_eq!(guard.read(&mut out).await.unwrap(), good.len());
+            guard.read(&mut out).await.unwrap_err()
+        };
+        let end = tokio::select! {
+            end = read => end,
+            () = drip => unreachable!(),
+        };
+        assert_eq!(end.kind(), io::ErrorKind::TimedOut);
+        assert_eq!(started.elapsed().as_secs(), 33);
     }
 
     #[tokio::test]

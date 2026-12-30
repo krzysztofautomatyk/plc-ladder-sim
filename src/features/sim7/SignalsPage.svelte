@@ -4,7 +4,6 @@
   import FileButton from "../../shared/components/FileButton.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
-  import OfferBar from "../hmi/OfferBar.svelte";
   import { exportScene, importScene } from "../hmi/sceneFiles";
   import { keyOf } from "../hmi/signals";
   import { sets } from "../hmi/editor/sets.svelte";
@@ -80,7 +79,6 @@
   {#if signs.spots.has(keyOf(name))}{" "}<button type="button" class="line" title={t("Pokazuje ten sygnał na wizualizacji")} onclick={() => signs.show(name)}>{t("Pokaż na linii")}</button>{/if}
 {/snippet}
 
-<OfferBar />
 <div class="tia-page-header">
   <div>
     <h1>{t("Sygnały")}</h1>

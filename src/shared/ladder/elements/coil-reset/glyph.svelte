@@ -26,7 +26,7 @@
     font-size="13"
     font-weight="800"
     letter-spacing="0"
-    style="user-select: none"
+    style:user-select="none"
   >R</text>
   <line x1="39" y1="16" x2="56" y2="16" stroke={strokeOut} stroke-width={sw} stroke-linecap="square" />
 </svg>

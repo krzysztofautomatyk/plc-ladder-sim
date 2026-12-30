@@ -10,6 +10,7 @@
         Stage("start");
         using (var tia = new TiaPortal(TiaPortalMode.WithoutUserInterface))
         {
+            Started(tia);
             Stage("create");
             var project = tia.Projects.Create(parent, name);
             var type = "OrderNumber:" + Text("order");

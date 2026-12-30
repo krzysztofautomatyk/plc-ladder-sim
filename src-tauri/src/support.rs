@@ -190,17 +190,82 @@ pub fn start_notices() -> StartNotices {
     }
 }
 
-/// The name of the user is a part of most paths, and nobody needs it to help.
-fn without_home(text: &str, home: Option<&Path>) -> String {
-    let Some(home) = home
-        .map(|h| h.display().to_string())
-        .filter(|h| h.len() > 1)
-    else {
-        return text.to_string();
-    };
-    // Also as it stands in quotes, with every backslash doubled.
-    text.replace(&home.replace('\\', "\\\\"), "~")
-        .replace(&home, "~")
+/// Puts `to` in the place of every `from`, in small and capital letters alike. With `whole` only
+/// where no letter or digit goes on, so that a short name is not cut out of other words.
+fn masked(text: &str, from: &str, to: &str, whole: bool) -> String {
+    // This keeps the length of every letter, so places in one text are places in the other.
+    let (low, wanted) = (text.to_ascii_lowercase(), from.to_ascii_lowercase());
+    let letter = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let mut done = String::with_capacity(text.len());
+    let mut rest = 0;
+    for (at, found) in low.match_indices(&wanted) {
+        let end = at.saturating_add(found.len());
+        let before = text.get(..at).and_then(|t| t.chars().next_back());
+        let after = text.get(end..).and_then(|t| t.chars().next());
+        if whole && (letter(before) || letter(after)) {
+            continue;
+        }
+        done.push_str(text.get(rest..at).unwrap_or_default());
+        done.push_str(to);
+        rest = end;
+    }
+    done.push_str(text.get(rest..).unwrap_or_default());
+    done
+}
+
+/// The name of the user is a part of most paths, and nobody needs it to help. `names` are other
+/// words that say who or where it is.
+fn without_home(text: &str, home: Option<&Path>, names: &[(String, &str)]) -> String {
+    let home = home.map(|h| h.display().to_string());
+    let mut text = text.to_string();
+    if let Some(home) = home.filter(|h| h.len() > 1) {
+        // As a path, in quotes with every backslash doubled, and in an address (`file:///C:/...`).
+        for form in [
+            home.replace('\\', "\\\\"),
+            home.clone(),
+            home.replace('\\', "/"),
+        ] {
+            text = masked(&text, &form, "~", false);
+        }
+        // The short form of Windows: `C:\Users\KRZYSZ~1`.
+        let folder = home.rsplit(['/', '\\']).next().unwrap_or_default();
+        let short: String = folder
+            .chars()
+            .filter(|c| !" .".contains(*c))
+            .take(6)
+            .collect();
+        if cfg!(windows) && short.chars().count() == 6 {
+            for number in 1..=9 {
+                text = masked(&text, &format!("{short}~{number}"), "<user>", true);
+            }
+        }
+        text = named(&text, folder, "<user>");
+    }
+    for (name, to) in names {
+        text = named(&text, name, to);
+    }
+    text
+}
+
+/// A name of one or two letters stands in too many words.
+fn named(text: &str, name: &str, to: &str) -> String {
+    match name.chars().count() > 2 {
+        true => masked(text, name, to, true),
+        false => text.to_string(),
+    }
+}
+
+/// How this computer and its user are called.
+fn names_here() -> Vec<(String, &'static str)> {
+    let all = [
+        ("USERNAME", "<user>"),
+        ("USER", "<user>"),
+        ("COMPUTERNAME", "<computer>"),
+        ("HOSTNAME", "<computer>"),
+    ];
+    all.iter()
+        .filter_map(|(key, to)| Some((std::env::var(key).ok()?, *to)))
+        .collect()
 }
 
 /// One ZIP file with the facts about this installation, the log and the crashes. Programs,
@@ -211,10 +276,11 @@ pub fn package(facts: &str, home: Option<&Path>) -> Result<Vec<u8>, String> {
 
 fn packed(folder: Option<&Path>, facts: &str, home: Option<&Path>) -> Result<Vec<u8>, String> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let hidden = names_here();
     let mut add = |name: &str, text: &str| -> Result<(), String> {
         zip.start_file(name, SimpleFileOptions::default())
             .map_err(|e| e.to_string())?;
-        zip.write_all(without_home(text, home).as_bytes())
+        zip.write_all(without_home(text, home, &hidden).as_bytes())
             .map_err(|e| e.to_string())
     };
     add("information.json", facts)?;
@@ -264,6 +330,24 @@ mod tests {
             message: message.into(),
             fields: "code=5".into(),
         }
+    }
+
+    #[test]
+    fn who_and_where_is_taken_out_of_all_forms_of_a_path() {
+        let home = Path::new(r"C:\Users\Kowalska");
+        let names = [
+            ("kow".to_string(), "<user>"),
+            ("PC-7".to_string(), "<computer>"),
+        ];
+        let clean = |text: &str| without_home(text, Some(home), &names);
+        assert_eq!(clean(r"c:\users\KOWALSKA\a.log"), r"~\a.log");
+        assert_eq!(clean(r#""C:\\Users\\Kowalska\\a""#), r#""~\\a""#);
+        assert_eq!(clean("file:///c:/Users/kowalska/a"), "file:///~/a");
+        assert_eq!(clean(r"\\pc-7\x of kowalska"), r"\\<computer>\x of <user>");
+        // No part of another word, and other letters stay as they are.
+        assert_eq!(clean("kowal żółw Ż KOW"), "kowal żółw Ż <user>");
+        #[cfg(windows)]
+        assert_eq!(clean(r"C:\Users\KOWALS~1\a"), r"C:\Users\<user>\a");
     }
 
     #[test]
@@ -369,6 +453,7 @@ mod tests {
         let windows = without_home(
             r#"C:\Users\jan\a "C:\\Users\\jan\\b""#,
             Some(Path::new(r"C:\Users\jan")),
+            &[],
         );
         assert_eq!(windows, r#"~\a "~\\b""#);
     }

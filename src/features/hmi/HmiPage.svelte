@@ -15,7 +15,6 @@
   import { editor } from "./editor/editor.svelte";
   import { freeId, parseHmi } from "./hmi";
   import Inspector from "./editor/Inspector.svelte";
-  import OfferBar from "./OfferBar.svelte";
   import { exportScene, importScene, unusable } from "./sceneFiles";
   import Layers from "./editor/Layers.svelte";
   import SignalPanel from "./editor/SignalPanel.svelte";
@@ -93,7 +92,6 @@
 </script>
 
 {#if shown}{#key shown.id}<SymbolDialog symbol={shown} onClose={() => ((open = null), (fresh = null))} />{/key}{/if}
-<OfferBar />
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="page" onkeydown={key}>
   <div class="bar" role="toolbar" aria-label={t("Wizualizacja")}>

@@ -23,8 +23,8 @@ use crate::plc::engine::{OfflineRun, PlcEngine, ScanError};
 use crate::plc::memconfig::{MemoryConfig, MemoryConfigStore};
 use crate::plc::memory::{PlcMemory, COUNTER_HR_BASE, TIMER_HR_BASE};
 use crate::plc::modbus_map::{
-    validate_snapshot, MappingType, ModbusMap, ModbusMapEntry, ModbusMapSnapshot, ModbusTable,
-    WriteProtectMode,
+    clients_only_read, validate_snapshot, MappingType, ModbusMap, ModbusMapEntry,
+    ModbusMapSnapshot, ModbusTable, WriteProtectMode,
 };
 use crate::plc::notation::{
     format_address, format_rung, is_bit_area, is_tag_name, parse, parse_address,

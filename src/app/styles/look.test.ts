@@ -2,9 +2,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+// start.css shows before the variables are there; it was a part of index.html.
 const files = readdirSync("src", { recursive: true, encoding: "utf8" })
   .map((name) => `src/${name.replaceAll("\\", "/")}`)
-  .filter((name) => /\.(svelte|css)$/.test(name) && !name.endsWith("carbon-themes.css"));
+  .filter((name) => /\.(svelte|css)$/.test(name) && !/(carbon-themes|\/start)\.css$/.test(name));
 const read = (name: string) => readFileSync(name, "utf8");
 /** The styles without comments. */
 const styleOf = (name: string) =>

@@ -1,0 +1,26 @@
+/* The page before the application has started. A file of its own: the CSP allows no style in the page. */
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  font-family:
+    "IBM Plex Sans",
+    "Segoe UI",
+    system-ui,
+    -apple-system,
+    sans-serif;
+  background: #f4f4f4;
+  color: #161616;
+}
+@media (prefers-color-scheme: dark) {
+  html,
+  body,
+  #app {
+    background: #161616;
+    color: #f4f4f4;
+  }
+}

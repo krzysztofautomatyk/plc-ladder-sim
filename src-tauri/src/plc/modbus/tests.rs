@@ -74,17 +74,14 @@ fn coil(addr: u16, index: u16, protected: bool) -> ModbusMapEntry {
 }
 
 /// Image with SCADA writes enabled and a map without identity fallback.
-fn writable(
-    mode: WriteProtectMode,
-    entries: Vec<ModbusMapEntry>,
-) -> (Arc<PlcMemory>, Arc<ModbusMap>) {
+fn writable(entries: Vec<ModbusMapEntry>) -> (Arc<PlcMemory>, Arc<ModbusMap>) {
     let memory = PlcMemory::new().into_arc();
     memory.set_allow_modbus_write(true);
     let map = ModbusMap::new();
     map.set_all(ModbusMapSnapshot {
         entries,
         identity_fallback: false,
-        write_protect_mode: mode,
+        write_protect_mode: WriteProtectMode::Strict,
     })
     .unwrap();
     (memory, map)

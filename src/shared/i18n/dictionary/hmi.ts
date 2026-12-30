@@ -45,6 +45,8 @@ export const english: Record<string, string> = {
   "Mapa wszystkich sygnałów ({0})": "Map of all signals ({0})",
   "Wczytaj plik…": "Load file…",
   "Klient MCP „{0}” zapisał swoją wersję sygnałów i wizualizacji, a Ty masz zmiany, których on nie widział.": "MCP client “{0}” saved its own version of the signals and the visualization, and you have changes that it did not see.",
+  "Klient MCP „{0}” zapisał nową wersję sygnałów i wizualizacji.": "MCP client “{0}” saved a new version of the signals and the visualization.",
+  "Klient MCP (AI) zmienił wartości startowe w otwartym projekcie S7. Symulator może już z nich korzystać.": "An MCP client (AI) changed start values in the open S7 project. The simulator may use them already.",
   "Weź wersję AI": "Take the version of the AI",
   "Zostaw moją": "Keep mine",
   "Edytor wizualizacji": "Visualization editor",

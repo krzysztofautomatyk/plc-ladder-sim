@@ -6,12 +6,8 @@ use super::*;
 const MOST_COILS: usize = 1968;
 const MOST_REGISTERS: usize = 123;
 
-/// What an accepted write request did.
-struct Applied {
-    pub(super) written: Vec<Write>,
-    /// Write-protected targets that Silent drop left out.
-    dropped: Vec<Target>,
-}
+/// What an accepted write request put into the process image.
+type Applied = Vec<Write>;
 
 /// A refused write request: the reason for the audit trail and the exception for
 /// the client. Two reasons share `IllegalDataAddress`, so the reason is set
@@ -45,8 +41,7 @@ fn address_at(start: u16, offset: usize) -> Result<u16, ExceptionCode> {
 ///
 /// A rejected request changes nothing: every address is resolved and checked
 /// before the first write, and no scan runs between two writes (see
-/// `answer_request`). In Silent drop mode, write-protected targets are skipped.
-/// Returns what was written and skipped.
+/// `answer_request`). Returns what was written.
 fn write_coils(
     memory: &PlcMemory,
     map: &ModbusMap,
@@ -54,17 +49,14 @@ fn write_coils(
     values: &[bool],
 ) -> Result<Applied, Refused> {
     let mut plan = Vec::with_capacity(values.len());
-    let mut dropped = Vec::new();
     for (offset, &value) in values.iter().enumerate() {
         let addr = address_at(start, offset)?;
         let target = resolve_bit(map, ModbusTable::Coil, addr)?;
-        if target.write_protected() {
-            deny_write(map, "bit", addr)?;
-            dropped.push(Target::Bit(target));
-            continue;
-        }
-        // Readable means writable: PLC areas have a fixed size.
+        // Readable means that it exists: PLC areas have a fixed size.
         read_bit(memory, target)?;
+        if target.write_protected() {
+            return Err(protected("bit", addr));
+        }
         plan.push((target, value));
     }
     let mut written = Vec::with_capacity(plan.len());
@@ -72,7 +64,7 @@ fn write_coils(
         write_bit(memory, target, value)?;
         written.push(Write::Bit(target, value));
     }
-    Ok(Applied { written, dropped })
+    Ok(written)
 }
 
 /// Write `values` to consecutive holding registers from `start` (FC06/16).
@@ -84,17 +76,14 @@ fn write_holdings(
     values: &[u16],
 ) -> Result<Applied, Refused> {
     let mut plan = Vec::with_capacity(values.len());
-    let mut dropped = Vec::new();
     for (offset, &value) in values.iter().enumerate() {
         let addr = address_at(start, offset)?;
         let target = resolve_reg(map, ModbusTable::Holding, addr)?;
-        if target.write_protected() {
-            deny_write(map, "reg", addr)?;
-            dropped.push(Target::Register(target));
-            continue;
-        }
         // Covers all 16 bits of a packed register.
         read_reg(memory, target)?;
+        if target.write_protected() {
+            return Err(protected("reg", addr));
+        }
         plan.push((target, value));
     }
     let mut written = Vec::with_capacity(plan.len());
@@ -102,24 +91,15 @@ fn write_holdings(
         write_reg(memory, target, value)?;
         written.push(Write::Register(target, value));
     }
-    Ok(Applied { written, dropped })
+    Ok(written)
 }
 
-/// Per-rule write protect handling. Global write-off is handled separately.
-/// `Ok` means: skip this target (Silent drop).
-fn deny_write(map: &ModbusMap, kind: &str, addr: u16) -> Result<(), Refused> {
-    match map.write_protect_mode() {
-        WriteProtectMode::Strict => {
-            warn!(target: "modbus", kind, addr, "write blocked (rule write-protected, strict)");
-            Err(Refused {
-                reason: Kind::Protected,
-                exception: ExceptionCode::IllegalDataAddress,
-            })
-        }
-        WriteProtectMode::SilentDrop => {
-            warn!(target: "modbus", kind, addr, "write silently dropped (rule write-protected)");
-            Ok(())
-        }
+/// A target that clients may only read. A client is never told that such a write was done.
+fn protected(kind: &str, addr: u16) -> Refused {
+    warn!(target: "modbus", kind, addr, "write blocked (write-protected)");
+    Refused {
+        reason: Kind::Protected,
+        exception: ExceptionCode::IllegalDataAddress,
     }
 }
 
@@ -186,7 +166,7 @@ fn write_answer(
     response: Response,
 ) -> Answer {
     let (reply, outcome) = match result {
-        Ok(Applied { written, dropped }) => (Ok(response), Outcome::Done { written, dropped }),
+        Ok(written) => (Ok(response), Outcome::Done { written }),
         Err(refused) => (Err(refused.exception), Outcome::Refused(refused.reason)),
     };
     let report = WriteReport {
@@ -230,7 +210,6 @@ pub(super) fn answer_request(memory: &PlcMemory, map: &ModbusMap, req: Request<'
             if !memory.allow_modbus_write() {
                 return write_disabled("FC05", addr, 1);
             }
-            // SilentDrop skips the target; the response still acknowledges.
             let result = write_coils(memory, map, addr, &[value]);
             let response = Response::WriteSingleCoil(addr, value);
             write_answer("FC05", addr, 1, result, response)

@@ -3,7 +3,6 @@ import {
   claudeCommand,
   mcpJson,
   scopeText,
-  TOKEN_PLACEHOLDER,
   type ClientAccess,
 } from "./clientFiles";
 import { instruction } from "./instruction";
@@ -21,7 +20,7 @@ const access = (over: Partial<ClientAccess> = {}): ClientAccess => ({
 describe("files for an MCP client", () => {
   it("gives the command that Claude Code takes", () => {
     expect(claudeCommand(access())).toBe(
-      'claude mcp add --transport http --scope user plc-sim http://127.0.0.1:5031/mcp --header "Authorization: Bearer plc_secret"',
+      'claude mcp add --transport http --scope user plc-sim http://127.0.0.1:5031/mcp --header \'Authorization: Bearer ${PLC_SIM_TOKEN}\'',
     );
   });
 
@@ -31,24 +30,19 @@ describe("files for an MCP client", () => {
         "plc-sim": {
           type: "http",
           url: "http://127.0.0.1:5031/mcp",
-          headers: { Authorization: "Bearer plc_secret" },
+          headers: { Authorization: "Bearer ${PLC_SIM_TOKEN}" },
         },
       },
     });
   });
 
-  it("warns about the token in the instruction, and holds the same command and file", () => {
+  it("holds the same command and file in the instruction, and the token nowhere", () => {
     const text = instruction(access());
-    expect(text).toContain("Ten plik zawiera token");
+    expect(text).toContain("SetEnvironmentVariable(\"PLC_SIM_TOKEN\"");
     expect(text).toContain(claudeCommand(access()));
     expect(text).toContain(mcpJson(access()));
     expect(text).toContain("ważny do: 2027-03-27");
-  });
-
-  it("puts a placeholder where the token is no longer known", () => {
-    const text = instruction(access({ token: null }));
-    expect(text).toContain(`Bearer ${TOKEN_PLACEHOLDER}`);
-    expect(text).not.toContain("Ten plik zawiera token");
+    expect(text).not.toContain("plc_secret");
   });
 
   it("names only the tool that a health client has", () => {

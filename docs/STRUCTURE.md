@@ -111,7 +111,8 @@ fails when one path imports another.
 | `audit.rs` | hash chain of actions |
 | `policy.rs` | what the administrator of the computer has switched off |
 | `storage.rs` | files that survive a crash: every save goes through it |
-| `files.rs` | project files and the list of recent ones |
+| `files.rs` | project files and the list of recent ones; `files/trust.rs` asks about paths that the user has not chosen |
+| `windows.rs` | folders and switches of Windows from the registry, not from the environment |
 | `desktop.rs` | facts about the build, links, exports |
 | `close_guard.rs` | closing with unsaved edits |
 | `one_instance.rs` | one application for one data folder |

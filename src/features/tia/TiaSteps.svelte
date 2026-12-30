@@ -11,7 +11,7 @@
 
 <div class="scroll">
   <table class="tia-table">
-    <thead><tr><th style="width:110px">{t("Rodzaj")}</th><th>{t("Nazwa")}</th><th style="width:120px">{t("Transfer")}</th><th>{t("Szczegóły")}</th></tr></thead>
+    <thead><tr><th style:width="110px">{t("Rodzaj")}</th><th>{t("Nazwa")}</th><th style:width="120px">{t("Transfer")}</th><th>{t("Szczegóły")}</th></tr></thead>
     <tbody>
       {#each list as step (step.kind + step.name)}
         <tr>

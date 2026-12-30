@@ -46,10 +46,13 @@ describe("scene of a project", () => {
     expect(main.program.metadata).toMatchObject({ "s7:plant": "A", "s7:hmi": "B" });
   });
 
-  it("takes up what a client has saved, as one step", async () => {
+  it("takes up what a client has saved only when the user agrees, as one step", async () => {
     calls.offered.mockResolvedValue(offer());
     const id = plc.activeProjectId!;
     await scene.follow([[id, "r2"]]);
+    expect([scene.texts.plant, scene.offered?.to]).toEqual(["", "r2"]);
+    expect(calls.close).not.toHaveBeenCalled();
+    await scene.decide(true);
     expect(scene.texts.plant).toContain("AI");
     expect(calls.close).toHaveBeenCalledWith(id, "r2", true);
     await scene.undo();
@@ -77,14 +80,12 @@ describe("scene of a project", () => {
     expect(calls.close).not.toHaveBeenCalled();
   });
 
-  it("changes a project that is not open in the catalog only", async () => {
+  it("leaves a project alone that is not open", async () => {
     const other = { ...plc.buildProjectFile(), id: "other" };
     plc.projects = [...plc.projects, other];
     calls.offered.mockResolvedValue(offer());
     await scene.follow([["other", "r2"], ["gone", "r9"]]);
-    expect(scene.texts.plant).toBe("");
-    const doc = plc.projects.find((p) => p.id === "other")!;
-    expect(doc.programs!.find((p) => p.kind === "main")!.program.metadata["s7:plant"]).toContain("AI");
-    expect(calls.offered).toHaveBeenCalledTimes(1);
+    expect([calls.offered.mock.calls.length, scene.offered]).toEqual([0, null]);
+    expect(plc.projects.find((p) => p.id === "other")).toEqual(other);
   });
 });

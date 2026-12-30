@@ -53,9 +53,13 @@ impl ModbusController {
     /// Switches SCADA writes and calls `record`, which adds the entry of it. A
     /// request in flight ends wholly before or after the switch, and the counts
     /// from before it stand before the entry.
-    pub fn set_write_enabled(&self, allow: bool, record: impl FnOnce()) {
+    pub fn set_write_enabled(&self, allow: bool, record: impl FnOnce()) -> Result<(), String> {
+        if allow {
+            crate::policy::allow(|p| p.modbus_writes)?;
+        }
         self.write_log
             .end_series(|| self.memory.set_allow_modbus_write(allow), record);
+        Ok(())
     }
 
     /// Ends the server because the application closes; the count is recorded.
@@ -141,6 +145,7 @@ impl ModbusController {
     /// `record` runs before the server serves its first client, and not at all
     /// when the start fails.
     fn start_locked(&self, lifecycle: &mut Lifecycle, record: impl FnOnce()) -> Result<(), String> {
+        crate::policy::allow(|p| p.modbus)?;
         if self.running.load(Ordering::SeqCst) {
             record();
             return Ok(());

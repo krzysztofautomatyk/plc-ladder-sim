@@ -8,7 +8,8 @@
   import ExerciseBar from "../features/exercises/ExerciseBar.svelte";
   import { exercises } from "../features/exercises/exercises.svelte";
   import { github } from "../features/github/github.svelte";
-  import { followClient } from "../features/mcp/follow";
+  import { clientImport } from "../features/mcp/follow.svelte";
+  import OfferBar from "../features/mcp/OfferBar.svelte";
   import { mirror } from "../features/mirror/mirror.svelte";
   import { scene } from "../features/sim7/scene.svelte";
   import { updates } from "../features/updates/updates.svelte";
@@ -84,7 +85,7 @@
   $effect(() => {
     const status = mcp.status;
     untrack(() => {
-      void followClient(status);
+      void clientImport.follow(status);
       if (status?.scenes?.length || scene.offered) void scene.follow(status?.scenes ?? []);
     });
   });
@@ -114,6 +115,7 @@
           <p class="fault-banner" role="alert">{plc.faultBanner}</p>
         {/if}
         <AuditBanner onHide={focusOpenTab} />
+        <OfferBar />
 
         {#if shell.hasProject}
           <EditorTabs />

@@ -4,8 +4,8 @@ import type { MemArea } from "./ladder";
 export type ModbusTable = "coil" | "discrete" | "holding" | "input_reg";
 /** How a Modbus matrix rule translates PLC ↔ Modbus. */
 export type MappingType = "direct" | "bit_to_register" | "register_to_bit";
-/** Per-rule write-protect deny behaviour (global SCADA write enable still required). */
-export type WriteProtectMode = "strict" | "silent_drop";
+/** A protected write always gets exception 0x02. The field stays in the files for older versions. */
+export type WriteProtectMode = "strict";
 
 export interface ModbusStatus {
   enabled: boolean;
@@ -40,6 +40,5 @@ export interface ModbusMapEntry {
 export interface ModbusMapSnapshot {
   entries: ModbusMapEntry[];
   identity_fallback: boolean;
-  /** Strict exception vs silent ACK when a rule is write-protected. */
   write_protect_mode?: WriteProtectMode;
 }

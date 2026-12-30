@@ -253,7 +253,7 @@ impl TagServer {
     }
 
     /// Changes the machines around the CPU and the drawing. The simulation has the new
-    /// machines at once; the window takes both up and saves them with the project.
+    /// machines at once; the window asks the user before it takes both up.
     pub(super) fn s7_save_scene(&self, who: &Principal, args: &SaveSceneArgs) -> Value {
         let shop = &self.workshop;
         let work = || -> Told<Value> {

@@ -17,7 +17,6 @@ import type {
   ModbusMapEntry,
   ModbusMapSnapshot,
   ModbusTable,
-  WriteProtectMode,
 } from "../../shared/types";
 
 export function defaultLength(t: MappingType): number {
@@ -83,6 +82,18 @@ export function fittingRule(e: ModbusMapEntry, sizes: MemoryConfig): ModbusMapEn
   return next;
 }
 
+/** Registers of the timers and counters, as in `plc/memory/layout.rs`. */
+const BLOCK_BANK = { from: 2048, to: 3584 };
+
+/** What clients can never write, whatever the rule says; the backend decides the same. */
+export function onlyRead(e: ModbusMapEntry): boolean {
+  if (e.modbus_table === "discrete" || e.modbus_table === "input_reg") return true;
+  if (e.plc_area === "discrete" || e.plc_area === "input_reg") return true;
+  const first = e.plc_start ?? 0;
+  const last = first + ((e.mapping_type ?? "direct") === "direct" ? Math.max(1, e.length ?? 1) - 1 : 0);
+  return e.plc_area === "holding" && first >= BLOCK_BANK.from && last < BLOCK_BANK.to;
+}
+
 export function normalizeEntry(e: ModbusMapEntry): ModbusMapEntry {
   return {
     id: e.id,
@@ -95,7 +106,7 @@ export function normalizeEntry(e: ModbusMapEntry): ModbusMapEntry {
     modbus_table: e.modbus_table,
     modbus_start: e.modbus_start ?? 0,
     length: e.length ?? defaultLength(e.mapping_type ?? "direct"),
-    is_write_protected: e.is_write_protected ?? false,
+    is_write_protected: (e.is_write_protected ?? false) || onlyRead(e),
     comment: e.comment ?? "",
   };
 }
@@ -104,7 +115,6 @@ export function normalizeEntry(e: ModbusMapEntry): ModbusMapEntry {
 function formValues(map: ModbusMapSnapshot) {
   return {
     identity: map.identity_fallback,
-    writeMode: map.write_protect_mode ?? "strict",
     entries: map.entries.map((e) => normalizeEntry(e)),
   };
 }
@@ -112,7 +122,6 @@ function formValues(map: ModbusMapSnapshot) {
 export class ModbusDraft {
   port = $state<number | null>(5020);
   identity = $state(true);
-  writeMode = $state<WriteProtectMode>("strict");
   entries = $state<ModbusMapEntry[]>([]);
 
   private seenPort: number | null = null;
@@ -132,12 +141,11 @@ export class ModbusDraft {
     this.port = port;
   }
 
-  /** The map is saved as one unit, so its three parts load together. */
+  /** The map is saved as one unit, so its two parts load together. */
   loadMap(map: ModbusMapSnapshot) {
     const values = formValues(map);
     this.seenMap = JSON.stringify(values);
     this.identity = values.identity;
-    this.writeMode = values.writeMode;
     this.entries = values.entries;
   }
 
@@ -161,7 +169,6 @@ export class ModbusDraft {
     return JSON.stringify(
       formValues({
         identity_fallback: this.identity,
-        write_protect_mode: this.writeMode,
         entries: this.entries,
       })
     );

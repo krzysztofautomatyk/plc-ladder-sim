@@ -68,7 +68,7 @@
   {#if dirty}
     <p
       role="status"
-      style="margin:0;padding:8px 12px;background:var(--amber-soft);font-size:12px;border:1px solid var(--tia-border);border-top:none"
+      style:margin="0" style:padding="8px 12px" style:background="var(--amber-soft)" style:font-size="12px" style:border="1px solid var(--tia-border)" style:border-top="none"
     >
       {t("Unsaved changes: the ladder keeps using the saved tags until you press Save table.")}
     </p>
@@ -83,7 +83,7 @@
           <th>{t("Area")}</th>
           <th>{t("Address")}</th>
           <th>{t("Display")}</th>
-          <th style="width:50%">{t("Comment")}</th>
+          <th style:width="50%">{t("Comment")}</th>
           <th></th>
         </tr>
       </thead>
@@ -95,7 +95,7 @@
                 bind:value={r.name}
                 maxlength="10"
                 title={t("Short label max 10 characters")}
-                style="font-family:var(--font-mono);font-weight:600;min-width:112px"
+                style:font-family="var(--font-mono)" style:font-weight="600" style:min-width="112px"
               />
             </td>
             <td>
@@ -114,7 +114,7 @@
             </td>
             <td>
               <select
-                style="min-width:104px"
+                style:min-width="104px"
                 value={r.area}
                 onchange={(e) => onAreaChange(r, e.currentTarget.value as MemArea)}
               >

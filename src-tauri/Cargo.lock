@@ -2761,7 +2761,9 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "windows-native-keyring-store",
+ "windows-registry",
  "zbus-secret-service-keyring-store",
+ "zeroize",
  "zip",
 ]
 

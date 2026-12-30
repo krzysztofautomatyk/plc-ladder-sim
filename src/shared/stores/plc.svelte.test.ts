@@ -51,7 +51,7 @@ const backend = vi.hoisted(() => {
         },
       ],
       identity_fallback: true,
-      write_protect_mode: "silent_drop",
+      write_protect_mode: "strict",
     };
     state.symbols = [];
   };

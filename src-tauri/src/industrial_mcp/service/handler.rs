@@ -30,10 +30,6 @@ impl ServerHandler for TagServer {
         Ok(ListToolsResult::with_all_items(tools))
     }
 
-    fn get_tool(&self, name: &str) -> Option<Tool> {
-        TOOLS.iter().find(|tool| tool.name == name).cloned()
-    }
-
     /// The default would repeat the name of the method, of any length, in the
     /// answer.
     async fn on_custom_request(

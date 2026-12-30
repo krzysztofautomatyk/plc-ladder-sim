@@ -7,6 +7,7 @@ use serde::Serialize;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use zeroize::Zeroizing;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Device {
@@ -90,7 +91,7 @@ impl GitHub {
     }
 
     /// The keychain can ask the user, so it is not read on a thread of the window.
-    pub(super) async fn token(&self) -> Done<String> {
+    pub(super) async fn token(&self) -> Done<Zeroizing<String>> {
         let keys = Arc::clone(&self.keys);
         let read = tokio::task::spawn_blocking(move || keys.token()).await;
         read.map_err(|e| Problem::Other(e.to_string()))?

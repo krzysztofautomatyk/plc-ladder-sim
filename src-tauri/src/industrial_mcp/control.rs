@@ -66,7 +66,7 @@ pub struct McpStatus {
     pub waiting: usize,
     /// Changes with every change of the proposals.
     pub revision: u32,
-    /// A client has changed the imported project; the window takes the new import up.
+    /// A client has changed the imported project; the window asks the user about it.
     pub import: Option<Successor>,
     /// The import whose program is in the simulated S7 CPU; empty without one.
     pub simulated: String,
@@ -245,7 +245,7 @@ impl McpController {
             refusals,
             waiting: self.workshop.waiting(),
             revision: self.workshop.revision(),
-            import: self.workshop.tia.successor(),
+            import: self.workshop.tia.offered_import(),
             simulated: self.workshop.s7.mirror(),
             scenes: self.workshop.tia.waiting_scenes(),
         }
@@ -287,7 +287,11 @@ impl McpController {
         if inner.raw.principals.is_empty() {
             return Err("add a client first: without one nobody can connect".into());
         }
-        let config = Config::from_raw(&inner.raw).map_err(|e| e.to_string())?;
+        let mut raw = inner.raw.clone();
+        if crate::policy::allow(|p| p.mcp_operator).is_err() {
+            raw.without_operators();
+        }
+        let config = Config::from_raw(&raw).map_err(|e| e.to_string())?;
         let port = config.port;
         let cannot = |e: std::io::Error| format!("cannot listen on 127.0.0.1:{port}: {e}");
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(cannot)?;
@@ -382,5 +386,13 @@ fn save(file: &std::path::Path, raw: &RawConfig) -> std::io::Result<()> {
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    crate::storage::replace(file, &text, false).map_err(std::io::Error::other)
+    crate::storage::replace(file, &text, false).map_err(std::io::Error::other)?;
+    // It says who may do what and holds no token, only digests. On Windows the folder of the
+    // user is closed to others already.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(())
 }

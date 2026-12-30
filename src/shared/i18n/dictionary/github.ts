@@ -39,6 +39,7 @@ export const english: Record<string, string> = {
   "do pobrania: {0}": "to fetch: {0}",
   "aktualny": "up to date",
   "Logowanie…": "Signing in…",
+  "System nie zapisał tokenu GitHub, więc po zamknięciu aplikacji trzeba będzie zalogować się ponownie.": "The system did not keep the GitHub token, so you will have to sign in again after the application is closed.",
   "Zalogowano jako {0}": "Signed in as {0}",
   "Czekam na potwierdzenie w przeglądarce…": "Waiting for the confirmation in the browser…",
   "Wylogowanie…": "Signing out…",

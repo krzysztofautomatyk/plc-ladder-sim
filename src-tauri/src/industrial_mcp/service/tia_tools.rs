@@ -1,6 +1,28 @@
 //! Tools for TIA Portal.
 
 use super::*;
+use crate::tia::bridge;
+use crate::tia::model::Finding;
+use once_cell::sync::Lazy;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tokio::sync::Semaphore;
+
+/// How long a call waits for the one before it.
+const TIA_TURN: Duration = Duration::from_secs(10);
+
+/// How long a worker goes on after its client was told to try again.
+const TIA_GRACE: Duration = Duration::from_secs(120);
+
+/// Names in a project of TIA Portal are written by anybody, so they are cleaned like all text.
+fn findings(all: &[Finding]) -> Vec<Value> {
+    let one = |f: &Finding| {
+        json!({
+            "level": f.level, "at": contract::clean_text(&f.at, project::MAX_TEXT),
+            "message": contract::clean_text(&f.message, 400),
+        })
+    };
+    all.iter().map(one).collect()
+}
 
 impl TagServer {
     /// A look at TIA Portal, off the threads that answer requests. An error is a part
@@ -9,16 +31,31 @@ impl TagServer {
         &self,
         work: impl FnOnce(&TiaService) -> Result<T, TiaError> + Send + 'static,
     ) -> Result<Result<T, String>, CallError> {
-        static TURN: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
-        let _turn = TURN.acquire().await.map_err(|_| CallError::Internal)?;
+        const LATE: &str =
+            "TIA Portal has not answered yet. If it shows a window Openness access, \
+                            the user has to allow it; then try again";
+        static TURN: Lazy<Arc<Semaphore>> = Lazy::new(|| Arc::new(Semaphore::new(1)));
+        let turn = tokio::time::timeout(TIA_TURN, Arc::clone(&TURN).acquire_owned());
+        let Ok(turn) = turn.await else {
+            return Ok(Err(LATE.to_string()));
+        };
+        let turn = turn.map_err(|_| CallError::Internal)?;
         let tia = Arc::clone(&self.workshop.tia);
-        let task = tokio::task::spawn_blocking(move || work(&tia));
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&stop);
+        let task = tokio::task::spawn_blocking(move || {
+            // Given back when the worker has really ended, so that they do not pile up.
+            let _turn = turn;
+            bridge::stoppable(flag, || work(&tia))
+        });
         // Before the server gives up, so that the client learns the reason.
         let Ok(result) = tokio::time::timeout(TIA_TIME, task).await else {
-            let message =
-                "TIA Portal has not answered yet. If it shows a window Openness access, the \
-                           user has to allow it; then try again";
-            return Ok(Err(message.to_string()));
+            // The question of TIA Portal belongs to the worker: the user gets time to answer it.
+            tokio::spawn(async move {
+                tokio::time::sleep(TIA_GRACE).await;
+                stop.store(true, Ordering::SeqCst);
+            });
+            return Ok(Err(LATE.to_string()));
         };
         let result = result.map_err(|_| CallError::Internal)?;
         Ok(result.map_err(|e| contract::clean_text(&format!("{}: {}", e.code, e.message), 400)))
@@ -74,11 +111,21 @@ impl TagServer {
             ("version", "version"),
             ("project", "project"),
         ];
+        // Only the name of the file: the folders and servers of the plant are no business of the
+        // client.
+        let mut sessions = list(&status, "sessions", &session);
+        for project in sessions.iter_mut().filter_map(|s| s.get_mut("project")) {
+            let name = project.as_str().map(|path| {
+                let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
+                contract::clean_text(name, project::MAX_TEXT)
+            });
+            *project = json!(name);
+        }
         let cpu = [("name", "name"), ("type", "type"), ("online", "online")];
         let problem = status.pointer("/problem/message").and_then(Value::as_str);
         Ok(json!({
             "installedVersions": versions,
-            "sessions": list(&status, "sessions", &session),
+            "sessions": sessions,
             "cpus": list(&found, "cpus", &cpu),
             "error": error.or(problem.map(String::from)),
         }))
@@ -101,7 +148,7 @@ impl TagServer {
             .await?;
         Ok(match result {
             Ok(p) => json!({
-                "ready": p.ready, "steps": p.steps, "findings": p.findings, "error": null,
+                "ready": p.ready, "steps": p.steps, "findings": findings(&p.findings), "error": null,
             }),
             Err(e) => json!({"ready": false, "steps": [], "findings": [], "error": e}),
         })
@@ -142,13 +189,14 @@ impl TagServer {
             .iter()
             .map(|t| {
                 json!({
-                    "name": clean(&t.name), "address": t.address_display, "type": t.data_type,
+                    "name": clean(&t.name), "address": clean(&t.address_display),
+                    "type": t.data_type,
                     "comment": clean(&t.comment),
                 })
             })
             .collect();
         Ok(json!({
-            "blocks": blocks, "tags": tags, "findings": found.findings.0, "error": null,
+            "blocks": blocks, "tags": tags, "findings": findings(&found.findings.0), "error": null,
         }))
     }
 

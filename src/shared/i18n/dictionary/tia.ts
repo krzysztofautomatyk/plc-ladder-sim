@@ -211,6 +211,7 @@ export const english: Record<string, string> = {
   "Przetłumaczone teksty (Excel)…": "Translated texts (Excel)…",
   "Urządzenia z EPLAN (AML)…": "Devices from EPLAN (AML)…",
   "Windows nie pozwala łączyć się z TIA Portal. Kliknij „Sprawdź dostęp”: aplikacja sprawdzi grupę „Siemens TIA Openness” i pomoże ją ustawić.": "Windows does not allow connecting to TIA Portal. Click “Check access”: the application checks the group “Siemens TIA Openness” and helps to set it up.",
+  "Administrator tego komputera wyłączył połączenie z TIA Portal.": "The administrator of this computer has switched off the connection to TIA Portal.",
   "Nie znaleziono TIA Portal V17–V20 z zainstalowanym składnikiem Openness.": "TIA Portal V17–V20 with the Openness component was not found.",
   "Nie udało się przygotować łącznika z TIA Portal.": "The link to TIA Portal could not be prepared.",
   "Wersja Openness nie pasuje do TIA Portal.": "The Openness version does not match TIA Portal.",

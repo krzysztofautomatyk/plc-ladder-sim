@@ -38,6 +38,24 @@ fn set_modbus_port_is_recorded() {
 }
 
 #[test]
+fn a_busy_new_port_stops_the_server_and_that_is_recorded() {
+    let app = app();
+    let state = app.state::<AppState>();
+    let port = free_port();
+    state.modbus.set_port(port).unwrap();
+    state.modbus.start().unwrap();
+    let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let busy = holder.local_addr().unwrap().port();
+
+    let answer = set_modbus_port(app.state(), busy);
+
+    assert!(!state.modbus.status().running);
+    let stopped = operator("MODBUS_STOP", &format!("port={port}"));
+    let failed = operator("MODBUS_SET_PORT_FAILED", &answer.error.unwrap());
+    assert_eq!(entries(&state), [stopped, failed]);
+}
+
+#[test]
 fn set_modbus_port_refusal_changes_nothing() {
     let app = app();
     let state = app.state::<AppState>();
@@ -152,7 +170,7 @@ fn set_modbus_map_is_recorded() {
     let state = app.state::<AppState>();
     let mut map = state.modbus.map().snapshot();
     map.entries.truncate(2);
-    map.write_protect_mode = WriteProtectMode::SilentDrop;
+    map.identity_fallback = false;
     let wanted = serde_json::to_value(&map).unwrap();
 
     let answer = set_modbus_map(app.state(), map);
@@ -161,15 +179,15 @@ fn set_modbus_map_is_recorded() {
     assert_eq!(serde_json::to_value(answer.data.unwrap()).unwrap(), wanted);
     let saved = state.modbus.map().snapshot();
     assert_eq!(serde_json::to_value(saved).unwrap(), wanted);
-    let entry = operator("MODBUS_SET_MAP", "entries=2 write_protect_mode=SilentDrop");
+    let entry = operator("MODBUS_SET_MAP", "entries=2 identity_fallback=false");
     assert_eq!(entries(&state), [entry]);
 }
 
 #[test]
 fn set_modbus_map_refusal_changes_nothing() {
-    // A map with a new mode, so that a partly stored one would show.
+    // A map without the fallback, so that a partly stored one would show.
     let mut map = ModbusMap::new().snapshot();
-    map.write_protect_mode = WriteProtectMode::SilentDrop;
+    map.identity_fallback = false;
 
     let mut bit_offset = map.clone();
     bit_offset.entries[0].plc_bit_offset = 16;

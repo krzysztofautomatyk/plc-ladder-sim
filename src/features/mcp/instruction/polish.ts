@@ -1,5 +1,5 @@
 /** The instruction for an MCP client in Polish. `english.ts` says the same in English. */
-import { claudeCommand, CLAUDE_REMOVE, mcpJson, programs, scopeText, SERVER_NAME, TOKEN_PLACEHOLDER, tokenOf, type ClientAccess } from "../clientFiles";
+import { claudeCommand, CLAUDE_REMOVE, mcpJson, programs, scopeText, SERVER_NAME, SET_TOKEN, TOKEN_VARIABLE, type ClientAccess } from "../clientFiles";
 
 const ENGINEERING = [
   "- `get_engineering_guide`, `get_project`: opis języka i bieżący projekt",
@@ -21,9 +21,7 @@ const OPERATING = [
 ];
 
 export function polish(a: ClientAccess): string {
-  const secret = a.token
-    ? `> **Ten plik zawiera token.** Kto go ma, może ${a.role === "operator" ? "sterować symulacją" : programs(a.role) ? "czytać cały projekt" : "czytać tagi"}. Nie wysyłaj go i nie dodawaj do repozytorium. Usuń go po konfiguracji.`
-    : `> Token pokazuje się tylko raz, przy tworzeniu klienta. Wstaw go zamiast \`${TOKEN_PLACEHOLDER}\`. Jeśli go nie masz, usuń klienta w aplikacji i dodaj go od nowa.`;
+  const secret = `> W tym pliku nie ma tokenu. Kto ma token, może ${a.role === "operator" ? "sterować symulacją" : programs(a.role) ? "czytać cały projekt" : "czytać tagi"}, więc nie zapisuj go w plikach projektu ani w repozytorium. Pokazuje się tylko raz, przy tworzeniu klienta. Jeśli go nie masz, usuń klienta w aplikacji i dodaj go od nowa.`;
   const tools =
     a.role === "health"
       ? "- `get_data_health`: czy symulator pracuje i jak stare są dane"
@@ -55,6 +53,24 @@ ${secret}
 2. Otwórz **MCP (AI)** w drzewie projektu i kliknij **Uruchom serwer**. Po każdym starcie aplikacji serwer jest wyłączony.
 3. Kliknij **▶ RUN**, żeby wartości były aktualne.
 
+## Token
+
+Kliknij **Kopiuj token** w aplikacji i zapisz go w zmiennej środowiskowej \`${TOKEN_VARIABLE}\`. Polecenie zapyta o niego, więc nie zostanie w historii powłoki.
+
+Windows (PowerShell), na stałe dla Twojego konta:
+
+\`\`\`powershell
+${SET_TOKEN.windows}
+\`\`\`
+
+macOS i Linux, w terminalu, w którym uruchomisz klienta:
+
+\`\`\`bash
+${SET_TOKEN.other}
+\`\`\`
+
+Potem uruchom klienta od nowa, w nowym oknie terminala na Windows.
+
 ## Claude Code (także zakładka Code w aplikacji Claude)
 
 Wykonaj raz w terminalu:
@@ -74,19 +90,19 @@ ${mcpJson(a)}\`\`\`
 
 ## Codex CLI
 
-Ustaw zmienną środowiskową \`PLC_SIM_TOKEN\` na \`${tokenOf(a)}\` i dopisz do \`~/.codex/config.toml\`:
+Dopisz do \`~/.codex/config.toml\`:
 
 \`\`\`toml
 [mcp_servers.${SERVER_NAME}]
 url = "${a.url}"
-bearer_token_env_var = "PLC_SIM_TOKEN"
+bearer_token_env_var = "${TOKEN_VARIABLE}"
 \`\`\`
 
 ## Inny klient MCP
 
 - Transport: Streamable HTTP
 - Adres: \`${a.url}\`
-- Nagłówek: \`Authorization: Bearer ${tokenOf(a)}\`
+- Nagłówek: \`Authorization: Bearer <token>\`
 
 Klient działający w chmurze, na przykład łącznik dodany na claude.ai, nie zobaczy adresu 127.0.0.1.
 
@@ -100,7 +116,7 @@ ${tools}
 
 ${
     a.role === "operator"
-      ? "Klient sam steruje symulacją i zmienia wartości startowe projektu S7, a każda zmiana ma wpis w dzienniku audytu. Program drabinkowy nadal tylko proponuje: wgrasz go przyciskiem **Zastosuj** w widoku **MCP (AI)**. Nie sięga do prawdziwego sterownika i nie zmienia projektu w TIA Portal."
+      ? "Klient sam steruje symulacją. Zmiany w projekcie S7 (wartości startowe, sygnały, wizualizacja) bierzesz lub odrzucasz na pasku u góry okna. Każda zmiana ma wpis w dzienniku audytu. Program drabinkowy nadal tylko proponuje: wgrasz go przyciskiem **Zastosuj** w widoku **MCP (AI)**. Nie sięga do prawdziwego sterownika i nie zmienia projektu w TIA Portal."
       : a.role === "engineer"
         ? "Klient nie wgra programu sam. Propozycja pojawia się w aplikacji w widoku **MCP (AI)**, gdzie widać drabinkę, tagi i mapę Modbus. Zmieni coś dopiero **Zastosuj**, a symulację uruchamiasz przyciskiem ▶ RUN. Uwaga wpisana przy odrzuceniu trafia do AI."
         : "Serwer tylko czyta. Nie ustawi wyjścia, rejestru ani programu."

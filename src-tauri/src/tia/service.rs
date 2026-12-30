@@ -47,6 +47,11 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+/// Whether the administrator lets this computer talk to TIA Portal.
+pub fn allowed() -> Outcome<()> {
+    crate::policy::allow(|p| p.tia).map_err(|e| TiaError::new("POLICY", e))
+}
+
 const KEPT_REQUESTS: usize = 20;
 
 pub type Outcome<T> = Result<T, TiaError>;
@@ -123,6 +128,35 @@ impl TiaService {
         }
     }
 
+    /// What a client has changed and the user has not decided about.
+    pub fn offered_import(&self) -> Option<Successor> {
+        self.successor().filter(|s| s.offered)
+    }
+
+    /// A change of the window would go on top of one of a client, and so take it up unseen.
+    fn nothing_offered(&self, id: &str) -> Outcome<()> {
+        let waits = self.offered_import();
+        match waits.is_some_and(|s| s.from.iter().any(|f| f == id)) {
+            true => {
+                let message = "decide first about the change of the AI client";
+                Err(TiaError::new("OFFER_WAITS", message))
+            }
+            false => Ok(()),
+        }
+    }
+
+    /// The user does not want the import `to` of a client. The one in the window stays.
+    pub fn decline_import(&self, to: &str) -> bool {
+        // Not between the steps of a change.
+        let _row = self.drafts.lock();
+        let mut next = self.successor.lock();
+        let known = next.as_ref().is_some_and(|s| s.offered && s.to == to);
+        if known {
+            *next = None;
+        }
+        known
+    }
+
     /// The import that the window works with, with the changes that it has not seen yet.
     pub fn current(&self) -> Option<String> {
         self.opened().map(|id| self.newest(&id))
@@ -137,7 +171,7 @@ impl TiaService {
         let none = || TiaError::new("NO_MIRROR", "no imported project is open in the window");
         let id = self.current().ok_or_else(none)?;
         let mut done = Vec::new();
-        let (kept, _) = self.changed(&id, |m| {
+        let (kept, _) = self.changed(&id, true, |m| {
             done = super::starts::set(m, cpu, values)?;
             Ok(0)
         })?;
@@ -171,6 +205,7 @@ impl TiaService {
     }
 
     fn call(&self, version: u32, request: Value, stage: &dyn Fn(&str)) -> Outcome<Value> {
+        allowed()?;
         let folder = self.folder("tia-bridge")?;
         bridge::call(&Self::installation(version)?, &folder, &request, stage)
     }

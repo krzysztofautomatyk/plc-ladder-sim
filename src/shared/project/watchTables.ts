@@ -541,7 +541,7 @@ export function parseProjectFile(text: string): { project?: ProjectFile; error?:
   const modbusMap: ModbusMapSnapshot = {
     entries: Array.isArray(mapRaw.entries) ? mapRaw.entries : [],
     identity_fallback: mapRaw.identity_fallback !== false,
-    write_protect_mode: mapRaw.write_protect_mode === "silent_drop" ? "silent_drop" : "strict",
+    write_protect_mode: "strict",
   };
   const watchTables = normalizeWatchTables(r.watchTables);
   const tables = watchTables.length ? watchTables : createDefaultWatchTables(tags);

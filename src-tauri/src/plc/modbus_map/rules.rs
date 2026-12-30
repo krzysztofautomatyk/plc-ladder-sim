@@ -1,6 +1,7 @@
 //! What a map may contain, and the index made of it.
 
 use super::*;
+use crate::plc::memory::BLOCK_BANK;
 
 // ─── Validation & index compile ──────────────────────────────────────────────
 
@@ -21,6 +22,28 @@ fn is_bit_table(t: ModbusTable) -> bool {
 
 fn is_reg_table(t: ModbusTable) -> bool {
     matches!(t, ModbusTable::Holding | ModbusTable::InputReg)
+}
+
+/// Values that a Modbus client never writes, whatever a rule says: inputs come from the
+/// plant, and the registers of timers and counters from the engine.
+pub fn clients_only_read(area: MemArea, index: u16) -> bool {
+    match area {
+        MemArea::Discrete | MemArea::InputReg | MemArea::Constant => true,
+        MemArea::Holding => BLOCK_BANK.contains(&index),
+        MemArea::Coil | MemArea::MemoryBit | MemArea::MemoryWord => false,
+    }
+}
+
+/// Whether no address of the rule can be written.
+pub(super) fn only_read(e: &ModbusMapEntry) -> bool {
+    let last = match e.mapping_type {
+        MappingType::Direct => e.plc_start.saturating_add(e.length.max(1) - 1),
+        // Bits are never registers of a timer, and the other type has one register.
+        MappingType::BitToRegister | MappingType::RegisterToBit => e.plc_start,
+    };
+    matches!(e.modbus_table, ModbusTable::Discrete | ModbusTable::InputReg)
+        // The bank is one range, so its ends say it for all.
+        || clients_only_read(e.plc_area, e.plc_start) && clients_only_read(e.plc_area, last)
 }
 
 /// Validate a full snapshot before install.
@@ -167,7 +190,7 @@ pub(super) fn compile_indices(
                             ResolvedBit::Direct {
                                 area: e.plc_area,
                                 index: plc,
-                                write_protected: wp,
+                                write_protected: wp || clients_only_read(e.plc_area, plc),
                             },
                         )?;
                     }
@@ -189,7 +212,7 @@ pub(super) fn compile_indices(
                             ResolvedReg::Direct {
                                 area: e.plc_area,
                                 index: plc,
-                                write_protected: wp,
+                                write_protected: wp || clients_only_read(e.plc_area, plc),
                             },
                         )?;
                     }
@@ -204,7 +227,7 @@ pub(super) fn compile_indices(
                     ResolvedReg::FromBits {
                         area: e.plc_area,
                         start: e.plc_start,
-                        write_protected: wp,
+                        write_protected: wp || clients_only_read(e.plc_area, e.plc_start),
                     },
                 )?;
             }
@@ -224,7 +247,7 @@ pub(super) fn compile_indices(
                             area: e.plc_area,
                             word_index: e.plc_start,
                             bit,
-                            write_protected: wp,
+                            write_protected: wp || clients_only_read(e.plc_area, e.plc_start),
                         },
                     )?;
                 }

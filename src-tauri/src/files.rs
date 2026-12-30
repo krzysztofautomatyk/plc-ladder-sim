@@ -6,6 +6,12 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
+mod trust;
+
+pub(crate) use trust::on_a_drive;
+pub use trust::{allow_folder, allow_tia, remember_tia};
+use trust::{same, with_its_ending};
+
 use crate::desktop::safe_name;
 use crate::storage;
 use crate::tia::service::TiaService;
@@ -134,8 +140,9 @@ impl Files {
 
     /// A path from the window counts only when it is on the list.
     fn known(&self, folder: &Path, path: &Path, kind: Kind) -> Result<(), String> {
-        let all = self.list(folder);
-        let known = all.iter().any(|r| r.path == path && r.kind == kind);
+        let _turn = self.0.lock();
+        let all = Self::read(folder);
+        let known = all.iter().any(|r| same(&r.path, path) && r.kind == kind);
         known
             .then_some(())
             .ok_or_else(|| "this file was not opened before".to_string())
@@ -299,9 +306,7 @@ pub async fn pick_tia<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>,
     let Some(path) = chosen.map(|f| f.path().to_path_buf()) else {
         return Ok(None);
     };
-    let name = path.file_stem().unwrap_or_default().to_string_lossy();
-    let files = app.state::<Files>();
-    files.remember(&folder, &path, Kind::Tia, &name, "");
+    remember_tia(app, &path)?;
     Ok(Some(path))
 }
 
@@ -369,12 +374,7 @@ pub async fn save<R: Runtime>(
             let Some(file) = begin_in(dialog, start).save_file().await else {
                 return Ok(None);
             };
-            let path = file.path().to_path_buf();
-            // The window of Linux does not add the ending.
-            match path.extension() {
-                Some(e) if e.eq_ignore_ascii_case("plcproj") => path,
-                _ => PathBuf::from(format!("{}.plcproj", path.display())),
-            }
+            with_its_ending(file.path(), "plcproj")?
         }
     };
     write(&path, &content)?;
@@ -432,10 +432,7 @@ async fn save_as<R: Runtime>(
     let Some(file) = begin_in(dialog, start).save_file().await else {
         return Ok(None);
     };
-    let path = match file.path().extension() {
-        Some(e) if e.eq_ignore_ascii_case(ending) => file.path().to_path_buf(),
-        _ => PathBuf::from(format!("{}.{ending}", file.path().display())),
-    };
+    let path = with_its_ending(file.path(), ending)?;
     storage::replace(&path, data, false)?;
     Ok(Some(path))
 }
@@ -479,6 +476,10 @@ pub async fn save_gsd<R: Runtime>(
             tracing::warn!(name = %name.to_string_lossy(), "not a GSD file, so it was not written");
             continue;
         }
+        if crate::desktop::is_device(&name.to_string_lossy()) {
+            tracing::warn!("a GSD file has the name of a device of Windows, so it was not written");
+            continue;
+        }
         let path = folder.join(name);
         if !path.exists() {
             storage::replace(&path, &content, false)?;
@@ -489,89 +490,4 @@ pub async fn save_gsd<R: Runtime>(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
-mod tests {
-    use super::*;
-    use crate::tia::mirror::{Mirror, FORMAT};
-
-    fn folder() -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("plc-files-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&folder).unwrap();
-        folder
-    }
-
-    #[test]
-    fn the_newest_file_of_a_project_comes_first_and_old_ones_go() {
-        let (folder, files) = (folder(), Files::default());
-        let path = |n: usize| folder.join(format!("{n}.plcproj"));
-        for n in 0..KEPT + 3 {
-            files.remember(&folder, &path(n), Kind::Project, "P", &format!("id{n}"));
-        }
-        files.remember(&folder, Path::new("C:/x.ap19"), Kind::Tia, "x", "");
-        let list = files.list(&folder);
-        assert_eq!(list.len(), KEPT + 1);
-        assert!(list.iter().all(|r| !r.found));
-        // Save as gives the project another file.
-        let other = folder.join("other.plcproj");
-        files.remember(&folder, &other, Kind::Project, "P", "id9");
-        assert_eq!(files.path_of(&folder, "id9"), Some(other.clone()));
-        assert_eq!(files.path_of(&folder, ""), None);
-        // Only files of the list can be named, and only as what they are.
-        assert!(files.known(&folder, &other, Kind::Project).is_ok());
-        assert!(files.known(&folder, &other, Kind::Tia).is_err());
-        let strange = Path::new("C:/Windows/win.ini");
-        assert!(files.known(&folder, strange, Kind::Project).is_err());
-        files.forget(&folder, &other).unwrap();
-        assert_eq!(files.path_of(&folder, "id9"), None);
-        std::fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    fn a_project_file_carries_its_import_to_another_computer() {
-        let (here, there) = (folder(), folder());
-        let service = |folder: &Path| {
-            let tia = TiaService::default();
-            tia.open(folder.to_path_buf());
-            tia
-        };
-        let mirror = Mirror {
-            format: FORMAT,
-            name: "Linia".into(),
-            ..Mirror::default()
-        };
-        let one = service(&here);
-        let id = one.keep(mirror).unwrap().id;
-        let project = json!({"id": "p1", "name": "Moj", "programs": [
-            {"kind": "main", "program": {"metadata": {MIRROR: id}}}
-        ]});
-        let (_, content) = pack(&project.to_string(), &one, |_| None).unwrap();
-        let file = here.join("Moj.plcproj");
-        write(&file, &content).unwrap();
-
-        let two = service(&there);
-        assert!(two.mirror_index(&id).is_err());
-        // Not known here yet: the file keeps its import even when it is saved.
-        let (_, again) = pack(&project.to_string(), &two, |id| import_in(&file, id)).unwrap();
-        assert_eq!(again, content);
-        let (_, without) = pack(&project.to_string(), &two, |_| None).unwrap();
-        assert!(!without.contains(IMPORT));
-        let unpacked = unpack(&read(&file).unwrap(), &two).unwrap();
-        assert_eq!(unpacked.project, project);
-        assert_eq!(unpacked.problem, None);
-        assert!(!unpacked.json.contains(IMPORT));
-        assert_eq!(two.mirror_index(&id).unwrap().name, "Linia");
-
-        // Data that are not what their name says are not taken, but the project opens.
-        let bad = content.replace(
-            &format!("\"id\":\"{id}\""),
-            "\"id\":\"00000000000000000000000000000000\"",
-        );
-        let unpacked = unpack(&bad, &two).unwrap();
-        assert_eq!(unpacked.project["name"], "Moj");
-        assert!(unpacked.problem.is_some());
-        assert!(two
-            .mirror_index("00000000000000000000000000000000")
-            .is_err());
-        std::fs::remove_dir_all(here).unwrap();
-        std::fs::remove_dir_all(there).unwrap();
-    }
-}
+mod tests;

@@ -70,7 +70,9 @@
     {#if !github.status}
       {#if !github.error}<p>{t("Wczytywanie…")}</p>{/if}
     {:else}
-      {#if !account}<SignIn />{/if}
+      {#if !account}<SignIn />{:else if github.status.fleeting}
+        <p class="error" role="alert">{t("System nie zapisał tokenu GitHub, więc po zamknięciu aplikacji trzeba będzie zalogować się ponownie.")}</p>
+      {/if}
       {#if github.conflicts.length}<Conflicts />{/if}
 
       {#if link}

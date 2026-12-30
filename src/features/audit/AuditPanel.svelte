@@ -105,13 +105,13 @@
         {#each entries as e}
           <tr>
             <td>{e.sequence}</td>
-            <td style="font-family:var(--font-mono);font-size:12px"
+            <td style:font-family="var(--font-mono)" style:font-size="12px"
               >{new Date(e.timestamp).toLocaleString(localeTag())}</td
             >
             <td>{e.actor}</td>
-            <td><strong style="color:var(--tia-blue)">{e.action}</strong></td>
+            <td><strong style:color="var(--tia-blue)">{e.action}</strong></td>
             <td>{e.detail}</td>
-            <td style="font-family:var(--font-mono);font-size:12px" title={e.entry_hash}
+            <td style:font-family="var(--font-mono)" style:font-size="12px" title={e.entry_hash}
               >{e.entry_hash.slice(0, 12)}…</td
             >
           </tr>

@@ -27,7 +27,7 @@ class SceneStore {
   private of = $state<string | null>(null);
   /** Changes of the same kind in a row are one step. */
   private kind = "";
-  /** What a client has saved while the user has changed something, too. */
+  /** What a client has saved for the open project, until the user has decided. */
   offered = $state.raw<S7Offered | null>(null);
   /** The CPU learns of another plant. */
   onPlant: () => Promise<void> = async () => {};
@@ -77,53 +77,35 @@ class SceneStore {
 
   private asking = false;
 
-  /** Takes up what a client has saved for one of the projects. */
+  /** Offers what a client has saved for the open project. Another one is asked about when it is open. */
   async follow(waiting: [project: string, revision: string][]) {
     if (this.asking) return;
     this.asking = true;
     try {
       const open = plc.activeProjectId;
       if (this.offered && !waiting.some(([id, to]) => id === open && to === this.offered?.to)) this.offered = null;
-      for (const [id] of waiting) await this.look(id);
+      if (open !== null && waiting.some(([id]) => id === open)) await this.look(open);
     } finally {
       this.asking = false;
     }
   }
 
-  private textsOf(id: string): SceneTexts | null {
-    if (id === plc.activeProjectId) return this.texts;
-    const doc = plc.projects.find((p) => p.id === id);
-    const all = (doc?.programs ?? []).find((p) => p.kind === "main" || p.id === doc?.mainProgramId)?.program.metadata;
-    return doc ? { plant: all?.["s7:plant"] ?? "", hmi: all?.["s7:hmi"] ?? "" } : null;
-  }
-
   private async look(id: string) {
-    const mine = this.textsOf(id);
-    if (!mine) return;
+    const mine = this.texts;
     const res = await api.s7SceneOffered(id, mine.plant, mine.hmi);
-    const offer = res.data;
-    if (!res.ok || !offer) return;
-    // The user may have gone on in the meantime; the next look asks again.
-    const now = this.textsOf(id);
-    if (now?.plant !== mine.plant || now.hmi !== mine.hmi) return;
-    if (offer.conflict) {
-      if (id === plc.activeProjectId) this.offered = offer;
-      return;
-    }
-    await this.take(id, offer);
+    // The user may have opened another one in the meantime; the next look asks again.
+    if (res.ok && res.data && id === plc.activeProjectId) this.offered = res.data;
   }
 
   private async take(id: string, offer: S7Offered) {
-    if (id === plc.activeProjectId) {
-      const { plant, hmi } = this.texts;
-      await this.set(offer.texts);
-      const what = [plant !== offer.texts.plant ? t("sygnały i instalację") : "", hmi !== offer.texts.hmi ? t("wizualizację") : ""].filter(Boolean).join(" i ");
-      if (what) plc.message = t("Klient MCP ({0}) zmienił {1}.", offer.client, what);
-    } else plc.setScene(id, offer.texts.plant, offer.texts.hmi);
+    const { plant, hmi } = this.texts;
+    await this.set(offer.texts);
+    const what = [plant !== offer.texts.plant ? t("sygnały i instalację") : "", hmi !== offer.texts.hmi ? t("wizualizację") : ""].filter(Boolean).join(" i ");
+    if (what) plc.message = t("Klient MCP ({0}) zmienił {1}.", offer.client, what);
     await api.s7SceneClose(id, offer.to, true);
   }
 
-  /** The user decides about a change that does not follow on their own. */
+  /** The user decides. */
   async decide(yes: boolean) {
     const { offered } = this;
     const id = plc.activeProjectId;

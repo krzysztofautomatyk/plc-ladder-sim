@@ -63,8 +63,8 @@ pub(super) fn changing() -> Vec<Tool> {
             S7_STARTS,
             "Change start values of an S7 project",
             "Changes start values in data blocks of the open project, by the name of the variable. \
-             The window takes the change up, and a loaded simulation starts again with the new start \
-             values and runs on. All or nothing. The project in TIA Portal is not changed: the user \
+             A loaded simulation starts again with the new start values and runs on; the project in \
+             the window has them when the user agrees. All or nothing. The project in TIA Portal is not changed: the user \
              sends the block there from the window.",
             input(
                 json!({
@@ -102,8 +102,8 @@ pub(super) fn changing() -> Vec<Tool> {
         tool(
             S7_SAVE_SCENE,
             "Change the simulation setup and the visualization",
-            "Changes entries of the lists that s7_get_scene part=guide describes, and saves them with \
-             the project in the window. base is the revision that you have read. put replaces the \
+            "Changes entries of the lists that s7_get_scene part=guide describes, and offers them \
+             to the user, who takes them up in the window. base is the revision that you have read. put replaces the \
              entries with the same key and appends new ones. Wrong entries are refused as a whole; \
              variables that the program does not have are saved and told in problems. checkOnly \
              saves nothing. New machines work in a loaded simulation at once. fill makes groups of \

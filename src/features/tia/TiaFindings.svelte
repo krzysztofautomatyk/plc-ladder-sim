@@ -12,7 +12,7 @@
 {#if list.length}
   <div class="scroll">
     <table class="tia-table">
-      <thead><tr><th style="width:80px"></th><th style="width:26%">{t("Gdzie")}</th><th>{t("Co")}</th></tr></thead>
+      <thead><tr><th style:width="80px"></th><th style:width="26%">{t("Gdzie")}</th><th>{t("Co")}</th></tr></thead>
       <tbody>
         {#each list as f}
           <tr>

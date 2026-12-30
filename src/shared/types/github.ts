@@ -72,6 +72,8 @@ export interface GithubStatus {
   /** Whether signing in through the browser, and with GitHub CLI, is possible. */
   browser: boolean;
   tool: boolean;
+  /** The token could not be kept: signing in ends with the application. */
+  fleeting?: boolean;
   link: GithubLink | null;
 }
 

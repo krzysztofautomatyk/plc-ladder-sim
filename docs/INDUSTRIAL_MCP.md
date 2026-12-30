@@ -7,7 +7,7 @@ lets an AI client look into the app. What it may do depends on the access you gi
 |--------|-------|---------|
 | **Odczyt tagów** (`viewer`) | All or chosen tags | Nothing |
 | **Programowanie** (`engineer`) | Everything: the ladder project, an imported S7 project, both simulations, the audit trail | Nothing by itself. A program is a proposal until you apply it |
-| **Pełny dostęp** (`operator`) | The same | Also both simulations and the start values of an imported S7 project, without asking |
+| **Pełny dostęp** (`operator`) | The same | Also both simulations, without asking. What it changes in the project of the window waits until you agree |
 | **Tylko stan** (`health`) | Whether the simulator works | Nothing |
 
 No access reaches a real PLC, changes the project in TIA Portal, or turns on Modbus writes.
@@ -26,9 +26,10 @@ Open **MCP (AI)** in the project tree:
 
 1. **Klienci → + Dodaj klienta** makes a client with a name, an access (see above) and an expiry
    date. The access of a client cannot be changed: add another client for more.
-2. The token is shown once. **Pobierz instrukcję** saves a guide for Claude Code, Codex
-   and other clients with the token filled in; **Pobierz plik .mcp.json** saves the
-   configuration of Claude Code. Both files are secrets: delete them after use.
+2. The token is there once. Copy it into the environment variable `PLC_SIM_TOKEN`, as the
+   guide shows. **Pobierz instrukcję** saves that guide for Claude Code, Codex and other
+   clients, **Pobierz plik .mcp.json** the configuration of Claude Code. Neither they nor the
+   command hold the token.
 3. **Uruchom serwer**. The server is off after every start of the app.
 
 **Diagnostyka → Testuj połączenie** goes the way of a client over the real port:
@@ -73,6 +74,7 @@ needs. Read the assumptions in the summary, and try the program in the simulator
 
 Limits: 200 networks, 500 tags, 300 initial values, 300 map entries with 20000 addresses;
 a test of 100 steps and 30000 scans. A client has one waiting proposal at a time.
+For each client the last 20 are kept, so no client pushes out those of another.
 Proposals are kept until the app is closed.
 
 ## Let AI look at an S7 project
@@ -97,17 +99,18 @@ For a chat without MCP, **File → Eksport dla AI (Markdown)…** writes the sam
   and operates the simulated machines,
 - runs and stops the ladder simulation, writes and forces its values and clears its memory,
 - prepares the [signals and the visualization](S7_SIMULATOR.md) of the line. It sends changes
-  against the revision that it has read, and the window takes them up as one step that
-  **Cofnij** takes back. When you have changed something in the meantime, the window asks
-  which version stays. For example: *"Przeanalizuj otwarty projekt S7, przygotuj sygnały
+  against the revision that it has read. The window asks before it takes them up, and says
+  when you have changed something in the meantime; then they are one step that **Cofnij** takes
+  back. For example: *"Przeanalizuj otwarty projekt S7, przygotuj sygnały
   startowe i prostą wizualizację całej linii, a potem sprawdź, czy linia rusza."*
 - proposes sets of values for a button *Ustaw zmienne* on the drawing. The button works after you
   have approved the set in the window, and a client cannot change an approved one. For example:
   *"Przygotuj na wizualizacji przycisk, który ustawia wszystko do pracy automatycznej, i napisz
   przy każdej zmiennej dlaczego."*
 - changes start values in the data blocks of the imported project. The change is a new import
-  in the app, which the window takes up; a loaded simulation starts again with it. An
-  unsaved draft in the block editor stays. You send the block to TIA Portal yourself.
+  in the app: a loaded simulation starts again with it, and the window asks whether you take
+  it up. **Zostaw moją** also puts your values back into the simulation. Until you have
+  decided, blocks cannot be changed. An unsaved draft in the block editor stays. You send the block to TIA Portal yourself.
 
 A call with several values does all of it or nothing. Every change has an audit entry with
 the client as its actor. Forces of a client stay until someone lets them go, also after the
@@ -305,7 +308,9 @@ about the log, as for every other action.
 ## Protocol
 
 SDK: the official [`rmcp`](https://github.com/modelcontextprotocol/rust-sdk) 3.17.0,
-pinned. Transport: Streamable HTTP without sessions, with JSON replies. Protocol
+pinned. Transport: Streamable HTTP without sessions, with JSON replies: every `POST /mcp` stands
+for itself, there is no `Mcp-Session-Id`, and `GET /mcp`, which would open a stream of events (SSE),
+is refused with `405`. Protocol
 revisions 2025-06-18, 2025-11-25 and 2026-07-28.
 
 ## Security notes
@@ -321,7 +326,7 @@ revisions 2025-06-18, 2025-11-25 and 2026-07-28.
   without control characters, but a model can still be misled by them.
 - What a client reads goes to the AI service that the client uses. An `engineer` and an
   `operator` read the whole project, with its comments, and an imported S7 project too.
-- An `operator` acts without asking. With Modbus running, clients of it see what the operator
+- An `operator` runs the simulation without asking. With Modbus running, clients of it see what the operator
   writes, so do not give this access while something real hangs on the simulator.
 - A program written by AI can be wrong or unsafe, also when all its tests pass. It is for
   the simulator; do not take it to a real controller without a review.

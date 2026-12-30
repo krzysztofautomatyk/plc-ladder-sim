@@ -79,7 +79,7 @@
         {/if}
         <div class="scroll">
           <table class="tia-table">
-            <thead><tr><th style="width:60px"></th><th>{t("Nazwa")}</th><th>{t("W aplikacji")}</th><th>{t("W TIA Portal")}</th><th style="width:230px">{t("Co zrobić")}</th></tr></thead>
+            <thead><tr><th style:width="60px"></th><th>{t("Nazwa")}</th><th>{t("W aplikacji")}</th><th>{t("W TIA Portal")}</th><th style:width="230px">{t("Co zrobić")}</th></tr></thead>
             <tbody>
               {#each different as row (row.key)}
                 <tr>

@@ -66,12 +66,24 @@ fn address(link: ProjectLink) -> String {
     format!("{REPOSITORY}{page}")
 }
 
+/// The system would open a file or a program just as well.
+fn page(address: &str) -> Result<reqwest::Url, String> {
+    let url = reqwest::Url::parse(address).map_err(|e| e.to_string())?;
+    let whole = url.scheme() == "https" && url.has_host() && url.username().is_empty();
+    if !whole || url.password().is_some() {
+        return Err("only pages with https:// are opened".into());
+    }
+    Ok(url)
+}
+
 pub fn open_link(link: ProjectLink) -> Result<(), String> {
     open_page(&address(link))
 }
 
 /// Shows a page in the browser. Only for an address that the application has made itself.
 pub fn open_page(address: &str) -> Result<(), String> {
+    let address = page(address)?;
+    let address = address.as_str();
     let mut command = if cfg!(windows) {
         let mut command = Command::new(windows_program(r"System32\rundll32.exe"));
         command.args(["url.dll,FileProtocolHandler", address]);
@@ -88,10 +100,13 @@ pub fn open_page(address: &str) -> Result<(), String> {
     run(&mut command)
 }
 
-/// By its whole path: a bare name would first be looked for beside this application.
+#[cfg(windows)]
+use crate::windows::program as windows_program;
+
+/// Never called: every use stands behind `cfg!(windows)`.
+#[cfg(not(windows))]
 fn windows_program(path: &str) -> PathBuf {
-    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
-    PathBuf::from(root).join(path)
+    path.into()
 }
 
 fn run(command: &mut Command) -> Result<(), String> {
@@ -107,6 +122,28 @@ pub struct SavedFile {
     pub path: PathBuf,
     /// The same file was there already, so nothing was written.
     pub unchanged: bool,
+}
+
+/// Windows keeps these names for devices, whatever the ending is.
+pub(crate) fn is_device(name: &str) -> bool {
+    let first = name.split('.').next().unwrap_or_default().trim_end();
+    let first = first.to_uppercase();
+    let numbered = |kind| {
+        let number = first.strip_prefix(kind);
+        // The small raised digits count as well.
+        number.is_some_and(|n| {
+            let mut digits = n.chars();
+            let one = digits
+                .next()
+                .is_some_and(|c| c.is_ascii_digit() || "¹²³".contains(c));
+            one && digits.next().is_none()
+        })
+    };
+    matches!(
+        first.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || numbered("COM")
+        || numbered("LPT")
 }
 
 /// A name that every system takes, from one that may hold anything.
@@ -126,15 +163,9 @@ pub(crate) fn safe_name(name: &str) -> Result<(String, String), String> {
         .take(MAX_NAME)
         .collect();
     let stem = stem.trim_matches([' ', '.']);
-    // Windows keeps these names for devices, whatever the ending is.
-    let first = stem.split('.').next().unwrap_or_default().to_uppercase();
-    let device = matches!(first.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (first.len() == 4
-            && (first.starts_with("COM") || first.starts_with("LPT"))
-            && first.ends_with(|c: char| c.is_ascii_digit()));
     let stem = match stem {
         "" => "plik".to_string(),
-        stem if device => format!("_{stem}"),
+        stem if is_device(stem) => format!("_{stem}"),
         stem => stem.to_string(),
     };
     Ok((stem, ending))
@@ -228,12 +259,22 @@ pub fn show(last: &LastSaved) -> Result<(), String> {
     run(&mut show_command(&path))
 }
 
+/// Explorer does not know the long form `\\?\C:\...`.
+#[cfg(windows)]
+fn plain(path: &Path) -> String {
+    let text = path.display().to_string();
+    match text.strip_prefix(r"\\?\UNC\") {
+        Some(share) => format!(r"\\{share}"),
+        None => text.strip_prefix(r"\\?\").unwrap_or(&text).to_string(),
+    }
+}
+
 #[cfg(windows)]
 fn show_command(path: &Path) -> Command {
     use std::os::windows::process::CommandExt;
     let mut command = Command::new(windows_program("explorer.exe"));
     // Explorer wants the quotes around the path only. A file name has none.
-    command.raw_arg(format!("/select,\"{}\"", path.display()));
+    command.raw_arg(format!("/select,\"{}\"", plain(path)));
     command
 }
 
@@ -315,10 +356,46 @@ mod tests {
     }
 
     #[test]
+    fn names_of_devices_are_known() {
+        for name in ["con", "NUL.xml", "Com1.gsd", "lpt9", "COM².xml", "aux .txt"] {
+            assert!(is_device(name), "{name}");
+        }
+        for name in ["console.xml", "COM10.xml", "COM.xml", "GSDML-V2.xml", ""] {
+            assert!(!is_device(name), "{name}");
+        }
+    }
+
+    #[test]
     fn missing_folder_is_an_error() {
         let folder = Folder::new();
         assert!(save(&folder.0.join("none"), "a.md", "x").is_err());
         assert!(show(&LastSaved::default()).is_err());
+    }
+
+    #[test]
+    fn only_pages_are_opened() {
+        assert!(page("https://github.com/login/device").is_ok());
+        for address in [
+            "http://github.com/",
+            "file:///C:/Windows/System32/calc.exe",
+            "https://github.com@example.org/",
+            "calc.exe",
+            "",
+        ] {
+            assert!(page(address).is_err(), "{address}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn explorer_gets_a_plain_path() {
+        for (path, shown) in [
+            (r"\\?\C:\a\b.json", r"C:\a\b.json"),
+            (r"\\?\UNC\server\share\b.json", r"\\server\share\b.json"),
+            (r"C:\a\b.json", r"C:\a\b.json"),
+        ] {
+            assert_eq!(plain(Path::new(path)), shown);
+        }
     }
 
     #[test]

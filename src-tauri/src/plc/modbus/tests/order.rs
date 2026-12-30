@@ -45,9 +45,8 @@ fn gate_change_and_writes_keep_their_order() {
         &audit,
         "GATE",
         |allow| {
-            controller.set_write_enabled(allow, || {
-                audit.record("operator", "GATE", allow.to_string(), "hash");
-            });
+            let record = || drop(audit.record("operator", "GATE", allow.to_string(), "hash"));
+            controller.set_write_enabled(allow, record).unwrap();
         },
         || {
             controller.stop();

@@ -3,8 +3,8 @@
 //!
 //! Bidirectional translator between PLC process image and Modbus tables:
 //!   Direct (1:1 bit/word), BitToRegister (16 bits → 1 reg), RegisterToBit
-//!   (1 reg → 16 coils/DI), with per-rule write protection and a global
-//!   Strict / SilentDrop deny mode.
+//!   (1 reg → 16 coils/DI), with per-rule write protection. What belongs to
+//!   the engine or to the plant (`clients_only_read`) is protected always.
 //!
 //! Internal areas (MemoryBit / MemoryWord) are only reachable via an *enabled*
 //! mapping rule — never via identity fallback.
@@ -49,17 +49,15 @@ pub enum MappingType {
     RegisterToBit,
 }
 
-/// Behaviour when a write is denied (per-rule protect or global write off for
-/// protected-path handling). Global write-disabled still uses ServerDeviceFailure
-/// at the slave layer; per-rule protect uses this mode.
+/// What a client gets for a write to a protected address. There was a mode that said
+/// "done" and wrote nothing; files that name it are read as `Strict`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum WriteProtectMode {
-    /// Return Modbus exception `IllegalDataAddress` (0x02).
+    /// Modbus exception `IllegalDataAddress` (0x02).
     #[default]
+    #[serde(alias = "silent_drop")]
     Strict,
-    /// Acknowledge the write but leave PLC memory unchanged.
-    SilentDrop,
 }
 
 /// One export / translation rule in the matrix.
@@ -86,7 +84,7 @@ pub struct ModbusMapEntry {
     /// Span on the Modbus side (Direct: 1; BitToRegister: 1 reg; RegisterToBit: 16).
     #[serde(default = "default_length")]
     pub length: u16,
-    /// When true, Modbus writes targeting this rule are denied (see WriteProtectMode).
+    /// When true, Modbus writes targeting this rule are denied.
     #[serde(default)]
     pub is_write_protected: bool,
     #[serde(default)]
@@ -177,7 +175,6 @@ impl ResolvedReg {
 struct Rules {
     entries: Vec<ModbusMapEntry>,
     identity_fallback: bool,
-    write_protect_mode: WriteProtectMode,
     bit_index: HashMap<(ModbusTable, u16), ResolvedBit>,
     reg_index: HashMap<(ModbusTable, u16), ResolvedReg>,
 }
@@ -194,7 +191,6 @@ impl ModbusMap {
         Arc::new(Self::with(Rules {
             entries,
             identity_fallback: true,
-            write_protect_mode: WriteProtectMode::Strict,
             bit_index,
             reg_index,
         }))
@@ -223,22 +219,21 @@ impl ModbusMap {
         ModbusMapSnapshot {
             entries: rules.entries.clone(),
             identity_fallback: rules.identity_fallback,
-            write_protect_mode: rules.write_protect_mode,
+            write_protect_mode: WriteProtectMode::Strict,
         }
     }
 
-    pub fn write_protect_mode(&self) -> WriteProtectMode {
-        self.rules.read().write_protect_mode
-    }
-
     /// Validate and install a new snapshot. On error the previous map is kept.
-    pub fn set_all(&self, snap: ModbusMapSnapshot) -> Result<(), String> {
+    /// `snapshot` then says of every rule whether clients can write through it.
+    pub fn set_all(&self, mut snap: ModbusMapSnapshot) -> Result<(), String> {
         validate_snapshot(&snap)?;
         let (bit_index, reg_index) = compile_indices(&snap.entries)?;
+        for entry in &mut snap.entries {
+            entry.is_write_protected |= only_read(entry);
+        }
         *self.rules.write() = Arc::new(Rules {
             entries: snap.entries,
             identity_fallback: snap.identity_fallback,
-            write_protect_mode: snap.write_protect_mode,
             bit_index,
             reg_index,
         });
@@ -260,7 +255,7 @@ impl ModbusMap {
             return Some(ResolvedBit::Direct {
                 area,
                 index: modbus_addr,
-                write_protected: false,
+                write_protected: clients_only_read(area, modbus_addr),
             });
         }
         None
@@ -281,7 +276,7 @@ impl ModbusMap {
             return Some(ResolvedReg::Direct {
                 area,
                 index: modbus_addr,
-                write_protected: false,
+                write_protected: clients_only_read(area, modbus_addr),
             });
         }
         None

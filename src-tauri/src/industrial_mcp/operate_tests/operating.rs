@@ -275,7 +275,7 @@ async fn a_new_start_value_reaches_the_simulation_and_the_window() {
 }
 
 #[tokio::test]
-async fn a_change_of_the_window_goes_on_top_of_one_that_it_has_not_seen() {
+async fn a_change_of_the_window_waits_for_the_decision_about_one_of_a_client() {
     let bench = Bench::new().await;
     let tia = &bench.lab.workshop.tia;
     let old = tia.current().unwrap();
@@ -289,7 +289,22 @@ async fn a_change_of_the_window_goes_on_top_of_one_that_it_has_not_seen() {
         body: main.body.unwrap(),
         ..Default::default()
     };
+    let start = |id: &str| {
+        let data = tia.mirror_item(id, 2).unwrap().body.unwrap();
+        data.sections[0].members[1].start.clone()
+    };
+    // It would take the change of the client up unseen.
+    let refused = tia.edit(&old, draft.clone()).unwrap_err();
+    assert_eq!(refused.code, "OFFER_WAITS");
+    let offered = tia.offered_import().unwrap();
+    assert_eq!(start(&offered.to), "77");
+
+    // Declined: the project of the user goes on without it, for the client as well.
+    assert!(!tia.decline_import(&old));
+    assert!(tia.decline_import(&offered.to));
+    assert_eq!(tia.current().unwrap(), old);
     let (kept, _) = tia.edit(&old, draft).unwrap();
-    let data = tia.mirror_item(&kept.id, 2).unwrap().body.unwrap();
-    assert_eq!(data.sections[0].members[1].start, "77");
+    assert_ne!(start(&kept.id), "77");
+    // What the window does itself is no offer.
+    assert_eq!(tia.offered_import(), None);
 }

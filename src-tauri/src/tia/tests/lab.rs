@@ -528,3 +528,43 @@ fn tia_lab_blocks() {
     assert_eq!(done.result["errors"], 0);
     assert_eq!(done.result["verified"]["different"], serde_json::json!([]));
 }
+
+/// Asks TIA Portal for nothing and opens no project: `cargo test --lib tia_lab_worker -- --ignored`.
+#[cfg(windows)]
+#[test]
+#[ignore = "needs TIA Portal with Openness"]
+fn tia_lab_worker_is_made_once_and_again_after_a_foreign_file() {
+    let folder = std::env::temp_dir().join(format!("plc-worker-{}", uuid::Uuid::new_v4()));
+    let tia = crate::tia::service::TiaService::default();
+    tia.open(folder.clone());
+    let status = tia.status().unwrap();
+    println!("{status}");
+    assert!(status["problem"].is_null(), "{status}");
+    let worker = std::fs::read_dir(folder.join("tia-bridge")).unwrap();
+    let worker = worker
+        .map(|e| e.unwrap().path())
+        .find(|p| p.join("TiaBridge.exe").is_file());
+    let worker = worker.unwrap();
+    let made = || {
+        std::fs::metadata(worker.join("TiaBridge.exe"))
+            .unwrap()
+            .modified()
+            .unwrap()
+    };
+    let first = made();
+    tia.status().unwrap();
+    assert_eq!(made(), first);
+
+    let foreign = worker.join("TiaBridge.exe.config");
+    std::fs::write(&foreign, "<configuration/>").unwrap();
+    tia.status().unwrap();
+    assert!(!foreign.exists() && made() != first);
+    // Another program under the same name.
+    std::fs::copy(
+        crate::windows::program(r"System32\where.exe"),
+        worker.join("TiaBridge.exe"),
+    )
+    .unwrap();
+    assert!(tia.status().unwrap()["problem"].is_null());
+    std::fs::remove_dir_all(folder).unwrap();
+}

@@ -202,10 +202,7 @@ fn all_write_functions_are_counted_as_refusals() {
 #[test]
 fn address_outside_memory_or_past_the_end_is_unmapped() {
     // A rule that leads outside the PLC memory, and one at the last address.
-    let audited = Audited::new(writable(
-        WriteProtectMode::Strict,
-        vec![hr(0, 4096, false), hr(65535, 0, false)],
-    ));
+    let audited = Audited::new(writable(vec![hr(0, 4096, false), hr(65535, 0, false)]));
 
     assert_eq!(
         audited
@@ -225,72 +222,6 @@ fn address_outside_memory_or_past_the_end_is_unmapped() {
             refusal("reason=unmapped FC06 addr=0 qty=1"),
             refusal_count("reason=unmapped requests=1"),
         ]
-    );
-}
-
-#[test]
-fn silent_drop_counts_dropped_values() {
-    let audited = Audited::new(writable(
-        WriteProtectMode::SilentDrop,
-        vec![hr(104, 103, true), hr(105, 104, true)],
-    ));
-
-    // Acknowledged, although nothing is written.
-    audited.fc16(104, &[1, 2]).unwrap();
-    audited.fc16(104, &[3, 4]).unwrap();
-    audited.send(Request::WriteSingleRegister(104, 5)).unwrap();
-    audited.log.flush();
-
-    assert_holdings(&audited.memory, &[(103, 0), (104, 0)]);
-    assert_eq!(
-        entries(&audited.audit),
-        [
-            refusal("reason=silent_drop FC16 addr=104 qty=2 values=2 R103 R104"),
-            refusal_count("reason=silent_drop values=3"),
-        ]
-    );
-}
-
-#[test]
-fn partly_dropped_write_leaves_a_trace_in_both_counts() {
-    let audited = Audited::new(writable(
-        WriteProtectMode::SilentDrop,
-        vec![hr(0, 0, false), hr(1, 1, true), hr(2, 2, false)],
-    ));
-    seed_holdings(&audited.memory, &THREE);
-
-    audited.fc16(0, &[1, 2, 3]).unwrap();
-    audited.log.flush();
-
-    assert_holdings(&audited.memory, &[(0, 1), (1, 11), (2, 3)]);
-    assert_eq!(
-        entries(&audited.audit),
-        [
-            from_client("MODBUS_WRITE", "FC16 addr=0 qty=3 written=2 R0=1 R2=3"),
-            refusal("reason=silent_drop FC16 addr=0 qty=3 values=1 R1"),
-        ]
-    );
-}
-
-#[test]
-fn partly_dropped_write_that_is_refused_counts_once() {
-    // Address 1 is protected and dropped, address 2 has no rule.
-    let audited = Audited::new(writable(
-        WriteProtectMode::SilentDrop,
-        vec![hr(0, 0, false), hr(1, 1, true)],
-    ));
-    seed_holdings(&audited.memory, &THREE);
-
-    assert_eq!(
-        audited.fc16(0, &[1, 2, 3]).unwrap_err(),
-        ExceptionCode::IllegalDataAddress
-    );
-    audited.log.flush();
-
-    assert_holdings(&audited.memory, &THREE);
-    assert_eq!(
-        entries(&audited.audit),
-        [refusal("reason=unmapped FC16 addr=0 qty=3")]
     );
 }
 

@@ -40,7 +40,19 @@ An administrator puts a file `policy.json` here:
 { "updates": false, "mcp": false, "github": false }
 ```
 
-What is not named stays on. The file is read at the start. A file with a mistake in it switches all three off. Give the folder rights so that users cannot
+| Name | Switches |
+| --- | --- |
+| `updates` | check for, download and installation of new versions |
+| `github` | projects on GitHub |
+| `mcp` | the MCP server for AI clients |
+| `mcp_operator` | AI clients that operate the simulation; without it they become engineers, who only propose |
+| `modbus` | the Modbus TCP server |
+| `modbus_writes` | writes of Modbus clients |
+| `tia` | everything that talks to TIA Portal |
+
+What is not named stays on. It is read at the start. A mistake in it switches everything off. On Windows use the registry (group policy) rather than the file:
+values of the type `REG_DWORD` with the same names in `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\PLC Ladder Simulator Pro`, 0 for off. Only an administrator can
+write there, while every user may create a folder in ProgramData. What the file or the registry switches off is off. If you use the file, make the folder first and give it rights so that users cannot
 write to it. This keeps ordinary users within the rules; it does not stop somebody who runs a program of their own.
 
 ## Where the data is

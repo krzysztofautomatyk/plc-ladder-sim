@@ -12,6 +12,9 @@ pub async fn tia_tools<R: Runtime>(
     language: String,
 ) -> CommandResult<Option<ToolsDone>> {
     const FILES: [&str; 3] = ["aml", "texts", "archive"];
+    if let Err(e) = crate::files::allow_tia(&app, &origin.path).await {
+        return CommandResult::err(e);
+    }
     let out = if what.iter().any(|w| FILES.contains(&w.as_str())) {
         match crate::files::pick_folder(&app, "Folder na pliki z TIA Portal").await {
             Ok(Some(folder)) => Some(folder),
@@ -77,6 +80,9 @@ pub async fn tia_interfaces<R: Runtime>(
     app: AppHandle<R>,
     origin: Origin,
 ) -> CommandResult<Vec<Interface>> {
+    if let Err(e) = crate::files::allow_tia(&app, &origin.path).await {
+        return CommandResult::err(e);
+    }
     run(app, move |tia, stage| tia.interfaces(&origin, stage)).await
 }
 
@@ -88,6 +94,9 @@ pub async fn tia_compare_online<R: Runtime>(
     origin: Origin,
     way: Interface,
 ) -> CommandResult<ToolsDone> {
+    if let Err(e) = crate::files::allow_tia(&app, &origin.path).await {
+        return CommandResult::err(e);
+    }
     let handle = app.clone();
     let about = format!("cpu={} interface={}", way.cpu, way.pc);
     let result = run(app, move |tia, stage| {

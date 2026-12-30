@@ -8,11 +8,13 @@ fn put(file: &std::path::Path, content: &[u8]) -> Outcome<()> {
 
 impl TiaService {
     pub fn edit(&self, id: &str, draft: Draft) -> Outcome<(Archived, usize)> {
-        self.changed(id, |m| m.edit(draft))
+        self.nothing_offered(id)?;
+        self.changed(id, false, |m| m.edit(draft))
     }
 
     pub fn revert(&self, id: &str, item: usize) -> Outcome<(Archived, usize)> {
-        self.changed(id, |m| m.revert(item).map(|()| item))
+        self.nothing_offered(id)?;
+        self.changed(id, false, |m| m.revert(item).map(|()| item))
     }
 
     pub fn table(&self, id: &str, key: &str) -> Outcome<Table> {
@@ -41,6 +43,7 @@ impl TiaService {
 
     pub(crate) fn keep(&self, mirror: Mirror) -> Outcome<Archived> {
         let text = serde_json::to_vec(&mirror).map_err(strange)?;
+        check_size(&text)?;
         let mut id = hex::encode(Sha256::digest(&text));
         id.truncate(32);
         let folder = self.folder("tia-mirror")?;
@@ -125,16 +128,10 @@ impl TiaService {
             return Ok(());
         }
         let bad = |e: String| TiaError::new("NO_MIRROR", e);
-        let mut text = Vec::new();
-        flate2::read::GzDecoder::new(packed)
-            .take(MAX_ARCHIVE)
-            .read_to_end(&mut text)
-            .map_err(|e| bad(e.to_string()))?;
-        let sum = hex::encode(Sha256::digest(&text));
+        let (_, sum) = unpack(packed).map_err(bad)?;
         if id.len() != 32 || !sum.starts_with(id) {
             return Err(bad("the import in the file is damaged".into()));
         }
-        serde_json::from_slice::<Mirror>(&text).map_err(|e| bad(e.to_string()))?;
         let folder = self.folder("tia-mirror")?;
         put(&folder.join(format!("{id}.json.gz")), packed)
     }
@@ -193,12 +190,7 @@ impl TiaService {
         }
         let path = self.folder("tia-mirror")?.join(format!("{id}.json.gz"));
         let file = std::fs::File::open(path).map_err(|e| gone(e.to_string()))?;
-        let mut text = Vec::new();
-        flate2::read::GzDecoder::new(file)
-            .take(MAX_ARCHIVE)
-            .read_to_end(&mut text)
-            .map_err(|e| gone(e.to_string()))?;
-        let mirror: Mirror = serde_json::from_slice(&text).map_err(|e| gone(e.to_string()))?;
+        let (mirror, _) = unpack(file).map_err(gone)?;
         if mirror.format != mirror::FORMAT {
             return Err(gone("it was made by another version".into()));
         }

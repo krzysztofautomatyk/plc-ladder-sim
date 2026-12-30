@@ -1,5 +1,5 @@
 /** The instruction for an MCP client in English. `polish.ts` says the same in Polish. */
-import { claudeCommand, CLAUDE_REMOVE, mcpJson, programs, scopeText, SERVER_NAME, TOKEN_PLACEHOLDER, tokenOf, type ClientAccess } from "../clientFiles";
+import { claudeCommand, CLAUDE_REMOVE, mcpJson, programs, scopeText, SERVER_NAME, SET_TOKEN, TOKEN_VARIABLE, type ClientAccess } from "../clientFiles";
 
 const ENGINEERING = [
   "- `get_engineering_guide`, `get_project`: description of the language and the current project",
@@ -21,9 +21,7 @@ const OPERATING = [
 ];
 
 export function english(a: ClientAccess): string {
-  const secret = a.token
-    ? `> **This file contains the token.** Whoever has it can ${a.role === "operator" ? "control the simulation" : programs(a.role) ? "read the whole project" : "read tags"}. Do not send it or add it to a repository. Delete it after the configuration.`
-    : `> The token is shown only once, when the client is created. Put it in place of \`${TOKEN_PLACEHOLDER}\`. If you do not have it, delete the client in the application and add it again.`;
+  const secret = `> This file holds no token. Whoever has the token can ${a.role === "operator" ? "control the simulation" : programs(a.role) ? "read the whole project" : "read tags"}, so do not save it in files of a project or in a repository. It is shown only once, when the client is created. If you do not have it, delete the client in the application and add it again.`;
   const tools =
     a.role === "health"
       ? "- `get_data_health`: whether the simulator runs and how old the data are"
@@ -55,6 +53,24 @@ ${secret}
 2. Open **MCP (AI)** in the project tree and click **Start server**. The server is off after every start of the application.
 3. Click **▶ RUN** to have current values.
 
+## Token
+
+Click **Copy token** in the application and keep it in the environment variable \`${TOKEN_VARIABLE}\`. The command asks for it, so it does not stay in the history of the shell.
+
+Windows (PowerShell), for good and for your account:
+
+\`\`\`powershell
+${SET_TOKEN.windows}
+\`\`\`
+
+macOS and Linux, in the terminal in which you start the client:
+
+\`\`\`bash
+${SET_TOKEN.other}
+\`\`\`
+
+Then start the client again, on Windows in a new terminal window.
+
 ## Claude Code (also the Code tab of the Claude application)
 
 Run once in a terminal:
@@ -74,19 +90,19 @@ ${mcpJson(a)}\`\`\`
 
 ## Codex CLI
 
-Set the environment variable \`PLC_SIM_TOKEN\` to \`${tokenOf(a)}\` and add to \`~/.codex/config.toml\`:
+Add to \`~/.codex/config.toml\`:
 
 \`\`\`toml
 [mcp_servers.${SERVER_NAME}]
 url = "${a.url}"
-bearer_token_env_var = "PLC_SIM_TOKEN"
+bearer_token_env_var = "${TOKEN_VARIABLE}"
 \`\`\`
 
 ## Another MCP client
 
 - Transport: Streamable HTTP
 - Address: \`${a.url}\`
-- Header: \`Authorization: Bearer ${tokenOf(a)}\`
+- Header: \`Authorization: Bearer <token>\`
 
 A client that runs in the cloud, for example a connector added on claude.ai, cannot see the address 127.0.0.1.
 
@@ -100,7 +116,7 @@ ${tools}
 
 ${
     a.role === "operator"
-      ? "The client controls the simulation itself and changes start values of the S7 project, and every change has an entry in the audit log. It still only proposes a ladder program: you load it with **Apply** in the **MCP (AI)** view. It does not reach a real controller and does not change the project in TIA Portal."
+      ? "The client controls the simulation itself. You take or refuse changes of the S7 project (start values, signals, visualization) in the bar at the top of the window. Every change has an entry in the audit log. It still only proposes a ladder program: you load it with **Apply** in the **MCP (AI)** view. It does not reach a real controller and does not change the project in TIA Portal."
       : a.role === "engineer"
         ? "The client does not load a program itself. The proposal appears in the **MCP (AI)** view of the application with its ladder, tags and Modbus map. Only **Apply** changes something, and you start the simulation with ▶ RUN. A note that you type when rejecting goes to the AI."
         : "The server only reads. It does not set an output, a register or a program."

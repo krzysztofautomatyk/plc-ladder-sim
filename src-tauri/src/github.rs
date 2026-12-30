@@ -59,6 +59,8 @@ pub struct Status {
     /// Signing in through the browser, and with the account of GitHub CLI.
     pub browser: bool,
     pub tool: bool,
+    /// The token could not be kept, so signing in ends with the application.
+    pub fleeting: bool,
     pub link: Option<Link>,
 }
 
@@ -249,6 +251,7 @@ impl GitHub {
             account: account::known(&self.folder),
             browser: CLIENT_ID.is_some(),
             tool: account::has_tool(),
+            fleeting: self.keys.fleeting(),
             link,
         })
     }

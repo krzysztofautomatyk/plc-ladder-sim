@@ -265,7 +265,7 @@
                 <WatchCell {table} {section} {item} index={ii} {colors} />
               {/each}
               {#if section.items.length === 0 && plc.watchMode === "edit"}
-                <div class="wf-empty" style="grid-column:1 / -1">
+                <div class="wf-empty" style:grid-column="1 / -1">
                   {t("Brak zmiennych w tej sekcji. Wpisz tag lub adres poniżej albo przeciągnij element ze schematu.")}
                 </div>
               {/if}

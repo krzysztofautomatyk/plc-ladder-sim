@@ -37,7 +37,12 @@ impl TiaService {
             state: RequestState::Pending,
             note: String::new(),
         });
-        requests.list.truncate(KEPT_REQUESTS);
+        // For each client, so that nobody pushes out what another one asks.
+        let mut kept = 0;
+        requests.list.retain(|r| {
+            kept += usize::from(r.client == client);
+            r.client != client || kept <= KEPT_REQUESTS
+        });
         id
     }
 

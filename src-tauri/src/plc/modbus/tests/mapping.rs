@@ -166,41 +166,6 @@ fn register_to_bit_extracts_status_bits() {
 }
 
 #[test]
-fn write_protect_silent_drop_acks_without_mutation() {
-    use crate::plc::modbus_map::{
-        MappingType, ModbusMapEntry, ModbusMapSnapshot, WriteProtectMode,
-    };
-
-    let memory = PlcMemory::new().into_arc();
-    memory.set_holding(500, 42).unwrap();
-    let map = ModbusMap::new();
-    map.set_all(ModbusMapSnapshot {
-        identity_fallback: false,
-        write_protect_mode: WriteProtectMode::SilentDrop,
-        entries: vec![ModbusMapEntry {
-            id: "wp".into(),
-            enabled: true,
-            mapping_type: MappingType::Direct,
-            symbol_name: String::new(),
-            plc_area: MemArea::Holding,
-            plc_start: 500,
-            plc_bit_offset: 0,
-            modbus_table: ModbusTable::Holding,
-            modbus_start: 500,
-            length: 1,
-            is_write_protected: true,
-            comment: String::new(),
-        }],
-    })
-    .unwrap();
-
-    memory.set_allow_modbus_write(true);
-    // Handler returns success but value stays 42.
-    handle_request(&memory, &map, Request::WriteSingleRegister(500, 99)).unwrap();
-    assert_eq!(memory.get_holding(500).unwrap(), 42);
-}
-
-#[test]
 fn write_protect_strict_returns_illegal_data_address() {
     use crate::plc::modbus_map::{
         MappingType, ModbusMapEntry, ModbusMapSnapshot, WriteProtectMode,

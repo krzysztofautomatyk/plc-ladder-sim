@@ -182,7 +182,7 @@
       <h3>{t("2. Klienci")}</h3>
       {#if created}
         <div class="mcp-token" role="status">
-          <strong>{t("Klient „{0}” jest gotowy.", created.id)}</strong> {t("Token pokazuje się tylko teraz. Pobierz instrukcję albo skopiuj polecenie, zanim zamkniesz ten panel.")}
+          <strong>{t("Klient „{0}” jest gotowy.", created.id)}</strong> {t("Token pokazuje się tylko teraz. Skopiuj go do zmiennej środowiskowej PLC_SIM_TOKEN, zanim zamkniesz ten panel. Instrukcja, plik i polecenie go nie zawierają.")}
           <div class="mcp-row">
             <Button kind="primary" onclick={() => saveInstruction(created)}
               ><Icon name="download" /> {t("Pobierz instrukcję (Claude, Codex)")}</Button
@@ -212,7 +212,7 @@
       {#if status && status.clients.length > 0}
         <table class="tia-table">
           <thead>
-            <tr><th>{t("Nazwa")}</th><th>{t("Dostęp")}</th><th>{t("Ważny do")}</th><th style="width:290px"></th></tr>
+            <tr><th>{t("Nazwa")}</th><th>{t("Dostęp")}</th><th>{t("Ważny do")}</th><th style:width="290px"></th></tr>
           </thead>
           <tbody>
             {#each status.clients as client (client.id)}
@@ -226,11 +226,7 @@
                 <td>
                   <div class="mcp-row">
                     <Button
-                      title={t("Bez tokenu, jeśli jego panel jest już zamknięty")}
-                      onclick={() =>
-                        saveInstruction(
-                          access(client, mcp.created?.id === client.id ? mcp.created.token : null),
-                        )}><Icon name="download" /> {t("Instrukcja")}</Button
+                      onclick={() => saveInstruction(access(client, null))}><Icon name="download" /> {t("Instrukcja")}</Button
                     >
                     {#if removing === client.id}
                       <Button
@@ -266,7 +262,7 @@
           <div class="mcp-row">
             <label>
               {t("Nazwa")}
-              <input bind:value={name} use:onlyAllowed={CLIENT_NAME_RULE} maxlength="32" placeholder={t("np. claude")} style="width:130px" />
+              <input bind:value={name} use:onlyAllowed={CLIENT_NAME_RULE} maxlength="32" placeholder={t("np. claude")} style:width="130px" />
             </label>
             <label>
               {t("Dostęp")}
@@ -306,7 +302,7 @@
             </p>
           {:else if role === "operator"}
             <p class="mcp-note mcp-bad">
-              {t("Klient robi to samo co przy programowaniu, a do tego bez pytania uruchamia i zatrzymuje symulację, zapisuje i wymusza wartości oraz zmienia wartości startowe w projekcie S7. Każda zmiana trafia do dziennika audytu. Nie sięga do prawdziwego sterownika, nie zmienia projektu w TIA Portal i nie włącza zapisu Modbus.")}
+              {t("Klient robi to samo co przy programowaniu, a do tego bez pytania uruchamia i zatrzymuje symulację oraz zapisuje i wymusza wartości. Zmiany w projekcie S7 (wartości startowe, sygnały, wizualizacja) czekają na Twoją zgodę. Każda zmiana trafia do dziennika audytu. Nie sięga do prawdziwego sterownika, nie zmienia projektu w TIA Portal i nie włącza zapisu Modbus.")}
             </p>
           {/if}
           {#if role === "viewer" && !allTags}
@@ -347,7 +343,7 @@
           <tbody>
             {#each mcp.checks as check (check.id)}
               <tr>
-                <td style="width:100px"
+                <td style:width="100px"
                   ><span class="tia-badge {STATES[check.state].badge}">{STATES[check.state].label}</span></td
                 >
                 <td>{CHECKS[check.id].label}</td>

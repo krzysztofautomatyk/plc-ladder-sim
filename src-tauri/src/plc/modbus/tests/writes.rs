@@ -14,10 +14,7 @@ fn fc15(
 
 #[test]
 fn fc16_protected_register_rejects_whole_request() {
-    let (memory, map) = writable(
-        WriteProtectMode::Strict,
-        vec![hr(0, 0, false), hr(1, 1, true), hr(2, 2, false)],
-    );
+    let (memory, map) = writable(vec![hr(0, 0, false), hr(1, 1, true), hr(2, 2, false)]);
     seed_holdings(&memory, &THREE);
     assert_eq!(
         fc16(&memory, &map, 0, &[1, 2, 3]).unwrap_err(),
@@ -28,10 +25,7 @@ fn fc16_protected_register_rejects_whole_request() {
 
 #[test]
 fn fc16_unmapped_address_rejects_whole_request() {
-    let (memory, map) = writable(
-        WriteProtectMode::Strict,
-        vec![hr(0, 0, false), hr(2, 2, false)],
-    );
+    let (memory, map) = writable(vec![hr(0, 0, false), hr(2, 2, false)]);
     seed_holdings(&memory, &THREE);
     assert_eq!(
         fc16(&memory, &map, 0, &[1, 2, 3]).unwrap_err(),
@@ -42,10 +36,7 @@ fn fc16_unmapped_address_rejects_whole_request() {
 
 #[test]
 fn fc16_out_of_range_plc_index_rejects_whole_request() {
-    let (memory, map) = writable(
-        WriteProtectMode::Strict,
-        vec![hr(0, 0, false), hr(1, 4096, false), hr(2, 2, false)],
-    );
+    let (memory, map) = writable(vec![hr(0, 0, false), hr(1, 4096, false), hr(2, 2, false)]);
     seed_holdings(&memory, &THREE);
     assert_eq!(
         fc16(&memory, &map, 0, &[1, 2, 3]).unwrap_err(),
@@ -56,20 +47,17 @@ fn fc16_out_of_range_plc_index_rejects_whole_request() {
 
 #[test]
 fn packed_register_past_end_of_memory_changes_no_bit() {
-    let (memory, map) = writable(
-        WriteProtectMode::Strict,
-        vec![
-            hr(0, 0, false),
-            rule(
-                MappingType::BitToRegister,
-                MemArea::MemoryBit,
-                4090,
-                ModbusTable::Holding,
-                1,
-                false,
-            ),
-        ],
-    );
+    let (memory, map) = writable(vec![
+        hr(0, 0, false),
+        rule(
+            MappingType::BitToRegister,
+            MemArea::MemoryBit,
+            4090,
+            ModbusTable::Holding,
+            1,
+            false,
+        ),
+    ]);
     seed_holdings(&memory, &[(0, 10)]);
     let seeded = |i: u16| i.is_multiple_of(2);
     for i in 4090..4096u16 {
@@ -96,38 +84,13 @@ fn packed_register_past_end_of_memory_changes_no_bit() {
 
 #[test]
 fn fc16_address_overflow_rejects_whole_request() {
-    let (memory, map) = writable(WriteProtectMode::Strict, vec![hr(65535, 0, false)]);
+    let (memory, map) = writable(vec![hr(65535, 0, false)]);
     seed_holdings(&memory, &[(0, 10)]);
     assert_eq!(
         fc16(&memory, &map, 65535, &[1, 2]).unwrap_err(),
         ExceptionCode::IllegalDataAddress
     );
     assert_holdings(&memory, &[(0, 10)]);
-}
-
-#[test]
-fn fc16_silent_drop_skips_only_the_protected_register() {
-    let (memory, map) = writable(
-        WriteProtectMode::SilentDrop,
-        vec![hr(0, 0, false), hr(1, 1, true), hr(2, 2, false)],
-    );
-    seed_holdings(&memory, &THREE);
-    fc16(&memory, &map, 0, &[1, 2, 3]).unwrap();
-    assert_holdings(&memory, &[(0, 1), (1, 11), (2, 3)]);
-}
-
-#[test]
-fn fc16_silent_drop_still_rejects_unmapped_address() {
-    let (memory, map) = writable(
-        WriteProtectMode::SilentDrop,
-        vec![hr(0, 0, false), hr(2, 2, false)],
-    );
-    seed_holdings(&memory, &THREE);
-    assert_eq!(
-        fc16(&memory, &map, 0, &[1, 2, 3]).unwrap_err(),
-        ExceptionCode::IllegalDataAddress
-    );
-    assert_holdings(&memory, &THREE);
 }
 
 #[test]
@@ -149,7 +112,7 @@ fn fc15_requires_enable_and_then_applies() {
 
 /// FC15 with all-true values must fail and leave every listed coil false.
 fn assert_fc15_rejected(entries: Vec<ModbusMapEntry>, start: u16, qty: usize, coils: &[u16]) {
-    let (memory, map) = writable(WriteProtectMode::Strict, entries);
+    let (memory, map) = writable(entries);
     assert_eq!(
         fc15(&memory, &map, start, &vec![true; qty]).unwrap_err(),
         ExceptionCode::IllegalDataAddress
@@ -191,20 +154,17 @@ fn fc15_address_overflow_rejects_whole_request() {
 
 #[test]
 fn fc15_applies_across_direct_and_register_to_bit_rules() {
-    let (memory, map) = writable(
-        WriteProtectMode::Strict,
-        vec![
-            coil(0, 0, false),
-            rule(
-                MappingType::RegisterToBit,
-                MemArea::Holding,
-                10,
-                ModbusTable::Coil,
-                1,
-                false,
-            ),
-        ],
-    );
+    let (memory, map) = writable(vec![
+        coil(0, 0, false),
+        rule(
+            MappingType::RegisterToBit,
+            MemArea::Holding,
+            10,
+            ModbusTable::Coil,
+            1,
+            false,
+        ),
+    ]);
     seed_holdings(&memory, &[(10, 0b1000)]);
     fc15(&memory, &map, 0, &[true, true, false, true]).unwrap();
     assert!(memory.get_coil(0).unwrap());
@@ -213,7 +173,7 @@ fn fc15_applies_across_direct_and_register_to_bit_rules() {
 
 #[test]
 fn a_write_of_no_value_or_of_too_many_is_refused() {
-    let (memory, map) = writable(WriteProtectMode::Strict, vec![]);
+    let (memory, map) = writable(vec![]);
     let refused = Err(ExceptionCode::IllegalDataValue);
     assert_eq!(fc15(&memory, &map, 0, &[]), refused);
     assert_eq!(fc15(&memory, &map, 0, &[true; 1969]), refused);
@@ -225,7 +185,7 @@ fn a_write_of_no_value_or_of_too_many_is_refused() {
 /// Addresses end at 65535; the last one was once repeated to fill the answer.
 #[test]
 fn a_read_past_the_last_address_is_refused() {
-    let (memory, map) = writable(WriteProtectMode::Strict, vec![hr(u16::MAX, 5, false)]);
+    let (memory, map) = writable(vec![hr(u16::MAX, 5, false)]);
     let read = |qty| {
         let request = Request::ReadHoldingRegisters(u16::MAX, qty);
         handle_request(&memory, &map, request)
@@ -239,10 +199,7 @@ fn a_read_past_the_last_address_is_refused() {
 /// half of a write of the other.
 #[test]
 fn a_request_and_a_scan_never_meet_half_way() {
-    let (memory, map) = writable(
-        WriteProtectMode::Strict,
-        (0..100).map(|i| hr(i, i, false)).collect(),
-    );
+    let (memory, map) = writable((0..100).map(|i| hr(i, i, false)).collect());
     let all_equal = |values: &[u16]| values.windows(2).all(|pair| pair[0] == pair[1]);
     std::thread::scope(|scope| {
         let scan = scope.spawn(|| {

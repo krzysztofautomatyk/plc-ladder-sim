@@ -16,6 +16,7 @@ const ERRORS = perLanguage((): Record<string, string> => ({
   S7_SET_CHANGED: t("Zestaw zmienił się w międzyczasie. Sprawdź go i spróbuj jeszcze raz."),
   S7_SET_PROPOSED: t("Zestaw czeka na zatwierdzenie."),
   S7_NO_CPU: t("W imporcie nie ma tego sterownika."),
+  OFFER_WAITS: t("Klient MCP (AI) zmienił ten projekt. Najpierw zdecyduj na pasku u góry, czy bierzesz jego wersję."),
   NO_MIRROR: t("Na tym komputerze nie ma danych importu. Zaimportuj projekt jeszcze raz."),
 }));
 

@@ -179,3 +179,60 @@ fn set_all_rejects_invalid_keeps_previous() {
     assert!(m.set_all(bad).is_err());
     assert_eq!(m.snapshot().entries.len(), before);
 }
+
+#[test]
+fn inputs_and_registers_of_timers_are_never_writable() {
+    let mut long = direct_bit(
+        "bank",
+        MemArea::Holding,
+        2046,
+        ModbusTable::Holding,
+        0,
+        false,
+    );
+    long.length = 4;
+    let whole = direct_bit(
+        "t0",
+        MemArea::Holding,
+        2048,
+        ModbusTable::Holding,
+        10,
+        false,
+    );
+    let input = direct_bit("i0", MemArea::Discrete, 0, ModbusTable::Coil, 0, false);
+    let table = direct_bit("m0", MemArea::MemoryBit, 0, ModbusTable::Discrete, 0, false);
+    let map = ModbusMap::new();
+    let mut snap = empty_snap(vec![long, whole, input, table]);
+    snap.identity_fallback = true;
+    map.set_all(snap).unwrap();
+
+    let register = |addr| {
+        let found = map.resolve_reg(ModbusTable::Holding, addr);
+        found.unwrap().write_protected()
+    };
+    // R2046 and R2047 are free, T0 begins at R2048.
+    assert_eq!(
+        [0, 1, 2, 3, 10].map(register),
+        [false, false, true, true, true]
+    );
+    // Without a rule: the same.
+    assert_eq!(
+        [2047, 2048, 3583, 3584].map(register),
+        [false, true, true, false]
+    );
+    assert!(map
+        .resolve_bit(ModbusTable::Coil, 0)
+        .unwrap()
+        .write_protected());
+    // The window shows what counts.
+    let shown = map.snapshot().entries;
+    let shown: Vec<bool> = shown.iter().map(|e| e.is_write_protected).collect();
+    assert_eq!(shown, [false, true, true, true]);
+}
+
+#[test]
+fn a_file_with_the_old_mode_is_read_as_strict() {
+    let text = r#"{"entries": [], "write_protect_mode": "silent_drop"}"#;
+    let snap: ModbusMapSnapshot = serde_json::from_str(text).unwrap();
+    assert_eq!(snap.write_protect_mode, WriteProtectMode::Strict);
+}

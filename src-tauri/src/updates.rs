@@ -49,7 +49,6 @@ impl Updates {
         &self,
         app: &AppHandle<R>,
     ) -> Result<Option<UpdateInfo>, String> {
-        // Without it nothing is found, so nothing can be downloaded or installed either.
         crate::policy::allow(|p| p.updates)?;
         // On Windows the installer ends this process from inside the plugin.
         let exiting = app.clone();
@@ -68,6 +67,7 @@ impl Updates {
     }
 
     pub async fn download<R: Runtime>(&self, app: &AppHandle<R>) -> Result<UpdateInfo, String> {
+        crate::policy::allow(|p| p.updates)?;
         let update = self.found()?;
         let answer = info(&update);
         if matches!(&*self.package.lock(), Some((version, _)) if *version == update.version) {
@@ -107,6 +107,7 @@ impl Updates {
     /// Starts the installer of the downloaded package. On Windows this does not
     /// return; elsewhere the caller restarts the application.
     pub fn install(&self) -> Result<(), String> {
+        crate::policy::allow(|p| p.updates)?;
         let update = self.found()?;
         match &*self.package.lock() {
             Some((version, bytes)) if *version == update.version => {

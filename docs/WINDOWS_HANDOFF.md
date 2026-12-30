@@ -115,6 +115,9 @@ still there. After publishing: an installed older version has to offer the new o
 | Log and crashes | `%LOCALAPPDATA%\com.plc-ladder-sim.pro\logs\simulator.log` grows; end the application in the Task Manager and look whether the last lines are there |
 | **Pomoc → Zapisz diagnostykę…** | the ZIP opens in Explorer and does not contain the name of the user (search in all its files) |
 | Policy | `%ProgramData%\PLC Ladder Simulator Pro\policy.json` with `{"updates": false}`: the check says that the administrator has switched it off. Remove it afterwards |
+| Policy in the registry | as an administrator `updates` = 0 (`REG_DWORD`) in `HKLM\SOFTWARE\Policies\PLC Ladder Simulator Pro`: the same answer. Remove the key afterwards |
+| Paths of TIA Portal | open a `.plcproj` of somebody else and read its import again with TIA Portal closed: a window asks before the project file is opened |
+| Worker for TIA Portal | put an empty `TiaBridge.exe.config` beside `TiaBridge.exe`: the worker is made again and TIA Portal asks for access. End of a reading after 15 minutes without an answer leaves no `Siemens.Automation.Portal.exe` |
 | Zoom of the window | Ctrl `+`, Ctrl `-`, Ctrl `0`, also at a Windows scale of 150 %, and after a restart |
 | Files and folders | “Pokaż w folderze” and links open: `explorer.exe` and `rundll32.exe` are now started by their whole path |
 | GitHub token | signed in before the update means signed in after it: the library for the Credential Manager is used directly now |

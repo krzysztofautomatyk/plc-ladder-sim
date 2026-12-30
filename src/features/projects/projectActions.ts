@@ -25,7 +25,7 @@ async function commitDrafts(): Promise<boolean> {
     const error = await plc.saveModbusMap({
       entries: modbusDraft.entries.map((e) => normalizeEntry(e)),
       identity_fallback: modbusDraft.identity,
-      write_protect_mode: modbusDraft.writeMode,
+      write_protect_mode: "strict",
     });
     if (error) {
       plc.problem = t("Project not saved — Modbus map: {0}", error);

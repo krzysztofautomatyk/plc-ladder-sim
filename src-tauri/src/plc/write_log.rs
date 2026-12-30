@@ -33,7 +33,7 @@ pub enum Kind {
     Written,
     /// Refused: SCADA writes are switched off.
     WriteDisabled,
-    /// Refused: a write-protected target in Strict mode.
+    /// Refused: a write-protected target.
     Protected,
     /// Refused: an address without a rule, or outside the PLC memory.
     Unmapped,
@@ -41,8 +41,6 @@ pub enum Kind {
     Quantity,
     /// Refused: a write function that the server does not support.
     Unsupported,
-    /// Values left out of an acknowledged request (Silent drop mode).
-    SilentDrop,
 }
 
 impl Kind {
@@ -55,7 +53,6 @@ impl Kind {
             Self::Unmapped => Some("unmapped"),
             Self::Quantity => Some("quantity"),
             Self::Unsupported => Some("unsupported"),
-            Self::SilentDrop => Some("silent_drop"),
         }
     }
 }
@@ -164,20 +161,10 @@ pub enum Write {
     Register(ResolvedReg, u16),
 }
 
-/// A place in the process image that a write request addresses.
-#[derive(Debug, Clone, Copy)]
-pub enum Target {
-    Bit(ResolvedBit),
-    Register(ResolvedReg),
-}
-
 /// How a write request ended.
 pub enum Outcome {
-    /// Acknowledged: what was written and what Silent drop left out.
-    Done {
-        written: Vec<Write>,
-        dropped: Vec<Target>,
-    },
+    /// Acknowledged: what was written.
+    Done { written: Vec<Write> },
     /// Refused as a whole, for the reason of this kind.
     Refused(Kind),
 }
@@ -193,22 +180,10 @@ pub struct WriteReport {
 }
 
 impl WriteReport {
-    /// What the request adds to the count: requests, or for Silent drop the
-    /// values that were left out.
-    fn events(&self) -> Vec<(Kind, u64)> {
+    fn kind(&self) -> Kind {
         match &self.outcome {
-            Outcome::Done { written, dropped } => {
-                let mut events = Vec::new();
-                if !written.is_empty() {
-                    events.push((Kind::Written, 1));
-                }
-                if !dropped.is_empty() {
-                    let values = u64::try_from(dropped.len()).unwrap_or(u64::MAX);
-                    events.push((Kind::SilentDrop, values));
-                }
-                events
-            }
-            Outcome::Refused(kind) => vec![(*kind, 1)],
+            Outcome::Done { .. } => Kind::Written,
+            Outcome::Refused(kind) => *kind,
         }
     }
 }
@@ -243,13 +218,6 @@ fn written_value(write: &Write) -> String {
     }
 }
 
-fn dropped_address(target: &Target) -> String {
-    match *target {
-        Target::Bit(target) => bit_address(target),
-        Target::Register(target) => register_address(target),
-    }
-}
-
 /// The first `LISTED_VALUES` items and then how many were left out.
 fn limited_list<T>(items: &[T], text: impl Fn(&T) -> String) -> String {
     let mut parts: Vec<String> = items.iter().take(LISTED_VALUES).map(text).collect();
@@ -271,18 +239,15 @@ fn request_text(report: &WriteReport) -> String {
 }
 
 /// Detail of the entry for an accepted request. The quantity is named when the
-/// request carried several values, and `written` when not all were written.
+/// request carried several values.
 fn written_detail(report: &WriteReport) -> String {
-    let (Some((address, quantity)), Outcome::Done { written, .. }) = (report.span, &report.outcome)
+    let (Some((address, quantity)), Outcome::Done { written }) = (report.span, &report.outcome)
     else {
         return request_text(report);
     };
     let mut detail = format!("{} addr={address}", report.function);
     if quantity > 1 {
         detail.push_str(&format!(" qty={quantity}"));
-    }
-    if written.len() < quantity {
-        detail.push_str(&format!(" written={}", written.len()));
     }
     format!("{detail} {}", limited_list(written, written_value))
 }
@@ -292,14 +257,7 @@ fn first_entry(report: &WriteReport, kind: Kind) -> (&'static str, String) {
     let Some(reason) = kind.reason() else {
         return ("MODBUS_WRITE", written_detail(report));
     };
-    let mut detail = format!("reason={reason} {}", request_text(report));
-    if let (Kind::SilentDrop, Outcome::Done { dropped, .. }) = (kind, &report.outcome) {
-        detail.push_str(&format!(
-            " values={} {}",
-            dropped.len(),
-            limited_list(dropped, dropped_address)
-        ));
-    }
+    let detail = format!("reason={reason} {}", request_text(report));
     ("MODBUS_WRITE_REFUSED", detail)
 }
 
@@ -308,13 +266,9 @@ fn count_entry(kind: Kind, amount: u64) -> (&'static str, String) {
     let Some(reason) = kind.reason() else {
         return ("MODBUS_WRITE_COUNT", format!("requests={amount}"));
     };
-    let unit = match kind {
-        Kind::SilentDrop => "values",
-        _ => "requests",
-    };
     (
         "MODBUS_WRITE_REFUSED_COUNT",
-        format!("reason={reason} {unit}={amount}"),
+        format!("reason={reason} requests={amount}"),
     )
 }
 
@@ -386,12 +340,11 @@ impl WriteLog {
     }
 
     fn count(&self, tally: &mut Tally, report: &WriteReport, now: Instant) {
-        for (kind, amount) in report.events() {
-            let noted = tally.note(kind, amount, now);
-            self.record_counts(noted.counts);
-            if noted.first {
-                self.record(first_entry(report, kind));
-            }
+        let kind = report.kind();
+        let noted = tally.note(kind, 1, now);
+        self.record_counts(noted.counts);
+        if noted.first {
+            self.record(first_entry(report, kind));
         }
     }
 

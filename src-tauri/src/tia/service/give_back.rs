@@ -392,6 +392,7 @@ impl TiaService {
         stage: &dyn Fn(&str),
     ) -> Outcome<GivenBack> {
         let _turn = self.turn()?;
+        self.nothing_offered(id)?;
         let id = self.newest(id);
         let here = self.mirrored(&id)?;
         let live = self.live(&here, chosen, target, stage)?;
@@ -441,7 +442,7 @@ impl TiaService {
         let mut verified = json!({});
         // The import has happened: from here on nothing may hide that behind an error.
         let back = self.live(&here, chosen, target, stage);
-        let (archived, _) = self.changed(&id, |m| {
+        let (archived, _) = self.changed(&id, false, |m| {
             verified = match &back {
                 Ok(back) => settle(m, target, &plan.blocks, back),
                 Err(e) => json!({"error": e.message}),

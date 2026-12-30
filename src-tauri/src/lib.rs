@@ -21,6 +21,8 @@ mod storage;
 mod support;
 mod tia;
 mod updates;
+#[cfg(windows)]
+mod windows;
 mod xlsx;
 
 use audit::AuditTrail;
@@ -285,6 +287,7 @@ pub fn run() {
             tia::commands::tia_mirror_cancel,
             tia::commands::tia_edit,
             tia::commands::tia_revert,
+            tia::commands::tia_decide_import,
             tia::commands::tia_plan_blocks,
             tia::commands::tia_send_blocks,
             tia::commands::tia_tools,

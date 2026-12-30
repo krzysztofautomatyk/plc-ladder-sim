@@ -9,7 +9,7 @@ use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{
-    HeaderValue, AUTHORIZATION, CACHE_CONTROL, CONNECTION, RETRY_AFTER, WWW_AUTHENTICATE,
+    HeaderValue, AUTHORIZATION, CACHE_CONTROL, CONNECTION, ORIGIN, RETRY_AFTER, WWW_AUTHENTICATE,
 };
 use hyper::http::StatusCode;
 use hyper::server::conn::http1;
@@ -161,6 +161,12 @@ impl Door {
                 "the application is closing",
             ));
         }
+        // A web page. The SDK refuses it as well, but only one that has a token; without one it
+        // would look like a client with a wrong token.
+        if request.headers().contains_key(ORIGIN) {
+            self.log.note(None, HTTP, "HOST_OR_ORIGIN", "");
+            return closing(refusal(StatusCode::FORBIDDEN, "not for web pages"));
+        }
         let mut authorization = request.headers().get_all(AUTHORIZATION).iter();
         let header = match (authorization.next(), authorization.next()) {
             (Some(value), None) => value.to_str().ok(),
@@ -197,7 +203,8 @@ impl Door {
             reply
                 .headers_mut()
                 .insert(RETRY_AFTER, HeaderValue::from_static("1"));
-            return reply;
+            // Its place is free for others while it waits.
+            return closing(reply);
         }
         if request.uri().path() != PATH {
             return refusal(StatusCode::NOT_FOUND, "not found");

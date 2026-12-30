@@ -4,6 +4,7 @@ use super::*;
 
 impl McpController {
     pub fn set_port(&self, port: u16) -> Result<McpStatus, String> {
+        crate::policy::allow(|p| p.mcp)?;
         if port == 0 {
             return Err("port must be 1 to 65535".into());
         }
@@ -23,6 +24,7 @@ impl McpController {
         tags: Vec<String>,
         days: i64,
     ) -> Result<McpNewClient, String> {
+        crate::policy::allow(|p| p.mcp && (p.mcp_operator || role != Role::Operator))?;
         if !(1..=MAX_VALID_DAYS).contains(&days) {
             return Err(format!("validity must be 1 to {MAX_VALID_DAYS} days"));
         }
@@ -61,7 +63,7 @@ impl McpController {
         Ok(McpNewClient { token, status })
     }
 
-    /// Takes the access away at once, also from open connections.
+    /// Takes the access away at once, also from open connections. No policy stops that.
     pub fn remove_client(&self, id: &str) -> Result<McpStatus, String> {
         self.change(|raw| {
             let before = raw.principals.len();

@@ -59,7 +59,10 @@ async fn a_token_counts_only_when_github_knows_it() {
     assert_eq!(github.sign_in("ghp_wrong").await, Err(Problem::BadToken));
     assert_eq!(github.keys.token(), Err(Problem::SignedOut));
     assert_eq!(github.sign_in("ghp_right").await.unwrap().login, "ola");
-    assert_eq!(github.keys.token(), Ok("ghp_right".into()));
+    assert_eq!(
+        github.keys.token().as_deref().map(String::as_str),
+        Ok("ghp_right")
+    );
     let asked = asked.await.unwrap();
     assert!(asked[1].starts_with("GET /user "));
     assert!(asked[1]

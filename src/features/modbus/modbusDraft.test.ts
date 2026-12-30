@@ -113,7 +113,6 @@ const shown = (draft: ModbusDraft) =>
     JSON.stringify({
       port: draft.port,
       identity: draft.identity,
-      writeMode: draft.writeMode,
       entries: draft.entries,
     })
   );
@@ -121,7 +120,6 @@ const shown = (draft: ModbusDraft) =>
 function editEverything(draft: ModbusDraft) {
   draft.port = 1502;
   draft.identity = false;
-  draft.writeMode = "silent_drop";
   draft.entries[0].is_write_protected = false;
 }
 
@@ -129,7 +127,7 @@ function editEverything(draft: ModbusDraft) {
 const toSave = ({ draft, normalizeEntry }: View): ModbusMapSnapshot => ({
   entries: draft.entries.map((e) => normalizeEntry(e)),
   identity_fallback: draft.identity,
-  write_protect_mode: draft.writeMode,
+  write_protect_mode: "strict",
 });
 
 const refused = (error: string) => ({ ok: false, error });
@@ -147,7 +145,6 @@ describe("opening the view", () => {
     expect(shown(draft)).toEqual({
       port: 5021,
       identity: true,
-      writeMode: "strict",
       entries: [backend.rule],
     });
   });
@@ -228,7 +225,6 @@ describe("a change on the backend", () => {
     expect(shown(draft)).toEqual({
       port: 1502,
       identity: waterTank.identity_fallback,
-      writeMode: waterTank.write_protect_mode,
       entries: waterTank.entries.map((e) => normalizeEntry(e)),
     });
   });
@@ -321,7 +317,6 @@ describe("leaving the view", () => {
 describe("unsaved map marker", () => {
   it.each([
     { part: "a rule", edit: (d: ModbusDraft) => (d.entries[0].is_write_protected = false) },
-    { part: "the write mode", edit: (d: ModbusDraft) => (d.writeMode = "silent_drop") },
     { part: "identity fallback", edit: (d: ModbusDraft) => (d.identity = false) },
   ])("is set by editing $part and cleared by saving", async ({ edit }) => {
     const view = await openView();
@@ -361,7 +356,6 @@ describe("the one question about unsaved edits", () => {
     const expectStoreMap = () => {
       expect(shown(draft).entries).toEqual(plc.modbusMap.entries.map((e) => normalizeEntry(e)));
       expect(draft.identity).toBe(plc.modbusMap.identity_fallback);
-      expect(draft.writeMode).toBe(plc.modbusMap.write_protect_mode);
     };
     await plc.refreshModbus();
     return { plc, unsaved, draft, mount, expectStoreMap, normalizeEntry };
@@ -386,7 +380,7 @@ describe("the one question about unsaved edits", () => {
     await plc.saveModbusMap({
       entries: draft.entries.map((e) => normalizeEntry(e)),
       identity_fallback: draft.identity,
-      write_protect_mode: draft.writeMode,
+      write_protect_mode: "strict",
     });
     draft.loadMap(plc.modbusMap);
     plc.setView("ladder");

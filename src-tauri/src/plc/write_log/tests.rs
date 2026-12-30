@@ -134,23 +134,17 @@ fn register(area: MemArea, index: u16, value: u16) -> Write {
 }
 
 /// An acknowledged request.
-fn done(
-    function: &'static str,
-    address: u16,
-    quantity: usize,
-    written: Vec<Write>,
-    dropped: Vec<Target>,
-) -> WriteReport {
+fn done(function: &'static str, address: u16, quantity: usize, written: Vec<Write>) -> WriteReport {
     WriteReport {
         function,
         span: Some((address, quantity)),
-        outcome: Outcome::Done { written, dropped },
+        outcome: Outcome::Done { written },
     }
 }
 
 /// The detail of an accepted request that wrote every value it carried.
 fn detail(function: &'static str, address: u16, written: Vec<Write>) -> String {
-    written_detail(&done(function, address, written.len(), written, Vec::new()))
+    written_detail(&done(function, address, written.len(), written))
 }
 
 #[test]
@@ -204,21 +198,14 @@ fn written_values_are_listed_with_plc_addresses() {
         detail("FC16", 0, (0..12).map(|i| r(i, i)).collect()),
         format!("FC16 addr=0 qty=12 {first_eight} +4 more")
     );
-    // Silent drop left one value out.
-    let partly = done("FC16", 104, 3, vec![r(100, 1), r(102, 3)], Vec::new());
-    assert_eq!(
-        written_detail(&partly),
-        "FC16 addr=104 qty=3 written=2 R100=1 R102=3"
-    );
 }
 
-const KINDS: [Kind; 6] = [
+const KINDS: [Kind; 5] = [
     Kind::Written,
     Kind::WriteDisabled,
     Kind::Protected,
     Kind::Unmapped,
     Kind::Unsupported,
-    Kind::SilentDrop,
 ];
 
 #[test]
@@ -228,13 +215,13 @@ fn each_refusal_reason_has_its_own_series() {
     let mut firsts = Vec::new();
     let mut counts = Vec::new();
 
-    // The six kinds in turn, one event each 10 ms for 10 minutes.
+    // The five kinds in turn, one event each 10 ms for 10 minutes.
     for i in 0..60_000u64 {
         let now = start + Duration::from_millis(10 * i);
         if i % 100 == 0 {
             counts.extend(tally.tick(now).into_iter().map(|c| (now, c)));
         }
-        let kind = KINDS[(i % 6) as usize];
+        let kind = KINDS[(i % 5) as usize];
         let noted = tally.note(kind, 1, now);
         if noted.first {
             firsts.push(kind);
@@ -252,7 +239,7 @@ fn each_refusal_reason_has_its_own_series() {
         }
         let reported: u64 = of_kind.iter().map(|(_, c)| c.1).sum();
         let waiting: u64 = left.iter().filter(|c| c.0 == kind).map(|c| c.1).sum();
-        assert_eq!(1 + reported + waiting, 10_000, "{kind:?}");
+        assert_eq!(1 + reported + waiting, 12_000, "{kind:?}");
     }
 
     // A quiet minute ends only the series that had nothing to count.
@@ -303,27 +290,6 @@ fn refusals_name_the_reason_and_the_request() {
         refusal("reason=unsupported FC21")
     );
 
-    let left_out = |index| {
-        Target::Register(ResolvedReg::Direct {
-            area: MemArea::Holding,
-            index,
-            write_protected: true,
-        })
-    };
-    let dropped = done("FC16", 104, 4, Vec::new(), vec![left_out(103)]);
-    assert_eq!(
-        first_entry(&dropped, Kind::SilentDrop),
-        refusal("reason=silent_drop FC16 addr=104 qty=4 values=1 R103")
-    );
-    let many = done("FC16", 0, 12, Vec::new(), (0..12).map(left_out).collect());
-    assert_eq!(
-        first_entry(&many, Kind::SilentDrop),
-        refusal(
-            "reason=silent_drop FC16 addr=0 qty=12 values=12 \
-             R0 R1 R2 R3 R4 R5 R6 R7 +4 more"
-        )
-    );
-
     assert_eq!(
         count_entry(Kind::Written, 118),
         ("MODBUS_WRITE_COUNT", "requests=118".to_string())
@@ -332,9 +298,5 @@ fn refusals_name_the_reason_and_the_request() {
     assert_eq!(
         count_entry(Kind::WriteDisabled, 240),
         count("reason=write_disabled requests=240")
-    );
-    assert_eq!(
-        count_entry(Kind::SilentDrop, 3),
-        count("reason=silent_drop values=3")
     );
 }

@@ -105,7 +105,7 @@
   {#if dirty}
     <p
       role="status"
-      style="margin:0;padding:8px 12px;background:var(--amber-soft);font-size:12px;border:1px solid var(--tia-border);border-top:none"
+      style:margin="0" style:padding="8px 12px" style:background="var(--amber-soft)" style:font-size="12px" style:border="1px solid var(--tia-border)" style:border-top="none"
     >
       {t("Unsaved changes: the saved allocation stays in use until you press Save.")}
     </p>

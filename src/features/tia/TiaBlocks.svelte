@@ -45,7 +45,7 @@
     {:else}
       <div class="scroll">
         <table class="tia-table">
-          <thead><tr><th style="width:40px"></th><th style="width:110px">{t("Rodzaj")}</th><th>{t("Nazwa")}</th><th style="width:110px">{t("Język")}</th><th>{t("Szczegóły")}</th></tr></thead>
+          <thead><tr><th style:width="40px"></th><th style:width="110px">{t("Rodzaj")}</th><th>{t("Nazwa")}</th><th style:width="110px">{t("Język")}</th><th>{t("Szczegóły")}</th></tr></thead>
           <tbody>
             {#each blocks.changed as item (item.id)}
               <tr>

@@ -34,6 +34,7 @@ use tauri::menu::MenuItemKind;
 use tauri::{AppHandle, LogicalSize, Manager, WebviewWindow, Wry};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
 use tracing::{error, info, warn};
 
 const TOKEN_VAR: &str = "PLC_MCP_TOKEN";
@@ -43,6 +44,8 @@ const PORT_VAR: &str = "PLC_MCP_PORT";
 const MIN_TOKEN_LEN: usize = 32;
 
 const DEFAULT_PORT: u16 = 5030;
+
+const MOST_CONNECTIONS: usize = 16;
 
 const MAX_HEADER_BYTES: usize = 16 * 1024;
 
@@ -102,6 +105,10 @@ struct Server {
 /// Start the server if the environment asks for it. Failures are logged and the
 /// app keeps running without the server.
 pub fn start_from_env(app: AppHandle) {
+    if let Err(e) = crate::policy::allow(|p| p.mcp && p.mcp_operator) {
+        info!("dev MCP server disabled: {e}");
+        return;
+    }
     let read = |name| std::env::var_os(name).map(|v| v.to_string_lossy().into_owned());
     let config = match config_from(read(TOKEN_VAR).as_deref(), read(PORT_VAR).as_deref()) {
         Ok(Some(config)) => config,

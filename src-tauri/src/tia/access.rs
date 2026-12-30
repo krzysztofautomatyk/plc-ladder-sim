@@ -27,7 +27,7 @@ pub enum Leave {
 #[cfg(windows)]
 mod windows {
     use super::*;
-    use crate::tia::bridge::system;
+    use crate::windows::program as system;
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Output};
 

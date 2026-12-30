@@ -8,8 +8,11 @@
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// One C# file for the compiler, cut into parts in the repository. Joined, they have to stay
 /// the same bytes: the worker is rebuilt, and TIA Portal asks again, when they change.
@@ -98,18 +101,17 @@ fn read_registry(text: &str) -> Vec<Installation> {
 #[cfg(windows)]
 mod windows {
     use super::*;
+    use crate::windows::program as system;
+    use parking_lot::Mutex;
+    use std::collections::BTreeMap;
     use std::io::{BufRead, BufReader, Read, Write};
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
     use std::sync::mpsc;
 
+    /// How often a call looks whether it should stop.
+    const LOOK: Duration = Duration::from_millis(500);
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-    /// A program of Windows by its full path, never one from the current folder.
-    pub fn system(path: &str) -> PathBuf {
-        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
-        PathBuf::from(root).join(path)
-    }
 
     pub fn installations() -> Vec<Installation> {
         let output = Command::new(system(r"System32\reg.exe"))
@@ -122,7 +124,31 @@ mod windows {
         found
     }
 
-    /// The worker for this installation, compiled if it is not there yet.
+    /// Digests of the workers that this process has used. A file that is another one later was
+    /// changed by somebody else.
+    static KNOWN: Mutex<BTreeMap<PathBuf, [u8; 32]>> = Mutex::new(BTreeMap::new());
+
+    fn digest(program: &Path) -> std::io::Result<[u8; 32]> {
+        Ok(Sha256::digest(std::fs::read(program)?).into())
+    }
+
+    /// Whether the folder holds only what `build` puts there. .NET would load a library or read
+    /// settings (`TiaBridge.exe.config`) that lie beside the program.
+    pub(super) fn only_ours(folder: &Path) -> std::io::Result<bool> {
+        for entry in std::fs::read_dir(folder)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let build = name.starts_with("build-") && name.ends_with(".exe");
+            let ours = build || matches!(name.as_str(), "TiaBridge.exe" | "TiaBridge.cs");
+            if !ours || !entry.file_type()?.is_file() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// The worker for this installation, compiled if it is not there yet or not the one that
+    /// was made here.
     fn worker(tia: &Installation, folder: &Path) -> Result<PathBuf, TiaError> {
         let failed = |e: std::io::Error| TiaError::new("BRIDGE_BUILD_FAILED", e.to_string());
         let mut hash = Sha256::new();
@@ -132,10 +158,28 @@ mod windows {
         let name = format!("v{}-{}", tia.version, hash.get(..16).unwrap_or_default());
         let folder = folder.join(name);
         let program = folder.join("TiaBridge.exe");
+        // Held while it compiles: two at once would write the same file.
+        let mut known = KNOWN.lock();
         if program.is_file() {
-            return Ok(program);
+            let now = digest(&program).map_err(failed)?;
+            let same = known.get(&program).is_none_or(|before| *before == now);
+            if same && only_ours(&folder).map_err(failed)? {
+                known.insert(program.clone(), now);
+                return Ok(program);
+            }
+            tracing::warn!(folder = %folder.display(), "the worker for TIA Portal was changed, it is made again");
         }
-        std::fs::create_dir_all(&folder).map_err(failed)?;
+        if folder.exists() {
+            crate::storage::remove_folder(&folder).map_err(failed)?;
+        }
+        build(tia, &folder, &program)?;
+        known.insert(program.clone(), digest(&program).map_err(failed)?);
+        Ok(program)
+    }
+
+    fn build(tia: &Installation, folder: &Path, program: &Path) -> Result<(), TiaError> {
+        let failed = |e: std::io::Error| TiaError::new("BRIDGE_BUILD_FAILED", e.to_string());
+        std::fs::create_dir_all(folder).map_err(failed)?;
         let source = folder.join("TiaBridge.cs");
         std::fs::write(&source, SOURCE).map_err(failed)?;
         // Under another name first: a file that is cut off must not pass for a worker.
@@ -154,7 +198,9 @@ mod windows {
             ]
         });
         let output = Command::new(system(r"Microsoft.NET\Framework64\v4.0.30319\csc.exe"))
-            .args(["/nologo", "/platform:x64", "/target:exe", "/optimize+"])
+            // Without `/utf8output` the messages come in the code page of the console.
+            .args(["/nologo", "/utf8output", "/platform:x64", "/target:exe"])
+            .arg("/optimize+")
             .arg(option("/out:", &fresh))
             .arg(option("/reference:", &tia.library))
             // What came with a later version is left out for the ones before.
@@ -169,8 +215,20 @@ mod windows {
             let text = String::from_utf8_lossy(&output.stdout).into_owned();
             return Err(TiaError::new("BRIDGE_BUILD_FAILED", text));
         }
-        std::fs::rename(&fresh, &program).map_err(failed)?;
-        Ok(program)
+        crate::storage::rename(&fresh, program).map_err(failed)
+    }
+
+    /// Ends a TIA Portal without a window that the worker had started for itself. The name is
+    /// asked for as well: its number may belong to another program by now.
+    fn end_portal(process: u32) {
+        let ended = Command::new(system(r"System32\taskkill.exe"))
+            .args(["/F", "/FI", &format!("PID eq {process}")])
+            .args(["/FI", "IMAGENAME eq Siemens.Automation.Portal.exe"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+        if let Err(e) = ended {
+            tracing::warn!(error = %e, process, "TIA Portal was left running");
+        }
     }
 
     pub fn call(
@@ -185,14 +243,24 @@ mod windows {
             .arg(tia.library.parent().unwrap_or(Path::new("")))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(lost)?;
         if let Some(mut stdin) = child.stdin.take() {
-            stdin
-                .write_all(request.to_string().as_bytes())
-                .map_err(lost)?;
+            // A worker that has ended already may have said why, so its answer is read anyway.
+            if let Err(e) = stdin.write_all(request.to_string().as_bytes()) {
+                tracing::warn!(error = %e, "the worker for TIA Portal took no request");
+            }
+        }
+        // .NET writes there why it could not start the worker.
+        let (complain, complaint) = mpsc::channel();
+        if let Some(stderr) = child.stderr.take() {
+            std::thread::spawn(move || {
+                let mut text = Vec::new();
+                let _ = stderr.take(16 * 1024).read_to_end(&mut text);
+                let _ = complain.send(String::from_utf8_lossy(&text).trim().to_string());
+            });
         }
         let (send, lines) = mpsc::channel();
         if let Some(stdout) = child.stdout.take() {
@@ -205,26 +273,45 @@ mod windows {
                 }
             });
         }
+        let stop = STOP.with_borrow(Clone::clone);
         let mut last = String::new();
+        let mut portal = None;
+        // Counted from the last sign of life: a large project takes long.
+        let mut since = Instant::now();
         loop {
-            // Counted from the last sign of life: a large project takes long.
-            match lines.recv_timeout(LIMIT) {
-                Ok(line) => match line.strip_prefix('#') {
-                    Some(text) => stage(text),
-                    None if !line.trim().is_empty() => last = line,
-                    None => {}
-                },
+            match lines.recv_timeout(LOOK) {
+                Ok(line) => {
+                    since = Instant::now();
+                    match line.strip_prefix('#') {
+                        Some(text) => match text.strip_prefix("pid ") {
+                            Some(process) => portal = process.trim().parse().ok(),
+                            None => stage(text),
+                        },
+                        None if !line.trim().is_empty() => last = line,
+                        None => {}
+                    }
+                }
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 Err(mpsc::RecvTimeoutError::Timeout) => {
+                    let stopped = stop.as_ref().is_some_and(|s| s.load(Ordering::SeqCst));
+                    if !stopped && since.elapsed() < LIMIT {
+                        continue;
+                    }
                     let _ = child.kill();
                     let _ = child.wait();
+                    if let Some(process) = portal {
+                        end_portal(process);
+                    }
                     return Err(TiaError::new("RESULT_UNKNOWN", "TIA Portal did not answer"));
                 }
             }
         }
         let _ = child.wait();
-        let answer: Value = serde_json::from_str(&last)
-            .map_err(|_| TiaError::new("RESULT_UNKNOWN", "the worker ended without an answer"))?;
+        let answer: Value = serde_json::from_str(&last).map_err(|_| {
+            let why = complaint.recv_timeout(LOOK).unwrap_or_default();
+            let message = format!("the worker ended without an answer. {why}");
+            TiaError::new("RESULT_UNKNOWN", message.trim())
+        })?;
         let text = |key: &str| answer.get(key).and_then(Value::as_str).unwrap_or_default();
         if answer.get("ok") == Some(&Value::Bool(true)) {
             return Ok(answer.get("data").cloned().unwrap_or_default());
@@ -234,11 +321,39 @@ mod windows {
 }
 
 #[cfg(windows)]
-pub use windows::{call, installations, system};
+pub use windows::{call, installations};
+
+/// Where programs keep what belongs to all users.
+pub fn data_of_all() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let folder = Some(crate::windows::program_data());
+    #[cfg(not(windows))]
+    let folder = None;
+    folder
+}
+
+thread_local! {
+    static STOP: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
+}
+
+/// Does `work`; the workers that it calls on this thread end when `stop` is set.
+pub fn stoppable<T>(stop: Arc<AtomicBool>, work: impl FnOnce() -> T) -> T {
+    /// Takes it back also when `work` panics: the thread serves others afterwards.
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            STOP.set(None);
+        }
+    }
+    let _reset = Reset;
+    STOP.set(Some(stop));
+    work()
+}
 
 #[cfg(not(windows))]
 pub fn installations() -> Vec<Installation> {
-    let _ = (read_registry, SOURCE, LIMIT, Sha256::new);
+    let _ = (read_registry, SOURCE, LIMIT, Sha256::new, Instant::now);
+    let _ = STOP.with_borrow(|s| s.as_ref().map(|s| s.load(Ordering::SeqCst)));
     Vec::new()
 }
 
@@ -254,8 +369,36 @@ pub fn call(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_foreign_file_beside_the_worker_is_noticed() {
+        let folder = std::env::temp_dir().join(format!("plc-bridge-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&folder).unwrap();
+        for ours in ["TiaBridge.exe", "TiaBridge.cs", "build-7.exe"] {
+            std::fs::write(folder.join(ours), "x").unwrap();
+        }
+        assert!(windows::only_ours(&folder).unwrap());
+        for foreign in ["TiaBridge.exe.config", "Siemens.Engineering.dll"] {
+            std::fs::write(folder.join(foreign), "x").unwrap();
+            assert!(!windows::only_ours(&folder).unwrap(), "{foreign}");
+            std::fs::remove_file(folder.join(foreign)).unwrap();
+        }
+        std::fs::create_dir(folder.join("TiaBridge.exe.local")).unwrap();
+        assert!(!windows::only_ours(&folder).unwrap());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_stop_counts_only_for_its_own_work() {
+        let stop = Arc::new(AtomicBool::new(true));
+        let seen = || STOP.with_borrow(|s| s.as_ref().is_some_and(|s| s.load(Ordering::SeqCst)));
+        assert!(stoppable(stop, seen));
+        assert!(!seen());
+    }
 
     #[test]
     fn the_newest_interface_of_each_portal_is_found() {

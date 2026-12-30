@@ -313,6 +313,8 @@ export const api = {
   tiaSendBlocks: (id: string, items: number[], target: TiaTarget, hash: string, save: boolean, keepOld: boolean) =>
     invoke<{ result: TiaResult; archived: ReadProject }>("tia_send_blocks", { id, items, target, hash, save, keepOld }),
   tiaRevert: (id: string, item: number) => invoke<EditedBlock>("tia_revert", { id, item }),
+  /** The user takes up, or not, what an AI client has changed in the open import. */
+  tiaDecideImport: (to: string, taken: boolean) => invoke<boolean>("tia_decide_import", { to, taken }),
   tiaMirrorIndex: (id: string) => invoke<MirrorIndex>("tia_mirror_index", { id }),
   tiaMirrorCalls: (id: string) => invoke<MirrorCall[]>("tia_mirror_calls", { id }),
   tiaMirrorUses: (id: string, operand: string, inside: number | null) =>

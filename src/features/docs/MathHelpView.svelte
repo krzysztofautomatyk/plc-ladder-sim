@@ -65,7 +65,7 @@
       </tbody>
     </table>
 
-    <p style="margin-top:16px;font-size:12px;color:var(--tia-muted);line-height:1.5">
+    <p style:margin-top="16px" style:font-size="12px" style:color="var(--tia-muted)" style:line-height="1.5">
       {t("Demo network 4: set")} <code>R40</code> ≥ <code>R41</code> {t("(Watch / process image), then RUN — MOVE copies to")} <code>R42</code> {t("and sets")} <code>Q3</code>.
     </p>
   </div>

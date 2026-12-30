@@ -72,6 +72,9 @@ pub async fn tia_create<R: Runtime>(
     project: Project,
     target: NewTiaProject,
 ) -> CommandResult<Value> {
+    if let Err(e) = crate::files::allow_folder(&app, &target.folder).await {
+        return CommandResult::err(e);
+    }
     let handle = app.clone();
     let what = format!(
         "project={} new={} cpu={}",

@@ -162,17 +162,17 @@
         <table class="tia-table wide">
           <thead>
             <tr>
-              <th style="min-width:150px">{t("Name")}</th>
-              <th style="min-width:80px">{t("Data type")}</th>
+              <th style:min-width="150px">{t("Name")}</th>
+              <th style:min-width="80px">{t("Data type")}</th>
               {#if standard}<th>{t("Offset")}</th>{/if}
-              <th style="min-width:90px">{t("Start value")}</th>
+              <th style:min-width="90px">{t("Start value")}</th>
               <th>{t("Monitor value")}</th>
               <th class="tick" title={t("Zachowuje wartość po zaniku zasilania")}>{t("Retain")}</th>
               <th class="tick">{t("Accessible from HMI/OPC UA/Web API")}</th>
               <th class="tick">{t("Writable from HMI/OPC UA/Web API")}</th>
               <th class="tick">{t("Visible in HMI engineering")}</th>
               <th class="tick" title={t("Nastawa: wartość można porównać i przepisać między projektem a sterownikiem")}>{t("Setpoint")}</th>
-              <th style="min-width:200px">{t("Comment")}</th>
+              <th style:min-width="200px">{t("Comment")}</th>
               <th></th>
             </tr>
           </thead>

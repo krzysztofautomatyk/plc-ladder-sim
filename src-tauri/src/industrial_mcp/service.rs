@@ -39,6 +39,7 @@ const READ_ATTEMPTS: usize = 20;
 
 const READ_PAUSE: Duration = Duration::from_millis(1);
 
+/// With `TIA_TURN` less than the time that the server gives a request.
 const TIA_TIME: Duration = Duration::from_secs(100);
 
 /// The revisions that know `structuredContent` and `outputSchema`.

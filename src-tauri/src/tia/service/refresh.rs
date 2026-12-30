@@ -204,6 +204,7 @@ impl TiaService {
     pub(super) fn changed(
         &self,
         id: &str,
+        by_client: bool,
         work: impl FnOnce(&mut Mirror) -> Result<usize, String>,
     ) -> Outcome<(Archived, usize)> {
         // One change at a time, each on top of the one before it, whoever makes it.
@@ -219,6 +220,7 @@ impl TiaService {
         if kept.id != id {
             let mut next = self.successor.lock();
             let known = next.take().filter(|s| s.to == id);
+            let offered = by_client || known.as_ref().is_some_and(|s| s.offered);
             let mut from = known.map(|s| s.from).unwrap_or_default();
             from.push(id);
             // A change that was taken back leads to an import that was there before.
@@ -226,6 +228,7 @@ impl TiaService {
             *next = Some(Successor {
                 from,
                 to: kept.id.clone(),
+                offered,
             });
         }
         // Of a row of changes only the last ones are kept: each has the size of the import.

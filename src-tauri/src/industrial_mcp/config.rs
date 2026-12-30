@@ -146,6 +146,15 @@ impl RawConfig {
         Ok(raw)
     }
 
+    /// Clients that operate the simulation become engineers, who only propose.
+    pub fn without_operators(&mut self) {
+        for client in &mut self.principals {
+            if client.role == Role::Operator {
+                client.role = Role::Engineer;
+            }
+        }
+    }
+
     pub fn parse(bytes: &[u8]) -> Result<Self, ConfigError> {
         if bytes.len() > MAX_CONFIG_BYTES {
             return Err(ConfigError::TooLarge);

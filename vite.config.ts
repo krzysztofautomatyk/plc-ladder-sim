@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 
@@ -24,6 +25,9 @@ function buildFacts() {
   };
 }
 
+/** The preview, which the end-to-end tests look at, has the same rules as the application. */
+const { csp } = JSON.parse(readFileSync(new URL("./src-tauri/tauri.conf.json", import.meta.url), "utf8")).app.security;
+
 export default defineConfig({
   plugins: [svelte()],
   define: { __BUILD__: JSON.stringify(buildFacts()) },
@@ -43,6 +47,7 @@ export default defineConfig({
       ignored: ["**/src-tauri/**"],
     },
   },
+  preview: { headers: { "Content-Security-Policy": csp } },
   envPrefix: ["VITE_", "TAURI_"],
   build: {
     target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "safari14",

@@ -30,6 +30,7 @@ const REASONS = perLanguage((): Record<string, string> => ({
   AUTH_DENIED:
     t("Windows nie pozwala łączyć się z TIA Portal. Kliknij „Sprawdź dostęp”: aplikacja sprawdzi grupę „Siemens TIA Openness” i pomoże ją ustawić."),
   BRIDGE_NOT_INSTALLED: t("Nie znaleziono TIA Portal V17–V20 z zainstalowanym składnikiem Openness."),
+  POLICY: t("Administrator tego komputera wyłączył połączenie z TIA Portal."),
   BRIDGE_BUILD_FAILED: t("Nie udało się przygotować łącznika z TIA Portal."),
   SDK_MISMATCH: t("Wersja Openness nie pasuje do TIA Portal."),
   PROJECT_CLOSED: t("W tym TIA Portal nie ma otwartego projektu."),
@@ -56,7 +57,7 @@ const REASONS = perLanguage((): Record<string, string> => ({
 }));
 
 /** These say it all; the words of TIA Portal would only confuse. */
-const COMPLETE = perLanguage(() => ["AUTH_DENIED", "STALE_PLAN", "BUSY", "NO_GROUP", "ACCESS_REFUSED", "ACCESS_FAILED", "UNSAVED", "CANCELLED", "NO_INTERFACE"]);
+const COMPLETE = perLanguage(() => ["AUTH_DENIED", "STALE_PLAN", "BUSY", "NO_GROUP", "ACCESS_REFUSED", "ACCESS_FAILED", "UNSAVED", "CANCELLED", "NO_INTERFACE", "POLICY"]);
 
 const STAGES = perLanguage((): [RegExp, string][] => [
   [/^progress (\d+)\/(\d+) references (.*)/, t("Odsyłacze $1 z $2: $3")],

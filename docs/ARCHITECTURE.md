@@ -37,8 +37,7 @@
 ```
 
 Modbus exposure is driven by the **Translation Matrix** (`plc/modbus_map.rs`):
-Direct, BitToRegister, and RegisterToBit rules with per-rule write protection
-and Strict/SilentDrop deny modes. See [MODBUS.md](MODBUS.md).
+Direct, BitToRegister, and RegisterToBit rules with per-rule write protection. See [MODBUS.md](MODBUS.md).
 
 ## Layout
 

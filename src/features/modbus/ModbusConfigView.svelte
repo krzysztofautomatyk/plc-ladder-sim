@@ -2,7 +2,7 @@
   /**
    * Enterprise Modbus Translation Matrix — connection + rule editor.
    * Mapping types: Direct · Bit→Register · Register→Bit
-   * Write protect: per-rule flag + global Strict / Silent Drop mode.
+   * Write protect: per-rule flag + a protected write gets exception 0x02.
    */
   import Button from "../../shared/components/Button.svelte";
   import Icon from "../../shared/components/Icon.svelte";
@@ -20,6 +20,7 @@
     fittingRule,
     modbusDraft as draft,
     normalizeEntry,
+    onlyRead,
     ruleMaxima,
     tableFits,
   } from "./modbusDraft.svelte";
@@ -53,7 +54,7 @@
       protocol: "Modbus TCP",
       port: draft.port,
       identity_fallback: draft.identity,
-      write_protect_mode: draft.writeMode,
+      write_protect_mode: "strict",
       exported_at: new Date().toISOString(),
       total_rules: rules.length,
       rules,
@@ -117,7 +118,7 @@
     const err = await plc.saveModbusMap({
       entries: draft.entries.map((e) => normalizeEntry(e)),
       identity_fallback: draft.identity,
-      write_protect_mode: draft.writeMode,
+      write_protect_mode: "strict",
     });
     // Load here too: the backend may answer with the content seen last.
     if (err === null) draft.loadMap(plc.modbusMap);
@@ -198,7 +199,7 @@
         {t("Enterprise mapping engine: Direct, Bit→Register, Register→Bit rules with per-address write protection. SCADA writes require both the global allow flag and a non-protected rule.")}
       </p>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
+    <div style:display="flex" style:gap="8px" style:flex-wrap="wrap" style:align-items="flex-start">
       <Button
         kind="primary"
         title={t("Live register table of the current project's saved Modbus map")}
@@ -207,12 +208,12 @@
     </div>
   </div>
 
-  <div style="padding:12px;display:grid;gap:12px;max-width:1200px">
+  <div style:padding="12px" style:display="grid" style:gap="12px" style:max-width="1200px">
     <section
-      style="border:1px solid var(--tia-border);background:var(--bg-card);padding:12px"
+      style:border="1px solid var(--tia-border)" style:background="var(--bg-card)" style:padding="12px"
     >
-      <h3 style="margin:0 0 10px;font-size:14px;color:var(--text-strong)">{t("Connection")}</h3>
-      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+      <h3 style:margin="0 0 10px" style:font-size="14px" style:color="var(--text-strong)">{t("Connection")}</h3>
+      <div style:display="flex" style:flex-wrap="wrap" style:gap="12px" style:align-items="center">
         <label>
           {t("Port")}
           <NumberInput
@@ -225,7 +226,7 @@
           />
         </label>
         <Button onclick={applyPort}>{t("Apply port")}</Button>
-        <div class="tia-sep" style="width:1px;height:24px;background:var(--tia-border)"></div>
+        <div class="tia-sep" style:width="1px" style:height="24px" style:background="var(--tia-border)"></div>
         <label title={t("Modbus is read-only until this is enabled explicitly.")}>
           <input
             type="checkbox"
@@ -233,17 +234,6 @@
             onchange={(e) => plc.setModbusWriteEnabled(e.currentTarget.checked)}
           />
           {t("Allow SCADA writes")}
-        </label>
-        <label title={t("When a rule is write-protected: Strict returns exception 0x02; Silent Drop ACKs without mutating PLC.")}>
-          {t("Write-protect mode")}
-          <select
-            bind:value={draft.writeMode}
-            style="margin-left:6px"
-            title={t("Applies when is_write_protected is true")}
-          >
-            <option value="strict">{t("Strict (exception)")}</option>
-            <option value="silent_drop">{t("Silent drop")}</option>
-          </select>
         </label>
         {#if plc.modbus.running}
           <span class="tia-badge modbus-on">{t("LISTENING :{0}", plc.modbus.port)}</span>
@@ -258,30 +248,25 @@
         {/if}
       </div>
       {#if plc.modbus.last_error}
-        <p style="color:var(--tia-fault);margin:8px 0 0;font-size:12px">
+        <p style:color="var(--tia-fault)" style:margin="8px 0 0" style:font-size="12px">
           {t("Error: {0}", plc.modbus.last_error)}
         </p>
       {/if}
-      <p style="margin:10px 0 0;font-size:12px;color:var(--tia-muted)">
+      <p style:margin="10px 0 0" style:font-size="12px" style:color="var(--tia-muted)">
         {t("Bind: {0} · local SCADA only by default · writes {1} · M/MR only via explicit rules (never identity fallback) · Unit ID any.", plc.modbus.bind || "127.0.0.1", plc.modbus.write_enabled ? t("enabled") : t("read-only"))}
       </p>
-      {#if draft.writeMode === "silent_drop"}
-        <p style="margin:8px 0 0;font-size:12px;color:var(--tia-fault)">
-          {t("Warning: Silent drop ACKs protected writes without changing PLC memory — SCADA may show success while the process image is unchanged.")}
-        </p>
-      {/if}
     </section>
 
     <section>
-      <div class="tia-page-header" style="border:1px solid var(--tia-border);border-bottom:none">
+      <div class="tia-page-header" style:border="1px solid var(--tia-border)" style:border-bottom="none">
         <div>
-          <h1 style="font-size:14px">{t("Address map (translation matrix)")}</h1>
+          <h1 style:font-size="14px">{t("Address map (translation matrix)")}</h1>
           <p>
             {t("Enabled rows are compiled into an O(1) index. Overlapping Modbus addresses are rejected on save.")}
           </p>
         </div>
         <div class="tia-actions">
-          <label style="font-size:12px;display:flex;align-items:center;gap:6px">
+          <label style:font-size="12px" style:display="flex" style:align-items="center" style:gap="6px">
             <input type="checkbox" bind:checked={draft.identity} />
             {t("Identity fallback (unmapped → same index; never M/MR)")}
           </label>
@@ -304,7 +289,7 @@
 
       {#if saveError}
         <p
-          style="margin:0;padding:8px 12px;background:var(--red-soft);color:var(--tia-fault);font-size:12px;border:1px solid var(--tia-border);border-top:none"
+          style:margin="0" style:padding="8px 12px" style:background="var(--red-soft)" style:color="var(--tia-fault)" style:font-size="12px" style:border="1px solid var(--tia-border)" style:border-top="none"
         >
           {t("Validation: {0}", saveError)}
         </p>
@@ -313,17 +298,17 @@
       {#if mapDirty}
         <p
           role="status"
-          style="margin:0;padding:8px 12px;background:var(--amber-soft);font-size:12px;border:1px solid var(--tia-border);border-top:none"
+          style:margin="0" style:padding="8px 12px" style:background="var(--amber-soft)" style:font-size="12px" style:border="1px solid var(--tia-border)" style:border-top="none"
         >
           {t("Unsaved changes: Modbus keeps using the saved map until you press Save map.")}
         </p>
       {/if}
 
-      <div class="tia-table-wrap" style="padding-top:0">
+      <div class="tia-table-wrap" style:padding-top="0">
         <table class="tia-table">
           <thead>
             <tr>
-              <th style="width:40px">{t("On")}</th>
+              <th style:width="40px">{t("On")}</th>
               <th>{t("Type")}</th>
               <th>{t("PLC area")}</th>
               <th>{t("PLC start")}</th>
@@ -334,7 +319,7 @@
               <th title={t("Block Modbus writes to this rule")}>{t("WProt")}</th>
               <th>{t("Symbol")}</th>
               <th>{t("Description")}</th>
-              <th style="width:50px"></th>
+              <th style:width="50px"></th>
             </tr>
           </thead>
           <tbody>
@@ -342,7 +327,7 @@
               {@const type = e.mapping_type ?? "direct"}
               {@const most = ruleMaxima(e, plc.memoryLimits)}
               <tr>
-                <td style="text-align:center">
+                <td style:text-align="center">
                   <input type="checkbox" bind:checked={e.enabled} />
                 </td>
                 <td>
@@ -418,20 +403,26 @@
                     title={t("Direct multi-point span; fixed for Bit→Reg / Reg→Bit")}
                   />
                 </td>
-                <td style="text-align:center">
-                  <input type="checkbox" bind:checked={e.is_write_protected} />
+                <td style:text-align="center">
+                  <input
+                    type="checkbox"
+                    checked={e.is_write_protected || onlyRead(e)}
+                    onchange={(ev) => (e.is_write_protected = ev.currentTarget.checked)}
+                    disabled={onlyRead(e)}
+                    title={onlyRead(e) ? t("Inputs, timers and counters are read-only for Modbus clients") : ""}
+                  />
                 </td>
-                <td><input bind:value={e.symbol_name} placeholder={t("optional")} style="min-width:80px" /></td>
-                <td><input bind:value={e.comment} style="min-width:120px" /></td>
+                <td><input bind:value={e.symbol_name} placeholder={t("optional")} style:min-width="80px" /></td>
+                <td><input bind:value={e.comment} style:min-width="120px" /></td>
                 <td>
                   <Button onclick={() => removeEntry(e.id)}>×</Button>
                 </td>
               </tr>
               <tr class="hint-row">
-                <td colspan="12" style="font-size:12px;color:var(--tia-muted);padding:2px 8px 8px">
+                <td colspan="12" style:font-size="12px" style:color="var(--tia-muted)" style:padding="2px 8px 8px">
                   {coverageHint(e)}
-                  {#if e.is_write_protected}
-                    {t("· write-protected ({0})", draft.writeMode === "silent_drop" ? t("silent drop") : t("strict"))}
+                  {#if e.is_write_protected || onlyRead(e)}
+                    {t("· write-protected")}
                   {/if}
                 </td>
               </tr>

@@ -74,15 +74,15 @@
     <table class="tia-table wide">
       <thead>
         <tr>
-          <th style="min-width:150px">{t("Name")}</th>
+          <th style:min-width="150px">{t("Name")}</th>
           {#if table === null}<th>{t("Tag table")}</th>{/if}
-          <th style="min-width:80px">{t("Data type")}</th>
-          <th style="min-width:100px">{t("Address")}</th>
+          <th style:min-width="80px">{t("Data type")}</th>
+          <th style:min-width="100px">{t("Address")}</th>
           <th>{t("Monitor value")}</th>
           <th class="tick">{t("Accessible from HMI/OPC UA/Web API")}</th>
           <th class="tick">{t("Writable from HMI/OPC UA/Web API")}</th>
           <th class="tick">{t("Visible in HMI engineering")}</th>
-          <th style="min-width:200px">{t("Comment")}</th>
+          <th style:min-width="200px">{t("Comment")}</th>
           <th></th>
         </tr>
       </thead>

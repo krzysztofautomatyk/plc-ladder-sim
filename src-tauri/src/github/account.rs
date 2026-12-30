@@ -7,6 +7,8 @@ use keyring_core::Entry;
 use parking_lot::Mutex;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use zeroize::Zeroizing;
 
 const SERVICE: &str = "com.plc-ladder-sim.pro";
 const USER: &str = "github.com";
@@ -17,7 +19,9 @@ const MAX_TOKEN: usize = 512;
 pub struct Keys {
     /// Off in tests, which must not touch the keychain of the person who runs them.
     keychain: bool,
-    token: Mutex<Option<String>>,
+    token: Mutex<Option<Zeroizing<String>>>,
+    /// The token could not be saved, so it is gone after a restart.
+    fleeting: AtomicBool,
 }
 
 /// The keychain of this system: Keychain Services, the Credential Manager or the Secret Service.
@@ -59,12 +63,13 @@ impl Keys {
         Self {
             keychain,
             token: Mutex::new(None),
+            fleeting: AtomicBool::new(false),
         }
     }
 
     /// Whether the token is there after a restart as well.
     pub fn keep(&self, token: &str) -> bool {
-        *self.token.lock() = Some(token.to_string());
+        *self.token.lock() = Some(Zeroizing::new(token.to_string()));
         if !self.keychain {
             return false;
         }
@@ -72,10 +77,22 @@ impl Keys {
         if let Err(e) = &saved {
             tracing::warn!(error = %e, "the GitHub token stays only until the application closes");
         }
+        self.fleeting.store(saved.is_err(), Ordering::SeqCst);
+        if saved.is_err() {
+            // Else the token of another account would come back with the next start.
+            if let Err(e) = Self::erase() {
+                tracing::warn!(error = ?e, "an older GitHub token may still be in the keychain");
+            }
+        }
         saved.is_ok()
     }
 
-    pub fn token(&self) -> Result<String, Problem> {
+    /// Whether the user has to sign in again after a restart.
+    pub fn fleeting(&self) -> bool {
+        self.fleeting.load(Ordering::SeqCst)
+    }
+
+    pub fn token(&self) -> Result<Zeroizing<String>, Problem> {
         if let Some(token) = self.token.lock().clone() {
             return Ok(token);
         }
@@ -87,15 +104,21 @@ impl Keys {
             tracing::warn!(error = %e, "no GitHub token in the keychain");
             Problem::SignedOut
         })?;
+        let token = Zeroizing::new(token);
         *self.token.lock() = Some(token.clone());
         Ok(token)
     }
 
     pub fn forget(&self) -> Result<(), Problem> {
         *self.token.lock() = None;
-        if !self.keychain {
-            return Ok(());
+        self.fleeting.store(false, Ordering::SeqCst);
+        match self.keychain {
+            true => Self::erase(),
+            false => Ok(()),
         }
+    }
+
+    fn erase() -> Result<(), Problem> {
         match entry().map(|e| e.delete_credential()) {
             Ok(Ok(()) | Err(keyring_core::Error::NoEntry)) => Ok(()),
             Ok(Err(e)) => Err(Problem::Other(e.to_string())),

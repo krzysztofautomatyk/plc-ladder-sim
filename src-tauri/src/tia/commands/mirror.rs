@@ -9,6 +9,9 @@ pub async fn tia_mirror<R: Runtime>(
     origin: Origin,
     scope: Scope,
 ) -> CommandResult<Archived> {
+    if let Err(e) = crate::files::allow_tia(&app, &origin.path).await {
+        return CommandResult::err(e);
+    }
     let handle = app.clone();
     let result = run(app, move |tia, stage| tia.mirror(&origin, &scope, stage)).await;
     let state = handle.state::<AppState>();
@@ -20,6 +23,11 @@ pub async fn tia_mirror<R: Runtime>(
                 found.mirror.name, found.id
             );
             record(&state, "TIA_MIRROR", detail);
+            // So that it can be read again when TIA Portal is closed.
+            let path = std::path::Path::new(&found.mirror.path);
+            if let Err(e) = crate::files::remember_tia(&handle, path) {
+                tracing::warn!(error = %e, "the project was not remembered");
+            }
         }
         (_, error) => record(
             &state,
@@ -254,4 +262,27 @@ pub async fn tia_mirror_uses<R: Runtime>(
     inside: Option<usize>,
 ) -> CommandResult<Vec<Use>> {
     run(app, move |tia, _| tia.mirror_uses(&id, &operand, inside)).await
+}
+
+/// The user has decided about the start values that an AI client has changed in the open import.
+#[tauri::command(async)]
+pub fn tia_decide_import(
+    state: State<'_, AppState>,
+    to: String,
+    taken: bool,
+) -> CommandResult<bool> {
+    // The window takes it up itself, and hands the project over then.
+    let known = match taken {
+        true => state.tia.offered_import().is_some_and(|s| s.to == to),
+        false => state.tia.decline_import(&to),
+    };
+    if known {
+        let action = if taken {
+            "TIA_CLIENT_CHANGE_TAKEN"
+        } else {
+            "TIA_CLIENT_CHANGE_REJECTED"
+        };
+        record(&state, action, to);
+    }
+    CommandResult::ok(known)
 }

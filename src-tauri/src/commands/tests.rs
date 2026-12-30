@@ -15,7 +15,7 @@ use super::*;
 use crate::industrial_mcp::Workshop;
 use crate::plc::memconfig::MemoryConfig;
 use crate::plc::modbus::tests::{assert_gate_order, connect, free_port, transact, write_r0};
-use crate::plc::modbus_map::{ModbusMap, WriteProtectMode};
+use crate::plc::modbus_map::ModbusMap;
 use crate::plc::symbols::DataType;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};

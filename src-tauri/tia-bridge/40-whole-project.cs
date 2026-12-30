@@ -10,11 +10,19 @@
         Stage("start");
         using (var tia = new TiaPortal(TiaPortalMode.WithoutUserInterface))
         {
+            Started(tia);
             Stage("open");
             var project = tia.Projects.Open(file);
             try { return work(project); }
             finally { project.Close(); }
         }
+    }
+
+    /// The application ends this TIA Portal when it has to end the worker: nobody else would.
+    static void Started(TiaPortal tia)
+    {
+        Console.WriteLine("#pid " + tia.GetCurrentProcess().Id);
+        Console.Out.Flush();
     }
 
     /// One file to hand out. They are listed first, so that the user sees how many there are.

@@ -67,16 +67,19 @@ describe("the MCP view", () => {
     expect(button("Uruchom serwer")).not.toContain("disabled");
   });
 
-  it("shows the token of a new client and its files, until the panel is closed", async () => {
+  it("offers the token of a new client and its files, until the panel is closed", async () => {
     const { mcp, draw } = await view();
     mcp.status = status();
     api.addMcpClient.mockResolvedValue({ ok: true, data: { token: "plc_secret", status: status({ clients: [client] }) } });
     expect(await mcp.add("claude", "viewer", ["*"], 90)).toBe(true);
-    expect(draw()).toContain("Bearer plc_secret");
+    // Only the button for copying has it, so nobody reads it from the screen.
+    expect(draw()).toContain("Bearer ${PLC_SIM_TOKEN}");
+    expect(draw()).toContain("Kopiuj token");
+    expect(draw()).not.toContain("plc_secret");
     expect(draw()).toContain("Pobierz instrukcję");
     expect(draw()).toContain(".mcp.json");
     mcp.created = null;
-    expect(draw()).not.toContain("plc_secret");
+    expect(draw()).not.toContain("Kopiuj token");
   });
 
   it("forgets the token when its client is removed", async () => {

@@ -46,7 +46,7 @@ const STATE_CHANGING: [&str; 40] = [
 ];
 
 /// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 136] = [
+const OTHER: [&str; 137] = [
     "github_status",
     "github_sign_in",
     "github_sign_in_tool",
@@ -84,6 +84,7 @@ const OTHER: [&str; 136] = [
     "s7_ask",
     "s7_scene_offered",
     "s7_scene_close",
+    "tia_decide_import",
     "s7_scene_check",
     "s7_scene_imported",
     "s7_origins",

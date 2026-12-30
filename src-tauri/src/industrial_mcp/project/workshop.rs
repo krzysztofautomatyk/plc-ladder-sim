@@ -243,7 +243,12 @@ impl Workshop {
             map: checked.map,
             base_hash: self.memory.program_hash(),
         });
-        proposals.list.truncate(KEPT_PROPOSALS);
+        // For each client, so that nobody pushes out what another one has proposed.
+        let mut kept = 0;
+        proposals.list.retain(|p| {
+            kept += usize::from(p.client == client);
+            p.client != client || kept <= KEPT_PROPOSALS
+        });
         id
     }
 

@@ -11,11 +11,19 @@ pub(super) async fn serve(server: Arc<Server>, port: u16) {
         }
     };
     warn!("dev MCP server listening on 127.0.0.1:{port}; the token holder can drive the UI");
+    let places = Arc::new(Semaphore::new(MOST_CONNECTIONS));
     loop {
         match listener.accept().await {
             Ok((stream, _)) => {
+                // Dropped, and so closed, when there are too many.
+                let Ok(place) = Arc::clone(&places).try_acquire_owned() else {
+                    continue;
+                };
                 let server = Arc::clone(&server);
-                tokio::spawn(async move { handle_connection(&server, stream).await });
+                tokio::spawn(async move {
+                    handle_connection(&server, stream).await;
+                    drop(place);
+                });
             }
             Err(e) => {
                 error!("dev MCP server accept failed: {e}");

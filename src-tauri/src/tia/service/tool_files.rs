@@ -85,10 +85,13 @@ pub(super) fn keep_alarms(before: &Mirror, found: &mut Mirror) {
 /// The GSD files that the devices need, from the project or from the installed ones.
 pub(super) fn gsd_files(mirror: &Mirror) -> Vec<Gsd> {
     let names = pictures::used(&mirror.devices);
-    let project = Path::new(&mirror.path).parent();
+    // The path can come from a project file of somebody else. Looking at a share would sign the
+    // user in there.
+    let project = Path::new(&mirror.path);
+    let project = project.parent().filter(|p| crate::files::on_a_drive(p));
     let mut folders = Vec::new();
     for tia in bridge::installations() {
-        let data = std::env::var_os("ProgramData").map(PathBuf::from);
+        let data = bridge::data_of_all();
         let own = data.map(|d| {
             d.join(r"Siemens\Automation")
                 .join(format!("Portal V{}", tia.version))

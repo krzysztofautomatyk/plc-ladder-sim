@@ -435,6 +435,14 @@ fn check_map(spec: &MapSpec, out: &mut Checked) {
             MemArea::InputReg | MemArea::Constant => ModbusTable::InputReg,
         });
         let count = entry.count.unwrap_or(1);
+        // A range that begins below the bank is protected address by address.
+        if entry.writable && clients_only_read(plc.area, plc.index) {
+            out.error(
+                at,
+                "Modbus clients can only read I, IW and the registers of timers and counters",
+            );
+            continue;
+        }
         if !(1..=MAX_MAP_COUNT).contains(&count) {
             out.error(at, format!("count must be 1 to {MAX_MAP_COUNT}"));
             continue;

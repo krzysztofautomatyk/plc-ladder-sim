@@ -13,7 +13,7 @@ Lab-oriented Modbus TCP **slave** for SCADA / HMI integration, with an enterpris
 | Bind | `127.0.0.1:5020` by default |
 | Server | **stopped by default**; start it with **Enable Modbus** in the Modbus view |
 | Writes | **disabled by default**; enable explicitly in the Modbus view |
-| Write-protect mode | **Strict** (exception `0x02`) when a rule is write-protected |
+| Protected addresses | a write gets exception `0x02` |
 
 ## Start, stop and port change
 
@@ -90,18 +90,19 @@ Defense in depth:
 
 1. **Global** “Allow SCADA writes” must be on (`allow_modbus_write`), or **all**
    writes return exception `ServerDeviceFailure` (`0x04`).
-2. **Per-rule** `is_write_protected`:
-   - **Strict** (default): write → `IllegalDataAddress` (`0x02`), PLC unchanged.
-   - **Silent drop**: write is ACKed, PLC unchanged (use with care — SCADA may
-     show success while the process image did not change).
+2. **Per-rule** `is_write_protected`: a write gets `IllegalDataAddress` (`0x02`)
+   and the PLC stays unchanged. A client is never told that a write was done when
+   it was not. (Up to 1.16.0 there was a mode "Silent drop" that did that. Projects
+   saved with it open and behave as described here.)
+3. **Always protected**, whatever the rule says, and with identity fallback too:
+   inputs `I` and `IW`, and the registers of timers and counters (R2048–R3583).
 
 Multiple writes (FC15 and FC16) are **all-or-nothing**. Every address in the
 request is resolved and checked before the first value is written, so a request
 that ends in an exception leaves PLC memory unchanged:
 
-- In **Strict** mode one write-protected target rejects the whole request.
-- **Silent drop** skips only the write-protected targets and writes the others. An
-  unmapped or out-of-range address still rejects the whole request (`0x02`).
+- One write-protected target rejects the whole request, and so does an unmapped or
+  out-of-range address (`0x02`).
 
 A request is also **one step between two scans**, for reads and writes alike. A
 value over several registers is therefore never half old and half new, neither for
@@ -117,6 +118,7 @@ coils or 123 registers, gets `0x03`.
 The server takes 32 clients at the same time and closes the connection of one more
 at once (it is named in the **Logs** view). A client that sends nothing for
 15 minutes is disconnected, so that a lost network does not hold a place for good.
+So is one that needs more than 10 seconds for a single request.
 
 ### Forcing Q after STOP or FAULT
 
@@ -128,8 +130,7 @@ can then force an output only when **both** conditions hold:
    not change.
 2. The active map lets the client write that output: the address resolves to Q and
    its rule is not write-protected. A write-protected rule, or an unmapped address
-   with identity fallback off, returns `0x02`. In **Silent drop** mode a
-   write-protected target is acknowledged instead, although Q does not change.
+   with identity fallback off, returns `0x02`.
 
 The write does not depend on the engine state: it is accepted in STOP, FAULT and
 RUN (in RUN the program overwrites the outputs it writes). A client that writes
@@ -198,15 +199,12 @@ have passed since its last entry with nothing to count.
 | Reason | The request was refused because | The client gets |
 |--------|---------------------------------|-----------------|
 | `write_disabled` | **Allow SCADA writes** is off | exception `0x04` |
-| `protected` | the rule is write-protected, **Strict** mode | exception `0x02` |
+| `protected` | the address is write-protected | exception `0x02` |
 | `unmapped` | the address has no rule, or is outside the PLC memory | exception `0x02` |
 | `quantity` | it has no values, or more than one request may have | exception `0x03` |
 | `unsupported` | FC21, FC22 or FC23 | exception `0x01` |
-| `silent_drop` | the rule is write-protected, **Silent drop** mode | no exception |
 
-The counts are numbers of requests, except for `silent_drop`, where they are the
-numbers of values left out (`values=3`). A request that is accepted in part counts
-both as a write and as `silent_drop`.
+The counts are numbers of requests.
 
 **What is not recorded:**
 
@@ -249,7 +247,7 @@ plus **32** input registers (same image from scan events and `get_memory_snapsho
 
 ## SCADA notes
 
-- Masters can write **coils** and **holding registers** only after **Allow SCADA writes** is enabled **and** the resolved rule is not write-protected (or silent-drop applies).
+- Masters can write **coils** and **holding registers** only after **Allow SCADA writes** is enabled **and** the resolved rule is not write-protected.
 - Discrete inputs and input registers are **read-only** from the master function-code set; force **I** bits from the UI process image for simulation.
 - Example tools: Fuxa, Ignition, SCADA-BR on the same machine — device host `127.0.0.1`, port `5020`.
 

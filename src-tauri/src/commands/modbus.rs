@@ -50,6 +50,7 @@ pub fn stop_modbus(state: State<'_, AppState>) -> CommandResult<ModbusStatus> {
 
 #[tauri::command(async)]
 pub fn set_modbus_port(state: State<'_, AppState>, port: u16) -> CommandResult<ModbusStatus> {
+    let before = state.modbus.status();
     // Inside, not after, as in `start_modbus`.
     let changed = state.modbus.set_port_and_record(port, || {
         state.audit.record(
@@ -62,6 +63,14 @@ pub fn set_modbus_port(state: State<'_, AppState>, port: u16) -> CommandResult<M
     match changed {
         Ok(()) => CommandResult::ok(state.modbus.status()),
         Err(e) => {
+            if before.running && !state.modbus.status().running {
+                state.audit.record(
+                    "operator",
+                    "MODBUS_STOP",
+                    format!("port={}", before.port),
+                    state.memory.program_hash(),
+                );
+            }
             state.audit.record(
                 "operator",
                 "MODBUS_SET_PORT_FAILED",
@@ -78,7 +87,7 @@ pub fn set_modbus_write_enabled(
     state: State<'_, AppState>,
     allow: bool,
 ) -> CommandResult<ModbusStatus> {
-    state.modbus.set_write_enabled(allow, || {
+    let switched = state.modbus.set_write_enabled(allow, || {
         state.audit.record(
             "operator",
             "MODBUS_SET_WRITE_ENABLED",
@@ -86,7 +95,10 @@ pub fn set_modbus_write_enabled(
             state.memory.program_hash(),
         );
     });
-    CommandResult::ok(state.modbus.status())
+    match switched {
+        Ok(()) => CommandResult::ok(state.modbus.status()),
+        Err(e) => CommandResult::err(e),
+    }
 }
 
 #[tauri::command]
@@ -100,14 +112,14 @@ pub fn set_modbus_map(
     map: ModbusMapSnapshot,
 ) -> CommandResult<ModbusMapSnapshot> {
     let n = map.entries.len();
-    let mode = map.write_protect_mode;
+    let identity = map.identity_fallback;
     if let Err(e) = state.modbus.map().set_all(map) {
         return CommandResult::err(e);
     }
     state.audit.record(
         "operator",
         "MODBUS_SET_MAP",
-        format!("entries={n} write_protect_mode={mode:?}"),
+        format!("entries={n} identity_fallback={identity}"),
         state.memory.program_hash(),
     );
     CommandResult::ok(state.modbus.map().snapshot())
