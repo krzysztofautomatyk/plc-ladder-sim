@@ -7,7 +7,9 @@ pub async fn check_update<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> CommandResult<Option<UpdateInfo>> {
     let updates = app.state::<Updates>();
-    answer(updates.check(&app).await)
+    let exiting = app.clone();
+    let before_exit = move || crate::on_exit(&exiting);
+    answer(updates.check(&app, before_exit).await)
 }
 
 #[tauri::command]

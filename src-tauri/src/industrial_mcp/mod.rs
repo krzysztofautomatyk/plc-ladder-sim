@@ -14,8 +14,6 @@
 //!
 //! See docs/INDUSTRIAL_MCP.md.
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 mod call_log;
 mod config;
 mod contract;
@@ -25,6 +23,7 @@ mod http;
 mod operate;
 mod project;
 mod service;
+mod text;
 mod tools;
 
 #[cfg(test)]

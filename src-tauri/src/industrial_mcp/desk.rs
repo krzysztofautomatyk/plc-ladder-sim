@@ -4,8 +4,8 @@
 mod cpu;
 
 use super::call_log::CallLog;
-use super::contract::clean_text;
 use super::project::{Workshop, MAX_TEXT};
+use super::text::clean_text;
 use super::tools::{
     Begin, FindArgs, ItemArgs, ListArgs, NamesArgs, SceneArgs, ScenePart, StateArgs, TestArgs,
     What, MAX_HITS, MAX_LINES, MAX_NAME, MAX_PAGE, MAX_READ, MAX_VALUE, PAGE_CHARS,
@@ -351,11 +351,10 @@ impl Workshop {
             json!({"running": s.running, "port": s.port, "writesAllowed": s.write_enabled,
                 "lastError": without_home(&s.last_error)})
         });
-        let entries = log.audit().entries();
+        let entries = log.audit().recent(MAX_LINES);
         let audit: Vec<Value> = entries
             .iter()
             .rev()
-            .take(MAX_LINES)
             .map(|e| {
                 json!({"at": e.timestamp.to_rfc3339(), "actor": clean_text(&e.actor, 64),
                     "action": clean_text(&e.action, 64), "detail": without_home(&e.detail)})

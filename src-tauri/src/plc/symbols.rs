@@ -106,13 +106,12 @@ impl SymbolTable {
 
     pub fn upsert(&self, symbol: PlcSymbol) {
         let mut list = self.symbols.write();
-        if let Some(i) = list
-            .iter()
-            .position(|s| s.id == symbol.id || s.name == symbol.name)
+        match list
+            .iter_mut()
+            .find(|s| s.id == symbol.id || s.name == symbol.name)
         {
-            list[i] = symbol;
-        } else {
-            list.push(symbol);
+            Some(old) => *old = symbol,
+            None => list.push(symbol),
         }
     }
 

@@ -28,9 +28,9 @@ pub fn tia_set_project(state: State<'_, AppState>, project: Option<Project>) -> 
 }
 
 /// What would stop a transfer, without TIA Portal.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tia_check(state: State<'_, AppState>, project: Project) -> CommandResult<Vec<Finding>> {
-    CommandResult::ok(state.tia.check(&project))
+    waiting(|| CommandResult::ok(state.tia.check(&project)))
 }
 
 #[tauri::command]

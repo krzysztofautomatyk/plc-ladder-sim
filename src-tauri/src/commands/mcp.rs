@@ -20,17 +20,17 @@ pub fn get_mcp_status(state: State<'_, AppState>) -> CommandResult<McpStatus> {
 
 #[tauri::command(async)]
 pub fn start_mcp(state: State<'_, AppState>) -> CommandResult<McpStatus> {
-    answer(state.mcp.start("operator"))
+    waiting(|| answer(state.mcp.start("operator")))
 }
 
 #[tauri::command(async)]
 pub fn stop_mcp(state: State<'_, AppState>) -> CommandResult<McpStatus> {
-    CommandResult::ok(state.mcp.stop())
+    waiting(|| CommandResult::ok(state.mcp.stop()))
 }
 
 #[tauri::command(async)]
 pub fn set_mcp_port(state: State<'_, AppState>, port: u16) -> CommandResult<McpStatus> {
-    answer(state.mcp.set_port(port))
+    waiting(|| answer(state.mcp.set_port(port)))
 }
 
 /// The answer holds the token of the new client, which is not kept anywhere.
@@ -42,17 +42,17 @@ pub fn add_mcp_client(
     tags: Vec<String>,
     days: i64,
 ) -> CommandResult<McpNewClient> {
-    answer(state.mcp.add_client(id, role, tags, days))
+    waiting(|| answer(state.mcp.add_client(id, role, tags, days)))
 }
 
 #[tauri::command(async)]
 pub fn remove_mcp_client(state: State<'_, AppState>, id: String) -> CommandResult<McpStatus> {
-    answer(state.mcp.remove_client(&id))
+    waiting(|| answer(state.mcp.remove_client(&id)))
 }
 
 #[tauri::command(async)]
 pub fn test_mcp(state: State<'_, AppState>, token: Option<String>) -> CommandResult<Vec<McpCheck>> {
-    CommandResult::ok(state.mcp.test(token.as_deref()))
+    waiting(|| CommandResult::ok(state.mcp.test(token.as_deref())))
 }
 
 #[tauri::command]

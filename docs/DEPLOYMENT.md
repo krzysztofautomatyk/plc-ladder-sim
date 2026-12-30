@@ -62,6 +62,7 @@ write to it. This keeps ordinary users within the rules; it does not stop somebo
 | Projects of the window, audit trail, settings | `%APPDATA%\com.plc-ladder-sim.pro` | `~/Library/Application Support/com.plc-ladder-sim.pro` |
 | Log and crashes, at most about 30 MB | `%LOCALAPPDATA%\com.plc-ladder-sim.pro\logs` | `~/Library/Logs/com.plc-ladder-sim.pro` |
 | GitHub token | Credential Manager | Keychain |
+| Key for the seal of the audit trail | Credential Manager (`audit-log`) | none |
 
 Uninstalling leaves these folders. Back up the first one. `.plcproj` files are wherever the user saved them.
 

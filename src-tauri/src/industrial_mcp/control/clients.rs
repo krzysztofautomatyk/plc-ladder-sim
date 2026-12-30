@@ -37,7 +37,9 @@ impl McpController {
             uuid::Uuid::new_v4().simple(),
             uuid::Uuid::new_v4().simple()
         );
-        let expires_at_utc = Utc::now() + Days::days(days);
+        let expires_at_utc = Stamp::now()
+            .after_days(days)
+            .ok_or("the validity is too long")?;
         let scope = match tags.iter().any(|t| t == "*")
             || matches!(role, Role::Engineer | Role::Operator)
         {
@@ -46,7 +48,7 @@ impl McpController {
         };
         let detail = format!(
             "id={id} role={role:?} tags={scope} expires={}",
-            expires_at_utc.format("%Y-%m-%d")
+            expires_at_utc.utc("%Y-%m-%d")
         );
         self.change(|raw| {
             raw.principals.push(RawPrincipal {

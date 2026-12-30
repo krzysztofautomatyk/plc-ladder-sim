@@ -4,9 +4,8 @@
 //! Parallel OR branches: or_branches merge then series `elements` continue.
 //! =============================================================================
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 mod address;
+mod binary;
 mod bytecode;
 mod demo;
 mod lower;

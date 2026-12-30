@@ -107,7 +107,7 @@ impl Machine {
             cpu: self.cpu.program.cpu.clone(),
             scans: self.cpu.scans,
             now_ms: self.cpu.now,
-            clock: local.format("%Y-%m-%d %H:%M:%S").to_string(),
+            clock: local.strftime("%Y-%m-%d %H:%M:%S").to_string(),
             cycle_ms: self.cpu.cycle,
             speed: self.speed,
             pace: if self.state == State::Run {

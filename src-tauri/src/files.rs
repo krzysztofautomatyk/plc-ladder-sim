@@ -4,8 +4,6 @@
 //! The web view never decides where something is read or written: a path comes from a
 //! window of the system, or it is on the list that such a window has filled.
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 mod trust;
 
 pub(crate) use trust::on_a_drive;
@@ -13,11 +11,11 @@ pub use trust::{allow_folder, allow_tia, remember_tia};
 use trust::{same, with_its_ending};
 
 use crate::desktop::safe_name;
+use crate::stamp::Stamp;
 use crate::storage;
 use crate::tia::service::TiaService;
 use crate::xlsx::Sheet;
 use base64::prelude::{Engine as _, BASE64_STANDARD};
-use chrono::Utc;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -114,7 +112,7 @@ impl Files {
                 path: path.to_path_buf(),
                 name: name.into(),
                 kind,
-                at: Utc::now().to_rfc3339(),
+                at: Stamp::now().to_rfc3339(),
                 id: id.into(),
                 found: true,
             },

@@ -14,8 +14,8 @@ pub use scenario::*;
 pub use spec::*;
 pub use workshop::*;
 
-use super::contract::clean_text;
 use super::desk::Desk;
+use super::text::clean_text;
 use crate::plc::compiler::{
     compile, Address, CompiledProgram, LadderElement, LadderProgram, MemArea, Rung,
 };
@@ -32,8 +32,8 @@ use crate::plc::notation::{
 use crate::plc::siemens::format_siemens;
 use crate::plc::symbols::{address_text, DataType, PlcSymbol, SymbolTable};
 use crate::s7::sim::Simulator;
+use crate::stamp::Stamp;
 use crate::tia::service::TiaService;
-use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

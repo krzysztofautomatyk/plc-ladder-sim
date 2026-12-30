@@ -4,8 +4,6 @@
 //! checked arithmetic at the engine layer, snapshot for SCADA/UI.
 //! =============================================================================
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 mod access;
 mod forces;
 mod layout;

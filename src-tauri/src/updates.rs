@@ -31,6 +31,8 @@ struct Progress {
 
 #[derive(Default)]
 pub struct Updates {
+    /// One step at a time: a second download would only take the same bytes again.
+    turn: tokio::sync::Mutex<()>,
     found: Mutex<Option<Update>>,
     /// The version and the verified bytes of the downloaded package.
     package: Mutex<Option<(String, Vec<u8>)>>,
@@ -45,29 +47,34 @@ fn info(update: &Update) -> UpdateInfo {
 }
 
 impl Updates {
+    /// `before_exit` runs before the installer of Windows ends this process.
     pub async fn check<R: Runtime>(
         &self,
         app: &AppHandle<R>,
+        before_exit: impl Fn() + Send + Sync + 'static,
     ) -> Result<Option<UpdateInfo>, String> {
         crate::policy::allow(|p| p.updates)?;
-        // On Windows the installer ends this process from inside the plugin.
-        let exiting = app.clone();
+        let _turn = self.turn.lock().await;
         let found = app
             .updater_builder()
             .timeout(TIMEOUT)
-            .on_before_exit(move || crate::on_exit(&exiting))
+            .on_before_exit(before_exit)
             .build()
             .map_err(|e| e.to_string())?
             .check()
             .await
             .map_err(|e| e.to_string())?;
         let answer = found.as_ref().map(info);
+        // A package of another version is of no use any more, and it is large.
+        let version = found.as_ref().map(|u| &u.version);
+        self.package.lock().take_if(|(v, _)| Some(&*v) != version);
         *self.found.lock() = found;
         Ok(answer)
     }
 
     pub async fn download<R: Runtime>(&self, app: &AppHandle<R>) -> Result<UpdateInfo, String> {
         crate::policy::allow(|p| p.updates)?;
+        let _turn = self.turn.lock().await;
         let update = self.found()?;
         let answer = info(&update);
         if matches!(&*self.package.lock(), Some((version, _)) if *version == update.version) {
@@ -108,6 +115,8 @@ impl Updates {
     /// return; elsewhere the caller restarts the application.
     pub fn install(&self) -> Result<(), String> {
         crate::policy::allow(|p| p.updates)?;
+        let turn = self.turn.try_lock();
+        let _turn = turn.map_err(|_| "an update is being looked for or downloaded")?;
         let update = self.found()?;
         match &*self.package.lock() {
             Some((version, bytes)) if *version == update.version => {

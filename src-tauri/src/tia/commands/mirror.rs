@@ -271,18 +271,20 @@ pub fn tia_decide_import(
     to: String,
     taken: bool,
 ) -> CommandResult<bool> {
-    // The window takes it up itself, and hands the project over then.
-    let known = match taken {
-        true => state.tia.offered_import().is_some_and(|s| s.to == to),
-        false => state.tia.decline_import(&to),
-    };
-    if known {
-        let action = if taken {
-            "TIA_CLIENT_CHANGE_TAKEN"
-        } else {
-            "TIA_CLIENT_CHANGE_REJECTED"
+    waiting(|| {
+        // The window takes it up itself, and hands the project over then.
+        let known = match taken {
+            true => state.tia.offered_import().is_some_and(|s| s.to == to),
+            false => state.tia.decline_import(&to),
         };
-        record(&state, action, to);
-    }
-    CommandResult::ok(known)
+        if known {
+            let action = if taken {
+                "TIA_CLIENT_CHANGE_TAKEN"
+            } else {
+                "TIA_CLIENT_CHANGE_REJECTED"
+            };
+            record(&state, action, to);
+        }
+        CommandResult::ok(known)
+    })
 }

@@ -1,8 +1,7 @@
 //! Every command is sorted: it changes state and is recorded, or it does not.
 
-/// Commands that change the state of the simulator: each one leaves an entry and
-/// has a test of the change.
-const STATE_CHANGING: [&str; 40] = [
+/// Commands that change the simulator, a project or an account: each one leaves an entry.
+const STATE_CHANGING: [&str; 78] = [
     "tia_add_access",
     "leave_windows",
     "update_program",
@@ -43,77 +42,85 @@ const STATE_CHANGING: [&str; 40] = [
     "tia_create",
     "tia_import",
     "tia_decide",
-];
-
-/// The other commands: they read, export, or act on the window only.
-const OTHER: [&str; 137] = [
-    "github_status",
+    "github_accept",
+    "github_arrived",
+    "github_commit",
+    "github_connect",
+    "github_create",
+    "github_device_done",
+    "github_push",
     "github_sign_in",
     "github_sign_in_tool",
-    "github_device",
-    "github_device_done",
-    "github_device_stop",
     "github_sign_out",
+    "github_unlink",
+    "s7_apply_set",
+    "s7_control",
+    "s7_example",
+    "s7_force",
+    "s7_load",
+    "s7_plant",
+    "s7_plant_launch",
+    "s7_plant_trip",
+    "s7_release_all",
+    "s7_scene_close",
+    "s7_scene_imported",
+    "s7_set_approved",
+    "s7_set_back",
+    "s7_settings",
+    "s7_signal_confirmed",
+    "s7_unload",
+    "s7_write",
+    "tia_compare_online",
+    "tia_decide_import",
+    "tia_edit",
+    "tia_mirror",
+    "tia_revert",
+    "tia_take",
+    "save_project_file",
+    "save_workspace_file",
+    "write_project_file",
+    "open_project_file",
+];
+
+/// The other commands: they read, export, or act on the window only. Three of them change
+/// something and leave no entry on purpose: `tia_set_project` hands over what the window shows,
+/// with every edit, `s7_plant_carry` is a part moved by hand, many times a second, and
+/// `github_merge` only prepares what `github_accept` takes over.
+const OTHER: [&str; 99] = [
+    "github_status",
+    "github_device",
+    "github_device_stop",
     "github_repositories",
-    "github_create",
-    "github_connect",
-    "github_commit",
-    "github_push",
     "github_fetch",
     "github_merge",
-    "github_accept",
     "github_history",
     "github_changes",
     "github_branches",
     "github_compare",
     "github_version",
     "github_arrive",
-    "github_arrived",
-    "github_unlink",
     "github_page",
-    "s7_apply_set",
-    "s7_set_back",
-    "s7_set_approved",
     "export_for_ai",
-    "s7_plant_launch",
-    "tia_edit",
-    "tia_revert",
     "tia_plan_blocks",
-    "s7_plant",
     "s7_plant_picture",
     "s7_ask",
     "s7_scene_offered",
-    "s7_scene_close",
-    "tia_decide_import",
     "s7_scene_check",
-    "s7_scene_imported",
     "s7_origins",
     "s7_signals",
     "s7_signal_map",
     "s7_effects",
-    "s7_signal_confirmed",
     "s7_plant_carry",
-    "s7_plant_trip",
     "grade_exercise",
-    "s7_example",
-    "s7_load",
-    "s7_unload",
     "s7_status",
     "s7_notes",
-    "s7_control",
-    "s7_settings",
     "s7_read",
-    "s7_write",
-    "s7_force",
-    "s7_release_all",
     "s7_probes",
     "s7_live",
     "tia_tools",
     "tia_mirror_table",
     "tia_mirror_base",
-    "tia_take",
     "tia_interfaces",
-    "tia_compare_online",
     "tia_mirror_cancel",
     "tia_mirror_search",
     "tia_mirror_problems",
@@ -130,10 +137,7 @@ const OTHER: [&str; 137] = [
     "recent_files",
     "forget_recent_file",
     "pick_tia_project",
-    "open_project_file",
-    "write_project_file",
     "tia_side_by_side",
-    "tia_mirror",
     "tia_mirror_index",
     "tia_mirror_item",
     "tia_compare",
@@ -168,9 +172,7 @@ const OTHER: [&str; 137] = [
     "open_project_link",
     "save_text_file",
     "show_saved_file",
-    "save_project_file",
     "load_project_file",
-    "save_workspace_file",
     "load_workspace_file",
     "get_logs",
     "get_memory_config",
@@ -234,4 +236,55 @@ fn every_registered_command_is_sorted() {
         gone.is_empty(),
         "in a list but not registered in lib.rs: {gone:?}"
     );
+}
+
+/// The text of every source file, without the tests.
+fn sources(folder: &std::path::Path, all: &mut String) {
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if name.contains("test") {
+            continue;
+        }
+        if path.is_dir() {
+            sources(&path, all);
+        } else if name.ends_with(".rs") {
+            all.push_str(&std::fs::read_to_string(&path).unwrap());
+        }
+    }
+}
+
+/// A list in a test is only a promise, so the code itself is looked at.
+#[test]
+fn every_command_that_changes_something_records_it() {
+    let mut all = String::new();
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+    sources(std::path::Path::new(folder), &mut all);
+    // What records for them: the controller of MCP, and helpers that several commands share.
+    let ways = [
+        "record(",
+        "log_transfer(",
+        "signed_in(",
+        "install_with(",
+        "leave_with(",
+        "update_program(",
+        "state.mcp.",
+    ];
+    for name in STATE_CHANGING {
+        let found = ["pub fn ", "pub async fn "].iter().find_map(|kind| {
+            let wanted = format!("{kind}{name}");
+            let mut places = all.match_indices(&wanted).map(|(at, _)| at);
+            places.find(|at| {
+                let before = all[..*at].trim_end();
+                let after = &all[at + kind.len() + name.len()..];
+                before.ends_with(']') && after.starts_with(['(', '<'])
+            })
+        });
+        let body = &all[found.unwrap_or_else(|| panic!("{name} is not found"))..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        assert!(
+            ways.iter().any(|way| body.contains(way)),
+            "{name} changes something and records nothing"
+        );
+    }
 }

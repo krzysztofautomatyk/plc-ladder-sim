@@ -16,8 +16,6 @@
 //! Only the engineering project is touched: nothing goes online and nothing is
 //! downloaded to a PLC. See docs/TIA_PORTAL.md.
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 pub mod access;
 pub mod bridge;
 pub mod commands;

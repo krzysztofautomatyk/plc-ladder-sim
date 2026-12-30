@@ -2,8 +2,6 @@
 //! pages of the project in the browser, and exports saved where the user finds
 //! them. The webview has no rights of its own to any of this.
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::io::Write;

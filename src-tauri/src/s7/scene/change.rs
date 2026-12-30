@@ -152,13 +152,13 @@ pub fn patch(
         }
     }
     if let Some(name) = &settings.plant_name {
-        plant["name"] = json!(name);
+        put(&mut plant, "name", json!(name))?;
     }
     if let Some(spacing) = settings.spacing {
-        plant["spacing"] = json!(spacing);
+        put(&mut plant, "spacing", json!(spacing))?;
     }
     if let Some(name) = &settings.hmi_name {
-        hmi["name"] = json!(name);
+        put(&mut hmi, "name", json!(name))?;
     }
     let bad = |part: &str, e: String| format!("BAD_SCENE: {part}: {e}");
     // Older versions do not know this list, so it is there only when it is needed.
@@ -184,6 +184,14 @@ pub fn patch(
     Ok((new, plan, drawn))
 }
 
+/// To write into a value that is no object would end the application.
+fn put(into: &mut Value, key: &str, value: Value) -> Result<(), String> {
+    let fields = into.as_object_mut();
+    let fields = fields.ok_or("BAD_SCENE: the scene is no object")?;
+    fields.insert(key.into(), value);
+    Ok(())
+}
+
 /// What only the user decides stays theirs in the drawing of a client: groups that they have
 /// approved, sets of values likewise, and what they have confirmed to be about safety. New
 /// groups and sets are proposals.
@@ -199,13 +207,18 @@ pub fn of_client(old: &Texts, new: Texts) -> Result<Texts, String> {
             for m in all(&i, "signals") {
                 confirmed.insert((word(&m, "to"), word(&m, "confirmed")));
             }
-            if i["kind"] == "signals" && i["proposed"] != true {
+            if word(&i, "kind") == "signals" && i.get("proposed") != Some(&json!(true)) {
                 approved.insert((word(&s, "id"), word(&i, "id")), i);
             }
         }
     }
     let mut changed = false;
-    for s in after["screens"].as_array_mut().into_iter().flatten() {
+    for s in after
+        .get_mut("screens")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
         let screen = word(s, "id");
         for i in s["items"].as_array_mut().into_iter().flatten() {
             if i["kind"] != "signals" {

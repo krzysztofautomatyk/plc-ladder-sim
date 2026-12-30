@@ -3,10 +3,10 @@
 //! Every change has an entry of its own in the audit trail, with the client that made it.
 
 use super::config::Principal;
-use super::contract::clean_text;
 use super::desk::{problem, s7_state, short, told, MANY_BLOCKS};
 use super::project::{to_word, Workshop};
 use super::service::TagServer;
+use super::text::clean_text;
 use super::tools::{
     ForceArgs, LadControlArgs, LadMove, Move, PlantArgs, PlantMove, S7ControlArgs, SaveSceneArgs,
     StartArgs, WriteArgs, MAX_LINES, MAX_NAME, MAX_STEPS, MAX_WRITE,

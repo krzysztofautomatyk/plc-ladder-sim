@@ -9,9 +9,9 @@ fn each_new_failure_is_reported_once() {
     let aside = path.with_extension("aside");
     let (trail, ..) = open_log(&path);
     note(&trail, "FIRST");
-    let again = || trail.inner.write().flush();
+    let again = || trail.flush();
 
-    trail.inner.write().fail_after = Some(0);
+    trail.file.lock().fail_after = Some(0);
     note(&trail, "SECOND");
     assert!(is_io_failure(&trail), "{:?}", trail.status());
     assert!(!again(), "the same error again");
@@ -24,7 +24,7 @@ fn each_new_failure_is_reported_once() {
     assert_eq!(trail.status().outage, 1);
 
     std::fs::rename(&aside, &path).unwrap();
-    trail.inner.write().fail_after = None;
+    trail.file.lock().fail_after = None;
     assert!(again(), "writing is back");
     assert_eq!(problem(&trail), None);
     assert_eq!(trail.status().outage, 1);
@@ -196,7 +196,7 @@ fn folder_and_write_failure_are_one_outage() {
 
     // The folder can be made now, the disk is full.
     std::fs::remove_file(&data).unwrap();
-    trail.inner.write().fail_after = Some(0);
+    trail.file.lock().fail_after = Some(0);
     note(&trail, "SECOND");
 
     assert!(is_io_failure(&trail), "{:?}", trail.status());

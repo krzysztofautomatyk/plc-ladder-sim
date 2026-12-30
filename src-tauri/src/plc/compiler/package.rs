@@ -7,7 +7,7 @@ pub(super) fn hash_program(
     version: &str,
     name: &str,
 ) -> Result<String, CompileError> {
-    let payload = bincode::serialize(&(name, version, instructions))
+    let payload = binary::write(&(name, version, instructions))
         .map_err(|e| CompileError::Serialize(e.to_string()))?;
     Ok(hash_bytes(&payload))
 }
@@ -39,7 +39,7 @@ pub fn export_bytecode(program: &CompiledProgram) -> Result<Vec<u8>, CompileErro
         debug_map: program.debug_map.clone(),
         source_json,
     };
-    bincode::serialize(&pkg).map_err(|e| CompileError::Serialize(e.to_string()))
+    binary::write(&pkg).map_err(|e| CompileError::Serialize(e.to_string()))
 }
 
 /// Whether the instructions are those that the hash of the package was made of.
@@ -51,7 +51,7 @@ pub fn is_intact(program: &CompiledProgram) -> bool {
 
 pub fn import_bytecode(data: &[u8]) -> Result<CompiledProgram, CompileError> {
     let pkg: BytecodePackage =
-        bincode::deserialize(data).map_err(|e| CompileError::Serialize(e.to_string()))?;
+        binary::read(data).map_err(|e| CompileError::Serialize(e.to_string()))?;
     let source: LadderProgram = serde_json::from_str(&pkg.source_json)
         .map_err(|e| CompileError::Serialize(e.to_string()))?;
     Ok(CompiledProgram {

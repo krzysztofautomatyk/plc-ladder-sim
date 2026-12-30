@@ -9,16 +9,7 @@ pub(super) fn first_break(entries: &[AuditEntry]) -> Option<usize> {
     let mut expected_prev = GENESIS_HASH;
     entries.iter().zip(1u64..).position(|(e, sequence)| {
         let fits = e.prev_hash == expected_prev
-            && e.entry_hash
-                == compute_hash(
-                    &e.prev_hash,
-                    &e.timestamp,
-                    &e.actor,
-                    &e.action,
-                    &e.detail,
-                    &e.program_hash,
-                    e.sequence,
-                )
+            && e.computed_hash().as_ref() == Some(&e.entry_hash)
             && e.sequence == sequence;
         expected_prev = &e.entry_hash;
         !fits
@@ -110,30 +101,4 @@ pub(super) fn cut_back(
         file.set_len(own_len).map_err(WriteFail::Io)?;
     }
     Ok(())
-}
-
-pub(super) fn compute_hash(
-    prev_hash: &str,
-    timestamp: &DateTime<Utc>,
-    actor: &str,
-    action: &str,
-    detail: &str,
-    program_hash: &str,
-    sequence: u64,
-) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(prev_hash.as_bytes());
-    hasher.update(b"|");
-    hasher.update(timestamp.to_rfc3339().as_bytes());
-    hasher.update(b"|");
-    hasher.update(actor.as_bytes());
-    hasher.update(b"|");
-    hasher.update(action.as_bytes());
-    hasher.update(b"|");
-    hasher.update(detail.as_bytes());
-    hasher.update(b"|");
-    hasher.update(program_hash.as_bytes());
-    hasher.update(b"|");
-    hasher.update(sequence.to_string().as_bytes());
-    hex::encode(hasher.finalize())
 }

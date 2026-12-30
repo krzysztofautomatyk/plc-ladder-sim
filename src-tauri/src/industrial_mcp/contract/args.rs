@@ -1,6 +1,7 @@
 //! Arguments of the tools, read strictly.
 
 use super::*;
+use crate::industrial_mcp::text::{clean_text, is_unsafe_char};
 
 // ---------------------------------------------------------------------------
 // Arguments
@@ -140,20 +141,4 @@ pub fn max_age(requested: Option<u64>) -> Result<Duration, CallError> {
 pub fn is_tag_id(id: &str) -> bool {
     let chars = id.chars().count();
     (1..=MAX_ID_CHARS).contains(&chars) && !id.chars().any(is_unsafe_char)
-}
-
-/// Control characters, and those that hide text or change its direction.
-fn is_unsafe_char(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{AD}' | '\u{61C}' | '\u{180B}'..='\u{180F}'
-            | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{206F}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}'
-            | '\u{E0000}'..='\u{E0FFF}')
-}
-
-pub fn clean_text(text: &str, limit: usize) -> String {
-    text.chars()
-        .map(|c| if is_unsafe_char(c) { ' ' } else { c })
-        .take(limit)
-        .collect()
 }

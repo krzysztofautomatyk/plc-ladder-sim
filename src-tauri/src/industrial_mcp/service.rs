@@ -17,10 +17,10 @@ use super::tools;
 use crate::plc::compiler::MemArea;
 use crate::plc::memory::{PlcMemory, PointRead};
 use crate::plc::symbols::{PlcSymbol, SymbolTable};
+use crate::stamp::Stamp;
 use crate::tia::bridge::TiaError;
 use crate::tia::model::UnitKind;
 use crate::tia::service::TiaService;
-use chrono::Utc;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, CustomRequest,
     CustomResult, ErrorCode, Implementation, JsonObject, ListToolsResult, PaginatedRequestParams,
@@ -263,7 +263,7 @@ impl TagServer {
         })?;
         let points: Vec<(MemArea, u16)> = tags.iter().map(|tag| (tag.0, tag.1)).collect();
         let read = self.read(&points).await?;
-        let seen = Observation::new(&read, max_age, Utc::now());
+        let seen = Observation::new(&read, max_age, Stamp::now());
         let values: Vec<TagValue> = args
             .tag_ids
             .iter()
@@ -282,7 +282,7 @@ impl TagServer {
         let args: AssetArgs = contract::parse(arguments)?;
         check_asset(&args.asset_id)?;
         let read = self.read(&[]).await?;
-        let seen = Observation::new(&read, contract::max_age(None)?, Utc::now());
+        let seen = Observation::new(&read, contract::max_age(None)?, Stamp::now());
         Ok(seen.health(self.memory.cycle_ms(), read.last_scan_us))
     }
 

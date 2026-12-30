@@ -4,8 +4,6 @@
 //! Emits live debug events for active element highlighting.
 //! =============================================================================
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 mod blocks;
 mod clock;
 mod errors;
@@ -31,7 +29,7 @@ use super::memory::{ForceRecord, MemorySnapshot, PlcMemory, PlcRunState};
 use super::memory::{COUNTER_HR_BASE, TIMER_HR_BASE};
 use super::trace::Trace;
 use once_cell::sync::OnceCell;
-use parking_lot::{Mutex, RwLock};
+use parking_lot::{Condvar, Mutex, RwLock};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -71,6 +69,8 @@ pub struct PlcEngine {
     program: RwLock<Option<CompiledProgram>>,
     running: AtomicBool,
     stop_flag: AtomicBool,
+    /// Tells those who wait that `running` has ended.
+    ended: (Mutex<()>, Condvar),
     /// Live active element set (last scan)
     last_active: RwLock<HashSet<String>>,
     /// Samples for the time chart. Its lock is taken under `scan_gate`.
@@ -86,6 +86,7 @@ impl PlcEngine {
             program: RwLock::new(None),
             running: AtomicBool::new(false),
             stop_flag: AtomicBool::new(false),
+            ended: (Mutex::new(()), Condvar::new()),
             last_active: RwLock::new(HashSet::new()),
             trace: Trace::default(),
             released: Mutex::new(Vec::new()),
@@ -130,13 +131,25 @@ impl PlcEngine {
     /// thread.
     fn wait_for_exiting_thread(&self) {
         let deadline = Instant::now() + THREAD_EXIT_LIMIT;
+        let (lock, ended) = &self.ended;
+        let mut held = lock.lock();
         while self.running.load(Ordering::SeqCst)
             && (self.stop_flag.load(Ordering::SeqCst)
                 || self.memory.run_state() == PlcRunState::Fault)
-            && Instant::now() < deadline
         {
-            std::thread::sleep(Duration::from_millis(1));
+            if ended.wait_until(&mut held, deadline).timed_out() {
+                return;
+            }
         }
+    }
+
+    /// Frees `running` and wakes those who wait for it.
+    fn release_running(&self) {
+        let (lock, ended) = &self.ended;
+        // Under the lock, so that nobody misses it between a look and the wait.
+        let _held = lock.lock();
+        self.running.store(false, Ordering::SeqCst);
+        ended.notify_all();
     }
 
     pub fn load_program(&self, program: CompiledProgram) {
@@ -157,7 +170,7 @@ impl PlcEngine {
         self.last_active.read().iter().cloned().collect()
     }
 
-    /// Start scan loop on a high-priority OS thread with its own Tokio runtime.
+    /// Start scan loop on a high-priority OS thread.
     pub fn start(self: &Arc<Self>, events: impl ScanEvents) -> Result<(), EngineError> {
         self.start_with(events, |job| {
             std::thread::Builder::new()
@@ -190,47 +203,21 @@ impl PlcEngine {
             if let Err(e) = set_high_priority() {
                 warn!(error = %e, "could not set high thread priority");
             }
-
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build();
-            engine.run_scan_thread(events, runtime);
+            engine.scan_loop(&events);
+            engine.finish_scan_thread(|| engine.release_running());
+            info!("PLC scan engine stopped");
         });
         if let Err(e) = spawn(job) {
             error!(error = %e, "failed to spawn engine thread");
             // No scan ran, so Q is left alone: clearing it would drop an output
             // forced while the engine was stopped.
             self.memory.set_run_state(PlcRunState::Stop);
-            self.running.store(false, Ordering::SeqCst);
+            self.release_running();
             return Err(EngineError::Spawn(e.to_string()));
         }
 
         info!("PLC scan engine started");
         Ok(())
-    }
-
-    /// Body of the scan thread. The runtime is passed in as built, so that a
-    /// test can hand over a failure.
-    fn run_scan_thread(
-        self: Arc<Self>,
-        events: impl ScanEvents,
-        runtime: std::io::Result<tokio::runtime::Runtime>,
-    ) {
-        match runtime {
-            Ok(rt) => rt.block_on(Arc::clone(&self).scan_loop(events)),
-            Err(e) => {
-                error!(error = %e, "failed to build engine runtime");
-                {
-                    // Through `leave_run`, so an earlier STOP stays a STOP.
-                    let _gate = self.memory.scan_gate.lock();
-                    let _update = self.memory.begin_update();
-                    self.leave_run(Some((100, format!("runtime: {e}"))));
-                }
-                self.send_final_events(&events);
-            }
-        }
-        self.finish_scan_thread(|| self.running.store(false, Ordering::SeqCst));
-        info!("PLC scan engine stopped");
     }
 
     /// Last step of the scan thread. `release` frees `running`, here and on a
@@ -336,7 +323,7 @@ impl PlcEngine {
         }
     }
 
-    async fn scan_loop(self: Arc<Self>, events: impl ScanEvents) {
+    fn scan_loop(&self, events: &impl ScanEvents) {
         let mut timers: HashMap<u16, TimerState> = HashMap::new();
         let mut counters: HashMap<u16, CounterState> = HashMap::new();
         let mut edges = EdgeStates::new();
@@ -378,13 +365,12 @@ impl PlcEngine {
             if let Some(pause) = clock.until_next(Instant::now(), period) {
                 // Not the Tokio timer: on Windows it wakes up only on the ticks
                 // of the system timer, 15.6 ms apart, while std uses a
-                // high-resolution one. Nothing else runs on this runtime, so
-                // blocking its thread is fine.
+                // high-resolution one.
                 std::thread::sleep(pause);
             }
         }
 
-        self.send_final_events(&events);
+        self.send_final_events(events);
     }
 }
 

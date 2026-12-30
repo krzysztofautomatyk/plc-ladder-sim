@@ -10,7 +10,6 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use zeroize::Zeroizing;
 
-const SERVICE: &str = "com.plc-ladder-sim.pro";
 const USER: &str = "github.com";
 /// Who is signed in, without the token: the keychain is asked only when GitHub is.
 const ACCOUNT: &str = "account.json";
@@ -24,26 +23,8 @@ pub struct Keys {
     fleeting: AtomicBool,
 }
 
-/// The keychain of this system: Keychain Services, the Credential Manager or the Secret Service.
-fn open_keychain() -> keyring_core::Result<()> {
-    #[cfg(target_os = "macos")]
-    keyring_core::set_default_store(apple_native_keyring_store::keychain::Store::new()?);
-    #[cfg(windows)]
-    keyring_core::set_default_store(windows_native_keyring_store::Store::new()?);
-    #[cfg(target_os = "linux")]
-    keyring_core::set_default_store(zbus_secret_service_keyring_store::Store::new()?);
-    Ok(())
-}
-
 fn entry() -> Result<Entry, String> {
-    // Tried again after a failure: on Linux the service may start later than this application.
-    static OPEN: Mutex<bool> = Mutex::new(false);
-    let mut open = OPEN.lock();
-    if !*open {
-        open_keychain().map_err(|e| e.to_string())?;
-        *open = true;
-    }
-    Entry::new(SERVICE, USER).map_err(|e| e.to_string())
+    crate::keychain::entry(USER)
 }
 
 /// A token as it is copied from the page; anything else would end up in a header.

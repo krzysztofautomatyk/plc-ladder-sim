@@ -200,9 +200,9 @@ impl Simulator {
             .get(cpu)
             .ok_or("S7_NO_CPU: the import has no such CPU")?;
         let program = build(mirror, source);
-        let now = chrono::Local::now();
-        let clock = now.timestamp_nanos_opt().unwrap_or_default();
-        let zone = i64::from(now.offset().local_minus_utc()) * value::NS;
+        let now = jiff::ZonedDateTime::now();
+        let clock = i64::try_from(now.timestamp().as_nanosecond()).unwrap_or_default();
+        let zone = i64::from(now.offset().seconds()) * value::NS;
         let machine = Machine::new(Cpu::new(Arc::new(program), clock, zone), id.into());
         let mut held = self.machine.lock();
         self.turn.fetch_add(1, Ordering::SeqCst);

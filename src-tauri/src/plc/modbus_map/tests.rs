@@ -40,6 +40,7 @@ fn default_map_is_valid() {
     let snap = m.snapshot();
     assert!(!snap.entries.is_empty());
     assert!(validate_snapshot(&snap).is_ok());
+    assert!(m.resolve_bit(ModbusTable::Coil, 200).is_some());
 }
 
 #[test]

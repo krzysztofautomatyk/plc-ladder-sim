@@ -187,7 +187,8 @@ pub struct ModbusMap {
 impl ModbusMap {
     pub fn new() -> Arc<Self> {
         let entries = default_map();
-        let (bit_index, reg_index) = compile_indices(&entries).expect("default map is valid");
+        // A test holds the default map to be valid.
+        let (bit_index, reg_index) = compile_indices(&entries).unwrap_or_default();
         Arc::new(Self::with(Rules {
             entries,
             identity_fallback: true,

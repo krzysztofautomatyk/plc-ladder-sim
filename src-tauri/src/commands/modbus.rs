@@ -13,73 +13,79 @@ pub fn get_modbus_status(state: State<'_, AppState>) -> CommandResult<ModbusStat
 // main thread (`async`) and never freeze the window.
 #[tauri::command(async)]
 pub fn start_modbus(state: State<'_, AppState>) -> CommandResult<ModbusStatus> {
-    // Inside, not after: the entry has to stand before the first write of a client.
-    let started = state.modbus.start_and_record(|port| {
-        state.audit.record(
-            "operator",
-            "MODBUS_START",
-            format!("port={port}"),
-            state.memory.program_hash(),
-        );
-    });
-    match started {
-        Ok(st) => CommandResult::ok(st),
-        Err(e) => {
+    waiting(|| {
+        // Inside, not after: the entry has to stand before the first write of a client.
+        let started = state.modbus.start_and_record(|port| {
             state.audit.record(
                 "operator",
-                "MODBUS_START_FAILED",
-                e.clone(),
+                "MODBUS_START",
+                format!("port={port}"),
                 state.memory.program_hash(),
             );
-            CommandResult::err(e)
+        });
+        match started {
+            Ok(st) => CommandResult::ok(st),
+            Err(e) => {
+                state.audit.record(
+                    "operator",
+                    "MODBUS_START_FAILED",
+                    e.clone(),
+                    state.memory.program_hash(),
+                );
+                CommandResult::err(e)
+            }
         }
-    }
+    })
 }
 
 #[tauri::command(async)]
 pub fn stop_modbus(state: State<'_, AppState>) -> CommandResult<ModbusStatus> {
-    let st = state.modbus.stop();
-    state.audit.record(
-        "operator",
-        "MODBUS_STOP",
-        format!("port={}", st.port),
-        state.memory.program_hash(),
-    );
-    CommandResult::ok(st)
+    waiting(|| {
+        let st = state.modbus.stop();
+        state.audit.record(
+            "operator",
+            "MODBUS_STOP",
+            format!("port={}", st.port),
+            state.memory.program_hash(),
+        );
+        CommandResult::ok(st)
+    })
 }
 
 #[tauri::command(async)]
 pub fn set_modbus_port(state: State<'_, AppState>, port: u16) -> CommandResult<ModbusStatus> {
-    let before = state.modbus.status();
-    // Inside, not after, as in `start_modbus`.
-    let changed = state.modbus.set_port_and_record(port, || {
-        state.audit.record(
-            "operator",
-            "MODBUS_SET_PORT",
-            format!("{port}"),
-            state.memory.program_hash(),
-        );
-    });
-    match changed {
-        Ok(()) => CommandResult::ok(state.modbus.status()),
-        Err(e) => {
-            if before.running && !state.modbus.status().running {
-                state.audit.record(
-                    "operator",
-                    "MODBUS_STOP",
-                    format!("port={}", before.port),
-                    state.memory.program_hash(),
-                );
-            }
+    waiting(|| {
+        let before = state.modbus.status();
+        // Inside, not after, as in `start_modbus`.
+        let changed = state.modbus.set_port_and_record(port, || {
             state.audit.record(
                 "operator",
-                "MODBUS_SET_PORT_FAILED",
-                e.clone(),
+                "MODBUS_SET_PORT",
+                format!("{port}"),
                 state.memory.program_hash(),
             );
-            CommandResult::err(e)
+        });
+        match changed {
+            Ok(()) => CommandResult::ok(state.modbus.status()),
+            Err(e) => {
+                if before.running && !state.modbus.status().running {
+                    state.audit.record(
+                        "operator",
+                        "MODBUS_STOP",
+                        format!("port={}", before.port),
+                        state.memory.program_hash(),
+                    );
+                }
+                state.audit.record(
+                    "operator",
+                    "MODBUS_SET_PORT_FAILED",
+                    e.clone(),
+                    state.memory.program_hash(),
+                );
+                CommandResult::err(e)
+            }
         }
-    }
+    })
 }
 
 #[tauri::command]

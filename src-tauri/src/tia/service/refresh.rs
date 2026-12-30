@@ -42,7 +42,7 @@ impl TiaService {
         let found = answer.map(|answer| mirror::build(&answer, before.as_deref(), &read, stage));
         let _ = std::fs::remove_dir_all(&folder);
         let mut found = found?;
-        found.read_at = Utc::now().to_rfc3339();
+        found.read_at = Stamp::now().to_rfc3339();
         stage("gsd");
         found.gsd = gsd_files(&found);
         if let Some(before) = &before {
@@ -164,7 +164,7 @@ impl TiaService {
         out: Option<&Path>,
     ) -> Outcome<ToolsDone> {
         let list = |key: &str| answer.get(key).cloned().unwrap_or_else(|| json!([]));
-        let now = Utc::now().to_rfc3339();
+        let now = Stamp::now().to_rfc3339();
         let mut notes: Vec<ToolNote> = serde_json::from_value(list("notes")).map_err(strange)?;
         let tables: Vec<Table> = serde_json::from_value(list("tables")).map_err(strange)?;
         for mut table in tables {
@@ -191,7 +191,7 @@ impl TiaService {
                 }
             }
             if let Some(out) = out {
-                let to = out.join(file.name(&mirror.name, &Local::now().format("%Y%m%d-%H%M%S")));
+                let to = out.join(file.name(&mirror.name, &crate::stamp::local("%Y%m%d-%H%M%S")));
                 std::fs::copy(&from, &to).map_err(on_disk)?;
                 files.push(to);
             }

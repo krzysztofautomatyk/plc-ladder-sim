@@ -4,7 +4,7 @@
 use super::call_log::{CallLog, HTTP};
 use super::config::{AuthError, Config, Principal};
 use super::service::TagServer;
-use chrono::Utc;
+use crate::stamp::Stamp;
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
@@ -172,7 +172,7 @@ impl Door {
             (Some(value), None) => value.to_str().ok(),
             _ => None,
         };
-        let principal = match self.config.authenticate(header, Utc::now()) {
+        let principal = match self.config.authenticate(header, Stamp::now()) {
             Ok(principal) => principal,
             Err(e) => {
                 let outcome = match e {

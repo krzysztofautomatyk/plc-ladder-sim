@@ -14,8 +14,6 @@
 //! `%MW10`. `tia::export` refuses a program that relies on such an overlap.
 //! `src/features/ladder/lib/siemensAddress.ts` is the counterpart in the window.
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 use super::compiler::{Address, MemArea};
 use super::memory::{COUNTER_HR_BASE, TIMER_HR_BASE};
 

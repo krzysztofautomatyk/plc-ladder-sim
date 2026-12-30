@@ -160,6 +160,7 @@ fn rand_element(
 #[test]
 fn fuzz_random_programs_never_panic_and_roundtrip() {
     let mut r: u64 = 0x9E3779B97F4A7C15;
+    let mut all = Sha256::new();
     for i in 0..500 {
         let n = 1 + (lcg(&mut r) % 6) as usize;
         let (mut timers, mut counters) = (BTreeSet::new(), BTreeSet::new());
@@ -174,5 +175,25 @@ fn fuzz_random_programs_never_panic_and_roundtrip() {
         let bytes = export_bytecode(&c).unwrap();
         let c2 = import_bytecode(&bytes).unwrap();
         assert_eq!(c.instructions, c2.instructions);
+        all.update(&bytes);
+        // A file that is cut off anywhere is refused, and nothing else happens.
+        let cut = i * 37 % bytes.len();
+        assert!(import_bytecode(&bytes[..cut]).is_err());
     }
+    // Written down when `bincode` 1.3.3 still made these bytes: files of users and the hashes of
+    // their programs depend on them.
+    let known = "2e64cb5fa6b6a471f792e72e69291896a0a0573f042f952d5d6cfb3572da36ef";
+    assert_eq!(hex::encode(all.finalize()), known);
+    let demo = compile(demo_program()).unwrap();
+    let known = "bfba235db3ff1b49d5a31a66187a3aed95720d13a71e1e9675aab08c9dbc9ac0";
+    assert_eq!(demo.hash, known);
+}
+
+#[test]
+fn a_length_in_a_file_is_not_believed() {
+    // A name of 2^63 letters.
+    assert!(import_bytecode(&(1u64 << 63).to_le_bytes()).is_err());
+    let list = [&u64::MAX.to_le_bytes()[..], &[1, 2, 3]].concat();
+    assert!(binary::read::<Vec<u64>>(&list).is_err());
+    assert!(binary::read::<bool>(&[2]).is_err());
 }

@@ -4,8 +4,6 @@
 //! so the scan thread keeps the samples and the window collects them.
 //! =============================================================================
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 use super::compiler::MemArea;
 use super::memory::{MemoryError, PlcMemory};
 use parking_lot::Mutex;

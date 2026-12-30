@@ -1,7 +1,7 @@
 //! What the window asks the simulated CPU for.
 //!
-//! Every command waits for the CPU, and one scan can take long. So all of them are `async`:
-//! they run beside the main thread, and the window never stands still.
+//! Every command waits for the CPU, and one scan can take long. So all of them are `async` and
+//! `waiting`: they run beside the main thread, and the window never stands still.
 
 use super::effects::{self, Effects};
 use super::ir::{Note, Probe};
@@ -9,7 +9,7 @@ use super::plant::{Picture, Plan, Problem, ValueSet};
 use super::scene::{self, Texts};
 use super::signals::{self, Mapped, Signal};
 use super::sim::{Action, Applied, Live, Reading, Said, Status};
-use crate::commands::{AppState, CommandResult};
+use crate::commands::{waiting, AppState, CommandResult};
 use crate::tia::service::{Archived, Offered};
 use crate::tia::trace::{self, Origin};
 use tauri::{AppHandle, Manager, Runtime, State};
@@ -37,15 +37,17 @@ pub struct Example {
 
 #[tauri::command(async)]
 pub fn s7_example(state: State<'_, AppState>, language: String) -> CommandResult<Example> {
-    let made = super::example::packing_line(&language).and_then(|(mirror, texts)| {
-        let kept = state.tia.keep(mirror);
-        let archived = kept.map_err(|e| format!("{}: {}", e.code, e.message))?;
-        Ok(Example { archived, texts })
-    });
-    if made.is_ok() {
-        record(&state, "S7_EXAMPLE", "packing line");
-    }
-    answer(made)
+    waiting(|| {
+        let made = super::example::packing_line(&language).and_then(|(mirror, texts)| {
+            let kept = state.tia.keep(mirror);
+            let archived = kept.map_err(|e| format!("{}: {}", e.code, e.message))?;
+            Ok(Example { archived, texts })
+        });
+        if made.is_ok() {
+            record(&state, "S7_EXAMPLE", "packing line");
+        }
+        answer(made)
+    })
 }
 
 /// Makes the program of a CPU of an import ready to run.
@@ -80,33 +82,45 @@ pub async fn s7_load<R: Runtime>(
 
 #[tauri::command(async)]
 pub fn s7_unload(state: State<'_, AppState>) -> CommandResult<()> {
-    state.s7.unload();
-    CommandResult::ok(())
+    waiting(|| {
+        state.s7.unload();
+        record(&state, "S7_UNLOAD", "");
+        CommandResult::ok(())
+    })
 }
 
 #[tauri::command(async)]
 pub fn s7_status(state: State<'_, AppState>) -> CommandResult<Status> {
-    CommandResult::ok(state.s7.status())
+    waiting(|| CommandResult::ok(state.s7.status()))
 }
 
 /// What the simulator leaves out or does differently.
 #[tauri::command(async)]
 pub fn s7_notes(state: State<'_, AppState>) -> CommandResult<Vec<Note>> {
-    CommandResult::ok(state.s7.notes())
+    waiting(|| CommandResult::ok(state.s7.notes()))
 }
 
 #[tauri::command(async)]
 pub fn s7_control(state: State<'_, AppState>, action: Action) -> CommandResult<Status> {
-    let result = state.s7.control(action);
-    if result.is_ok() && action != Action::Step {
-        record(&state, "S7_CONTROL", &format!("{action:?}"));
-    }
-    answer(result)
+    waiting(|| {
+        let result = state.s7.control(action);
+        if result.is_ok() && action != Action::Step {
+            record(&state, "S7_CONTROL", &format!("{action:?}"));
+        }
+        answer(result)
+    })
 }
 
 #[tauri::command(async)]
 pub fn s7_settings(state: State<'_, AppState>, cycle_ms: i64, speed: f64) -> CommandResult<Status> {
-    answer(state.s7.settings(cycle_ms, speed))
+    waiting(|| {
+        let result = state.s7.settings(cycle_ms, speed);
+        if let Ok(now) = &result {
+            let detail = format!("cycle_ms={} speed={}", now.cycle_ms, now.speed);
+            record(&state, "S7_SETTINGS", &detail);
+        }
+        answer(result)
+    })
 }
 
 #[tauri::command(async)]
@@ -114,16 +128,18 @@ pub fn s7_read(
     state: State<'_, AppState>,
     names: Vec<String>,
 ) -> CommandResult<Vec<Option<Reading>>> {
-    answer(state.s7.read(&names))
+    waiting(|| answer(state.s7.read(&names)))
 }
 
 #[tauri::command(async)]
 pub fn s7_write(state: State<'_, AppState>, name: String, value: String) -> CommandResult<()> {
-    let result = state.s7.write(&name, &value);
-    if result.is_ok() {
-        record(&state, "S7_WRITE", &format!("{name} := {value}"));
-    }
-    answer(result)
+    waiting(|| {
+        let result = state.s7.write(&name, &value);
+        if result.is_ok() {
+            record(&state, "S7_WRITE", &format!("{name} := {value}"));
+        }
+        answer(result)
+    })
 }
 
 /// Holds a variable at a value; without one it is let go.
@@ -133,41 +149,47 @@ pub fn s7_force(
     name: String,
     value: Option<String>,
 ) -> CommandResult<Status> {
-    let result = state.s7.force(&name, value.as_deref());
-    if result.is_ok() {
-        let text = value.map_or_else(|| "released".into(), |v| format!(":= {v}"));
-        record(&state, "S7_FORCE", &format!("{name} {text}"));
-    }
-    answer(result)
+    waiting(|| {
+        let result = state.s7.force(&name, value.as_deref());
+        if result.is_ok() {
+            let text = value.map_or_else(|| "released".into(), |v| format!(":= {v}"));
+            record(&state, "S7_FORCE", &format!("{name} {text}"));
+        }
+        answer(result)
+    })
 }
 
 #[tauri::command(async)]
 pub fn s7_release_all(state: State<'_, AppState>) -> CommandResult<Status> {
-    record(&state, "S7_FORCE", "all released");
-    answer(state.s7.release_all())
+    waiting(|| {
+        record(&state, "S7_FORCE", "all released");
+        answer(state.s7.release_all())
+    })
 }
 
 #[tauri::command(async)]
 pub fn s7_probes(state: State<'_, AppState>, item: usize) -> CommandResult<Vec<Probe>> {
-    answer(state.s7.probes(item))
+    waiting(|| answer(state.s7.probes(item)))
 }
 
 #[tauri::command(async)]
 pub fn s7_live(state: State<'_, AppState>, item: Option<usize>, way: usize) -> CommandResult<Live> {
-    answer(state.s7.live(item, way))
+    waiting(|| answer(state.s7.live(item, way)))
 }
 
 /// Machines around the CPU from a file; none takes them away.
 #[tauri::command(async)]
 pub fn s7_plant(state: State<'_, AppState>, plan: Option<Plan>) -> CommandResult<Vec<Problem>> {
-    let name = plan
-        .as_ref()
-        .map_or_else(|| "none".into(), |p| p.name.clone());
-    let result = state.s7.plant(plan);
-    if result.is_ok() {
-        record(&state, "S7_PLANT", &name);
-    }
-    answer(result)
+    waiting(|| {
+        let name = plan
+            .as_ref()
+            .map_or_else(|| "none".into(), |p| p.name.clone());
+        let result = state.s7.plant(plan);
+        if result.is_ok() {
+            record(&state, "S7_PLANT", &name);
+        }
+        answer(result)
+    })
 }
 
 /// What conditions say, for the drawing and the list of signals; `why` adds what is missing.
@@ -177,7 +199,7 @@ pub fn s7_ask(
     conditions: Vec<String>,
     why: bool,
 ) -> CommandResult<Vec<Said>> {
-    answer(state.s7.ask(&conditions, why))
+    waiting(|| answer(state.s7.ask(&conditions, why)))
 }
 
 /// The scene of an MCP client that waits for this project, if there is one.
@@ -188,8 +210,10 @@ pub fn s7_scene_offered(
     plant: String,
     hmi: String,
 ) -> CommandResult<Option<Offered>> {
-    let mine = Texts { plant, hmi };
-    CommandResult::ok(state.tia.offered_scene(&project, &mine))
+    waiting(|| {
+        let mine = Texts { plant, hmi };
+        CommandResult::ok(state.tia.offered_scene(&project, &mine))
+    })
 }
 
 /// The window has taken up the scene of a client, or the user does not want it.
@@ -200,22 +224,24 @@ pub fn s7_scene_close(
     to: String,
     taken: bool,
 ) -> CommandResult<bool> {
-    let known = state.tia.close_scene(&project, &to, taken);
-    if known {
-        let action = if taken {
-            "S7_SCENE_TAKEN"
-        } else {
-            "S7_SCENE_REJECTED"
-        };
-        record(&state, action, &to);
-    }
-    CommandResult::ok(known)
+    waiting(|| {
+        let known = state.tia.close_scene(&project, &to, taken);
+        if known {
+            let action = if taken {
+                "S7_SCENE_TAKEN"
+            } else {
+                "S7_SCENE_REJECTED"
+            };
+            record(&state, action, &to);
+        }
+        CommandResult::ok(known)
+    })
 }
 
 /// Whether the scene of a file can be used at all; asked before it takes the place of another.
 #[tauri::command(async)]
 pub fn s7_scene_check(plant: String, hmi: String) -> CommandResult<()> {
-    answer(scene::verify(&Texts { plant, hmi }).map(drop))
+    waiting(|| answer(scene::verify(&Texts { plant, hmi }).map(drop)))
 }
 
 /// The user has taken up the scene of a file.
@@ -226,19 +252,21 @@ pub fn s7_scene_imported(
     plant: String,
     hmi: String,
 ) -> CommandResult<()> {
-    let texts = Texts { plant, hmi };
-    let plan = match scene::verify(&texts) {
-        Ok(plan) => plan.unwrap_or_default(),
-        Err(e) => return CommandResult::err(e),
-    };
-    let (all, safety) = plan.assumed();
-    let file: String = file.chars().filter(|c| !c.is_control()).take(200).collect();
-    let detail = format!(
-        "file={file} revision={} assumed={all} safety={safety}",
-        texts.revision()
-    );
-    record(&state, "S7_SCENE_IMPORT", &detail);
-    CommandResult::ok(())
+    waiting(|| {
+        let texts = Texts { plant, hmi };
+        let plan = match scene::verify(&texts) {
+            Ok(plan) => plan.unwrap_or_default(),
+            Err(e) => return CommandResult::err(e),
+        };
+        let (all, safety) = plan.assumed();
+        let file: String = file.chars().filter(|c| !c.is_control()).take(200).collect();
+        let detail = format!(
+            "file={file} revision={} assumed={all} safety={safety}",
+            texts.revision()
+        );
+        record(&state, "S7_SCENE_IMPORT", &detail);
+        CommandResult::ok(())
+    })
 }
 
 /// Where the program sets a variable, for the question why nothing moves.
@@ -315,11 +343,13 @@ pub fn s7_signal_confirmed(
     names: Vec<String>,
     yes: bool,
 ) -> CommandResult<()> {
-    let clean = |n: &String| n.chars().filter(|c| !c.is_control()).take(200).collect();
-    let text: Vec<String> = names.iter().take(20).map(clean).collect();
-    let detail = format!("{} confirmed={yes}", text.join(", "));
-    record(&state, "S7_SAFETY_SIGNAL", &detail);
-    CommandResult::ok(())
+    waiting(|| {
+        let clean = |n: &String| n.chars().filter(|c| !c.is_control()).take(200).collect();
+        let text: Vec<String> = names.iter().take(20).map(clean).collect();
+        let detail = format!("{} confirmed={yes}", text.join(", "));
+        record(&state, "S7_SAFETY_SIGNAL", &detail);
+        CommandResult::ok(())
+    })
 }
 
 fn one_line(text: &str, most: usize) -> String {
@@ -345,42 +375,50 @@ fn told(set: &str, done: &Applied) -> String {
 /// Writes the values of a set as the user sees it, all of them or none.
 #[tauri::command(async)]
 pub fn s7_apply_set(state: State<'_, AppState>, set: ValueSet) -> CommandResult<Applied> {
-    let result = state.s7.apply_set(&set);
-    if let Ok(done) = &result {
-        record(&state, "S7_SET_APPLY", &told(&set.id, done));
-    }
-    answer(result)
+    waiting(|| {
+        let result = state.s7.apply_set(&set);
+        if let Ok(done) = &result {
+            record(&state, "S7_SET_APPLY", &told(&set.id, done));
+        }
+        answer(result)
+    })
 }
 
 /// Writes back what the variables of the last set had before.
 #[tauri::command(async)]
 pub fn s7_set_back(state: State<'_, AppState>) -> CommandResult<Applied> {
-    let result = state.s7.take_set_back();
-    if let Ok((set, done)) = &result {
-        record(&state, "S7_SET_BACK", &told(set, done));
-    }
-    answer(result.map(|(_, done)| done))
+    waiting(|| {
+        let result = state.s7.take_set_back();
+        if let Ok((set, done)) = &result {
+            record(&state, "S7_SET_BACK", &told(set, done));
+        }
+        answer(result.map(|(_, done)| done))
+    })
 }
 
 /// The user has looked at a set of a client or of a file and approves it.
 #[tauri::command(async)]
 pub fn s7_set_approved(state: State<'_, AppState>, set: ValueSet) -> CommandResult<()> {
-    let all = set.values.iter();
-    let all: Vec<String> = all.map(|v| format!("{} := {}", v.to, v.value)).collect();
-    let (id, all) = (one_line(&set.id, 100), one_line(&all.join("; "), 20_000));
-    record(&state, "S7_SET_APPROVED", &format!("{id}: {all}"));
-    CommandResult::ok(())
+    waiting(|| {
+        let all = set.values.iter();
+        let all: Vec<String> = all.map(|v| format!("{} := {}", v.to, v.value)).collect();
+        let (id, all) = (one_line(&set.id, 100), one_line(&all.join("; "), 20_000));
+        record(&state, "S7_SET_APPROVED", &format!("{id}: {all}"));
+        CommandResult::ok(())
+    })
 }
 
 #[tauri::command(async)]
 pub fn s7_plant_picture(state: State<'_, AppState>) -> CommandResult<Option<Picture>> {
-    answer(state.s7.picture())
+    waiting(|| answer(state.s7.picture()))
 }
 
 #[tauri::command(async)]
 pub fn s7_plant_launch(state: State<'_, AppState>) -> CommandResult<()> {
-    record(&state, "S7_PLANT", "start");
-    answer(state.s7.launch())
+    waiting(|| {
+        record(&state, "S7_PLANT", "start");
+        answer(state.s7.launch())
+    })
 }
 
 #[tauri::command(async)]
@@ -390,10 +428,16 @@ pub fn s7_plant_carry(
     track: usize,
     at: f64,
 ) -> CommandResult<()> {
-    answer(state.s7.carry(carrier, track, at))
+    waiting(|| answer(state.s7.carry(carrier, track, at)))
 }
 
 #[tauri::command(async)]
 pub fn s7_plant_trip(state: State<'_, AppState>, drive: usize, on: bool) -> CommandResult<()> {
-    answer(state.s7.trip(drive, on))
+    waiting(|| {
+        let result = state.s7.trip(drive, on);
+        if result.is_ok() {
+            record(&state, "S7_PLANT", &format!("drive={drive} tripped={on}"));
+        }
+        answer(result)
+    })
 }

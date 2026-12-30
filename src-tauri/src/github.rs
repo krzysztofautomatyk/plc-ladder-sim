@@ -4,8 +4,6 @@
 //! only to GitHub. What comes from there reaches the window as the text of a project; it becomes the last version here
 //! only after the window has taken it over (`accept`), so a refused question loses nothing.
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 mod account;
 mod api;
 pub mod commands;

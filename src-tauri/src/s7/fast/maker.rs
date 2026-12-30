@@ -164,7 +164,11 @@ impl Maker<'_> {
                     self.depth += 1;
                     self.bit(x);
                     self.depth -= 1;
-                    self.op([Op::PopAnd, Op::PopOr, Op::PopXor][kind]);
+                    self.op(match kind {
+                        0 => Op::PopAnd,
+                        1 => Op::PopOr,
+                        _ => Op::PopXor,
+                    });
                 }
             }
             E::Fun(f @ (F::Rise | F::Fall), _, args) => {

@@ -107,7 +107,7 @@ impl TiaService {
             return Err(TiaError::new("NOT_READY", "the project has errors"));
         }
         let (folder, files, tags) = self.write_files(&prepared.package, &prepared.preview.steps)?;
-        let backup = format!("tia-backup/{}", Utc::now().format("%Y%m%d-%H%M%S-%3f"));
+        let backup = format!("tia-backup/{}", Stamp::now().utc("%Y%m%d-%H%M%S-%3f"));
         let backup = self.folder(&backup)?;
         let request = json!({
             "command": "import", "processId": target.process_id, "cpu": target.cpu,

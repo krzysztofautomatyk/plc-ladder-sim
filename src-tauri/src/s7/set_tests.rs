@@ -327,3 +327,23 @@ fn s7_lab_sets() {
         println!("  state {:?}", sim.status().state);
     }
 }
+
+/// Such a scene can stand in a project file; a client that set the name of the plant used to
+/// end the application with it.
+#[test]
+fn a_scene_that_is_no_object_is_refused() {
+    let texts = |plant: &str, hmi: &str| Texts {
+        plant: plant.into(),
+        hmi: hmi.into(),
+    };
+    let settings = Settings {
+        plant_name: Some("Linia".into()),
+        hmi_name: Some("Linia".into()),
+        ..Settings::default()
+    };
+    for bad in [texts("[1]", ""), texts("", "7"), texts("null", "null")] {
+        let refused = scene::patch(&bad, &settings, &[]).unwrap_err();
+        assert!(refused.starts_with("BAD_SCENE"), "{refused}");
+        assert!(scene::of_client(&bad, bad.clone()).is_err());
+    }
+}

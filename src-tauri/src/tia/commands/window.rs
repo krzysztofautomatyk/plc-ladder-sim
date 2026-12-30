@@ -75,16 +75,16 @@ pub fn tia_default_folder<R: Runtime>(app: AppHandle<R>) -> CommandResult<String
 
 /// Restarts the computer or signs the user out, so that a new group counts. Refused
 /// while there are unsaved edits.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn leave_windows(
     state: State<'_, AppState>,
     guard: State<'_, CloseGuard>,
     how: Leave,
 ) -> CommandResult<()> {
-    match leave_with(&state, &guard, how, access::leave) {
+    waiting(|| match leave_with(&state, &guard, how, access::leave) {
         Ok(()) => CommandResult::ok(()),
         Err(e) => CommandResult::err(e),
-    }
+    })
 }
 
 pub(crate) fn leave_with(

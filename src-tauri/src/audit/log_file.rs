@@ -2,19 +2,33 @@
 
 use super::*;
 
+/// The chain in the memory, and what is known about its file.
 #[derive(Default)]
 pub(super) struct Inner {
     pub(super) entries: Vec<AuditEntry>,
     pub(super) path: Option<PathBuf>,
     /// How many entries, from the first one, are in the file.
     pub(super) persisted: usize,
+    /// The file was read at the start.
+    pub(super) checked: bool,
+    pub(super) problem: Option<AuditProblem>,
+    pub(super) break_line: Option<usize>,
+    pub(super) outage: u32,
+}
+
+/// The file itself, for the one that writes.
+#[derive(Default)]
+pub(super) struct LogFile {
+    pub(super) path: Option<PathBuf>,
     pub(super) usage: FileUse,
     /// The length the session left the file with, and its last bytes.
     pub(super) own_len: u64,
     pub(super) tail: Vec<u8>,
-    pub(super) problem: Option<AuditProblem>,
-    pub(super) break_line: Option<usize>,
-    pub(super) outage: u32,
+    /// A longer file is set aside.
+    pub(super) full: usize,
+    pub(super) seal: Seal,
+    /// Written to, and the disk does not have it for certain yet.
+    unsynced: Option<File>,
     /// Test only: how many bytes of a line go out before the disk is full.
     #[cfg(test)]
     pub(super) fail_after: Option<usize>,
@@ -25,33 +39,26 @@ pub(super) struct Inner {
     #[cfg(test)]
     pub(super) foreign: Option<Vec<u8>>,
 }
-impl Inner {
-    /// Appends the waiting entries in order and stops at the first failure; the
-    /// next record tries again, nothing retries in the background. Returns
-    /// whether the problem changed.
-    pub(super) fn flush(&mut self) -> bool {
-        let Some(path) = self.path.clone() else {
-            return false;
-        };
-        if self.usage == FileUse::Never {
-            return false;
+
+impl LogFile {
+    pub(super) fn append(&mut self, entry: &AuditEntry) -> Result<(), WriteFail> {
+        let path = self.path.clone().ok_or(WriteFail::Missing)?;
+        let json = serde_json::to_string(entry).map_err(|e| WriteFail::Io(e.into()))?;
+        self.append_line(&path, &json)?;
+        self.seal.end = Some((entry.sequence, entry.entry_hash.clone()));
+        Ok(())
+    }
+
+    /// Waits until the disk has what was written.
+    pub(super) fn sync(&mut self) -> Result<(), WriteFail> {
+        match self.unsynced.take() {
+            Some(file) => file.sync_all().map_err(WriteFail::Io),
+            None => Ok(()),
         }
-        let mut written = 0;
-        while let Some(entry) = self.entries.get(self.persisted) {
-            let result = serde_json::to_string(entry)
-                .map_err(|e| WriteFail::Io(e.into()))
-                .and_then(|json| self.append(&path, &json));
-            if let Err(fail) = result {
-                return self.set_problem(Some(fail.into_problem()), written);
-            }
-            self.persisted += 1;
-            written += 1;
-        }
-        self.set_problem(None, written)
     }
 
     /// Writes one line, but only to the file as the session left it.
-    fn append(&mut self, path: &Path, json: &str) -> Result<(), WriteFail> {
+    fn append_line(&mut self, path: &Path, json: &str) -> Result<(), WriteFail> {
         let mut file = self.open_for_append(path)?;
         let mut line = Vec::with_capacity(json.len() + 2);
         // A loaded file may end without a newline: never join two entries.
@@ -85,6 +92,7 @@ impl Inner {
         self.tail.extend_from_slice(&line);
         let excess = self.tail.len().saturating_sub(TAIL);
         self.tail.drain(..excess);
+        self.unsynced = Some(file);
         Ok(())
     }
 
@@ -106,7 +114,7 @@ impl Inner {
             match options.open(path) {
                 Ok(file) => return Ok(file),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                    if self.usage != FileUse::Created || self.persisted > 0 {
+                    if self.usage != FileUse::Created || self.own_len > 0 {
                         return Err(WriteFail::Missing);
                     }
                 }
@@ -134,6 +142,59 @@ impl Inner {
             return Err(io::ErrorKind::StorageFull.into());
         }
         file.write_all(line)
+    }
+}
+
+impl Inner {
+    pub(super) fn push(
+        &mut self,
+        actor: String,
+        action: String,
+        detail: String,
+        program_hash: String,
+    ) -> AuditEntry {
+        let last = self.entries.last();
+        let entry = AuditEntry::after(last, actor, action, detail, program_hash);
+        self.entries.push(entry.clone());
+        entry
+    }
+
+    /// A full file goes aside under another name, and a new chain begins, whose first entry
+    /// names the old file and its last hash. Whether that was done; a file that cannot be
+    /// renamed is used on, as long as it is.
+    pub(super) fn set_aside(&mut self, file: &mut LogFile, program_hash: &str) -> bool {
+        let Some(path) = file.path.clone().filter(|_| {
+            // One entry alone is not set aside, however long it is.
+            file.own_len > file.full as u64 && self.entries.len() != 1
+        }) else {
+            return false;
+        };
+        let name = Stamp::now().utc("audit_trail-%Y%m%d-%H%M%S%3f.jsonl");
+        if let Err(e) = std::fs::rename(&path, path.with_file_name(&name)) {
+            warn!(error = %e, "the full audit log could not be set aside");
+            return false;
+        }
+        let count = self.entries.len();
+        let head = self.entries.last().map_or(GENESIS_HASH, |e| &e.entry_hash);
+        let state = match self.break_line {
+            Some(line) => format!("chain breaks at line {line}"),
+            None => "chain ok".into(),
+        };
+        let detail = format!("file={name} entries={count} head={head} {state}");
+        self.entries.clear();
+        self.persisted = 0;
+        self.break_line = None;
+        self.checked = false;
+        file.usage = FileUse::ToCreate;
+        file.own_len = 0;
+        file.tail.clear();
+        self.push(
+            "system".into(),
+            "AUDIT_LOG_SET_ASIDE".into(),
+            detail,
+            program_hash.into(),
+        );
+        true
     }
 
     /// Whether the entries in memory fit each other and the file they came from

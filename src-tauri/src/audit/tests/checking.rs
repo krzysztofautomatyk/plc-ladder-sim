@@ -235,7 +235,7 @@ fn entries_of_earlier_versions_still_pass() {
 }
 
 #[test]
-fn chain_does_not_notice_what_the_docs_exclude() {
+fn chain_notices_every_field_but_not_the_end() {
     let dir = TempDir::new();
     let (trail, ..) = open_log(&dir.log());
     trail.record("operator", "FIRST", "detail", "hash");
@@ -252,25 +252,94 @@ fn chain_does_not_notice_what_the_docs_exclude() {
         file_of(&lines.iter().map(ToString::to_string).collect::<Vec<_>>())
     };
 
+    // (what, the file, whether the chain notices)
     let cases = [
-        ("the last line removed", edited(&|l| l.truncate(1))),
-        ("the file emptied", Vec::new()),
-        ("another id", edited(&|l| l[0]["id"] = "other".into())),
-        ("an added field", edited(&|l| l[0]["note"] = "added".into())),
+        ("the last line removed", edited(&|l| l.truncate(1)), false),
+        ("the file emptied", Vec::new(), false),
+        ("another id", edited(&|l| l[0]["id"] = "other".into()), true),
+        (
+            "an added field",
+            edited(&|l| l[0]["note"] = "added".into()),
+            true,
+        ),
+        (
+            "a form that nobody knows",
+            edited(&|l| l[0]["form"] = 3.into()),
+            true,
+        ),
+        (
+            "the older form",
+            edited(&|l| {
+                l[0].as_object_mut().unwrap().remove("form");
+            }),
+            true,
+        ),
         (
             "a | moved from the detail to the program hash",
             edited(&|l| {
                 l[1]["detail"] = "left".into();
                 l[1]["program_hash"] = "right|hash".into();
             }),
+            true,
         ),
     ];
 
-    for (label, content) in cases {
+    for (label, content, noticed) in cases {
         assert_ne!(content, original, "{label}");
         let (_dir, trail, _, state) = start_on(&content);
-        assert_eq!(state, "ok", "{label}");
-        assert_eq!(trail.status().break_line, None, "{label}");
-        assert!(trail.verify_chain(), "{label}");
+        assert_eq!(state == "broken", noticed, "{label}");
+        assert_eq!(trail.status().break_line.is_some(), noticed, "{label}");
+        assert_eq!(trail.verify_chain(), !noticed, "{label}");
     }
+}
+
+/// Written down with version 1.16.0: every number of digits that a time can have.
+#[test]
+fn hashes_of_the_first_form_never_change() {
+    for (sequence, time, hash) in [
+        (
+            1,
+            "09Z",
+            "fee23855d3e38cc8446164039780df682c33e089784bbfa3c6b854f1f1b1b869",
+        ),
+        (
+            2,
+            "09.120Z",
+            "d8ce2766bc33725a6ea7ae75426c6f37b81f8ca371bdf80264f2149963db6799",
+        ),
+        (
+            3,
+            "09.123456Z",
+            "b92f769f33b52e3036100243668a814e969f798dae7aa72a91cf7692fff754bd",
+        ),
+        (
+            4,
+            "09.123456700Z",
+            "5188337cdadc0779db1ff118634d1496d4f15ff4021d12becedf428308312156",
+        ),
+        (
+            5,
+            "09.000000005Z",
+            "e46ef688827b21afa0aa020262e0d0779a3bdac80744ceb4d5225704b7b01d7d",
+        ),
+    ] {
+        let entry = serde_json::json!({
+            "id": "x", "sequence": sequence, "timestamp": format!("2026-12-30T06:33:{time}"),
+            "actor": "operator", "action": "STEP", "detail": "a|b \u{142}",
+            "program_hash": "hash", "prev_hash": GENESIS_HASH, "entry_hash": hash,
+        });
+        let read: AuditEntry = serde_json::from_value(entry.clone()).unwrap();
+        assert_eq!(read.computed_hash().as_deref(), Some(hash), "{time}");
+        // And it is written back as it was.
+        assert_eq!(serde_json::to_value(read).unwrap(), entry);
+    }
+}
+
+#[test]
+fn numbers_go_on_after_a_line_that_cannot_be_read() {
+    let lines = session_lines(3);
+    let damaged = file_of(&[&lines[0], "garbage", &lines[2]]);
+    let (_dir, trail, ..) = start_on(&damaged);
+    // The warning about the break is the entry after number 3.
+    assert_eq!(trail.entries().last().unwrap().sequence, 4);
 }

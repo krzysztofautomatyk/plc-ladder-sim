@@ -30,12 +30,9 @@ tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: a REAL that is read and written again stays the same, so a version on GitHub shows no false change.
 serde_json = { version = "1", features = ["float_roundtrip"] }
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-modbus = { version = "0.17", default-features = false, features = ["tcp-server"] }
-futures = "0.3"
-dashmap = "6"
 thiserror = "2"
-anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
 tracing-appender = "0.2"
@@ -46,13 +43,13 @@ base64 = "0.22"
 # The windows of the system for opening and saving files.
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 sha2 = "0.11"
+hmac = "0.13"
 hex = "0.4"
-chrono = { version = "0.4", features = ["serde"] }
+# rmcp brings the same version. Not older: the log asks for the time, and before 1.1.1 that could stand still.
+jiff = "1.1.1"
 uuid = { version = "1", features = ["v4", "serde"] }
 parking_lot = "0.12"
 thread-priority = "3"
-byteorder = "1"
-bincode = "1"
 once_cell = "1"
 # SimaticML, the XML of TIA Portal (src/tia). The updater brings the same version.
 quick-xml = "0.41"
@@ -87,6 +84,7 @@ windows-registry = "0.6"
 zbus-secret-service-keyring-store = { version = "2.1", features = ["crypto-rust"] }
 
 [dev-dependencies]
+futures = "0.3"
 # A clock that tests move themselves.
 tokio = { version = "1", features = ["test-util"] }
 tauri = { version = "2", features = ["test"] }

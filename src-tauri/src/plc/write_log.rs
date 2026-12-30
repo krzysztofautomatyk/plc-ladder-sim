@@ -10,8 +10,6 @@
 //! that lock for write requests and its clock, the controller for the write gate
 //! and the exit; the scan never does.
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 use super::memory::PlcMemory;
 use super::modbus_map::{ResolvedBit, ResolvedReg};
 use super::symbols::address_text;

@@ -55,10 +55,15 @@ impl Cpu {
         let own = self.f;
         let mut bases = [NOWHERE; BASES];
         let begin = self.mem.begin(LOCALS).unwrap_or(NOWHERE);
-        bases[ALL as usize] = 0;
-        bases[FRAME as usize] = begin + own.local;
-        if let Some(first) = self.mem.begin(own.inst.area) {
-            bases[INSTANCE as usize] = first.wrapping_add(own.inst.bit);
+        let inst = self.mem.begin(own.inst.area);
+        for (at, base) in [
+            (ALL, Some(0)),
+            (FRAME, Some(begin.wrapping_add(own.local))),
+            (INSTANCE, inst.map(|first| first.wrapping_add(own.inst.bit))),
+        ] {
+            if let (Some(place), Some(base)) = (bases.get_mut(usize::from(at)), base) {
+                *place = base;
+            }
         }
         let refs = self.refs.get(own.refs..).unwrap_or_default();
         for (base, r) in bases.iter_mut().skip(REFS as usize).zip(refs) {
@@ -68,7 +73,10 @@ impl Cpu {
                 .begin(p.area)
                 .map_or(NOWHERE, |first| first + p.bit);
         }
-        let place = |at: At| bases[(at.0 >> 27) as usize].wrapping_add(at.0 & (FAR - 1));
+        let place = |at: At| {
+            let base = bases.get((at.0 >> 27) as usize).copied();
+            base.unwrap_or(NOWHERE).wrapping_add(at.0 & (FAR - 1))
+        };
         let mut bit = false;
         let mut aside = 0u64;
         let mut at = 0usize;

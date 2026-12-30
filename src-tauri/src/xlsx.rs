@@ -1,7 +1,5 @@
 //! Excel workbooks: writing plain tables, and reading those that TIA Portal exports.
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 use crate::tia::xml::{self, escape, Node};
 use serde::Deserialize;
 use std::io::{Cursor, Read, Seek, Write};

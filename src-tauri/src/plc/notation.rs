@@ -9,8 +9,6 @@
 //! the elements of the editor and `format_rung` writes them back. A network that
 //! the editor cannot draw, such as a group inside a group, is refused.
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 mod address;
 mod format;
 mod reader;

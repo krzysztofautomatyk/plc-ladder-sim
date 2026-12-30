@@ -1,6 +1,7 @@
 //! Values with their quality, time and age.
 
 use super::*;
+use crate::industrial_mcp::text::clean_text;
 
 // ---------------------------------------------------------------------------
 // Results
@@ -111,7 +112,7 @@ pub struct TagValue {
 
 /// What holds for every value of one read.
 pub struct Observation {
-    now: DateTime<Utc>,
+    now: Stamp,
     pub(super) quality: Quality,
     status: String,
     age: Option<Duration>,
@@ -119,7 +120,7 @@ pub struct Observation {
     sequence: String,
 }
 impl Observation {
-    pub fn new(read: &PointRead, max_age: Duration, now: DateTime<Utc>) -> Self {
+    pub fn new(read: &PointRead, max_age: Duration, now: Stamp) -> Self {
         let (quality, status) = match read.run_state {
             // Until the first scan ends, the image is what an earlier run left,
             // perhaps in the middle of a scan.
@@ -147,7 +148,7 @@ impl Observation {
     }
 
     pub fn observed_at(&self) -> String {
-        timestamp(self.now)
+        self.now.to_millis_text()
     }
 
     fn age_ms(&self) -> Option<u64> {
@@ -157,8 +158,7 @@ impl Observation {
     }
 
     fn acquired_at(&self) -> Option<String> {
-        let age = chrono::Duration::from_std(self.age?).ok()?;
-        self.now.checked_sub_signed(age).map(timestamp)
+        self.now.before(self.age?).map(Stamp::to_millis_text)
     }
 
     pub fn value(
@@ -215,8 +215,4 @@ impl Observation {
             "provenance": "simulated",
         })
     }
-}
-
-fn timestamp(at: DateTime<Utc>) -> String {
-    at.to_rfc3339_opts(SecondsFormat::Millis, true)
 }

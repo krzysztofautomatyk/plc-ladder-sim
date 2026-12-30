@@ -33,7 +33,7 @@ pub fn clear_logs(state: State<'_, AppState>) -> CommandResult<usize> {
 /// What the user should hear about at the start; each notice is given once.
 #[tauri::command(async)]
 pub fn get_start_notices() -> CommandResult<StartNotices> {
-    CommandResult::ok(support::start_notices())
+    waiting(|| CommandResult::ok(support::start_notices()))
 }
 
 /// An error in the code of the window, which has no log of its own.

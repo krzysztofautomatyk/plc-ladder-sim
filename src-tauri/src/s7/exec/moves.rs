@@ -88,17 +88,16 @@ impl Cpu {
             part(2, Elem::USInt)? as u32,
             part(3, Elem::USInt)? as u32,
         )?;
-        let time = NaiveTime::from_hms_nano_opt(
+        let time = value::time(
             part(5, Elem::USInt)? as u32,
             part(6, Elem::USInt)? as u32,
             part(7, Elem::USInt)? as u32,
             part(8, Elem::UDInt)? as u32,
         )?;
-        Some(nanos(day.and_time(time)))
+        Some(nanos(day.to_datetime(time)))
     }
 
     pub(super) fn write_dtl(&mut self, at: Ptr, ns: i64) {
-        use chrono::Datelike;
         let t = moment(ns);
         let parts = [
             (0, Elem::UInt, i64::from(t.year())),
@@ -107,12 +106,12 @@ impl Cpu {
             (
                 4,
                 Elem::USInt,
-                i64::from(t.weekday().num_days_from_sunday() + 1),
+                i64::from(t.weekday().to_sunday_zero_offset() + 1),
             ),
             (5, Elem::USInt, i64::from(t.hour())),
             (6, Elem::USInt, i64::from(t.minute())),
             (7, Elem::USInt, i64::from(t.second())),
-            (8, Elem::UDInt, i64::from(t.nanosecond())),
+            (8, Elem::UDInt, i64::from(t.subsec_nanosecond())),
         ];
         for (byte, e, n) in parts {
             self.write(

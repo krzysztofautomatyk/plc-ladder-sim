@@ -1,6 +1,7 @@
 //! Tools for TIA Portal.
 
 use super::*;
+use crate::industrial_mcp::text::clean_text;
 use crate::tia::bridge;
 use crate::tia::model::Finding;
 use once_cell::sync::Lazy;
@@ -17,8 +18,8 @@ const TIA_GRACE: Duration = Duration::from_secs(120);
 fn findings(all: &[Finding]) -> Vec<Value> {
     let one = |f: &Finding| {
         json!({
-            "level": f.level, "at": contract::clean_text(&f.at, project::MAX_TEXT),
-            "message": contract::clean_text(&f.message, 400),
+            "level": f.level, "at": clean_text(&f.at, project::MAX_TEXT),
+            "message": clean_text(&f.message, 400),
         })
     };
     all.iter().map(one).collect()
@@ -58,7 +59,7 @@ impl TagServer {
             return Ok(Err(LATE.to_string()));
         };
         let result = result.map_err(|_| CallError::Internal)?;
-        Ok(result.map_err(|e| contract::clean_text(&format!("{}: {}", e.code, e.message), 400)))
+        Ok(result.map_err(|e| clean_text(&format!("{}: {}", e.code, e.message), 400)))
     }
 
     pub(super) async fn tia_status(
@@ -117,7 +118,7 @@ impl TagServer {
         for project in sessions.iter_mut().filter_map(|s| s.get_mut("project")) {
             let name = project.as_str().map(|path| {
                 let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
-                contract::clean_text(name, project::MAX_TEXT)
+                clean_text(name, project::MAX_TEXT)
             });
             *project = json!(name);
         }
@@ -166,7 +167,7 @@ impl TagServer {
                 return Ok(json!({"blocks": [], "tags": [], "findings": [], "error": e}));
             }
         };
-        let clean = |text: &str| contract::clean_text(text, project::MAX_TEXT);
+        let clean = |text: &str| clean_text(text, project::MAX_TEXT);
         let blocks: Vec<Value> = found
             .project
             .programs
@@ -216,8 +217,8 @@ impl TagServer {
             &principal.id,
             args.direction,
             args.target,
-            contract::clean_text(&args.title, project::MAX_TITLE),
-            contract::clean_text(&args.summary, project::MAX_SUMMARY),
+            clean_text(&args.title, project::MAX_TITLE),
+            clean_text(&args.summary, project::MAX_SUMMARY),
         );
         Ok(json!({
             "transferId": id,

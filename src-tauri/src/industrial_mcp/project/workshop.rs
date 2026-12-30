@@ -22,7 +22,7 @@ pub enum ProposalState {
 pub struct Proposal {
     pub id: String,
     pub client: String,
-    pub at: DateTime<Utc>,
+    pub at: Stamp,
     pub state: ProposalState,
     /// What the user wrote when deciding.
     pub note: String,
@@ -230,7 +230,7 @@ impl Workshop {
         proposals.list.push_front(Proposal {
             id: id.clone(),
             client: client.to_string(),
-            at: Utc::now(),
+            at: Stamp::now(),
             state: ProposalState::Pending,
             note: String::new(),
             title: clean_text(title, MAX_TITLE),

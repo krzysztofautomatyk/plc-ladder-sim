@@ -109,6 +109,8 @@ fails when one path imports another.
 | `industrial_mcp/` | MCP server for AI clients ([README](../src-tauri/src/industrial_mcp/README.md)) |
 | `github.rs` | projects on GitHub; the parts are listed in [GITHUB.md](GITHUB.md) |
 | `audit.rs` | hash chain of actions |
+| `keychain.rs` | secrets in the keychain of the system |
+| `stamp.rs` | moments of time and their texts in files |
 | `policy.rs` | what the administrator of the computer has switched off |
 | `storage.rs` | files that survive a crash: every save goes through it |
 | `files.rs` | project files and the list of recent ones; `files/trust.rs` asks about paths that the user has not chosen |

@@ -7,6 +7,7 @@ The application has no account, no advertising and no statistics. Its makers get
 | Projects, tags, plant pictures | files on this computer | when you send a project to GitHub or give the file to somebody |
 | Audit trail | a file on this computer; it says `operator`, not who | never |
 | Log and crashes | files on this computer | when you send the package of **Help → Save diagnostics…** yourself |
+| Key for the seal of the audit trail (Windows) | Credential Manager, a random number | never |
 | GitHub token | keychain of the system | only to `github.com` and `api.github.com` |
 | Token of an AI client | only its hash is kept | never |
 

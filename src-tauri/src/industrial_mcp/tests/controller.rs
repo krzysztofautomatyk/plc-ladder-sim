@@ -57,7 +57,9 @@ fn start_from_an_external_file_serves_until_shut_down() {
     assert_eq!(std::fs::read(desk.file()).unwrap(), before);
 
     desk.mcp.shut_down();
-    assert_eq!(list_assets_status(port, VIEWER), 503);
+    // The process may still take a while to end, but nobody is served any more.
+    assert!(refuses_connections(port));
+    assert!(!desk.mcp.status().running);
     let (action, detail) = desk.actions().pop().unwrap();
     assert_eq!(action, "MCP_CALL_COUNT");
     assert_eq!(detail, "target=list_assets outcome=ok calls=2");

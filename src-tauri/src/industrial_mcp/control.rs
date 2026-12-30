@@ -15,8 +15,8 @@ use super::service::TagServer;
 use crate::audit::AuditTrail;
 use crate::plc::memory::PlcMemory;
 use crate::plc::symbols::SymbolTable;
+use crate::stamp::Stamp;
 use crate::tia::service::Successor;
-use chrono::{DateTime, Duration as Days, Utc};
 use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -33,6 +33,9 @@ pub const FILE_NAME: &str = "mcp_config.json";
 
 const STOP_LIMIT: Duration = Duration::from_secs(2);
 
+/// How long closing the application waits for a change of the server.
+const EXIT_LOCK_LIMIT: Duration = Duration::from_millis(500);
+
 const TEST_LIMIT: Duration = Duration::from_secs(5);
 
 const MAX_VALID_DAYS: i64 = 366;
@@ -43,7 +46,7 @@ pub struct McpClient {
     role: Role,
     /// Ids of tags, or `*` for all.
     tags: Vec<String>,
-    expires_at: DateTime<Utc>,
+    expires_at: Stamp,
     expired: bool,
 }
 
@@ -216,7 +219,7 @@ impl McpController {
     }
 
     fn status_of(&self, inner: &Inner) -> McpStatus {
-        let now = Utc::now();
+        let now = Stamp::now();
         let (recent, calls, refusals) = match &inner.server {
             Some(server) => server.log.activity(),
             None => (Vec::new(), 0, 0),
@@ -368,10 +371,12 @@ impl McpController {
         self.status_of(&inner)
     }
 
-    /// The process ends right after this.
+    /// Ends the server because the application closes; the counts are recorded. A command that
+    /// holds the server for seconds is not waited for.
     pub fn shut_down(&self) {
-        if let Some(server) = &self.inner.lock().server {
-            server.log.close();
+        match self.inner.try_lock_for(EXIT_LOCK_LIMIT) {
+            Some(mut inner) => drop(Self::halt(&mut inner)),
+            None => warn!("the MCP server was busy while the application closed"),
         }
     }
 }

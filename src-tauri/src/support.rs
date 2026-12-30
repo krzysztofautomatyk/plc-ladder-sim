@@ -2,8 +2,6 @@
 //! every crash, and one file with both for whoever helps the user. Nothing leaves the computer
 //! on its own.
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 use crate::logbuf::{self, LogEntry};
 use once_cell::sync::OnceCell;
 use parking_lot::Mutex;
@@ -129,17 +127,14 @@ pub fn catch_crashes() {
 }
 
 fn write_crash(folder: &Path, what: &str, log: &[LogEntry]) -> io::Result<PathBuf> {
-    let now = chrono::Local::now();
-    let path = folder.join(format!(
-        "{NEW}{CRASH}{}.txt",
-        now.format("%Y%m%d-%H%M%S%3f")
-    ));
+    let now = crate::stamp::local;
+    let path = folder.join(format!("{NEW}{CRASH}{}.txt", now("%Y%m%d-%H%M%S%3f")));
     let mut text = format!(
         "PLC Ladder Simulator Pro {} · {} {}\n{}\n\n{what}\n\nLast lines of the log:\n",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
         std::env::consts::ARCH,
-        now.format("%Y-%m-%d %H:%M:%S")
+        now("%Y-%m-%d %H:%M:%S")
     );
     log.iter().for_each(|entry| text.push_str(&line(entry)));
     let mut file = File::create(&path)?;

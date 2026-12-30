@@ -55,6 +55,18 @@ use std::sync::Arc;
 use tauri::{Manager, State};
 use tracing::info;
 
+/// For work that waits: for a disk, a thread or a lock. A command `(async)` runs on a worker of
+/// the runtime, of which there are only as many as processors, and this gives the worker away
+/// meanwhile. Commands that only change a value stay on the main thread: there they keep the
+/// order in which the window has sent them.
+pub(crate) fn waiting<T>(work: impl FnOnce() -> T) -> T {
+    use tokio::runtime::{Handle, RuntimeFlavor};
+    match Handle::try_current().map(|h| h.runtime_flavor()) {
+        Ok(RuntimeFlavor::MultiThread) => tokio::task::block_in_place(work),
+        _ => work(),
+    }
+}
+
 pub struct AppState {
     pub memory: Arc<PlcMemory>,
     pub engine: Arc<PlcEngine>,

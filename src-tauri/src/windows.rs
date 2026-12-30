@@ -3,7 +3,6 @@
 //! can be a program of anybody.
 
 #![cfg(windows)]
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::path::PathBuf;
 use windows_registry::LOCAL_MACHINE;

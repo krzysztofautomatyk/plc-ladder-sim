@@ -208,7 +208,11 @@ impl Texts {
     pub fn values(&self) -> Result<(Value, Value), String> {
         let read = |text: &str, fresh: Value| match text.trim() {
             "" => Ok(fresh),
-            text => serde_json::from_str(text).map_err(|e| format!("BAD_SCENE: {e}")),
+            text => match serde_json::from_str(text) {
+                Ok(value @ Value::Object(_)) => Ok(value),
+                Ok(_) => Err("BAD_SCENE: the scene is no object".to_string()),
+                Err(e) => Err(format!("BAD_SCENE: {e}")),
+            },
         };
         Ok((
             read(&self.plant, json!({"name": "Instalacja", "spacing": 1}))?,

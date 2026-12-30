@@ -91,7 +91,7 @@ fn exiting_thread_does_not_overwrite_run_of_the_next_start() {
     eng.running.store(true, Ordering::SeqCst);
 
     eng.finish_scan_thread(|| {
-        eng.running.store(false, Ordering::SeqCst);
+        eng.release_running();
         // The next start arrives as soon as `running` is free.
         let (tx, _rx) = channel();
         eng.start_with(Sink(tx), |_job| Ok(())).unwrap();
@@ -279,68 +279,6 @@ fn start_after_stop_is_rejected_when_thread_hangs() {
 
     release.send(()).unwrap();
     wait_idle(&eng);
-}
-
-/// Engine that is in RUN with Q0 set, on behalf of a scan thread that the
-/// test has to play itself.
-fn run_without_thread() -> (Arc<PlcMemory>, Arc<PlcEngine>) {
-    let (mem, eng) = coil_q0_engine();
-    let (tx, _rx) = channel();
-    eng.start_with(Sink(tx), |_job| Ok(())).unwrap();
-    mem.set_coil(0, true).unwrap();
-    (mem, eng)
-}
-
-fn no_runtime() -> std::io::Result<tokio::runtime::Runtime> {
-    Err(std::io::Error::other("boom"))
-}
-
-#[test]
-fn runtime_build_failure_faults_and_clears_outputs() {
-    let (mem, eng) = run_without_thread();
-    let (tx, rx) = channel();
-
-    Arc::clone(&eng).run_scan_thread(Sink(tx), no_runtime());
-
-    let events = drain(&rx);
-    let [Ev::Tick(tick), Ev::Memory(snapshot), Ev::Fault(fault)] = events.as_slice() else {
-        panic!("expected a scan tick, the memory image and the fault");
-    };
-    for event in [tick, fault] {
-        assert_eq!(event.run_state, PlcRunState::Fault);
-        assert_eq!(event.fault_code, 100);
-        assert_eq!(event.fault_message, "runtime: boom");
-    }
-    assert_eq!(snapshot.run_state, PlcRunState::Fault);
-    assert!(snapshot.coils.iter().all(|c| !c));
-    assert!(!mem.get_coil(0).unwrap());
-    assert_eq!(mem.get_input_reg(5).unwrap(), 100);
-
-    assert!(!eng.is_running());
-    let (tx, rx) = channel();
-    eng.start(Sink(tx)).unwrap();
-    assert_eq!(next_tick(&rx).run_state, PlcRunState::Run);
-    eng.stop();
-    wait_idle(&eng);
-}
-
-#[test]
-fn stop_before_runtime_build_failure_keeps_stop() {
-    let (mem, eng) = run_without_thread();
-    eng.stop();
-    let (tx, rx) = channel();
-
-    Arc::clone(&eng).run_scan_thread(Sink(tx), no_runtime());
-
-    let events = drain(&rx);
-    let [Ev::Tick(tick), Ev::Memory(snapshot)] = events.as_slice() else {
-        panic!("expected a scan tick and the memory image, without a fault");
-    };
-    assert_eq!(tick.run_state, PlcRunState::Stop);
-    assert_eq!(snapshot.run_state, PlcRunState::Stop);
-    assert_eq!(mem.run_state(), PlcRunState::Stop);
-    assert_eq!(mem.fault_code(), 0);
-    assert!(!eng.is_running());
 }
 
 #[test]

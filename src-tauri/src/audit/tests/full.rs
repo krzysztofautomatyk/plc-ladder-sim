@@ -65,3 +65,33 @@ fn a_break_in_the_old_log_is_told_in_the_new_one() {
     next.open_up_to(10, Ok(dir.0.clone()), "hash");
     assert!(next.entries()[0].detail.ends_with("chain breaks at line 1"));
 }
+
+#[test]
+fn a_log_that_gets_full_while_the_application_runs_is_set_aside_too() {
+    let dir = TempDir::new();
+    let trail = AuditTrail::new();
+    trail.open_up_to(2_000, Ok(dir.0.clone()), "hash");
+    for n in 0..20 {
+        trail.record("operator", "STEP", format!("{n}"), "hash");
+    }
+    assert!(trail.verify_chain());
+    assert_eq!(trail.status().unsaved, 0);
+
+    // Every step is in one of the files, and each file is a chain that goes on in the next.
+    let all = logs(&dir);
+    assert!(all.len() > 2);
+    let mut steps = 0;
+    let mut heads: Vec<String> = Vec::new();
+    let mut named = 0;
+    for path in &all {
+        let entries = parse_lines(&std::fs::read(path).unwrap()).entries;
+        assert_eq!(first_break(&entries), None);
+        steps += entries.iter().filter(|e| e.action == "STEP").count();
+        heads.push(entries.last().unwrap().entry_hash.clone());
+        let first = &entries[0];
+        named += usize::from(heads.iter().any(|h| first.detail.contains(h.as_str())));
+    }
+    assert_eq!(steps, 20);
+    // The names sort by time, and the one in use comes last.
+    assert_eq!(named, all.len() - 1);
+}

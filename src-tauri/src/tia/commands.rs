@@ -28,7 +28,7 @@ use super::service::{
 };
 use super::sync::Side;
 use crate::close_guard::CloseGuard;
-use crate::commands::{AppState, CommandResult};
+use crate::commands::{waiting, AppState, CommandResult};
 use crate::desktop;
 use serde::Serialize;
 use serde_json::{json, Value};

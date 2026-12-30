@@ -1,7 +1,8 @@
 //! Values, their literals, and how they lie in memory.
 
 use super::types::Elem;
-use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
+use jiff::civil::{Date, DateTime, Time};
+use jiff::{tz::TimeZone, SignedDuration, Timestamp};
 use std::sync::Arc;
 
 /// Thin, so that a value has 16 bytes.
@@ -88,20 +89,30 @@ pub fn wrap(value: i64, elem: Elem) -> i64 {
 pub const NS: i64 = 1_000_000_000;
 pub const DAY_MS: i64 = 86_400_000;
 
-pub fn date(year: i32, month: u32, day: u32) -> Option<NaiveDate> {
-    NaiveDate::from_ymd_opt(year, month, day)
+/// The calendar of the controller begins here.
+const EPOCH: Date = Date::constant(1990, 1, 1);
+
+pub fn date(year: i32, month: u32, day: u32) -> Option<Date> {
+    let (month, day) = (i8::try_from(month).ok()?, i8::try_from(day).ok()?);
+    Date::new(i16::try_from(year).ok()?, month, day).ok()
 }
 
-fn epoch() -> NaiveDate {
-    date(1990, 1, 1).unwrap_or_default()
+pub fn time(hour: u32, minute: u32, second: u32, ns: u32) -> Option<Time> {
+    let small = |n: u32| i8::try_from(n).ok();
+    let ns = i32::try_from(ns).ok()?;
+    Time::new(small(hour)?, small(minute)?, small(second)?, ns).ok()
 }
 
-pub fn moment(ns: i64) -> NaiveDateTime {
-    DateTime::from_timestamp_nanos(ns).naive_utc()
+pub fn moment(ns: i64) -> DateTime {
+    let at = Timestamp::from_nanosecond(ns.into()).unwrap_or_default();
+    at.to_zoned_datetime(TimeZone::UTC).datetime()
 }
 
-pub fn nanos(at: NaiveDateTime) -> i64 {
-    at.and_utc().timestamp_nanos_opt().unwrap_or_default()
+pub fn nanos(at: DateTime) -> i64 {
+    let at = at.to_zoned_datetime(TimeZone::UTC).map(|at| at.timestamp());
+    at.map_or(0, |at| {
+        i64::try_from(at.as_nanosecond()).unwrap_or_default()
+    })
 }
 
 fn bcd(n: u32) -> u8 {
@@ -114,26 +125,27 @@ fn from_bcd(b: u8) -> u32 {
 
 pub fn dt_bytes(ns: i64) -> [u8; 8] {
     let at = moment(ns);
-    let ms = at.and_utc().timestamp_subsec_millis();
+    let ms = at.subsec_nanosecond() as u32 / 1_000_000;
     [
         bcd(at.year().rem_euclid(100) as u32),
-        bcd(at.month()),
-        bcd(at.day()),
-        bcd(at.hour()),
-        bcd(at.minute()),
-        bcd(at.second()),
+        bcd(at.month() as u32),
+        bcd(at.day() as u32),
+        bcd(at.hour() as u32),
+        bcd(at.minute() as u32),
+        bcd(at.second() as u32),
         bcd(ms / 10),
-        bcd(ms % 10 * 10 + at.weekday().num_days_from_sunday() + 1),
+        bcd(ms % 10 * 10 + at.weekday().to_sunday_zero_offset() as u32 + 1),
     ]
 }
 
 pub fn dt_value(b: [u8; 8]) -> i64 {
     let year = from_bcd(b[0]) as i32;
     let year = if year >= 90 { 1900 + year } else { 2000 + year };
-    let day = date(year, from_bcd(b[1]), from_bcd(b[2])).unwrap_or_else(epoch);
+    let day = date(year, from_bcd(b[1]), from_bcd(b[2])).unwrap_or(EPOCH);
     let ms = from_bcd(b[6]) * 10 + u32::from(b[7] >> 4);
-    let time = NaiveTime::from_hms_milli_opt(from_bcd(b[3]), from_bcd(b[4]), from_bcd(b[5]), ms);
-    nanos(day.and_time(time.unwrap_or_default()))
+    let [h, m, s] = [b[3], b[4], b[5]].map(from_bcd);
+    let time = time(h, m, s, ms.saturating_mul(1_000_000));
+    nanos(day.to_datetime(time.unwrap_or_default()))
 }
 
 /// `S5TIME`: three digits and a base of 10 ms to 10 s.
@@ -228,7 +240,7 @@ fn time_of_day(text: &str) -> Option<i64> {
     ok.then(|| (hours * 3600 + minutes * 60) * NS + (seconds * 1e9).round() as i64)
 }
 
-fn day(text: &str) -> Option<NaiveDate> {
+fn day(text: &str) -> Option<Date> {
     let mut parts = text.splitn(3, '-');
     let year: i32 = parts.next()?.parse().ok()?;
     let year = if year < 100 {
@@ -251,7 +263,7 @@ fn day_and_time(text: &str) -> Option<i64> {
     // 1990-01-01-00:00:00
     let cut = text.match_indices('-').nth(2)?.0;
     let (d, t) = (text.get(..cut)?, text.get(cut + 1..)?);
-    Some(nanos(day(d)?.and_time(NaiveTime::MIN)).saturating_add(time_of_day(t)?))
+    Some(nanos(day(d)?.to_datetime(Time::midnight())).saturating_add(time_of_day(t)?))
 }
 
 /// The characters between quotes, with `$` and what stands behind it.
@@ -305,7 +317,7 @@ pub fn literal(text: &str) -> Option<(V, Kind)> {
             "tod" | "time_of_day" => return typed(ms(time_of_day(rest)?), Elem::Tod),
             "ltod" | "ltime_of_day" => return typed(time_of_day(rest)?, Elem::LTod),
             "d" | "date" => {
-                let days = day(rest)?.signed_duration_since(epoch()).num_days();
+                let days = day(rest)?.duration_since(EPOCH).as_hours() / 24;
                 return typed(days, Elem::Date);
             }
             "dt" | "date_and_time" => return typed(day_and_time(rest)?, Elem::Dt),
@@ -400,6 +412,11 @@ fn spell(ns: i64) -> String {
     out
 }
 
+fn after(days: i64) -> Date {
+    let time = SignedDuration::from_hours(days.unsigned_abs().min(1 << 20) as i64 * 24);
+    EPOCH.saturating_add(time)
+}
+
 /// A value as a watch table shows it.
 pub fn show(value: &V, elem: Option<Elem>) -> String {
     match (value, elem) {
@@ -423,15 +440,12 @@ pub fn show(value: &V, elem: Option<Elem>) -> String {
             Elem::LTime => format!("LT#{}", spell(*i)),
             Elem::Tod => format!(
                 "TOD#{}",
-                moment(i.saturating_mul(1_000_000)).format("%H:%M:%S%.3f")
+                moment(i.saturating_mul(1_000_000)).strftime("%H:%M:%S%.3f")
             ),
-            Elem::LTod => format!("LTOD#{}", moment(*i).format("%H:%M:%S%.9f")),
-            Elem::Date => format!(
-                "D#{}",
-                (epoch() + chrono::Days::new(i.unsigned_abs())).format("%Y-%m-%d")
-            ),
-            Elem::Dt => format!("DT#{}", moment(*i).format("%Y-%m-%d-%H:%M:%S%.3f")),
-            Elem::Ldt => format!("LDT#{}", moment(*i).format("%Y-%m-%d-%H:%M:%S%.9f")),
+            Elem::LTod => format!("LTOD#{}", moment(*i).strftime("%H:%M:%S%.9f")),
+            Elem::Date => format!("D#{}", after(*i).strftime("%Y-%m-%d")),
+            Elem::Dt => format!("DT#{}", moment(*i).strftime("%Y-%m-%d-%H:%M:%S%.3f")),
+            Elem::Ldt => format!("LDT#{}", moment(*i).strftime("%Y-%m-%d-%H:%M:%S%.9f")),
             _ => i.to_string(),
         },
         (V::I(i), None) => i.to_string(),

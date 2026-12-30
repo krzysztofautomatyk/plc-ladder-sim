@@ -36,7 +36,7 @@ impl TiaService {
             let message = "the program in TIA Portal has changed since the comparison";
             return Err(TiaError::new("STALE_PLAN", message));
         }
-        let stamp = format!("{:x}", Utc::now().timestamp_millis());
+        let stamp = format!("{:x}", Stamp::now().millis());
         sync::merge(project, &back.project, choices, &stamp)
             .map_err(|e| TiaError::new("NOT_READY", e))
     }

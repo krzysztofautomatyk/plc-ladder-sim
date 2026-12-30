@@ -184,8 +184,14 @@ refinement:
 Actions of the operator, the system and Modbus clients form a SHA-256 hash chain,
 held in memory and written to `audit_trail.jsonl` in the app data folder
 ([location](./SETUP.md#6-audit-log-location)). Each hash covers the hash of the
-entry before it and the entry's time, actor, action, detail, program hash and
-sequence number. The hash has no key.
+entry before it and every field of the entry, each with its length. The hash has no key.
+Entries up to version 1.16.0 have no `form`; their hash leaves out the `id` and joins the
+fields with `|`. They are checked as they were made, and new ones (`"form": 2`) go on behind them.
+
+A thread of its own writes the file and waits until the disk has it, so neither the window nor
+the scan waits. It is some milliseconds behind; closing the app waits for it. When the file has
+20 MB it is set aside under a name with the time, and the first entry of the new one names it
+and its last hash.
 
 The actor of an entry is `operator`, `system`, `modbus` or, for the optional
 [industrial MCP server](INDUSTRIAL_MCP.md#audit-log), `mcp` or `mcp:<id>`. `operator` means the
@@ -198,7 +204,7 @@ application window, not a particular person.
   (start, stop, port, write switch and map), the memory allocation and clearing
   the logs;
 - the exports of the program and of the audit report;
-- the start of the app, a log that was full and set aside, saved diagnostics, and a warning when the chain in the file is broken;
+- the start of the app, a log that was full and set aside, saved diagnostics, and a warning when the chain in the file is broken or its end does not fit the seal;
 - write requests of Modbus clients, as described in
   [Writes in the audit log](MODBUS.md#writes-in-the-audit-log).
 
@@ -218,16 +224,22 @@ finds a changed field that the hash covers, and an entry removed, inserted or
 moved before the end of the file. A line that cannot be read as an entry is a
 break too. The app reports the line number of the first break.
 
-**What the check does not find:**
+**The seal of the end (Windows).** `audit_trail.seal.json` holds the number and the hash of the
+last entry, signed (HMAC-SHA256) with a key from the Credential Manager. The next start compares
+it with the log and leaves an `AUDIT_END_WARNING` entry when the end was cut off, the file was
+emptied, replaced or rewritten, or the seal is gone, changed or from another computer. The seal is
+written when the log has been quiet for 5 seconds and at close, so after a crash the newest
+entries are not covered yet; that alone is no warning. macOS and Linux have no seal: the
+installers have no certificate, and the system would ask for the key again after every update.
 
-- a file rewritten with new hashes;
-- a cut-off end, where the last entries were removed;
-- an emptied or deleted file: the next start accepts it as a new log. When no file
-  was there at start-up, the Audit trail view says so and shows `NEW LOG` instead
-  of `CHECK PASSED`;
-- a change to an entry's `id`, or a field added to a line;
-- a `|` moved between neighbouring fields, because the hash joins the fields with
-  that character.
+**What is not found:**
+
+- a change by a program of the same user, which can use the key as well;
+- without a seal: a file rewritten with new hashes, a cut-off end, an emptied or deleted
+  file. When no file was there at start-up, the Audit trail view says so and shows
+  `NEW LOG` instead of `CHECK PASSED`;
+- in entries up to version 1.16.0: a change to the `id`, and a `|` moved between
+  neighbouring fields.
 
 **While the app runs,** the file is looked at only when the next entry is written,
 so a file that vanished or changed is noticed only then. The app compares the

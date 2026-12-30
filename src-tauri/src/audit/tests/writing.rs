@@ -66,10 +66,7 @@ fn repeated_failure_is_one_transition() {
     note(&trail, "SECOND");
     note(&trail, "THIRD");
     assert_eq!(trail.status().outage, 1);
-    assert!(
-        !trail.inner.write().flush(),
-        "the same failure again is no transition"
-    );
+    assert!(!trail.flush(), "the same failure again is no transition");
 
     unblock(&path);
     note(&trail, "FOURTH");
@@ -184,14 +181,14 @@ fn half_written_line_is_cut_back() {
     note(&trail, "FIRST");
     let before = read(&path);
 
-    trail.inner.write().fail_after = Some(7);
+    trail.file.lock().fail_after = Some(7);
     note(&trail, "SECOND");
 
     assert_eq!(read(&path), before);
     assert!(is_io_failure(&trail), "{:?}", trail.status());
     assert_eq!(trail.status().unsaved, 1);
 
-    trail.inner.write().fail_after = None;
+    trail.file.lock().fail_after = None;
     note(&trail, "THIRD");
 
     assert_eq!(actions_on_disk(&path), ["FIRST", "SECOND", "THIRD"]);
@@ -211,9 +208,9 @@ fn piece_that_could_not_be_cut_is_removed_on_the_next_try() {
         let before = read(&path);
 
         {
-            let mut inner = trail.inner.write();
-            inner.fail_after = Some(bytes);
-            inner.skip_cut_back = true;
+            let mut file = trail.file.lock();
+            file.fail_after = Some(bytes);
+            file.skip_cut_back = true;
         }
         note(&trail, "SECOND");
 
@@ -221,9 +218,9 @@ fn piece_that_could_not_be_cut_is_removed_on_the_next_try() {
         assert!(left.len() > before.len() && left.starts_with(&before));
 
         {
-            let mut inner = trail.inner.write();
-            inner.fail_after = None;
-            inner.skip_cut_back = false;
+            let mut file = trail.file.lock();
+            file.fail_after = None;
+            file.skip_cut_back = false;
         }
         note(&trail, "THIRD");
 
@@ -246,9 +243,9 @@ fn foreign_line_between_check_and_failed_write_survives() {
         let foreign = foreign_line();
 
         {
-            let mut inner = trail.inner.write();
-            inner.foreign = Some(foreign.clone());
-            inner.fail_after = Some(bytes);
+            let mut file = trail.file.lock();
+            file.foreign = Some(foreign.clone());
+            file.fail_after = Some(bytes);
         }
         note(&trail, "SECOND");
 
@@ -259,7 +256,7 @@ fn foreign_line_between_check_and_failed_write_survives() {
         assert_eq!(problem(&trail), not_saving(WriteCause::Changed));
         assert_eq!(trail.status().unsaved, 1);
 
-        trail.inner.write().fail_after = None;
+        trail.file.lock().fail_after = None;
         note(&trail, "THIRD");
 
         assert_eq!(read(&path), left);
@@ -332,10 +329,10 @@ fn vanished_file_is_not_created_again() {
     let other = TempDir::new();
     let path = other.log();
     let (trail, ..) = open_log(&path);
-    trail.inner.write().fail_after = Some(0);
+    trail.file.lock().fail_after = Some(0);
     note(&trail, "FIRST");
     std::fs::remove_file(&path).unwrap();
-    trail.inner.write().fail_after = None;
+    trail.file.lock().fail_after = None;
     note(&trail, "SECOND");
 
     assert_eq!(actions_on_disk(&path), ["FIRST", "SECOND"]);

@@ -424,7 +424,7 @@ impl TiaService {
         });
         let mut backup = None;
         if !files.is_empty() {
-            let name = format!("tia-backup/{}", Utc::now().format("%Y%m%d-%H%M%S-%3f"));
+            let name = format!("tia-backup/{}", Stamp::now().utc("%Y%m%d-%H%M%S-%3f"));
             let place = self.folder(&name)?;
             let request = json!({
                 "command": "import", "processId": target.process_id, "cpu": target.cpu,

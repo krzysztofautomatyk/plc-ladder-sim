@@ -9,12 +9,14 @@ pub fn save_text_file<R: tauri::Runtime>(
     name: String,
     content: String,
 ) -> CommandResult<SavedFile> {
-    let folder = app.path().download_dir().map_err(|e| e.to_string());
-    let saved = folder.and_then(|folder| desktop::save(&folder, &name, &content));
-    if let Ok(saved) = &saved {
-        app.state::<LastSaved>().set(&saved.path);
-    }
-    answer(saved)
+    waiting(|| {
+        let folder = app.path().download_dir().map_err(|e| e.to_string());
+        let saved = folder.and_then(|folder| desktop::save(&folder, &name, &content));
+        if let Ok(saved) = &saved {
+            app.state::<LastSaved>().set(&saved.path);
+        }
+        answer(saved)
+    })
 }
 
 /// Shows the file that was saved last in the file manager.
@@ -28,7 +30,7 @@ pub fn show_saved_file(last: State<'_, LastSaved>) -> CommandResult<()> {
 /// The project files and TIA Portal projects that were used last.
 #[tauri::command(async)]
 pub fn recent_files<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> CommandResult<Vec<Recent>> {
-    answer(files::recent(&app))
+    waiting(|| answer(files::recent(&app)))
 }
 
 #[tauri::command(async)]
@@ -36,7 +38,7 @@ pub fn forget_recent_file<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     path: PathBuf,
 ) -> CommandResult<Vec<Recent>> {
-    answer(files::forget(&app, &path))
+    waiting(|| answer(files::forget(&app, &path)))
 }
 
 /// Shows the window of the system; `null` when the user gives up.
@@ -109,16 +111,18 @@ pub fn save_project_file<R: tauri::Runtime>(
     state: State<'_, AppState>,
     json: String,
 ) -> CommandResult<String> {
-    let saved = storage::save_project(&app, &json);
-    if let Ok(path) = &saved {
-        state.audit.record(
-            "operator",
-            "SAVE_PROJECT",
-            format!("bytes={} path={path}", json.len()),
-            state.memory.program_hash(),
-        );
-    }
-    answer(saved)
+    waiting(|| {
+        let saved = storage::save_project(&app, &json);
+        if let Ok(path) = &saved {
+            state.audit.record(
+                "operator",
+                "SAVE_PROJECT",
+                format!("bytes={} path={path}", json.len()),
+                state.memory.program_hash(),
+            );
+        }
+        answer(saved)
+    })
 }
 
 /// Returns the project JSON saved in the app data folder, if there is one.
@@ -126,7 +130,7 @@ pub fn save_project_file<R: tauri::Runtime>(
 pub fn load_project_file<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> CommandResult<Option<String>> {
-    answer(storage::load_project(&app))
+    waiting(|| answer(storage::load_project(&app)))
 }
 
 /// Saves the whole workspace catalog (projects, favorites, last project).
@@ -136,16 +140,18 @@ pub fn save_workspace_file<R: tauri::Runtime>(
     state: State<'_, AppState>,
     json: String,
 ) -> CommandResult<String> {
-    let saved = storage::save_workspace(&app, &json);
-    if let Ok(path) = &saved {
-        state.audit.record(
-            "operator",
-            "SAVE_WORKSPACE",
-            format!("bytes={} path={path}", json.len()),
-            state.memory.program_hash(),
-        );
-    }
-    answer(saved)
+    waiting(|| {
+        let saved = storage::save_workspace(&app, &json);
+        if let Ok(path) = &saved {
+            state.audit.record(
+                "operator",
+                "SAVE_WORKSPACE",
+                format!("bytes={} path={path}", json.len()),
+                state.memory.program_hash(),
+            );
+        }
+        answer(saved)
+    })
 }
 
 /// Returns the saved workspace catalog, restoring its backup after damage.
@@ -153,5 +159,5 @@ pub fn save_workspace_file<R: tauri::Runtime>(
 pub fn load_workspace_file<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> CommandResult<Option<String>> {
-    answer(storage::load_workspace(&app))
+    waiting(|| answer(storage::load_workspace(&app)))
 }

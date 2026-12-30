@@ -4,7 +4,7 @@
 //! with it, and other files of the repository (a README, for example) stay as they are.
 
 use super::Problem;
-use chrono::DateTime;
+use crate::stamp::Stamp;
 use git2::{
     Commit, Cred, Direction, ErrorCode, FetchOptions, FetchPrune, ObjectType, Oid, ProxyOptions,
     PushOptions, RemoteCallbacks, Repository, RepositoryInitOptions, Signature, Sort,
@@ -382,7 +382,7 @@ impl Repo {
             title: title.trim().to_string(),
             text: text.trim().to_string(),
             author,
-            at: DateTime::from_timestamp(commit.time().seconds(), 0)
+            at: Stamp::from_seconds(commit.time().seconds())
                 .map(|at| at.to_rfc3339())
                 .unwrap_or_default(),
             merge: commit.parent_count() > 1,

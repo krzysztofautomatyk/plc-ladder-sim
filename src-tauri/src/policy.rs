@@ -4,8 +4,6 @@
 //! wanted a restriction there. On Windows the registry counts as well, and what one of the two
 //! switches off is off: users may make folders in ProgramData, but not keys under `Policies`.
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
 use once_cell::sync::Lazy;
 use serde::Deserialize;
 use std::path::PathBuf;

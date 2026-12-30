@@ -3,6 +3,7 @@
 mod checking;
 mod full;
 mod outages;
+mod sealed;
 mod writing;
 
 use super::*;

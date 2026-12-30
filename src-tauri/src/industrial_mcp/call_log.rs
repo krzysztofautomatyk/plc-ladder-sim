@@ -6,7 +6,7 @@ use super::config::Principal;
 use crate::audit::AuditTrail;
 use crate::plc::memory::PlcMemory;
 use crate::plc::write_log::{Tally, REPORT_PERIOD};
-use chrono::{DateTime, Utc};
+use crate::stamp::Stamp;
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -31,7 +31,7 @@ const RECENT: usize = 50;
 /// that a client sent.
 #[derive(Debug, Clone, Serialize)]
 pub struct Activity {
-    at: DateTime<Utc>,
+    at: Stamp,
     /// None for a request without a valid token.
     client: Option<String>,
     target: &'static str,
@@ -135,7 +135,7 @@ impl CallLog {
         *count = count.saturating_add(1);
         seen.recent.truncate(RECENT - 1);
         seen.recent.push_front(Activity {
-            at: Utc::now(),
+            at: Stamp::now(),
             client: principal.map(|p| p.id.clone()),
             target,
             outcome,

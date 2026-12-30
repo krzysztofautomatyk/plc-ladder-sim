@@ -1,9 +1,7 @@
 //! Files that must survive a crash: every save leaves either the old or the new content
 //! on the disk, and the content before it in a backup.
 
-#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
-use chrono::Utc;
+use crate::stamp::Stamp;
 use parking_lot::Mutex;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -185,7 +183,7 @@ fn keep_copy(folder: &Path) -> std::io::Result<()> {
     }
     let backups = folder.join(BACKUPS);
     std::fs::create_dir_all(&backups)?;
-    let name = format!("workspace-{}.json", Utc::now().format("%Y%m%d-%H%M%S%3f"));
+    let name = format!("workspace-{}.json", Stamp::now().utc("%Y%m%d-%H%M%S%3f"));
     std::fs::copy(&path, backups.join(name))?;
     let mut all: Vec<PathBuf> = std::fs::read_dir(&backups)?
         .filter_map(|e| Some(e.ok()?.path()))

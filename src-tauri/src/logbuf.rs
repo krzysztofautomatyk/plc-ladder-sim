@@ -55,9 +55,7 @@ impl LogStore {
 
     fn push(&self, level: &str, target: &str, message: String, fields: String) {
         let seq = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
-        let ts = chrono::Local::now()
-            .format("%Y-%m-%d %H:%M:%S%.3f")
-            .to_string();
+        let ts = crate::stamp::local("%Y-%m-%d %H:%M:%S%.3f");
         let entry = LogEntry {
             seq,
             ts,

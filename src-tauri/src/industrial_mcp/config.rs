@@ -1,7 +1,7 @@
 //! Who may use the server and for what. The file is read once, at start, and a
 //! file with any mistake in it starts nothing.
 
-use chrono::{DateTime, Utc};
+use crate::stamp::Stamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -69,7 +69,7 @@ pub struct RawPrincipal {
     pub token_sha256: String,
     #[serde(default)]
     pub tags: Vec<String>,
-    pub expires_at_utc: DateTime<Utc>,
+    pub expires_at_utc: Stamp,
 }
 
 fn default_port() -> u16 {
@@ -84,7 +84,7 @@ pub struct Principal {
     pub role: Role,
     token_sha256: [u8; 32],
     tags: HashSet<String>,
-    expires_at: DateTime<Utc>,
+    expires_at: Stamp,
 }
 
 impl Principal {
@@ -223,7 +223,7 @@ impl Config {
     pub fn authenticate(
         &self,
         authorization: Option<&str>,
-        now: DateTime<Utc>,
+        now: Stamp,
     ) -> Result<Arc<Principal>, AuthError> {
         let token = authorization
             .and_then(|value| value.split_once(' '))

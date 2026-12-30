@@ -52,7 +52,7 @@ Obecny etap to utwardzenie istniejącej aplikacji, bez dodawania nowych funkcji 
 
 - Tauri 2 (`tauri` 2.13.1 in `src-tauri/Cargo.lock`; `@tauri-apps/api` 2.13.0 and `@tauri-apps/cli` 2.13.1 in `package-lock.json`) - desktop shell, IPC commands, window management. Config: `src-tauri/tauri.conf.json` (identifier `com.plc-ladder-sim.pro`, window 1440x900, min 1024x700).
 - Svelte 5.56.6 with `@sveltejs/vite-plugin-svelte` ^5.0.3 - frontend UI. Config: `svelte.config.js` (`vitePreprocess`).
-- tokio 1.53.0 (`features = ["full"]`) - async runtime for the Modbus server and the scan task.
+- tokio 1.53.0 - async runtime for the Modbus server and the MCP server; the scan has a plain thread.
 - Vitest 4.1.10 - frontend unit tests, `src/**/*.{test,spec}.ts`, environment `node`. Config: `vitest.config.ts`. Coverage via `@vitest/coverage-v8` ^4.1.10 (scope: `src/features/ladder/lib/**`, `src/shared/samples/demoProgram.ts`).
 - svelte-check (`svelte-check` ^4.1.4) - type/a11y checking via `npm run check`.
 - Vite 6.4.3 - frontend bundler and dev server. Config: `vite.config.ts` (dev port `1500`, `strictPort: true`, build targets `safari14` / `chrome105` for Windows, `envPrefix: ["VITE_", "TAURI_"]`).
@@ -68,13 +68,13 @@ Obecny etap to utwardzenie istniejącej aplikacji, bez dodawania nowych funkcji 
 - `tokio` 1.53.0 - async runtime, `oneshot` channels and TCP listener.
 - `serde` 1 / `serde_json` 1 - serialization for IPC payloads and program JSON.
 - `sha2` 0.10.9 + `hex` 0.4 - SHA-256 hash chain for the audit trail (`src-tauri/src/audit.rs`).
-- `parking_lot` 0.12, `dashmap` 6, `once_cell` 1 - shared state and locks.
+- `parking_lot` 0.12, `once_cell` 1 - shared state and locks.
 - `thread-priority` 1 - scan thread priority control.
-- `bincode` 1, `byteorder` 1 - bytecode serialization (`export_program_bytecode` / `import_program_bytecode`).
-- `chrono` 0.4 (serde), `uuid` 1 (v4, serde) - timestamps and IDs in audit entries and symbols.
-- `thiserror` 2, `anyhow` 1 - error types (typed `ScanError` for scan faults).
+- The bytecode has a format of its own, `src-tauri/src/plc/compiler/binary.rs`: the bytes of `bincode` 1, which the hashes of programs depend on.
+- `jiff` 1 through `src-tauri/src/stamp.rs`, `uuid` 1 (v4, serde) - timestamps and IDs in audit entries and symbols.
+- `thiserror` 2 - error types (typed `ScanError` for scan faults).
 - `tracing` 0.1, `tracing-subscriber` 0.3 (env-filter, json, fmt), `tracing-appender` 0.2 - logging; in-app log buffer in `src-tauri/src/logbuf.rs`.
-- `futures` 0.3.
+- `futures` 0.3 (tests only).
 - `@tauri-apps/api` ^2.2.0 (runtime dependency) - `invoke` from `@tauri-apps/api/core` and `listen` from `@tauri-apps/api/event`, wrapped in `src/shared/ipc/api.ts`.
 - `svelte` ^5.19.0, `vite` ^6.0.7, `vitest` ^4.1.10, `svelte-check` ^4.1.4, `typescript` ^5.7.3.
 - `@types/node` ^26.1.1 (dev).
@@ -162,7 +162,7 @@ Obecny etap to utwardzenie istniejącej aplikacji, bez dodawania nowych funkcji 
 - `#[tauri::command]` functions return `CommandResult<T>` built with `ok(data)` / `err(msg)` helpers (private in `src-tauri/src/commands.rs`, lines ~37-47). Map internal errors with `CommandResult::err(e.to_string())` (see `commands.rs` ~112, ~150).
 - Domain errors use `#[derive(Debug, thiserror::Error)]` enums (`src-tauri/src/plc/compiler.rs`, `src-tauri/src/plc/memory.rs`, `src-tauri/src/plc/engine.rs`).
 - Scan path must never panic: user-logic faults return `ScanError` and drive the engine to FAULT/STOP. Use `checked_add` / `checked_mul` and bounds-checked `PlcMemory` accessors.
-- `anyhow` is a dependency for application-level glue; prefer typed `thiserror` enums inside `plc/`.
+- Prefer typed `thiserror` enums inside `plc/`.
 
 ## Logging
 

@@ -90,16 +90,16 @@ fn token_shorter_than_32_characters_never_passes() {
     let config = parse(&json!({"principals": [principal("p", &short, "viewer", &["*"])]}));
     let result = config
         .unwrap()
-        .authenticate(Some(&format!("Bearer {short}")), Utc::now());
+        .authenticate(Some(&format!("Bearer {short}")), Stamp::now());
     assert_eq!(result.unwrap_err(), AuthError::Unknown);
 }
 
 #[test]
 fn token_ends_exactly_at_its_expiry() {
     let config = parse(&config()).unwrap();
-    let end = Utc.with_ymd_and_hms(2099, 1, 1, 0, 0, 0).unwrap();
+    let end = Stamp::from_seconds(4_070_908_800).unwrap();
     let header = format!("bearer {VIEWER}");
-    let before = end - chrono::Duration::milliseconds(1);
+    let before = end.before(Duration::from_millis(1)).unwrap();
     assert_eq!(
         config.authenticate(Some(&header), before).unwrap().id,
         "viewer"

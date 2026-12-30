@@ -118,6 +118,9 @@ still there. After publishing: an installed older version has to offer the new o
 | Policy in the registry | as an administrator `updates` = 0 (`REG_DWORD`) in `HKLM\SOFTWARE\Policies\PLC Ladder Simulator Pro`: the same answer. Remove the key afterwards |
 | Paths of TIA Portal | open a `.plcproj` of somebody else and read its import again with TIA Portal closed: a window asks before the project file is opened |
 | Worker for TIA Portal | put an empty `TiaBridge.exe.config` beside `TiaBridge.exe`: the worker is made again and TIA Portal asks for access. End of a reading after 15 minutes without an answer leaves no `Siemens.Automation.Portal.exe` |
+| Second start | with the window minimized: it comes to the front, and no message is shown. While the first one hangs, the message is shown after 2 seconds |
+| Closing | with a running simulation, Modbus and MCP: the process is gone within about 3 seconds, and the last lines of `audit_trail.jsonl` are of this session |
+| Seal of the audit log | `audit_trail.seal.json` is there after the first start. With the application closed, delete the last line of `audit_trail.jsonl`: the next start leaves an `AUDIT_END_WARNING` |
 | Zoom of the window | Ctrl `+`, Ctrl `-`, Ctrl `0`, also at a Windows scale of 150 %, and after a restart |
 | Files and folders | “Pokaż w folderze” and links open: `explorer.exe` and `rundll32.exe` are now started by their whole path |
 | GitHub token | signed in before the update means signed in after it: the library for the Credential Manager is used directly now |

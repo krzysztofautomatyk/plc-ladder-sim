@@ -2,6 +2,10 @@
 //! PLC Ladder Simulator Pro — Tauri v2 application library entry.
 //! =============================================================================
 #![forbid(unsafe_code)]
+#![cfg_attr(
+    not(test),
+    deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)
+)]
 
 mod audit;
 mod close_guard;
@@ -12,11 +16,13 @@ mod dev_mcp;
 mod files;
 mod github;
 mod industrial_mcp;
+mod keychain;
 mod logbuf;
 mod one_instance;
 mod plc;
 mod policy;
 mod s7;
+mod stamp;
 mod storage;
 mod support;
 mod tia;
@@ -42,11 +48,17 @@ use tracing::{error, info};
 use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 /// The application is closing. The process ends right after this, without any
-/// `Drop`, so what still waits for the audit trail is recorded here.
+/// `Drop`, so everything that runs is ended here, and what still waits for the audit
+/// trail is recorded. Every step does nothing the second time: an installer of Windows
+/// asks for this before the end of the event loop does.
 fn on_exit<R: Runtime>(app: &AppHandle<R>) {
     if let Some(state) = app.try_state::<AppState>() {
+        state.engine.stop();
+        state.s7.unload();
+        // Clients go before the trail ends: each may still have something to record.
         state.modbus.shut_down();
         state.mcp.shut_down();
+        state.audit.close();
     }
     info!("PLC Ladder Simulator Pro ends");
     support::close();
@@ -70,7 +82,7 @@ pub fn run() {
         "PLC Ladder Simulator Pro starting"
     );
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         // The first of all: a second application must not touch the data.
         .plugin(one_instance::plugin())
         // On the builder, so the state exists before the first window does.
@@ -127,6 +139,7 @@ pub fn run() {
                 app.path().app_data_dir().map_err(|e| e.to_string()),
                 memory.program_hash(),
             );
+            audit.write_in_background(keychain::audit_key);
 
             if let Ok(compiled) = compile(demo_program()) {
                 engine.load_program(compiled);
@@ -377,12 +390,26 @@ pub fn run() {
             github::commands::github_unlink,
             github::commands::github_page,
         ])
-        .build(tauri::generate_context!())
-        .expect("error while running PLC Ladder Simulator Pro")
+        .build(tauri::generate_context!());
+    match app {
         // `Exit`, not `ExitRequested`: Quit from the Dock of macOS skips that one.
-        .run(|app, event| {
+        Ok(app) => app.run(|app, event| {
             if let RunEvent::Exit = event {
                 on_exit(app);
             }
-        });
+        }),
+        Err(e) => {
+            // There is no window that could say it.
+            error!(error = %e, "PLC Ladder Simulator Pro cannot start");
+            support::close();
+            rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Error)
+                .set_title("PLC Ladder Simulator Pro")
+                .set_description(format!(
+                    "Nie udało się uruchomić aplikacji.\nThe application cannot start.\n\n{e}"
+                ))
+                .show();
+            std::process::exit(1);
+        }
+    }
 }

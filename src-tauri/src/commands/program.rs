@@ -12,12 +12,12 @@ pub struct ProgramInfo {
 }
 
 /// Compile and load ladder program JSON into the engine.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn update_program(
     state: State<'_, AppState>,
     program: LadderProgram,
 ) -> CommandResult<ProgramInfo> {
-    match compile(program) {
+    waiting(|| match compile(program) {
         Ok(compiled) => {
             let info = ProgramInfo {
                 name: compiled.name.clone(),
@@ -47,42 +47,46 @@ pub fn update_program(
             );
             CommandResult::err(e.to_string())
         }
-    }
+    })
 }
 
 /// Whether the program compiles, without loading it. Changes nothing, so there is
 /// no audit entry.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn check_program(program: LadderProgram) -> CommandResult<()> {
-    match compile(program) {
+    waiting(|| match compile(program) {
         Ok(_) => CommandResult::ok(()),
         Err(e) => CommandResult::err(e.to_string()),
-    }
+    })
 }
 
 /// How a program does in an exercise. It runs on a copy, so nothing here changes.
 #[tauri::command(async)]
 pub fn grade_exercise(program: LadderProgram, steps: Vec<Step>) -> CommandResult<Verdict> {
-    let graded = compile(program)
-        .map_err(|e| e.to_string())
-        .and_then(|compiled| exercise::grade(compiled, &steps));
-    match graded {
-        Ok(verdict) => CommandResult::ok(verdict),
-        Err(e) => CommandResult::err(e),
-    }
+    waiting(|| {
+        let graded = compile(program)
+            .map_err(|e| e.to_string())
+            .and_then(|compiled| exercise::grade(compiled, &steps));
+        match graded {
+            Ok(verdict) => CommandResult::ok(verdict),
+            Err(e) => CommandResult::err(e),
+        }
+    })
 }
 
 /// Load built-in demo program.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn load_demo_program(state: State<'_, AppState>) -> CommandResult<ProgramInfo> {
-    let program = demo_program();
-    update_program(state, program)
+    waiting(|| {
+        let program = demo_program();
+        update_program(state, program)
+    })
 }
 
 /// Export program as JSON string.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_program_json(state: State<'_, AppState>) -> CommandResult<String> {
-    match state.engine.program_snapshot() {
+    waiting(|| match state.engine.program_snapshot() {
         Some(p) => match serde_json::to_string_pretty(&p.source) {
             Ok(s) => {
                 state.audit.record(
@@ -96,90 +100,94 @@ pub fn export_program_json(state: State<'_, AppState>) -> CommandResult<String> 
             Err(e) => CommandResult::err(e.to_string()),
         },
         None => CommandResult::err("no program loaded"),
-    }
+    })
 }
 
 /// Import program from JSON string.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn import_program_json(state: State<'_, AppState>, json: String) -> CommandResult<ProgramInfo> {
-    match serde_json::from_str::<LadderProgram>(&json) {
+    waiting(|| match serde_json::from_str::<LadderProgram>(&json) {
         Ok(program) => update_program(state, program),
         Err(e) => CommandResult::err(format!("invalid JSON: {e}")),
-    }
+    })
 }
 
 /// Export compiled bytecode as base64.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_program_bytecode(state: State<'_, AppState>) -> CommandResult<String> {
-    match state.engine.program_snapshot() {
-        Some(p) => match export_bytecode(&p) {
-            Ok(bytes) => {
-                // Hex-encode the compiled bincode bytecode. Integrity is anchored
-                // by the program's SHA-256 hash carried inside the package.
-                let hex = hex::encode(&bytes);
-                state.audit.record(
-                    "operator",
-                    "EXPORT_BYTECODE",
-                    format!("len={}", bytes.len()),
-                    p.hash,
-                );
-                CommandResult::ok(hex)
-            }
-            Err(e) => CommandResult::err(e.to_string()),
-        },
-        None => CommandResult::err("no program loaded"),
-    }
+    waiting(|| {
+        match state.engine.program_snapshot() {
+            Some(p) => match export_bytecode(&p) {
+                Ok(bytes) => {
+                    // Hex-encode the compiled bytecode. Integrity is anchored
+                    // by the program's SHA-256 hash carried inside the package.
+                    let hex = hex::encode(&bytes);
+                    state.audit.record(
+                        "operator",
+                        "EXPORT_BYTECODE",
+                        format!("len={}", bytes.len()),
+                        p.hash,
+                    );
+                    CommandResult::ok(hex)
+                }
+                Err(e) => CommandResult::err(e.to_string()),
+            },
+            None => CommandResult::err("no program loaded"),
+        }
+    })
 }
 
 /// Import bytecode from hex string.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn import_program_bytecode(
     state: State<'_, AppState>,
     hex_data: String,
 ) -> CommandResult<ProgramInfo> {
-    match hex::decode(hex_data.trim()) {
-        Ok(bytes) => match import_bytecode(&bytes) {
-            Ok(compiled) => {
-                if !is_intact(&compiled) {
-                    return CommandResult::err(
-                        "the file is damaged: its content does not match its SHA-256",
-                    );
-                }
-                let promised = compiled.hash.clone();
-                // Compiled again from the source: only this runs. The hash differs when another
-                // version of the application made the file, and the audit trail says so.
-                match compile(compiled.source) {
-                    Ok(c) => {
-                        let info = ProgramInfo {
-                            name: c.name.clone(),
-                            version: c.version.clone(),
-                            hash: c.hash.clone(),
-                            instruction_count: c.instructions.len(),
-                        };
-                        state.engine.load_program(c);
-                        state.audit.record(
-                            "operator",
-                            "IMPORT_BYTECODE",
-                            if info.hash == promised {
-                                format!("hash={}", info.hash)
-                            } else {
-                                format!("hash={} hash_in_file={promised}", info.hash)
-                            },
-                            &info.hash,
+    waiting(|| {
+        match hex::decode(hex_data.trim()) {
+            Ok(bytes) => match import_bytecode(&bytes) {
+                Ok(compiled) => {
+                    if !is_intact(&compiled) {
+                        return CommandResult::err(
+                            "the file is damaged: its content does not match its SHA-256",
                         );
-                        CommandResult::ok(info)
                     }
-                    Err(e) => CommandResult::err(e.to_string()),
+                    let promised = compiled.hash.clone();
+                    // Compiled again from the source: only this runs. The hash differs when another
+                    // version of the application made the file, and the audit trail says so.
+                    match compile(compiled.source) {
+                        Ok(c) => {
+                            let info = ProgramInfo {
+                                name: c.name.clone(),
+                                version: c.version.clone(),
+                                hash: c.hash.clone(),
+                                instruction_count: c.instructions.len(),
+                            };
+                            state.engine.load_program(c);
+                            state.audit.record(
+                                "operator",
+                                "IMPORT_BYTECODE",
+                                if info.hash == promised {
+                                    format!("hash={}", info.hash)
+                                } else {
+                                    format!("hash={} hash_in_file={promised}", info.hash)
+                                },
+                                &info.hash,
+                            );
+                            CommandResult::ok(info)
+                        }
+                        Err(e) => CommandResult::err(e.to_string()),
+                    }
                 }
-            }
-            Err(e) => CommandResult::err(e.to_string()),
-        },
-        Err(e) => CommandResult::err(format!("hex decode: {e}")),
-    }
+                Err(e) => CommandResult::err(e.to_string()),
+            },
+            Err(e) => CommandResult::err(format!("hex decode: {e}")),
+        }
+    })
 }
 
 /// Return currently loaded compiled program (source AST for editor).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_program(state: State<'_, AppState>) -> CommandResult<Option<LadderProgram>> {
-    CommandResult::ok(state.engine.program_snapshot().map(|p| p.source))
+    waiting(|| CommandResult::ok(state.engine.program_snapshot().map(|p| p.source)))
 }
