@@ -27,6 +27,8 @@ Remove-Item -Recurse -Force release-assets -ErrorAction SilentlyContinue
 node scripts/release.mjs build
 
 if (-not $SkipLinux) {
+  # WSL sees only the variables that are named here.
+  $env:WSLENV = (@($env:WSLENV, "TAURI_SIGNING_PRIVATE_KEY_PASSWORD") | Where-Object { $_ }) -join ":"
   wsl -d $Distribution -- bash scripts/build-linux.sh
 }
 

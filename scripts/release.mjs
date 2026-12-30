@@ -5,8 +5,8 @@
  *   node scripts/release.mjs upload    release-assets/ into a draft release (or an existing one)
  *   node scripts/release.mjs publish   publish the draft; the latest release once every system is in it
  *
- * `build` runs all checks first and only builds what is committed and on GitHub. `--checked`
- * leaves both out, for a second system that builds the same commit (scripts/build-linux.sh).
+ * `build` runs all checks first and only builds what is committed and on GitHub. `--checked` is for a
+ * second system that builds the same commit (scripts/build-linux.sh): only the tests of Rust run there.
  * `publish --incomplete` marks the release as the latest although a system is missing.
  * `build --unsigned` and `upload --unsigned` are for a computer without the signing
  * key: installers only, no packages for the updates inside the application.
@@ -20,7 +20,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { verify } from "./checks.mjs";
+import { OF_THE_SYSTEM, verify } from "./checks.mjs";
 import { writeSbom } from "./sbom.mjs";
 
 const REPOSITORY = "krzysztofautomatyk/plc-ladder-sim";
@@ -70,6 +70,11 @@ export function sending({ isDraft, assets }, name, digest) {
   if (there.digest === `sha256:${digest}`) return "skip";
   if (isDraft) return "send";
   throw new Error(`${name} is published already with other content: raise the version instead`);
+}
+
+/** Whether latest.json has every signature of this computer. */
+export function holds(latest, signatures) {
+  return Object.entries(signatures).every(([name, signature]) => platformsOf(name).every((key) => latest?.platforms?.[key]?.signature === signature));
 }
 
 /** Adds the packages of this computer to what the release announces already. */
@@ -122,12 +127,14 @@ async function build() {
   const { TAURI_SIGNING_PRIVATE_KEY: _key, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: _password, ...open } = process.env;
   npm("npm", ["ci"], open);
   npm("npm", ["run", "licenses"], open);
-  if (!CHECKED) {
-    const failed = await verify();
-    if (failed.length) throw new Error(`failed: ${failed.join(", ")}`);
-  }
+  // The licences are in the repository and in the application: they must not differ from the commit.
+  if (!CHECKED && read("git", ["status", "--porcelain"])) throw new Error("npm run licenses has changed files: commit and push them first");
+  const failed = await verify(CHECKED ? OF_THE_SYSTEM : undefined);
+  if (failed.length) throw new Error(`failed: ${failed.join(", ")}`);
   mkdirSync(OUT, { recursive: true });
-  writeSbom(join(OUT, `sbom_${v}.cdx.json`));
+  const parts = join(OUT, `sbom_${v}.cdx.json`);
+  writeSbom(parts);
+  if (!UNSIGNED) sign(parts, v);
   const targets =
     process.platform === "darwin"
       ? [["aarch64-apple-darwin", "aarch64"], ["x86_64-apple-darwin", "x64"]]
@@ -142,7 +149,7 @@ async function build() {
     npm("npx", ["tauri", "build", "--no-bundle", ...system, "--", "--locked"], open);
     // Only the packing sees the key.
     const env = UNSIGNED ? open : signingEnv();
-    npm("npx", ["tauri", "bundle", ...(UNSIGNED ? [] : ["--config", "src-tauri/tauri.release.conf.json"]), ...system], env);
+    npm("npx", ["tauri", "bundle", ...(UNSIGNED ? [] : ["--config", "src-tauri/tauri.release.conf.json"]), ...signing(), ...system], env);
     for (const folder of readdirSync(base)) {
       for (const file of readdirSync(join(base, folder))) {
         if (BUNDLES.test(file)) copyFileSync(join(base, folder, file), join(OUT, assetName(file, v, arch)));
@@ -153,11 +160,36 @@ async function build() {
   console.log(readdirSync(OUT).join("\n"));
 }
 
+/**
+ * The Authenticode signature of Windows, once the owner has a certificate: PLC_SIGN_COMMAND is the whole command, with %1
+ * for the file. It is not in the repository, because it names the account of the certificate.
+ */
+export function authenticode(command, platform = process.platform) {
+  if (platform !== "win32" || !command?.trim()) return [];
+  if (!command.includes("%1")) throw new Error("PLC_SIGN_COMMAND needs %1 where the file goes");
+  const [cmd, ...args] = (command.match(/"[^"]*"|\S+/g) ?? []).map((part) => part.replace(/^"|"$/g, ""));
+  return [{ bundle: { windows: { signCommand: { cmd, args } } } }];
+}
+
+/** `--config` with a file: quotes in an argument do not survive the shell that npx needs on Windows. */
+function signing() {
+  return authenticode(process.env.PLC_SIGN_COMMAND).flatMap((config) => {
+    const file = join(tmpdir(), "plc-authenticode.conf.json");
+    writeFileSync(file, JSON.stringify(config));
+    return ["--config", file];
+  });
+}
+
+/** A signature beside a file, with the key of the updates and for this version. */
+function sign(file, v) {
+  npm("npx", ["tauri", "signer", "sign", "--app-version", v, `"${file}"`], signingEnv());
+}
+
 /** One more installer for Windows without a network. It brings WebView2 along and is 130 MB larger. */
 function offline(v, env) {
   const folder = join("src-tauri", "target", "release", "bundle", "nsis");
   rmSync(folder, { recursive: true, force: true });
-  npm("npx", ["tauri", "bundle", "--bundles", "nsis", "--config", "src-tauri/tauri.offline.conf.json"], env);
+  npm("npx", ["tauri", "bundle", "--bundles", "nsis", "--config", "src-tauri/tauri.offline.conf.json", ...signing()], env);
   for (const file of readdirSync(folder).filter((f) => f.endsWith("-setup.exe"))) {
     copyFileSync(join(folder, file), join(OUT, assetName(file, v, null).replace("-setup.exe", "-offline-setup.exe")));
   }
@@ -203,10 +235,11 @@ function upload() {
       "--title", `PLC Ladder Simulator Pro ${tag}`, "--notes-file", notes]);
     found = release(tag);
   }
-  let before = null;
-  if (found.assets.some((a) => a.name === "latest.json")) {
-    before = JSON.parse(read("gh", ["release", "download", tag, "-R", REPOSITORY, "-p", "latest.json", "-O", "-"]));
-  }
+  // Read again before each change: another computer may add its packages while a large installer goes out.
+  const announced = () =>
+    release(tag)?.assets.some((a) => a.name === "latest.json")
+      ? JSON.parse(read("gh", ["release", "download", tag, "-R", REPOSITORY, "-p", "latest.json", "-O", "-"]))
+      : null;
   // One file after the other, the small installers first, and latest.json after
   // each signed one: what has arrived can be used at once on a slow line.
   const packages = files.filter((f) => !f.endsWith(".sig"));
@@ -219,32 +252,38 @@ function upload() {
   };
   const parts = `sbom_${v}.cdx.json`;
   // It holds the time, so a second computer does not replace the one that is there.
-  if (existsSync(join(OUT, parts)) && !found.assets.some((a) => a.name === parts)) send(parts);
+  if (existsSync(join(OUT, parts)) && !found.assets.some((a) => a.name === parts)) {
+    send(parts);
+    if (existsSync(join(OUT, `${parts}.sig`))) send(`${parts}.sig`);
+  }
   const date = new Date().toISOString();
-  let latest = before;
+  let latest = announced();
+  const announce = (mine) => {
+    const next = latestJson(announced(), { version: v, notes: readFileSync(notes, "utf8"), date, signatures: mine });
+    writeFileSync(latestFile, JSON.stringify(next, null, 2));
+    replace(latestFile);
+    return next;
+  };
   for (const [at, name] of packages.entries()) {
     console.log(`${at + 1}/${packages.length}: ${name}`);
     send(name);
     if (!signatures[name]) continue;
     send(`${name}.sig`);
-    latest = latestJson(latest, {
-      version: v,
-      notes: readFileSync(notes, "utf8"),
-      date,
-      signatures: { [name]: signatures[name] },
-    });
-    writeFileSync(latestFile, JSON.stringify(latest, null, 2));
-    replace(latestFile);
+    latest = announce({ [name]: signatures[name] });
   }
+  // Two computers at the same moment can still overwrite each other, so everything of this one is looked for at the end.
+  if (Object.keys(signatures).length && !holds(announced(), signatures)) latest = announce(signatures);
+  if (Object.keys(signatures).length && !holds(announced(), signatures)) throw new Error("latest.json does not have all packages of this computer: run upload again");
 
   // The sums of everything in the release, whichever computer put it there.
   const sums = release(tag)
-    .assets.filter((a) => a.name !== "SHA256SUMS.txt" && a.digest)
+    .assets.filter((a) => !a.name.startsWith("SHA256SUMS.txt") && a.digest)
     .map((a) => `${a.digest.replace("sha256:", "")}  ${a.name}`)
     .join("\n");
   const sumsFile = join(tmpdir(), "SHA256SUMS.txt");
   writeFileSync(sumsFile, `${sums}\n`);
-  run("gh", ["release", "upload", tag, "-R", REPOSITORY, "--clobber", sumsFile]);
+  if (!UNSIGNED) sign(sumsFile, v);
+  run("gh", ["release", "upload", tag, "-R", REPOSITORY, "--clobber", sumsFile, ...(UNSIGNED ? [] : [`${sumsFile}.sig`])]);
   console.log(`${tag}: ${Object.keys(latest?.platforms ?? {}).sort().join(", ") || "no signed packages yet"}`);
 }
 

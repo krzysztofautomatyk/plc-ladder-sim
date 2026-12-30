@@ -99,7 +99,8 @@ It builds from the commit, runs all checks first and leaves a draft. Look at the
 
 - `tauri build --no-bundle` followed by `tauri bundle` with the key: every `.exe` and `.msi` has a `.sig` beside it.
 - `…-offline-setup.exe` is there, about 130 MB larger, and installs on a computer without WebView2 and without a network (a Windows Sandbox).
-- `sbom_1.16.0.cdx.json` is in the draft.
+- `sbom_1.16.0.cdx.json` and `SHA256SUMS.txt` are in the draft, each with its `.sig`.
+- Linux in WSL needs `scripts/setup-linux.sh` first: on 30 December this computer had no Rust and no WebKit there, so the tests of Rust have not run on Linux.
 
 If `~/.tauri/plc-ladder-sim.key` is missing, stop this step: never make a new key, installed applications would refuse every update.
 `-SkipLinux` leaves Linux out when WSL is not there. The release becomes the latest only when the Mac has added its files; tell the owner.
@@ -125,6 +126,15 @@ still there. After publishing: an installed older version has to offer the new o
 | Files and folders | “Pokaż w folderze” and links open: `explorer.exe` and `rundll32.exe` are now started by their whole path |
 | GitHub token | signed in before the update means signed in after it: the library for the Credential Manager is used directly now |
 | Narrow window | at 1024 px Watch / Force is a strip at the right edge and opens over the editor |
+
+### 6b. New on 30 December
+
+| What | How to check it |
+| --- | --- |
+| PLCopen XML | **Plik** → export a project with SR, LIMIT, CTUD and a branch, open the file in CODESYS and in the OpenPLC Editor, and read it back here. Only the schema and the way back were tried |
+| Type warnings and values in SCL | run the S7 example, open *Statistics* for editing, put the mouse on a variable: the value moves with the simulation |
+| Plant in tables | S7 example → Instalacja → **Edytuj opis**: rename a track, apply, and run the line |
+| Exercises | the machine moves with the running PLC; the progress is still there after a restart; the CSV opens in Excel with Polish letters |
 
 ### 7. TIA Portal
 
@@ -158,8 +168,8 @@ and put version, date and result into [`COMPATIBILITY.md`](COMPATIBILITY.md):
 
 ### 9. Certificate
 
-With a certificate for signing code (the owner buys it; Azure Trusted Signing or an OV certificate), set `bundle.windows.signCommand` in
-`src-tauri/tauri.release.conf.json`, build, and check with `Get-AuthenticodeSignature`. Never put a password or a certificate into the repository.
+With a certificate for signing code (the owner buys it; Azure Trusted Signing or an OV certificate), set the variable
+`PLC_SIGN_COMMAND` (see [`RELEASES.md`](RELEASES.md#once)), build, and check the installers and the installed `.exe` with `Get-AuthenticodeSignature`. Never put a password or a certificate into the repository.
 
 ### 10. NVDA
 

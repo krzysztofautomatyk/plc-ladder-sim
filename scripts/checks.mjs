@@ -30,6 +30,9 @@ export const PHASES = [
   { "cargo test": cargo("test", "--locked", "--all-features") },
 ];
 
+/** What can come out differently on another system; the rest was checked where the commit was made. */
+export const OF_THE_SYSTEM = [{ "cargo test": cargo("test", "--locked", "--all-features") }];
+
 function one([command, args, folder]) {
   return new Promise((done) => {
     // npm is a .cmd file on Windows and needs a shell there; cargo and node are programs.

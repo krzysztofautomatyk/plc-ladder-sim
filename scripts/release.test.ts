@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error: a plain script without types
-import { assetName, latestJson, missingSystems, platformsOf, sending, signedVersion } from "./release.mjs";
+import { assetName, authenticode, holds, latestJson, missingSystems, platformsOf, sending, signedVersion } from "./release.mjs";
 
 const at = { version: "2.0.0", notes: "n", date: "2026-01-01T00:00:00Z" };
 
@@ -28,6 +28,23 @@ describe("release files", () => {
     ]);
     expect(both.pub_date).toBe(at.date);
     expect(both.platforms["darwin-aarch64"].url).toContain("/releases/download/v2.0.0/a_2.0.0_");
+  });
+
+  it("sees when another computer has overwritten the announcement", () => {
+    const mine = { "a_2.0.0_x64-setup.exe": "w", "a_2.0.0_x64-offline-setup.exe": "o" };
+    const both = latestJson(latestJson(null, { ...at, signatures: { "a.AppImage": "l" } }), { ...at, signatures: mine });
+    expect(holds(both, mine)).toBe(true);
+    expect(holds(latestJson(null, { ...at, signatures: { "a.AppImage": "l" } }), mine)).toBe(false);
+    expect(holds(null, mine)).toBe(false);
+  });
+
+  it("takes the command of the certificate from the computer that builds", () => {
+    expect(authenticode(undefined, "win32")).toEqual([]);
+    expect(authenticode("signtool %1", "linux")).toEqual([]);
+    expect(authenticode('"C:/Program Files/sign.exe" -a "my account" %1', "win32")).toEqual([
+      { bundle: { windows: { signCommand: { cmd: "C:/Program Files/sign.exe", args: ["-a", "my account", "%1"] } } } },
+    ]);
+    expect(() => authenticode("signtool file.exe", "win32")).toThrow("%1");
   });
 
   it("starts again for a new version", () => {

@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { accepted, vex } from "./vex.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path) => readFileSync(`${root}/${path}`, "utf8");
@@ -26,7 +27,7 @@ export function lockSums(lock) {
 }
 
 /** `packages` as src/assets/third-party-licenses.json has them. */
-export function sbom({ packages, version, date, sums, npmLock }) {
+export function sbom({ packages, version, date, sums, npmLock, advisories = [] }) {
   const components = [];
   for (const p of packages) {
     const sum = sums.get(`${p.name} ${p.version}`);
@@ -62,6 +63,7 @@ export function sbom({ packages, version, date, sums, npmLock }) {
     },
     components,
     dependencies: [{ ref: "application", dependsOn: components.map((c) => c["bom-ref"]) }],
+    vulnerabilities: vex(advisories, components),
   };
 }
 
@@ -73,6 +75,7 @@ export function writeSbom(file) {
     date: new Date().toISOString(),
     sums: lockSums(read("src-tauri/Cargo.lock")),
     npmLock: JSON.parse(read("package-lock.json")),
+    advisories: accepted(read("src-tauri/.cargo/audit.toml").replaceAll("\r\n", "\n")),
   });
   writeFileSync(file, `${JSON.stringify(bom, null, 2)}\n`);
   return bom;

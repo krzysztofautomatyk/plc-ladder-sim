@@ -8,6 +8,8 @@ source "$HOME/.cargo/env" 2>/dev/null || true
 repo=$(git rev-parse --show-toplevel)
 work="$HOME/plc-release-build"
 key=${TAURI_SIGNING_PRIVATE_KEY:-}
+# release.ps1 hands it over from Windows. Without one it is empty, or Tauri would ask.
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}
 
 # In WSL the key of the Windows account is used.
 if [ -z "$key" ] && command -v wslpath >/dev/null; then
@@ -20,7 +22,7 @@ mkdir -p "$work"
 git -C "$repo" -c safe.directory="$repo" archive HEAD | tar -x -C "$work"
 cd "$work"
 rm -rf release-assets
-# The commit was checked by the computer that starts this.
+# The commit was checked by the computer that starts this; the tests of Rust run here as well.
 TAURI_SIGNING_PRIVATE_KEY="$key" node scripts/release.mjs build --checked
 
 mkdir -p "$repo/release-assets"

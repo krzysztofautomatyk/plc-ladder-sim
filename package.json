@@ -27,6 +27,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "advisories": "node scripts/advisories.mjs",
     "licenses": "node scripts/licenses.mjs",
     "carbon": "node scripts/carbon.mjs",
     "tauri": "tauri",
