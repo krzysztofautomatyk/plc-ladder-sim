@@ -21,6 +21,7 @@ mod sign_in;
 mod tests;
 
 use crate::files;
+use crate::storage;
 use crate::tia::service::TiaService;
 use account::Keys;
 use api::{Account, Api, CLIENT_ID};
@@ -43,6 +44,8 @@ const API: &str = "https://api.github.com";
 const FOLDER: &str = "github";
 /// A repository that is being opened, until the window has taken its project over.
 const ARRIVING: &str = "arriving";
+/// Ending of a repository that is being replaced.
+const OLD: &str = "old";
 const MAX_NAME: usize = 100;
 const MAX_MESSAGE: usize = 5000;
 /// Longer than any project needs, but a dead connection does not hold the window for ever.
@@ -158,8 +161,10 @@ impl GitHub {
     }
 
     fn with(data: &Path, host: &str, api: &str, keychain: bool) -> Done<Self> {
+        let folder = data.join(FOLDER);
+        Self::put_back(&folder);
         Ok(Self {
-            folder: data.join(FOLDER),
+            folder,
             host: host.into(),
             keys: Arc::new(Keys::new(keychain)),
             api: Api::new(api, host)?,
@@ -467,8 +472,39 @@ impl GitHub {
         if !from.is_dir() {
             return Err(Problem::Stale);
         }
-        self.clear(&to)?;
-        std::fs::rename(from, to).map_err(|e| Problem::Other(e.to_string()))
+        let other = |e: std::io::Error| Problem::Other(e.to_string());
+        // The repository that was here goes only when the new one stands in its place.
+        let old = to.with_extension(OLD);
+        self.clear(&old)?;
+        let before = to.exists();
+        if before {
+            storage::rename(&to, &old).map_err(other)?;
+        }
+        if let Err(e) = storage::rename(&from, &to) {
+            if before {
+                if let Err(e) = storage::rename(&old, &to) {
+                    tracing::error!(error = %e, folder = %old.display(), "repository not put back");
+                }
+            }
+            return Err(other(e));
+        }
+        if let Err(e) = self.clear(&old) {
+            tracing::warn!(error = ?e, "the replaced repository was not removed");
+        }
+        Ok(())
+    }
+
+    /// Puts back what `arrived` had set aside when the application ended in the middle of it.
+    fn put_back(folder: &Path) {
+        let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        for old in entries.map(|e| e.path()) {
+            let place = old.with_extension("");
+            if old.extension().is_some_and(|e| e == OLD) && !place.exists() {
+                if let Err(e) = storage::rename(&old, &place) {
+                    tracing::error!(error = %e, folder = %old.display(), "repository not put back");
+                }
+            }
+        }
     }
 
     /// Forgets the history on this computer. The repository on GitHub stays.
@@ -482,7 +518,7 @@ impl GitHub {
         if place.parent() != Some(&self.folder) || !place.exists() {
             return Ok(());
         }
-        std::fs::remove_dir_all(place).map_err(|e| Problem::Other(e.to_string()))
+        storage::remove_folder(place).map_err(|e| Problem::Other(e.to_string()))
     }
 
     pub fn page(&self, project: &str, version: Option<&str>) -> Done<String> {

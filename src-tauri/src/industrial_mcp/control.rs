@@ -382,10 +382,5 @@ fn save(file: &std::path::Path, raw: &RawConfig) -> std::io::Result<()> {
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    let new = file.with_extension("json.new");
-    let mut out = std::fs::File::create(&new)?;
-    out.write_all(&text)?;
-    out.sync_all()?;
-    drop(out);
-    std::fs::rename(&new, file)
+    crate::storage::replace(file, &text, false).map_err(std::io::Error::other)
 }

@@ -36,6 +36,18 @@ fn rand_addr(r: &mut u64) -> Address {
     }
 }
 
+/// An address that a program may write.
+fn rand_target(r: &mut u64) -> Address {
+    loop {
+        let a = rand_addr(r);
+        let input = matches!(a.area, MemArea::Discrete | MemArea::InputReg);
+        let block = a.area == MemArea::Holding && crate::plc::memory::BLOCK_BANK.contains(&a.index);
+        if !input && !block {
+            return a;
+        }
+    }
+}
+
 /// Operand of MOVE, MATH or CMP, where a bit number is a compile error.
 fn rand_word_addr(r: &mut u64) -> Address {
     Address {
@@ -86,23 +98,23 @@ fn rand_element(
         },
         4 => LadderElement::Coil {
             id,
-            address: rand_addr(r),
+            address: rand_target(r),
         },
         5 => LadderElement::CoilSet {
             id,
-            address: rand_addr(r),
+            address: rand_target(r),
         },
         6 => LadderElement::Ton {
             id,
             preset_ms: (lcg(r) % 5000) as u32,
             timer_index: free_number(timers, (lcg(r) % 60) as u16),
-            done_address: maybe_addr(r),
+            done_address: lcg(r).is_multiple_of(2).then(|| rand_target(r)),
         },
         7 => LadderElement::Ctu {
             id,
             preset: (lcg(r) % 100) as u16,
             counter_index: free_number(counters, (lcg(r) % 60) as u16),
-            done_address: maybe_addr(r),
+            done_address: lcg(r).is_multiple_of(2).then(|| rand_target(r)),
             reset_address: maybe_addr(r),
         },
         8 => LadderElement::Math {
@@ -115,13 +127,19 @@ fn rand_element(
             },
             a: rand_word_addr(r),
             b: rand_word_addr(r),
-            dest: rand_word_addr(r),
+            dest: Address {
+                bit: None,
+                ..rand_target(r)
+            },
             data_type: NumType::Word,
         },
         9 => LadderElement::Move {
             id,
             source: rand_word_addr(r),
-            dest: rand_word_addr(r),
+            dest: Address {
+                bit: None,
+                ..rand_target(r)
+            },
             data_type: NumType::Word,
         },
         10 => LadderElement::Compare {
@@ -134,7 +152,7 @@ fn rand_element(
         11 => LadderElement::Wire { id },
         _ => LadderElement::CoilReset {
             id,
-            address: rand_addr(r),
+            address: rand_target(r),
         },
     }
 }

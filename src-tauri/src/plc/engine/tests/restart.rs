@@ -354,3 +354,40 @@ fn spawn_failure_keeps_forced_output() {
     assert!(matches!(result, Err(EngineError::Spawn(_))));
     assert!(mem.get_coil(5).unwrap());
 }
+
+/// An edge contact that gets another address in RUN does not compare it with the old one.
+#[test]
+fn edge_contact_with_a_new_address_forgets_the_old_level() {
+    let program = |index| {
+        compile(single_rung_program(
+            "edge",
+            vec![
+                LadderElement::ContactFalling {
+                    id: "n".into(),
+                    address: Address::discrete(index),
+                },
+                LadderElement::CoilSet {
+                    id: "q".into(),
+                    address: Address::coil(0),
+                },
+            ],
+        ))
+        .unwrap()
+    };
+    let mem = PlcMemory::new().into_arc();
+    let eng = PlcEngine::new(Arc::clone(&mem));
+    eng.load_program(program(0));
+    mem.set_discrete(0, true).unwrap();
+    let mut state = ScanState::default();
+    state.scan_n(&eng, 2, 20);
+    // I1 has always been 0, so nothing falls.
+    eng.load_program(program(1));
+    state.scan_n(&eng, 2, 20);
+    assert!(!mem.get_coil(0).unwrap());
+    // At the new address it works as before.
+    mem.set_discrete(1, true).unwrap();
+    state.scan(&eng, 20);
+    mem.set_discrete(1, false).unwrap();
+    state.scan(&eng, 20);
+    assert!(mem.get_coil(0).unwrap());
+}

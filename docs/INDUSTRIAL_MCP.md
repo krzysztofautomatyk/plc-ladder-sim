@@ -111,7 +111,8 @@ For a chat without MCP, **File → Eksport dla AI (Markdown)…** writes the sam
 
 A call with several values does all of it or nothing. Every change has an audit entry with
 the client as its actor. Forces of a client stay until someone lets them go, also after the
-client has gone: look at the list of forces. A ladder program is still a proposal.
+client has gone: look at the list of forces. Only those of the outputs Q of a ladder program end
+by themselves, when the PLC leaves RUN. A ladder program is still a proposal.
 
 Not possible: reading the values of a block's own variables (`#name`; read its instance data
 block instead), and start values in an array inside an array.

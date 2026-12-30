@@ -31,13 +31,14 @@ są w tym samym menu, skróty klawiszy w **Narzędzia → Skróty klawiszy**.
 
 ## 3. Program w drabince
 
-- **Adresy:** `I` wejścia, `Q` wyjścia, `M` bity, `HR` rejestry, `HR0.3` bit rejestru. Projekt Siemensa ma adresy `%I0.0`, `%Q0.0`, `%MW10`.
+- **Adresy:** `I` wejścia, `Q` wyjścia, `M` bity, `R` rejestry, `R0.3` bit rejestru. Projekt Siemensa ma adresy `%I0.0`, `%Q0.0`, `%MW10`.
 - **Styk normalnie zwarty na maszynie** (na przykład Stop): sygnał jest równy 1, gdy nikt nie naciska. W programie wstaw wtedy
   zwykły styk zwierny.
 - **Gałąź równoległa** i zmiana kolejności: przeciągnij element. Wszystko cofa Ctrl+Z.
 - **Zmiana w stanie RUN** działa od razu, jeśli program się kompiluje. Jeśli nie, dalej pracuje poprzedni, a aplikacja mówi dlaczego.
 - **Dlaczego jest wyłączone?** (klawisz `?`) pokazuje, który styk przerywa sygnał.
 - **Wymuszenie** trzyma wartość mimo programu. W panelu Watch jest oznaczone. Zdejmij je, zanim zaczniesz szukać błędu.
+  STOP i FAULT same zdejmują wymuszenia wyjść `Q`, żeby wszystkie wyjścia były wyłączone.
 
 Gdy program zrobi coś, czego PLC nie może policzyć (dzielenie przez zero, adres poza pamięcią), PLC przechodzi w **FAULT**
 i wyłącza wyjścia. Pasek stanu mówi, co się stało. Popraw program i uruchom go jeszcze raz.

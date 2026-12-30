@@ -157,3 +157,92 @@ pub(super) fn check_constants(network: usize, element: &LadderElement) -> Result
         None => Ok(()),
     }
 }
+
+/// The addresses that an element writes.
+fn written(element: &LadderElement) -> (&str, Vec<&Address>) {
+    use LadderElement as E;
+    match element {
+        E::Coil { id, address }
+        | E::CoilNegated { id, address }
+        | E::CoilSet { id, address }
+        | E::CoilReset { id, address } => (id, vec![address]),
+        E::Ton {
+            id, done_address, ..
+        }
+        | E::Tof {
+            id, done_address, ..
+        }
+        | E::Tp {
+            id, done_address, ..
+        }
+        | E::Rto {
+            id, done_address, ..
+        }
+        | E::Ctu {
+            id, done_address, ..
+        }
+        | E::Ctd {
+            id, done_address, ..
+        } => (id, done_address.iter().collect()),
+        E::Ctud {
+            id,
+            done_address,
+            zero_address,
+            ..
+        } => (id, done_address.iter().chain(zero_address).collect()),
+        E::Math { id, dest, .. } | E::Move { id, dest, .. } | E::Convert { id, dest, .. } => {
+            (id, vec![dest])
+        }
+        E::ContactNo { id, .. }
+        | E::ContactNc { id, .. }
+        | E::ContactRising { id, .. }
+        | E::ContactFalling { id, .. }
+        | E::Compare { id, .. }
+        | E::Wire { id }
+        | E::ParallelGroup { id, .. } => (id, Vec::new()),
+    }
+}
+
+/// Inputs come from the plant, and the registers of timers and counters from their blocks. What
+/// a program writes there is gone in the next scan or mixes up a block.
+pub(super) fn check_writes(network: usize, element: &LadderElement) -> Result<(), CompileError> {
+    let (id, addresses) = written(element);
+    for a in addresses {
+        let reason = match a.area {
+            MemArea::Discrete | MemArea::InputReg => "it is an input",
+            MemArea::Holding if BLOCK_BANK.contains(&a.index) => {
+                "it belongs to the timers and counters"
+            }
+            _ => continue,
+        };
+        return Err(CompileError::NotWritable {
+            address: match a.bit {
+                Some(bit) => bit_address_label(a.area, a.index, bit),
+                None => format_address(a),
+            },
+            network,
+            element: id.to_string(),
+            reason,
+        });
+    }
+    Ok(())
+}
+
+/// Coils stand on the rail at the right only, never inside a branch.
+pub(super) fn check_branch(network: usize, branch: &[LadderElement]) -> Result<(), CompileError> {
+    use LadderElement as E;
+    let coil = branch.iter().find_map(|element| match element {
+        E::Coil { id, .. }
+        | E::CoilNegated { id, .. }
+        | E::CoilSet { id, .. }
+        | E::CoilReset { id, .. } => Some(id),
+        _ => None,
+    });
+    match coil {
+        Some(id) => Err(CompileError::CoilInBranch {
+            network,
+            element: id.clone(),
+        }),
+        None => Ok(()),
+    }
+}

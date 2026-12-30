@@ -9,7 +9,7 @@ pub struct OfflineRun {
     pub(super) engine: Arc<PlcEngine>,
     pub(super) timers: HashMap<u16, TimerState>,
     pub(super) counters: HashMap<u16, CounterState>,
-    pub(super) edges: HashMap<String, bool>,
+    pub(super) edges: EdgeStates,
 }
 impl OfflineRun {
     pub fn new(program: CompiledProgram) -> Self {
@@ -20,7 +20,7 @@ impl OfflineRun {
             engine,
             timers: HashMap::new(),
             counters: HashMap::new(),
-            edges: HashMap::new(),
+            edges: EdgeStates::new(),
         }
     }
 

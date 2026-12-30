@@ -2,6 +2,10 @@
 
 use super::*;
 
+fn put(file: &std::path::Path, content: &[u8]) -> Outcome<()> {
+    crate::storage::replace(file, content, false).map_err(|e| on_disk(std::io::Error::other(e)))
+}
+
 impl TiaService {
     pub fn edit(&self, id: &str, draft: Draft) -> Outcome<(Archived, usize)> {
         self.changed(id, |m| m.edit(draft))
@@ -40,15 +44,14 @@ impl TiaService {
         let mut id = hex::encode(Sha256::digest(&text));
         id.truncate(32);
         let folder = self.folder("tia-mirror")?;
-        let fresh = folder.join(format!("{id}.part"));
-        let write = || -> std::io::Result<()> {
-            let file = std::fs::File::create(&fresh)?;
-            let mut packed = flate2::write::GzEncoder::new(file, flate2::Compression::default());
+        let pack = || -> std::io::Result<Vec<u8>> {
+            let mut packed =
+                flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
             packed.write_all(&text)?;
-            packed.finish()?.sync_all()?;
-            std::fs::rename(&fresh, folder.join(format!("{id}.json.gz")))
+            packed.finish()
         };
-        write().map_err(on_disk)?;
+        let packed = pack().map_err(on_disk)?;
+        put(&folder.join(format!("{id}.json.gz")), &packed)?;
         let index = mirror.index();
         *self.mirror.lock() = Some((id.clone(), Arc::new(mirror)));
         Ok(Archived {
@@ -133,9 +136,7 @@ impl TiaService {
         }
         serde_json::from_slice::<Mirror>(&text).map_err(|e| bad(e.to_string()))?;
         let folder = self.folder("tia-mirror")?;
-        let fresh = folder.join(format!("{id}.part"));
-        std::fs::write(&fresh, packed).map_err(on_disk)?;
-        std::fs::rename(&fresh, folder.join(format!("{id}.json.gz"))).map_err(on_disk)
+        put(&folder.join(format!("{id}.json.gz")), packed)
     }
 
     /// The GSD files of an import. One from before they were kept still has its project.

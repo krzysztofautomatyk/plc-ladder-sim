@@ -151,13 +151,6 @@ pub(super) fn lint(out: &mut Checked) {
             }
             let name = format_address(&a);
             written.insert(key(&a));
-            if a.area == MemArea::Discrete {
-                let text = format!("{name} is an input, and the program writes it");
-                warnings.push((1, i, text));
-            }
-            if a.area == MemArea::Holding && BLOCK_BANK.contains(&a.index) {
-                warnings.push((1, i, format!("{name} belongs to the timers and counters")));
-            }
             if how == Use::Coil {
                 if let Some(first) = coils.insert(name.clone(), i) {
                     let text = format!(

@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// The level that an edge contact saw in the scan before; `now` takes its place. A contact that
+/// got another address in RUN begins like a new one: what it saw there says nothing here.
+fn level_before(edges: &mut EdgeStates, element_id: &str, at: BitRef, now: bool) -> bool {
+    edges
+        .insert(element_id.to_owned(), (at, now))
+        .is_some_and(|(address, level)| address == at && level)
+}
+
 impl PlcEngine {
     /// One pass over the program. `elapsed_ms` is the time the timers count.
     pub(super) fn execute_scan(
@@ -9,7 +17,7 @@ impl PlcEngine {
         elapsed_ms: u32,
         timers: &mut HashMap<u16, TimerState>,
         counters: &mut HashMap<u16, CounterState>,
-        edges: &mut HashMap<String, bool>,
+        edges: &mut EdgeStates,
     ) -> Result<ScanTickEvent, ScanError> {
         let start = Instant::now();
         let program = self.program.read();
@@ -96,9 +104,8 @@ impl PlcEngine {
                     element_id,
                 } => {
                     let now = self.read_bit(*area, *index, *bit, &input_image)?;
-                    let prev = edges.get(element_id).copied().unwrap_or(false);
+                    let prev = level_before(edges, element_id, (*area, *index, *bit), now);
                     let edge = !prev && now; // 0 → 1
-                    edges.insert(element_id.clone(), now);
                     power = power && edge;
                     if power {
                         active_elements.insert(element_id.clone());
@@ -111,9 +118,8 @@ impl PlcEngine {
                     element_id,
                 } => {
                     let now = self.read_bit(*area, *index, *bit, &input_image)?;
-                    let prev = edges.get(element_id).copied().unwrap_or(false);
+                    let prev = level_before(edges, element_id, (*area, *index, *bit), now);
                     let edge = prev && !now; // 1 → 0
-                    edges.insert(element_id.clone(), now);
                     power = power && edge;
                     if power {
                         active_elements.insert(element_id.clone());

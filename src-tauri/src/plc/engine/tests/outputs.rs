@@ -352,3 +352,48 @@ fn stop_without_program_clears_outputs() {
         wait_idle(&eng);
     }
 }
+
+/// A force of Q does not outlast the run; the other forces do.
+fn assert_run_end_releases_q(program: LadderProgram, end: impl FnOnce(&PlcMemory, &PlcEngine)) {
+    let mem = PlcMemory::new().into_arc();
+    let eng = PlcEngine::new(Arc::clone(&mem));
+    mem.set_cycle_ms(5);
+    eng.load_program(compile(program).unwrap());
+    let told = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let list = Arc::clone(&told);
+    eng.on_forces_released(move |forces| list.lock().extend_from_slice(forces));
+    mem.set_force(MemArea::Coil, 9, None, 1).unwrap();
+    mem.set_force(MemArea::MemoryBit, 3, None, 1).unwrap();
+    let (tx, rx) = channel();
+    eng.start(Sink(tx)).unwrap();
+    next_tick(&rx);
+    assert!(mem.get_coil(9).unwrap(), "forced in RUN");
+
+    end(&mem, &eng);
+    wait_idle(&eng);
+
+    assert!(!mem.get_coil(9).unwrap());
+    assert!(mem.snapshot().coils.iter().all(|c| !c));
+    assert!(mem.get_memory_bit(3).unwrap());
+    let told = told.lock();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!((told[0].area, told[0].index), (MemArea::Coil, 9));
+
+    // Out of RUN the user can force it again.
+    mem.set_force(MemArea::Coil, 9, None, 1).unwrap();
+    eng.stop();
+    assert!(mem.get_coil(9).unwrap());
+}
+
+#[test]
+fn stop_releases_the_forces_of_outputs() {
+    assert_run_end_releases_q(program_of(vec![vec![no("i5", 5)]]), |_, eng| eng.stop());
+}
+
+#[test]
+fn fault_releases_the_forces_of_outputs() {
+    assert_run_end_releases_q(program_of(vec![gated_division()]), |mem, _| {
+        mem.set_discrete(0, true).unwrap();
+        wait_until(|| mem.run_state() == PlcRunState::Fault);
+    });
+}

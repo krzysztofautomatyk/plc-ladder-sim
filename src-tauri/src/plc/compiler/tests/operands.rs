@@ -259,3 +259,79 @@ fn constants_have_the_bits_that_the_window_gives_them() {
     assert_eq!(bits(NumType::Int, "-100"), Some((None, 65436)));
     assert_eq!(bits(NumType::DInt, "-2"), Some((Some(0xFFFF), 0xFFFE)));
 }
+
+#[test]
+fn inputs_and_the_registers_of_blocks_cannot_be_written() {
+    let mv = |dest| LadderElement::Move {
+        id: "x".into(),
+        source: word(MemArea::Holding, 0),
+        dest,
+        data_type: NumType::Word,
+    };
+    let coil = |address| LadderElement::Coil {
+        id: "x".into(),
+        address,
+    };
+    let ton = LadderElement::Ton {
+        id: "x".into(),
+        preset_ms: 10,
+        timer_index: 0,
+        done_address: Some(Address::discrete(3)),
+    };
+    let bit = |area, index, bit| Address {
+        bit: Some(bit),
+        ..word(area, index)
+    };
+    for (element, address, reason) in [
+        (coil(Address::discrete(3)), "I3", "it is an input"),
+        (
+            coil(bit(MemArea::InputReg, 9, 1)),
+            "IW9.1",
+            "it is an input",
+        ),
+        (ton, "I3", "it is an input"),
+        (mv(word(MemArea::InputReg, 9)), "IW9", "it is an input"),
+        (
+            mv(word(MemArea::Holding, 2048)),
+            "TV0",
+            "it belongs to the timers and counters",
+        ),
+        (
+            coil(bit(MemArea::Holding, 3583, 0)),
+            "R3583.0",
+            "it belongs to the timers and counters",
+        ),
+    ] {
+        assert_eq!(
+            compile_error(single_rung(vec![element])),
+            format!("{address} cannot be written: network 0, element x; {reason}")
+        );
+    }
+    for index in [2047, 3584] {
+        compile(single_rung(vec![mv(word(MemArea::Holding, index))])).unwrap();
+    }
+}
+
+#[test]
+fn a_coil_stands_on_the_rail_and_not_in_a_branch() {
+    let coil = || LadderElement::CoilSet {
+        id: "s".into(),
+        address: Address::coil(0),
+    };
+    let contact = |id: &str| LadderElement::ContactNo {
+        id: id.into(),
+        address: Address::discrete(0),
+    };
+    let group = |branches| LadderElement::ParallelGroup {
+        id: "g".into(),
+        branches,
+    };
+    let said = "a coil inside a parallel branch: network 0, element s; \
+                coils stand at the end of the network";
+    let inner = group(vec![vec![contact("a"), coil()]]);
+    let nested = single_rung(vec![group(vec![vec![inner], vec![contact("b")]])]);
+    assert_eq!(compile_error(nested), said);
+    let mut leading = single_rung(vec![contact("c")]);
+    leading.rungs[0].or_branches = vec![vec![coil()]];
+    assert_eq!(compile_error(leading), said);
+}

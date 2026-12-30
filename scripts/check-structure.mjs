@@ -10,6 +10,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 export const LIMIT = 600;
 
@@ -120,7 +121,7 @@ export function problems() {
   return list;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const list = problems();
   for (const line of list) console.error(line);
   if (list.length) process.exit(1);

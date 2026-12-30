@@ -32,8 +32,9 @@ export const PHASES = [
 
 function one([command, args, folder]) {
   return new Promise((done) => {
-    // npm is a .cmd file on Windows and needs a shell there.
-    const child = spawn(command, args, { cwd: `${root}/${folder}`, shell: process.platform === "win32" });
+    // npm is a .cmd file on Windows and needs a shell there; cargo and node are programs.
+    const shell = process.platform === "win32" && command === "npm";
+    const child = spawn(command, args, { cwd: `${root}/${folder}`, shell });
     let output = "";
     for (const stream of [child.stdout, child.stderr]) stream.on("data", (text) => (output += text));
     child.on("error", (e) => done({ good: false, output: String(e) }));

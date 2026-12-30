@@ -71,7 +71,8 @@ const MAX_NAME: usize = 40;
 
 const MAX_SCANS: u32 = 30_000;
 
-const TEST_TIME: Duration = Duration::from_secs(5);
+/// Unoptimized code beside hundreds of other tests is no measure of the application.
+const TEST_TIME: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 5 });
 
 /// Findings, table rows and changes in one answer.
 const MAX_FINDINGS: usize = 50;

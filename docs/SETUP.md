@@ -200,6 +200,6 @@ break: [Audit log](./ARCHITECTURE.md#audit-log).
 |-----------|--------|
 | Tauri | 2.x |
 | Svelte | 5.x |
-| Vite | 6.x |
-| tokio-modbus | 0.16.x |
+| Vite | 8.x |
+| tokio-modbus | 0.17.x |
 | Rust edition | 2021 |

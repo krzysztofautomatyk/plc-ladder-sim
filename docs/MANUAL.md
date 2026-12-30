@@ -31,12 +31,13 @@ same menu, shortcuts under **Tools**.
 
 ## 3. A ladder program
 
-- **Addresses:** `I` inputs, `Q` outputs, `M` bits, `HR` registers, `HR0.3` a bit of a register. A Siemens project has `%I0.0`, `%Q0.0`, `%MW10`.
+- **Addresses:** `I` inputs, `Q` outputs, `M` bits, `R` registers, `R0.3` a bit of a register. A Siemens project has `%I0.0`, `%Q0.0`, `%MW10`.
 - **A normally closed button on the machine** (Stop, for example) gives 1 while nobody presses it. Use a normally open contact in the program then.
 - **Parallel branch** and another order: drag the element. Ctrl+Z takes everything back.
 - **A change in RUN** works at once if the program compiles. If it does not, the previous one goes on and the application says why.
 - **Why Is It Off?** (key `?`) shows which contact interrupts the signal.
-- **Forcing** holds a value whatever the program does. Release it before you look for a mistake.
+- **Forcing** holds a value whatever the program does. Release it before you look for a mistake. STOP and FAULT release the
+  forces of outputs `Q`, so that all outputs are off.
 
 When a program does something the PLC cannot work out (division by zero, an address outside the memory), the PLC goes to **FAULT**
 and switches the outputs off. The status bar says what happened. Correct the program and start it again.

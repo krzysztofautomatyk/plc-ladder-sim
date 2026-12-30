@@ -169,3 +169,34 @@ fn a_cyclic_block_runs_first_after_its_period() {
     scans(&mut cpu, 2);
     assert_eq!(both(&cpu), ["1", "1"]);
 }
+
+/// STEP 7 takes `PT` over at an edge of `IN`; a pulse keeps the length that it began with.
+#[test]
+fn a_new_time_waits_for_the_next_start() {
+    let mut cpu = Made::new()
+        .db("D", "in Bool; pt Time := T#50ms; pulse Bool; on Bool")
+        .instance("T1", "TP_TIME")
+        .instance("T2", "TON_TIME")
+        .main(
+            r#""T1".TP(IN := "D".in, PT := "D".pt, Q => "D".pulse);
+               "T2".TON(IN := "D".in, PT := "D".pt, Q => "D".on);"#,
+        )
+        .cpu();
+    scans(&mut cpu, 1);
+    set(&mut cpu, "\"D\".in", "1");
+    scans(&mut cpu, 2);
+    set(&mut cpu, "\"D\".pt", "T#1s");
+    // The input goes off in the middle of the pulse.
+    set(&mut cpu, "\"D\".in", "0");
+    scans(&mut cpu, 3);
+    assert_eq!(get(&cpu, "\"D\".pulse"), "TRUE");
+    assert_eq!(get(&cpu, "\"T1\".PT"), "T#50ms");
+    scans(&mut cpu, 1);
+    assert_eq!(get(&cpu, "\"D\".pulse"), "FALSE");
+    // The next start has the new time, in both.
+    set(&mut cpu, "\"D\".in", "1");
+    scans(&mut cpu, 8);
+    assert_eq!(get(&cpu, "\"D\".pulse"), "TRUE");
+    assert_eq!(get(&cpu, "\"D\".on"), "FALSE");
+    assert_eq!(get(&cpu, "\"T1\".PT"), "T#1s");
+}

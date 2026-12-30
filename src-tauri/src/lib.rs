@@ -108,6 +108,11 @@ pub fn run() {
 
             let engine = PlcEngine::new(Arc::clone(&memory));
             let audit = AuditTrail::new();
+            let (log, image) = (Arc::clone(&audit), Arc::clone(&memory));
+            engine.on_forces_released(move |forces| {
+                let text = commands::forces_text(forces);
+                log.record("system", "RELEASE_FORCE", text, image.program_hash());
+            });
             let map = ModbusMap::new();
             let modbus =
                 ModbusController::new(Arc::clone(&memory), Arc::clone(&map), Arc::clone(&audit));

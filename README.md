@@ -44,7 +44,7 @@ v1 builds are **unsigned** (expect Gatekeeper / SmartScreen prompts). Details: [
 
 - **Project-centric workspace** — multiple independent projects with stable `ProjectId`, favorites, drag & drop, one-click switching, versioned `.plcproj` v2 with v1 migration, atomic save/backup recovery and Auto Save ([details](./docs/PROJECT_CENTRIC_IDE.md))
 - **Main entry point calling real PLC programs** — `Main → Transport`, `Operator`, `Auxiliary`; missing/duplicate/cyclic calls are detected before RUN ([details](./docs/PROJECT_CENTRIC_IDE.md))
-- **Premium Light / Dark / System UI** — quick icons with configurable shortcuts, Project Navigator, editor tabs, docked/floating Watch/Force panel, status bar ([screenshots](./docs/screenshots/) · [quality report](./docs/QUALITY_REPORT.md))
+- **Premium Light / Dark / System UI** — quick icons with configurable shortcuts, Project Navigator, editor tabs, docked/floating Watch/Force panel, status bar ([screenshots](./docs/screenshots/))
 - **Graphical LAD editor** — rungs, drag-and-drop, multi-coil stack, address dialog (I/Q/M/R, `R1.x`)
 - **Bit logic** — NO / NC contacts, rising / falling edge, coil, negated coil, **SET / RESET**
 - **Parallel OR branches** on rungs
@@ -101,7 +101,7 @@ UI (Svelte 5) ──invoke/events──▶ Tauri commands
 - Map of the folders, where a new thing goes: **[docs/STRUCTURE.md](./docs/STRUCTURE.md)**
 - How the parts work together: **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)**
 - Project-centric IDE, `.plcproj` lifecycle: **[docs/PROJECT_CENTRIC_IDE.md](./docs/PROJECT_CENTRIC_IDE.md)**
-- Test/security/performance report: **[docs/QUALITY_REPORT.md](./docs/QUALITY_REPORT.md)**
+- What is checked before every release: `npm run verify` ([scripts/checks.mjs](./scripts/checks.mjs))
 - Modbus map & diagnostics: **[docs/MODBUS.md](./docs/MODBUS.md)**
 - Installers & tags: **[docs/RELEASES.md](./docs/RELEASES.md)**
 - AI over MCP: reads the whole project, also an imported S7 one, tests on a copy, writes ladder programs and Modbus maps that you approve and, with a separate access, operates the simulation (prototype): **[docs/INDUSTRIAL_MCP.md](./docs/INDUSTRIAL_MCP.md)**

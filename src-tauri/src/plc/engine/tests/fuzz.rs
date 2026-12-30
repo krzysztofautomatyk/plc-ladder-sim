@@ -127,6 +127,31 @@ impl Fuzz {
         }
     }
 
+    /// An address that a program may write: no input. The registers of the blocks are out of
+    /// reach of `index`.
+    fn target(&mut self) -> Address {
+        loop {
+            let a = self.address();
+            if !matches!(a.area, MemArea::Discrete | MemArea::InputReg) {
+                return a;
+            }
+        }
+    }
+
+    fn optional_target(&mut self) -> Option<Address> {
+        (self.pick(2) == 0).then(|| self.target())
+    }
+
+    /// Destination of a box with a type.
+    fn number_target(&mut self, data_type: NumType) -> Address {
+        loop {
+            let a = self.number(data_type);
+            if !matches!(a.area, MemArea::Discrete | MemArea::InputReg) {
+                return a;
+            }
+        }
+    }
+
     /// Operand of MOVE, MATH or CMP, where a bit number is a compile error.
     fn word_address(&mut self) -> Address {
         Address {
@@ -205,7 +230,7 @@ impl Fuzz {
         }
     }
 
-    pub(super) fn element(&mut self, depth: u32) -> LadderElement {
+    pub(super) fn element(&mut self, depth: u32, in_branch: bool) -> LadderElement {
         // Unique: `debug_map` and the edge memory are keyed by element ID.
         let id = format!("e{}", self.kinds.len());
         self.kinds.insert(id.clone(), 0);
@@ -217,7 +242,12 @@ impl Fuzz {
             KIND_COUNT - 1
         };
         let data_type = self.data_type();
-        let element = match self.pick(choices as u64) {
+        // Kinds 4 to 7 are the coils, which stand only on the rail at the right.
+        let mut kind = self.pick(choices as u64);
+        while in_branch && (4..8).contains(&kind) {
+            kind = self.pick(choices as u64);
+        }
+        let element = match kind {
             0 => LadderElement::ContactNo {
                 id: id.clone(),
                 address: self.address(),
@@ -236,51 +266,51 @@ impl Fuzz {
             },
             4 => LadderElement::Coil {
                 id: id.clone(),
-                address: self.address(),
+                address: self.target(),
             },
             5 => LadderElement::CoilNegated {
                 id: id.clone(),
-                address: self.address(),
+                address: self.target(),
             },
             6 => LadderElement::CoilSet {
                 id: id.clone(),
-                address: self.address(),
+                address: self.target(),
             },
             7 => LadderElement::CoilReset {
                 id: id.clone(),
-                address: self.address(),
+                address: self.target(),
             },
             8 => LadderElement::Ton {
                 id: id.clone(),
                 preset_ms: self.preset_ms(),
                 timer_index: self.timer_index(),
-                done_address: self.optional_address(),
+                done_address: self.optional_target(),
             },
             9 => LadderElement::Tof {
                 id: id.clone(),
                 preset_ms: self.preset_ms(),
                 timer_index: self.timer_index(),
-                done_address: self.optional_address(),
+                done_address: self.optional_target(),
             },
             10 => LadderElement::Rto {
                 id: id.clone(),
                 preset_ms: self.preset_ms(),
                 timer_index: self.timer_index(),
-                done_address: self.optional_address(),
+                done_address: self.optional_target(),
                 reset_address: self.optional_address(),
             },
             11 => LadderElement::Ctu {
                 id: id.clone(),
                 preset: self.preset(),
                 counter_index: self.counter_index(),
-                done_address: self.optional_address(),
+                done_address: self.optional_target(),
                 reset_address: self.optional_address(),
             },
             12 => LadderElement::Ctd {
                 id: id.clone(),
                 preset: self.preset(),
                 counter_index: self.counter_index(),
-                done_address: self.optional_address(),
+                done_address: self.optional_target(),
                 load_address: self.optional_address(),
             },
             13 => LadderElement::Math {
@@ -293,13 +323,13 @@ impl Fuzz {
                 },
                 a: self.operand(data_type),
                 b: self.operand(data_type),
-                dest: self.number(data_type),
+                dest: self.number_target(data_type),
                 data_type,
             },
             14 => LadderElement::Move {
                 id: id.clone(),
                 source: self.operand(data_type),
-                dest: self.number(data_type),
+                dest: self.number_target(data_type),
                 data_type,
             },
             15 => LadderElement::Compare {
@@ -324,14 +354,14 @@ impl Fuzz {
                     from: data_type,
                     to,
                     source: self.operand(data_type),
-                    dest: self.number(to),
+                    dest: self.number_target(to),
                 }
             }
             18 => LadderElement::Tp {
                 id: id.clone(),
                 preset_ms: self.preset_ms(),
                 timer_index: self.timer_index(),
-                done_address: self.optional_address(),
+                done_address: self.optional_target(),
             },
             19 => LadderElement::Ctud {
                 id: id.clone(),
@@ -340,15 +370,17 @@ impl Fuzz {
                 down_address: self.optional_address(),
                 reset_address: self.optional_address(),
                 load_address: self.optional_address(),
-                done_address: self.optional_address(),
-                zero_address: self.optional_address(),
+                done_address: self.optional_target(),
+                zero_address: self.optional_target(),
             },
             _ => {
                 self.nested_group |= depth > 0;
                 let count = 1 + self.pick(3);
                 LadderElement::ParallelGroup {
                     id: id.clone(),
-                    branches: (0..count).map(|_| self.series(3, depth + 1)).collect(),
+                    branches: (0..count)
+                        .map(|_| self.series(3, depth + 1, true))
+                        .collect(),
                 }
             }
         };
@@ -357,9 +389,9 @@ impl Fuzz {
     }
 
     /// 1..=max elements in series.
-    fn series(&mut self, max: u64, depth: u32) -> Vec<LadderElement> {
+    fn series(&mut self, max: u64, depth: u32, in_branch: bool) -> Vec<LadderElement> {
         let count = 1 + self.pick(max);
-        (0..count).map(|_| self.element(depth)).collect()
+        (0..count).map(|_| self.element(depth, in_branch)).collect()
     }
 
     /// One rung with 0..=3 OR branches and 1..=6 series elements. About
@@ -371,8 +403,8 @@ impl Fuzz {
         self.timers.clear();
         self.counters.clear();
         let or_count = self.pick(4);
-        let or_branches = (0..or_count).map(|_| self.series(3, 0)).collect();
-        let mut program = single_rung_program("fuzz", self.series(6, 0));
+        let or_branches = (0..or_count).map(|_| self.series(3, 0, true)).collect();
+        let mut program = single_rung_program("fuzz", self.series(6, 0, false));
         program.rungs[0].or_branches = or_branches;
         program
     }

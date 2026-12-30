@@ -180,7 +180,12 @@ fn out_of_range_address_is_memory_error() {
     assert_eq!(fields.len(), 23);
 
     for &(field, build) in fields {
+        let writes = ["Coil", "done", "dest"].iter().any(|w| field.contains(w));
         for (area, count, name) in AREAS {
+            // The compiler refuses to write an input.
+            if writes && matches!(area, MemArea::Discrete | MemArea::InputReg) {
+                continue;
+            }
             let at = |index| Address {
                 area,
                 index,

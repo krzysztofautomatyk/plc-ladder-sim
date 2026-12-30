@@ -183,6 +183,15 @@ pub fn read_trace(state: State<'_, AppState>, from: u64) -> CommandResult<TraceR
     CommandResult::ok(state.engine.trace.read(from))
 }
 
+/// The forces that the end of a run has released, for the audit trail.
+pub(crate) fn forces_text(forces: &[ForceRecord]) -> String {
+    let all: Vec<String> = forces
+        .iter()
+        .map(|f| format!("{}={}", force_text(f.area, f.index, f.bit), f.value))
+        .collect();
+    format!("{} (RUN ended)", all.join(" "))
+}
+
 fn force_text(area: MemArea, index: u16, bit: Option<u8>) -> String {
     match bit {
         Some(b) => format!("{}.{b}", address_text(area, index)),

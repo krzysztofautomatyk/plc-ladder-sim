@@ -203,7 +203,8 @@ impl<'b, 'a> Low<'b, 'a> {
             bit: place.bit + f.off,
             ..place.clone()
         };
-        // A timer takes its time over when its input changes, and not while it runs.
+        // STEP 7: "The value at the PT input is written to the PT parameter in the instance data
+        // when the edge changes at the IN input", so not while it runs.
         let timer = kind.is_some_and(crate::s7::exec::System::is_timer);
         let mut inputs: Vec<&Named> = args.iter().filter(|a| !a.out).collect();
         inputs.sort_by_key(|a| timer && a.name.eq_ignore_ascii_case("PT"));
@@ -222,7 +223,13 @@ impl<'b, 'a> Low<'b, 'a> {
                     self.load(part(input), input.ty),
                     self.load(part(before), before.ty),
                 );
-                let when = E::Odd(vec![now.e, before.e]);
+                let mut when = E::Odd(vec![now.e, before.e]);
+                // A pulse has the length that it began with, also when its input goes off.
+                let pulse = kind == Some(crate::s7::exec::System::Tp);
+                if let Some(q) = s.field("Q").filter(|_| pulse) {
+                    let q = self.load(part(q), q.ty);
+                    when = E::All(vec![when, E::Not(Box::new(q.e))]);
+                }
                 let (place, ty) = (part(f), f.ty);
                 self.when(when, |s| s.put(place, ty, x))?;
                 continue;

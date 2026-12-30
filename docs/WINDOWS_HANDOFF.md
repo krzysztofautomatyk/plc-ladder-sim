@@ -33,7 +33,7 @@ do not work around it: write it in the table, go on with the other steps and nam
 | # | Step | Result |
 | --- | --- | --- |
 | 1 | Computer ready, `main` up to date | open |
-| 2 | All checks | open |
+| 2 | All checks | 2026-12-30: all pass on Windows 11 (uncommitted state after 1.16.0); the long run of an hour is open |
 | 3 | TIA bridge compiles | open |
 | 4 | Application tried in its real window | open |
 | 5 | Windows and Linux installers, release marked as latest | open |
@@ -70,7 +70,7 @@ $env:PLC_SOAK_SECONDS = 3600
 cargo test --release --manifest-path src-tauri/Cargo.toml --lib soak -- --ignored --nocapture
 ```
 
-It fails when the clock of the scan is off by more than 5 %. Watch the memory in the Task Manager: the test reads it only on macOS and Linux.
+It fails when the clock of the scan is off by more than 5 %. The test also reads the memory of its process.
 
 ### 3. TIA bridge
 
@@ -136,6 +136,7 @@ This decides whether anybody may be told that the simulator behaves like an S7-1
 and put version, date and result into [`COMPATIBILITY.md`](COMPATIBILITY.md):
 
 1. TON, TOF, TP, TONR: `ET` and `Q` when `Q` is read several times in one cycle, `PT` changed while it runs, `IN` for one cycle only.
+   TP: `IN` off and a new `PT` in the middle of the pulse. TONR: its call skipped (in an `IF`) for a second while `IN` was 1, with `ET` read every cycle.
 2. CTU, CTD, CTUD at −32 768 and 32 767, `R` together with `LD`.
 3. INT, DINT: overflow, division by zero with and without `ENO`, `Int := Real` with 2.5, 3.5 and 40 000.0.
 4. Edges: `R_TRIG` in the first cycle with the input already on.

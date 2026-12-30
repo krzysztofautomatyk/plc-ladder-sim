@@ -436,7 +436,7 @@ async fn save_as<R: Runtime>(
         Some(e) if e.eq_ignore_ascii_case(ending) => file.path().to_path_buf(),
         _ => PathBuf::from(format!("{}.{ending}", file.path().display())),
     };
-    std::fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
+    storage::replace(&path, data, false)?;
     Ok(Some(path))
 }
 
@@ -481,7 +481,7 @@ pub async fn save_gsd<R: Runtime>(
         }
         let path = folder.join(name);
         if !path.exists() {
-            std::fs::write(&path, content).map_err(|e| format!("{}: {e}", path.display()))?;
+            storage::replace(&path, &content, false)?;
         }
     }
     Ok(Some(folder))

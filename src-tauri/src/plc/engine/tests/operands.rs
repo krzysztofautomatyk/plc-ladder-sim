@@ -228,7 +228,7 @@ fn discrete_inputs_are_snapshotted_for_current_scan() {
                     },
                     LadderElement::Coil {
                         id: "write_i1".into(),
-                        address: Address::discrete(1),
+                        address: Address::coil(1),
                     },
                 ],
             },
@@ -250,7 +250,15 @@ fn discrete_inputs_are_snapshotted_for_current_scan() {
             },
         ],
     };
-    eng.load_program(compile(prog).unwrap());
+    // The compiler refuses to write an input. Here it stands for a client that changes I1 in
+    // the middle of the scan.
+    let mut compiled = compile(prog).unwrap();
+    for instruction in &mut compiled.instructions {
+        if let Instruction::StoreCoil { area, index: 1, .. } = instruction {
+            *area = MemArea::Discrete;
+        }
+    }
+    eng.load_program(compiled);
 
     mem.set_discrete(0, true).unwrap();
     run_n(&eng, 1, 20);

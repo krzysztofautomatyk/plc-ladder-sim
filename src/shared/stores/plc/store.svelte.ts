@@ -44,7 +44,10 @@ export class PlcStore extends Workspace {
     });
     this.unsubs.push(
       await listenScanTick((payload) => {
-        this.applyScanEvent(payload as ScanTickEvent);
+        const tick = payload as ScanTickEvent;
+        this.applyScanEvent(tick);
+        // The end of a run releases the forces of Q.
+        if (tick.run_state !== "run" && this.forces.length) void this.refreshForces();
       })
     );
     this.unsubs.push(

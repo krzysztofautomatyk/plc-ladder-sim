@@ -5,10 +5,12 @@
 
 use chrono::Utc;
 use parking_lot::Mutex;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
+use std::time::Duration;
 use tauri::{AppHandle, Manager, Runtime};
 
 /// The user's saved project, restored when the app opens again.
@@ -47,15 +49,70 @@ fn sync_folder(path: &Path) {
     let _ = path;
 }
 
+/// The lock of one file. Saves of different files do not wait for each other.
+fn turn_of(path: &Path) -> Arc<Mutex<()>> {
+    static TURNS: Mutex<BTreeMap<PathBuf, Weak<Mutex<()>>>> = Mutex::new(BTreeMap::new());
+    let mut turns = TURNS.lock();
+    turns.retain(|_, turn| turn.strong_count() > 0);
+    if let Some(turn) = turns.get(path).and_then(Weak::upgrade) {
+        return turn;
+    }
+    let turn = Arc::default();
+    turns.insert(path.to_path_buf(), Arc::downgrade(&turn));
+    turn
+}
+
+/// Whether another program holds the file only for a moment: a virus scanner, a search index or
+/// a cloud folder opens every new file on Windows.
+fn is_held(e: &std::io::Error) -> bool {
+    // ERROR_ACCESS_DENIED, _SHARING_VIOLATION, _LOCK_VIOLATION, _USER_MAPPED_FILE, and
+    // _DIR_NOT_EMPTY: a file that was removed stays in its folder until it is let go.
+    cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32 | 33 | 145 | 1224))
+}
+
+/// Does something with a file and waits for up to half a second for whoever holds it.
+fn patiently(work: impl Fn() -> std::io::Result<()>) -> std::io::Result<()> {
+    let mut tries = 10;
+    loop {
+        match work() {
+            Err(e) if tries > 0 && is_held(&e) => {
+                tries -= 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            result => return result,
+        }
+    }
+}
+
+pub(crate) fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    patiently(|| std::fs::rename(from, to))
+}
+
+/// Removes a folder with everything in it.
+pub(crate) fn remove_folder(folder: &Path) -> std::io::Result<()> {
+    patiently(|| match std::fs::remove_dir_all(folder) {
+        // Gone in an earlier try.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    })
+}
+
 /// Puts `content` at `path` in one step. With `backup` the previous file becomes
 /// `<path>.bak`; a damaged one never replaces a good backup.
 pub fn replace(path: &Path, content: &[u8], backup: bool) -> Result<(), String> {
     // Two at once would write the same temporary file.
-    static ONE: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
-    let _one = ONE.lock();
-    let tmp = with_ending(path, ".tmp");
-    let write = || -> std::io::Result<()> {
-        let mut file = std::fs::File::create(&tmp)?;
+    let turn = turn_of(path);
+    let _turn = turn.lock();
+    if std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().readonly()) {
+        return Err(at(path)(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "the file is read-only",
+        )));
+    }
+    // With the number of the process, so that a file of the user is not taken for it.
+    let tmp = with_ending(path, &format!(".{}.tmp", std::process::id()));
+    let write = |to: &Path, content: &[u8]| -> std::io::Result<()> {
+        let mut file = std::fs::File::create(to)?;
         file.write_all(content)?;
         file.sync_all()
     };
@@ -63,25 +120,17 @@ pub fn replace(path: &Path, content: &[u8], backup: bool) -> Result<(), String> 
         let _ = std::fs::remove_file(&tmp);
         e
     };
-    write().map_err(at(&tmp)).map_err(undo)?;
-    if backup && read_valid_json(path).is_some() {
+    write(&tmp, content).map_err(at(&tmp)).map_err(undo)?;
+    if let Some(before) = backup.then(|| read_valid_json(path)).flatten() {
         let bak = with_ending(path, ".bak");
-        let bak_tmp = with_ending(path, ".bak.tmp");
-        let copy = || -> std::io::Result<()> {
-            std::fs::copy(path, &bak_tmp)?;
-            // Opened for writing: Windows refuses to flush a read-only handle.
-            let file = std::fs::OpenOptions::new().write(true).open(&bak_tmp)?;
-            file.sync_all()?;
-            std::fs::rename(&bak_tmp, &bak)
-        };
-        if let Err(e) = copy() {
+        let bak_tmp = with_ending(path, &format!(".{}.bak.tmp", std::process::id()));
+        let keep = write(&bak_tmp, before.as_bytes()).and_then(|()| rename(&bak_tmp, &bak));
+        if let Err(e) = keep {
             let _ = std::fs::remove_file(&bak_tmp);
             return Err(undo(at(&bak)(e)));
         }
     }
-    std::fs::rename(&tmp, path)
-        .map_err(at(path))
-        .map_err(undo)?;
+    rename(&tmp, path).map_err(at(path)).map_err(undo)?;
     sync_folder(path);
     Ok(())
 }
@@ -366,6 +415,47 @@ mod tests {
             folder.files(),
             ["Moj.plcproj", "Moj.plcproj.bak", "folder.plcproj"]
         );
+    }
+
+    #[test]
+    fn a_read_only_file_is_left_alone_and_told() {
+        let folder = Folder::new();
+        let path = folder.0.join("a.json");
+        replace(&path, b"1", true).unwrap();
+        let writable = std::fs::metadata(&path).unwrap().permissions();
+        let mut locked = writable.clone();
+        locked.set_readonly(true);
+        std::fs::set_permissions(&path, locked).unwrap();
+        let said = replace(&path, b"2", true).unwrap_err();
+        std::fs::set_permissions(&path, writable).unwrap();
+        assert!(said.contains("read-only"), "{said}");
+        assert_eq!(folder.files(), ["a.json"]);
+        assert_eq!(std::fs::read(&path).unwrap(), b"1");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_save_waits_for_a_program_that_holds_the_file_for_a_moment() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+        let folder = Folder::new();
+        let path = folder.0.join("a.json");
+        replace(&path, b"1", true).unwrap();
+        // As a virus scanner does it: others may read, but not replace.
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&path)
+            .unwrap();
+        assert!(std::fs::rename(&path, folder.0.join("b.json")).is_err());
+        let scanner = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            drop(held);
+        });
+        replace(&path, b"2", true).unwrap();
+        scanner.join().unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"2");
+        assert_eq!(folder.files(), ["a.json", "a.json.bak"]);
     }
 
     #[test]

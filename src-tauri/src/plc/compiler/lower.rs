@@ -53,6 +53,7 @@ pub(super) fn compile_elements(
 ) -> Result<(), CompileError> {
     for el in elements {
         check_constants(context.network, el)?;
+        check_writes(context.network, el)?;
         let idx = instructions.len();
         match el {
             LadderElement::ContactNo { id, address } => {
@@ -413,6 +414,7 @@ pub(super) fn compile_elements(
                             format!("empty parallel branch {bi}"),
                         ));
                     }
+                    check_branch(context.network, branch)?;
                     compile_elements(branch, context, instructions, debug_map)?;
                 }
                 instructions.push(Instruction::OrEnd);

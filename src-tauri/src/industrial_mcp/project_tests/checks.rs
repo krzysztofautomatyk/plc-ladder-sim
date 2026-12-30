@@ -140,7 +140,7 @@ fn check_warns_about_mistakes_that_compile() {
         (&["R1 > R2 -> Q0"], "R2 is read, but nothing writes it"),
         (&["I0 -> DIV(R1, R2, R3)"], "dividing by it stops the PLC"),
         (&["T5 -> Q0"], "no block has the number T5"),
-        (&["I0 -> I5"], "I5 is an input, and the program writes it"),
+        (&["I0 -> I5"], "I5 cannot be written"),
         (&["I0 -> MOVE(R1, R2048)"], "belongs to the controller"),
     ] {
         let done = checked(program(logic));

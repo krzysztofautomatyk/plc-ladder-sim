@@ -14,14 +14,27 @@ impl ScanEvents for Silent {
     }
 }
 
-/// Memory of this process in KiB. There is no such number without a new library on Windows.
+/// Memory of this process in KiB, as the system tells it.
 fn resident() -> Option<u64> {
-    let id = std::process::id().to_string();
-    let output = std::process::Command::new("ps")
-        .args(["-o", "rss=", "-p", &id])
-        .output()
-        .ok()?;
+    let id = std::process::id();
+    let output = if cfg!(windows) {
+        // Private memory: Windows makes the working set smaller whenever it likes.
+        let ask = format!("[long]((Get-Process -Id {id}).PrivateMemorySize64 / 1KB)");
+        std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &ask])
+            .output()
+    } else {
+        std::process::Command::new("ps")
+            .args(["-o", "rss=", "-p", &id.to_string()])
+            .output()
+    }
+    .ok()?;
     String::from_utf8_lossy(&output.stdout).trim().parse().ok()
+}
+
+#[test]
+fn the_memory_of_this_process_can_be_asked_for() {
+    assert!(resident().is_some_and(|kib| kib > 1024));
 }
 
 /// `PLC_SOAK_SECONDS=28800 cargo test --release soak -- --ignored --nocapture`

@@ -23,12 +23,15 @@ pub use offline::*;
 use operands::*;
 use values::*;
 
-use super::compiler::{CmpOp, CompiledProgram, Instruction, MathOp, MemArea, NumType, ValueRef};
-use super::memory::{MemorySnapshot, PlcMemory, PlcRunState};
+use super::compiler::{
+    BitRef, CmpOp, CompiledProgram, Instruction, MathOp, MemArea, NumType, ValueRef,
+};
+use super::memory::{ForceRecord, MemorySnapshot, PlcMemory, PlcRunState};
 #[cfg(test)]
 use super::memory::{COUNTER_HR_BASE, TIMER_HR_BASE};
 use super::trace::Trace;
-use parking_lot::RwLock;
+use once_cell::sync::OnceCell;
+use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -48,6 +51,12 @@ const MAX_TIMER_STEP: Duration = Duration::from_secs(1);
 /// Body of the scan thread, handed to whatever creates the thread.
 type ScanJob = Box<dyn FnOnce() + Send + 'static>;
 
+/// The last level that an edge contact saw, by element id, and the address it saw it at.
+type EdgeStates = HashMap<String, (BitRef, bool)>;
+
+/// Hears of the forces that the end of a run has released.
+type ForcesReleased = Box<dyn Fn(&[ForceRecord]) + Send + Sync>;
+
 /// Outcome of one turn of the scan loop.
 enum ScanStep {
     Scanned(ScanTickEvent),
@@ -66,6 +75,9 @@ pub struct PlcEngine {
     last_active: RwLock<HashSet<String>>,
     /// Samples for the time chart. Its lock is taken under `scan_gate`.
     pub trace: Trace,
+    /// Forces of Q released by `leave_run` that `on_forces_released` has not heard of.
+    released: Mutex<Vec<ForceRecord>>,
+    on_forces_released: OnceCell<ForcesReleased>,
 }
 impl PlcEngine {
     pub fn new(memory: Arc<PlcMemory>) -> Arc<Self> {
@@ -76,7 +88,29 @@ impl PlcEngine {
             stop_flag: AtomicBool::new(false),
             last_active: RwLock::new(HashSet::new()),
             trace: Trace::default(),
+            released: Mutex::new(Vec::new()),
+            on_forces_released: OnceCell::new(),
         })
+    }
+
+    /// Sets who hears of the forces that the end of a run has released; only the first call
+    /// counts. It is called without `scan_gate`, on the thread that ended the run.
+    pub fn on_forces_released(&self, tell: impl Fn(&[ForceRecord]) + Send + Sync + 'static) {
+        let _ = self.on_forces_released.set(Box::new(tell));
+    }
+
+    fn tell_released_forces(&self) {
+        let released = std::mem::take(&mut *self.released.lock());
+        if released.is_empty() {
+            return;
+        }
+        warn!(
+            count = released.len(),
+            "RUN ended, forces of outputs Q released"
+        );
+        if let Some(tell) = self.on_forces_released.get() {
+            tell(&released);
+        }
     }
 
     /// Whether the scan thread is alive. After STOP or a fault it first waits
@@ -209,6 +243,7 @@ impl PlcEngine {
             let _update = self.memory.begin_update();
             self.leave_run(None);
         }
+        self.tell_released_forces();
         release();
     }
 
@@ -218,9 +253,12 @@ impl PlcEngine {
         // Set before taking the gate: a loop that overruns its cycle takes the
         // gate again at once and would starve STOP if it could not see this.
         self.stop_flag.store(true, Ordering::SeqCst);
-        let _gate = self.memory.scan_gate.lock();
-        let _update = self.memory.begin_update();
-        self.leave_run(None);
+        {
+            let _gate = self.memory.scan_gate.lock();
+            let _update = self.memory.begin_update();
+            self.leave_run(None);
+        }
+        self.tell_released_forces();
     }
 
     /// Leave RUN, at most once per run: to FAULT with the `fault` code and
@@ -228,12 +266,15 @@ impl PlcEngine {
     ///
     /// Q is cleared before the new state is published: a Modbus client that
     /// reads IR0 = STOP and then forces an output must not lose it to a late
-    /// clear.
+    /// clear. A force lies above Q, so the forces of Q are released first.
     fn leave_run(&self, fault: Option<(u16, String)>) {
         if self.memory.run_state() != PlcRunState::Run {
             return;
         }
         self.memory.forget_last_scan();
+        self.released
+            .lock()
+            .extend(self.memory.release_coil_forces());
         self.memory.clear_coils();
         match fault {
             Some((code, message)) => self.memory.raise_fault(code, message),
@@ -251,7 +292,7 @@ impl PlcEngine {
         elapsed_ms: u32,
         timers: &mut HashMap<u16, TimerState>,
         counters: &mut HashMap<u16, CounterState>,
-        edges: &mut HashMap<String, bool>,
+        edges: &mut EdgeStates,
     ) -> ScanStep {
         let _gate = self.memory.scan_gate.lock();
         let _update = self.memory.begin_update();
@@ -298,8 +339,7 @@ impl PlcEngine {
     async fn scan_loop(self: Arc<Self>, events: impl ScanEvents) {
         let mut timers: HashMap<u16, TimerState> = HashMap::new();
         let mut counters: HashMap<u16, CounterState> = HashMap::new();
-        // Previous bit level per edge-contact element id (rising/falling)
-        let mut edges: HashMap<String, bool> = HashMap::new();
+        let mut edges = EdgeStates::new();
         let mut clock = ScanClock::new(Instant::now());
         let mut pace = UiPace::default();
 

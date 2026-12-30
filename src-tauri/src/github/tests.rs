@@ -415,3 +415,20 @@ fn the_token_goes_only_to_the_address_of_github() {
 }
 
 use project::Kind;
+
+#[test]
+fn a_repository_that_is_replaced_goes_only_when_the_new_one_is_there() {
+    let place = Place::new();
+    let (_, jan) = two_computers(&place);
+    let (here, old) = (jan.place("p1").unwrap(), jan.place("p1").unwrap());
+    let old = old.with_extension(OLD);
+    jan.arrive("ola/pompa", TOKEN, &TiaService::default())
+        .unwrap();
+    jan.arrived("p1").unwrap();
+    assert!(here.is_dir() && !old.exists());
+    // The application ended after the old one was set aside.
+    std::fs::rename(&here, &old).unwrap();
+    GitHub::put_back(&jan.folder);
+    assert!(here.is_dir() && !old.exists());
+    assert_eq!(jan.history("p1", 0, 5).unwrap().len(), 1);
+}

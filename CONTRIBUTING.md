@@ -22,7 +22,7 @@ If PowerShell or CMD says `cargo` is not recognized, Rust is missing or the term
 - Download: https://git-scm.com/  
 - During Windows setup, keep “Git from the command line” enabled.
 
-### 2. Node.js 20+ (includes `npm`)
+### 2. Node.js 22.12+ (includes `npm`)
 
 - Download LTS: https://nodejs.org/  
 - Verify in a **new** terminal:
@@ -78,7 +78,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 rustc -V && cargo -V
 ```
 
-Rust **1.88+** is required (`rust-version` in `src-tauri/Cargo.toml`).
+Rust **1.92+** is required (`rust-version` in `src-tauri/Cargo.toml`).
 
 ### 4. Tauri system dependencies
 
@@ -295,7 +295,7 @@ Open a GitHub issue with:
 
 ## Releases
 
-Prebuilt installers (Windows / macOS / Linux) are produced by GitHub Actions on tags `v*`.  
+Prebuilt installers (Windows / macOS / Linux) are built on the computer of the maintainer (`scripts/release.mjs`), not on GitHub.  
 Maintainers: see [docs/RELEASES.md](./docs/RELEASES.md).
 
 ## Security

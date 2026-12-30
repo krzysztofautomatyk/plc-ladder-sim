@@ -147,10 +147,10 @@ Pumps **do not** drop out at 700 cm — they keep running until **200 cm**.
 | **R112** | `CAP` | R | Total pump capacity this tick |
 | **R113** | `DRAIN` | R | CAP − FILL |
 | **R114** | `FILL_NET` | R | FILL − CAP |
-| **R120** | `P1_RUN_MS` | R | Pump 1 accumulated run time (ms, from RTO T0) |
-| **R121** | `P2_RUN_MS` | R | Pump 2 accumulated run time (ms, from RTO T1) |
-| **R122** | `P1_STARTS` | R | Pump 1 start count (from CTU C0) |
-| **R123** | `P2_STARTS` | R | Pump 2 start count (from CTU C1) |
+| **R120–R122** | `P1_HH`, `P1_MM`, `P1_SS` | R | Pump 1 run time: hours, minutes, seconds |
+| **R123–R125** | `P2_HH`, `P2_MM`, `P2_SS` | R | Pump 2 run time: hours, minutes, seconds |
+| **R126** | `P1_STARTS` | R | Pump 1 start count (from CTU C0) |
+| **R127** | `P2_STARTS` | R | Pump 2 start count (from CTU C1) |
 
 **Live timer/counter banks (also on FB glyphs):**
 

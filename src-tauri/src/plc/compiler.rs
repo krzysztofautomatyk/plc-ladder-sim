@@ -74,6 +74,18 @@ pub enum CompileError {
         element: String,
         operand: &'static str,
     },
+    #[error("{address} cannot be written: network {network}, element {element}; {reason}")]
+    NotWritable {
+        address: String,
+        network: usize,
+        element: String,
+        reason: &'static str,
+    },
+    #[error(
+        "a coil inside a parallel branch: network {network}, element {element}; \
+         coils stand at the end of the network"
+    )]
+    CoilInBranch { network: usize, element: String },
     #[error("serialization failed: {0}")]
     Serialize(String),
 }
@@ -119,6 +131,7 @@ pub fn compile(program: LadderProgram) -> Result<CompiledProgram, CompileError> 
                         format!("empty OR branch {bi}"),
                     ));
                 }
+                check_branch(network, branch)?;
                 compile_elements(branch, &mut context, &mut instructions, &mut debug_map)?;
             }
             instructions.push(Instruction::OrEnd);

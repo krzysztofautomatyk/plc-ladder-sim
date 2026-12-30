@@ -131,6 +131,28 @@ impl PlcMemory {
         removed
     }
 
+    /// Releases the forces of all outputs Q and gives them back.
+    pub fn release_coil_forces(&self) -> Vec<ForceRecord> {
+        let mut forces = self.forces.write();
+        let mut released = Vec::new();
+        forces.retain(|&(area, index, bit), &mut value| {
+            let keep = area != MemArea::Coil;
+            if !keep {
+                released.push(ForceRecord {
+                    area,
+                    index,
+                    bit,
+                    value,
+                });
+            }
+            keep
+        });
+        if forces.is_empty() {
+            self.has_forces.store(false, Ordering::Release);
+        }
+        released
+    }
+
     pub fn release_all_forces(&self) -> usize {
         let mut forces = self.forces.write();
         let removed = forces.len();

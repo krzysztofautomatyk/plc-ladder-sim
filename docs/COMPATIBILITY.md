@@ -15,7 +15,7 @@ Znaczenie kolumny „Podstawa”:
 | Element | Zachowanie | Podstawa |
 | --- | --- | --- |
 | Kolejność skanu | wejścia raz na początku, sieci od góry, wyjścia na końcu; wymuszenia na wejściach i wyjściach | test |
-| Bit w słowie (`HR0.3`) | zmienia się tylko ten bit, także gdy słowo jest wymuszone albo pisze je klient Modbus | test |
+| Bit w słowie (`R0.3`) | zmienia się tylko ten bit, także gdy słowo jest wymuszone albo pisze je klient Modbus | test |
 | TON, TOF, RTO | w skanie ze zboczem `ET` = 0, czas liczy się od następnego skanu | test |
 | `ET` w rejestrze | jedno słowo bez znaku: najwyżej 65 535 ms, dłuższe czasy odmierza dokładnie, ale pokazuje 65 535 | opis |
 | Rozdzielczość czasu | jeden skan; timer kończy w pierwszym skanie po upływie `PT` | opis |
@@ -33,6 +33,8 @@ Znaczenie kolumny „Podstawa”:
 | Liczby całkowite | przekroczenie zakresu zawija jak w S7-1500 | test |
 | Zaokrąglanie | do parzystej (`ROUND`, konwersja REAL → INT) | test |
 | Timery i liczniki IEC | czas od zegara CPU, nie od liczby cykli | test |
+| `PT` timera IEC | przejmowany przy zboczu `IN`, zgodnie z pomocą TIA Portal V20; trwający impuls TP zachowuje swoją długość | test |
+| TONR, którego wywołanie jest pomijane | liczy dalej, gdy ostatnie `IN` było 1 i ktoś czyta `Q` albo `ET`; pomoc TIA Portal tego nie rozstrzyga | niesprawdzone |
 | Tryb ręczny | instrukcja **Krok** wykonuje jeden cykl i nie wstrzymuje okna programu | test |
 | GRAPH: kroki, zdarzenia, tryby | kwalifikatory, zdarzenia i kolejność działań według pomocy TIA Portal V21 | test |
 | GRAPH: tryb nauki, `T_PREV`, `T_NEXT`, `EN_SSKIP`, `DISP_*`, domyślne czasy kroków | nie ma | brak |

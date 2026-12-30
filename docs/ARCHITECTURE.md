@@ -150,7 +150,9 @@ refinement:
 - **Cleared on leaving RUN:** every transition from RUN to STOP or FAULT sets all
   outputs **Q** to 0, including outputs latched by a Set coil and outputs the
   program never writes. Q is cleared before the new state becomes visible, and a
-  scan in progress cannot write the old values back.
+  scan in progress cannot write the old values back. Active forces of Q
+  (`set_force_value`) are released first, with a `RELEASE_FORCE` entry in the audit
+  trail; forces of the other areas stay. Outside RUN an output can be forced again.
 - **Retained:** I, M, R, MR and the timer and counter image in holding registers
   keep their values. The internal state of the blocks does not: the next RUN
   counts every timer and counter from zero, RTO included.

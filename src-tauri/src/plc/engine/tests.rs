@@ -229,7 +229,7 @@ fn single_rung_program(name: &str, elements: Vec<LadderElement>) -> LadderProgra
 struct ScanState {
     timers: HashMap<u16, TimerState>,
     counters: HashMap<u16, CounterState>,
-    edges: HashMap<String, bool>,
+    edges: EdgeStates,
 }
 impl ScanState {
     fn scan(&mut self, engine: &PlcEngine, cycle_ms: u32) {

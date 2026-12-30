@@ -83,10 +83,24 @@ fn run_refuses_what_it_cannot_do() {
     }
 }
 
-/// The longest run of a real program stays far from the time limit, so that the
-/// limit is there for slow computers only.
+/// The longest run of a real program comes to its end.
 #[test]
+fn run_of_the_longest_test_ends() {
+    longest_run();
+}
+
+/// It also stays far from the time limit, so that the limit is there for slow computers only.
+/// `cargo test --release longest_test_is_quick -- --ignored`
+#[test]
+#[ignore = "measures time, so it needs a release build and the computer for itself"]
 fn run_of_the_longest_test_is_quick() {
+    let started = std::time::Instant::now();
+    longest_run();
+    let took = started.elapsed();
+    assert!(took < std::time::Duration::from_secs(4), "{took:?}");
+}
+
+fn longest_run() {
     let tank = include_str!("../../../../programs/water_tank_dual_pump.json");
     let tank: LadderProgram = serde_json::from_str(tank).unwrap();
     let logic: Vec<String> = tank
@@ -99,10 +113,7 @@ fn run_of_the_longest_test_is_quick() {
     // As the application seeds this program.
     project["initialValues"] = json!({"R100": 500, "R101": 150, "R102": 10, "R105": 200,
         "R106": 700, "R107": 800, "R108": 100, "R110": 1000, "R115": 1, "R116": 60, "I0": 1});
-    let started = std::time::Instant::now();
     let result = run(project, json!({"steps": [{"runMs": 600_000}]})).unwrap();
     assert_eq!(result["fault"], Value::Null);
     assert_eq!(result["steps"][0]["atMs"], 600_000);
-    let took = started.elapsed();
-    assert!(took < std::time::Duration::from_secs(4), "{took:?}");
 }
