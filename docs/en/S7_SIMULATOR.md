@@ -172,6 +172,8 @@ A block that is clicked opens ready for changes, and shows values during the sim
 the other. Nothing opens by itself. **New block** in the tree makes an FB, FC, OB, DB or a data type.
 
 - **Networks:** the button **Add new network** below the last one; beside it LAD, FBD, STL and SCL. A network is moved by its name.
+- **The panel at the right side** has the tabs **Instructions** and **Watch / Force**. Its width is changed with the mouse. To see both at once, undock Watch
+  as a window of its own.
 - **LAD and FBD:** instructions are dragged from the list on the right, and blocks also from the tree of the project. Green squares show
   where something can be dropped. Elements are moved between networks, with Ctrl copied. A timer, a counter and an FB get their instance by
   themselves. A network changes its language between LAD and FBD.

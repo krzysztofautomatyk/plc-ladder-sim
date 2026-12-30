@@ -31,7 +31,7 @@ app  ──▶  features  ──▶  shared
 | `src/app/` | |
 | --- | --- |
 | `App.svelte` | puts the parts of the window together |
-| `shell/` | menu bar with the quick icons (`QuickAccess.svelte`), their commands (`commands.ts`), editor tabs, status bar, `ViewHost.svelte` (which view a tab shows), undo |
+| `shell/` | menu bar with the quick icons (`QuickAccess.svelte`), their commands (`commands.ts`), editor tabs, status bar, `ViewHost.svelte` (which view a tab shows), undo, the panel at the right side (`WatchDock.svelte`, `side.svelte.ts`: instructions and Watch) |
 | `projects/` | project navigator and the window for a new project |
 | `dialogs/` | About, Quit, unsaved changes, settings of the shortcuts |
 | `styles/` | global CSS in the look of IBM Carbon; variables in `base.css`, fonts in `fonts.css`, both themes in `carbon-themes.css` (generated), contrast settings of the system in `contrast.css`; `look.test.ts` checks colours, sizes and contrast |

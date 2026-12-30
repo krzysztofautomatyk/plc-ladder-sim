@@ -3,6 +3,7 @@
   import { tick } from "svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { isMod, withMod } from "../../../shared/lib/keys";
+  import { portal } from "../../../shared/lib/portal";
   import { scrollerOf } from "../../../shared/lib/scroller";
   import { keymap } from "../../../shared/stores/keymap.svelte";
   import type { MirrorItem } from "../../../shared/types/mirror";
@@ -346,7 +347,7 @@
       </div>
     </div>
   </div>
-  {#if over && !found.length}<div class="tip" style:left="{origin.left + over.left}px" style:top="{origin.top + over.top}px"><LiveValue name={over.name} /></div>{/if}
+  {#if over && !found.length}<div class="tip" use:portal style:left="{origin.left + over.left}px" style:top="{origin.top + over.top}px"><LiveValue name={over.name} /></div>{/if}
   <SuggestList id="{uid}-names" rows={found} {at} {hint} left={origin.left + popup.left} top={origin.top + popup.top} height={ROW} take={(r) => void complete(r)} />
   <p class="sr-only" id="{uid}-help">{t("Tab wstawia wcięcie. Aby wyjść z pola klawiszem Tab, naciśnij przedtem Escape.")} {code === "SCL" ? t("{0} zwija część kodu, {1} ją rozwija.", withMod("Shift+["), withMod("Shift+]")) : ""}</p>
   <div class="sr-only" role="status">{hard ? t("Błędy w kodzie: {0}. Pierwszy w wierszu {1}: {2}", hard, first!.line, first!.text) : ""}</div>
@@ -500,6 +501,9 @@
   }
   .tip {
     position: fixed;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    line-height: 21px;
     z-index: 1200;
     padding: 1px 8px;
     border: 1px solid var(--border);

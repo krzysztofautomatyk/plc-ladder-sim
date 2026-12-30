@@ -5,14 +5,14 @@
   import type { Desk } from "./desk.svelte";
   import { drag } from "./drag.svelte";
 
-  let { desk, ladder }: { desk: Desk; ladder: boolean } = $props();
+  let { desk, ladder, short = false }: { desk: Desk; ladder: boolean; /** Little room: boxes are only in the list of instructions. */ short?: boolean } = $props();
   const find = (name: string, negated = false) => INSTRUCTIONS().find((i) => i.name === name && !!i.negated === negated)!;
   const LAD: [string, boolean, string, string][] = [["Contact", false, "–| |–", "F9"], ["Contact", true, "–|/|–", "F10"], ["Coil", false, "–( )–", "Shift+F7"], ["SCoil", false, "–(S)–", ""], ["RCoil", false, "–(R)–", ""], ["TON", false, "TON", ""], ["Move", false, "MOVE", ""]];
   const FBD: [string, boolean, string, string][] = [["A", false, "&", "F9"], ["O", false, ">=1", "F10"], ["Coil", false, "=", "Shift+F7"], ["SCoil", false, "S", ""], ["RCoil", false, "R", ""], ["TON", false, "TON", ""], ["Move", false, "MOVE", ""]];
-  const own = $derived((ladder ? LAD : FBD).map(([name, negated, sign, keys]) => ({ what: find(name, negated), sign, keys })));
+  const own = $derived((ladder ? LAD : FBD).filter(([name]) => !short || (name !== "TON" && name !== "Move")).map(([name, negated, sign, keys]) => ({ what: find(name, negated), sign, keys })));
 </script>
 
-<div class="favorites" role="toolbar" aria-label={t("Ulubione instrukcje")}>
+<div class="favorites" class:short role="toolbar" aria-label={t("Ulubione instrukcje")}>
   {#each own as { what, sign, keys } (sign)}
     <button type="button" data-favorite={sign} title={keys ? `${what.title} (${keys})` : what.title} aria-label={what.title} onpointerdown={(e) => drag.press(e, { kind: "instruction", what }, what.title)} onclick={() => !drag.justNow && void desk.pick(what)}>{sign}</button>
   {/each}
@@ -69,5 +69,11 @@
     height: 20px;
     margin: 0 4px;
     background: var(--border);
+  }
+  .short {
+    gap: 0;
+  }
+  .short button {
+    padding-inline: 4px;
   }
 </style>

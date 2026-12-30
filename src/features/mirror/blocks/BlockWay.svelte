@@ -42,8 +42,8 @@
   <Button disabled={!mirror.future.length} title={t("Dalej (Alt+→)")} aria-label={t("Dalej")} onclick={() => mirror.travel(false)}>
     <Icon name="chevron-right" size={16} />
   </Button>
-  <Button disabled={!mirror.way.length} title={t("Do bloku, który wywołuje ten")} onclick={() => void mirror.leave()}>
-    <Icon name="arrow-up" size={16} /> {t("W górę")}
+  <Button disabled={!mirror.way.length} title={t("Do bloku, który wywołuje ten")} aria-label={t("W górę")} onclick={() => void mirror.leave()}>
+    <Icon name="arrow-up" size={16} />
   </Button>
   <ol>
     {#each mirror.way as step, i (i)}
@@ -73,24 +73,18 @@
 
 <style>
   .way {
-    position: sticky;
-    top: 0;
-    z-index: 5;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
     align-items: center;
-    padding: 6px 16px;
-    background: var(--bg-chrome);
-    border-bottom: 1px solid var(--border);
+    min-width: 0;
     font-size: 14px;
   }
   ol {
-    flex: 1;
     display: flex;
     flex-wrap: wrap;
     gap: 4px 6px;
-    margin: 0;
+    margin: 0 4px;
     padding: 0;
     list-style: none;
   }
@@ -112,7 +106,7 @@
   }
   .list {
     position: absolute;
-    right: 0;
+    left: 0;
     top: 100%;
     z-index: 6;
     min-width: 320px;

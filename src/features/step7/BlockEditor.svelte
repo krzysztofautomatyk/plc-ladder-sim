@@ -19,7 +19,6 @@
   import { Desk, onTop, wish } from "./desk/desk.svelte";
   import { drag, type Load } from "./desk/drag.svelte";
   import Favorites from "./desk/Favorites.svelte";
-  import InstructionCard from "./desk/InstructionCard.svelte";
   import { Names } from "./desk/names.svelte";
   import OperandField from "./desk/OperandField.svelte";
   import MemberEditor from "./interface/MemberEditor.svelte";
@@ -54,6 +53,15 @@
       if (onTop.desk === desk) onTop.desk = null;
     };
   });
+  // The list of instructions stands in the panel at the right side of the window.
+  $effect(() => {
+    if (!graphs) return;
+    const card = { desk, own: head.name, get ladder() { return ladder; } };
+    onTop.card = card;
+    return () => {
+      if (onTop.card === card) onTop.card = null;
+    };
+  });
   // Asked for in the view of the values: that element, ready to be changed.
   $effect(() => {
     const { now } = wish;
@@ -75,8 +83,6 @@
   });
 
   let root = $state<HTMLDivElement>();
-  /** In a narrow window the bar takes two lines, and the instructions begin below it. */
-  let barHeight = $state(40);
   $effect(() => {
     const page = scrollerOf(root);
     const mine = untrack(() => session);
@@ -138,6 +144,9 @@
   const textOf = (net: MirrorNet) =>
     [net.title, net.comment, net.text, ...(net.graph?.parts.flatMap((p) => [p.name, p.instance, ...Object.values(p.reads ?? {}), ...Object.values(p.writes ?? {}).flat()]) ?? [])].join("\n").toLowerCase();
   let search = $state("");
+  /** The search of a narrow bar shows only when it is asked for. */
+  let seeking = $state(false);
+  let width = $state(1000);
   let foundAt = -1;
   const hits = $derived(search.trim() ? shown.filter(({ net }) => textOf(net).includes(search.trim().toLowerCase())) : []);
   function seek(by: 1 | -1) {
@@ -167,7 +176,12 @@
       { label: t("Porzuć zmiany"), icon: "undo", disabled: !session.dirty, run: reopen },
       { label: t("Cofnij do TIA"), icon: "undo", danger: true, disabled: !head.edited, title: t("Zmiany zrobione w aplikacji przepadną; blok zrobiony w aplikacji zniknie"), run: () => sessions.revert(head) },
     ];
-    desk.menu = { x: at.left, y: at.bottom, label: t("Więcej"), sections: [{ items }, { items: out }, { items: back }] };
+    const zoom = (by: number) => (session.zoom = Math.min(1.8, Math.max(0.5, session.zoom + by)));
+    const view: MenuItem[] = [
+      ...(graphs ? [{ label: t("Powiększ"), icon: "plus" as const, run: () => zoom(0.1) }, { label: t("Pomniejsz"), icon: "minus" as const, run: () => zoom(-0.1) }] : []),
+      ...(shown.length > 1 && width < 900 ? [{ label: t("Szukaj w sieciach…"), icon: "search" as const, checked: seeking, run: () => (seeking = !seeking) }] : []),
+    ];
+    desk.menu = { x: at.left, y: at.bottom, label: t("Więcej"), sections: [{ items: view }, { items }, { items: out }, { items: back }] };
   }
   function key(e: KeyboardEvent) {
     const pressed = keymap.pressed(e);
@@ -182,20 +196,17 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="page" onkeydown={key} bind:this={root}>
-  <div class="bar" bind:clientHeight={barHeight}>
-    <Button kind="primary" disabled={sessions.busy || !session.dirty} title={t("Zapisuje blok w projekcie i wgrywa go do symulatora ({0})", withMod("B"))} onclick={() => void sessions.apply(session)}><Icon name="check" size={16} /> {sessions.busy ? t("Zapisywanie…") : t("Zastosuj")}</Button>
+  <div class="bar" class:narrow={width < 900} bind:clientWidth={width}>
+    <Button kind="primary" aria-label={t("Zastosuj")} disabled={sessions.busy || !session.dirty} title={t("Zapisuje blok w projekcie i wgrywa go do symulatora ({0})", withMod("B"))} onclick={() => void sessions.apply(session)}><Icon name="check" size={16} />{#if width >= 700} {sessions.busy ? t("Zapisywanie…") : t("Zastosuj")}{/if}</Button>
     <Button aria-label={t("Cofnij")} title={t("Cofnij")} disabled={!session.canUndo} onclick={() => session.undo()}><Icon name="undo" size={16} /></Button>
     <Button aria-label={t("Ponów")} title={t("Ponów")} disabled={!session.canRedo} onclick={() => session.redo()}><Icon name="redo" size={16} /></Button>
-    {#if graphs}<span class="gap"></span><Favorites {desk} {ladder} />{/if}
+    {#if graphs}<span class="gap"></span><Favorites {desk} {ladder} short={width < 900} />{/if}
     <span class="rest"></span>
-    {#if shown.length > 1}
+    {#if shown.length > 1 && (width >= 900 || seeking)}
       <label class="seek"><Icon name="search" size={16} /><input type="search" placeholder={t("Szukaj w sieciach…")} aria-label={t("Szukaj w sieciach bloku")} bind:value={search} oninput={() => (foundAt = -1)} onkeydown={(e) => e.key === "Enter" && (e.preventDefault(), seek(e.shiftKey ? -1 : 1))} /><small>{search.trim() ? hits.length : ""}</small></label>
     {/if}
-    {#if graphs}
-      <Button aria-label={t("Pomniejsz")} onclick={() => (session.zoom = Math.max(0.5, session.zoom - 0.1))}>−</Button>
-      <Button aria-label={t("Powiększ")} onclick={() => (session.zoom = Math.min(1.8, session.zoom + 0.1))}>+</Button>
-    {/if}
-    {#if s7.on}<Button title={t("Pokazuje wartości z symulowanego sterownika")} onclick={watch}><Icon name="eye" size={16} /> {t("Podgląd wartości")}</Button>{/if}
+    {#if graphs}<Button title={t("Pokazuje albo chowa listę instrukcji po prawej")} aria-label={t("Instrukcje")} onclick={() => onTop.toggleCard()}><Icon name="grid" size={16} /></Button>{/if}
+    {#if s7.on}<Button aria-label={t("Podgląd wartości")} title={t("Podgląd wartości z symulowanego sterownika")} onclick={watch}><Icon name="eye" size={16} />{#if width >= 700} {t("Podgląd wartości")}{/if}</Button>{/if}
     <Button aria-label={t("Więcej")} title={t("Więcej")} onclick={more}><Icon name="more" size={16} /></Button>
   </div>
 
@@ -241,7 +252,6 @@
         {/if}
       {/if}
     </div>
-    {#if graphs}<div class="side" style:top="{barHeight}px" style:height="calc(100vh - {barHeight + 98}px)"><InstructionCard {desk} {ladder} own={head.name} /></div>{/if}
   </div>
 </div>
 
@@ -253,7 +263,7 @@
 <style>
   .bar {
     position: sticky;
-    top: 0;
+    top: var(--top-bar, 0px);
     z-index: 6;
     display: flex;
     flex-wrap: wrap;
@@ -263,6 +273,10 @@
     border-bottom: 1px solid var(--border-strong);
     background: var(--bg-card);
     font-size: 14px;
+  }
+  .bar.narrow {
+    gap: 4px;
+    padding: 5px 8px;
   }
   .gap {
     width: 1px;
@@ -285,13 +299,7 @@
   }
   .work {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .side {
-    position: sticky;
-    display: grid;
-    width: 250px;
-    min-height: 260px;
+    grid-template-columns: minmax(0, 1fr);
   }
   .sheets {
     padding-bottom: 40vh;
@@ -393,11 +401,5 @@
   .ghost.no {
     border-color: var(--border-strong);
     color: var(--text-muted);
-  }
-  /* Beside a wide Watch table there is no room for the instructions; the bar and F8 have them too. */
-  @container (max-width: 700px) {
-    .side {
-      display: none;
-    }
   }
 </style>

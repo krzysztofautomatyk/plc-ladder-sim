@@ -1,13 +1,18 @@
 <script lang="ts">
-  /** The Watch/Force panel beside the editor, or as a window of its own above it. */
+  /** The panel at the right side: instructions and Watch / Force under one roof. Watch can also float above the editor. */
   import { mirror } from "../../features/mirror/mirror.svelte";
   import S7Watch from "../../features/sim7/S7Watch.svelte";
   import WatchForceView from "../../features/watch/WatchForceView.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
+  import InstructionCard from "../../features/step7/desk/InstructionCard.svelte";
+  import Tabs from "../../shared/components/Tabs.svelte";
   import { followPointer } from "./followPointer";
+  import { side, type SideTab } from "./side.svelte";
 
+  const NAMES = $derived<Record<SideTab, string>>({ instructions: t("Instrukcje"), watch: t("Watch / Force") });
+  const title = $derived(side.tab ? NAMES[side.tab] : "");
   let dragging = $state(false);
   /** On a narrow window the panel would hide the output coils, so it opens above the editor only when it is asked for. */
   const NARROW = 1200;
@@ -72,20 +77,20 @@
   {/if}
 {/snippet}
 
-{#if plc.watchDock === "docked" && narrow}
+{#if side.tab && narrow}
   <button
     type="button"
     class="watch-strip"
     bind:this={strip}
     aria-expanded={peek}
-    title={peek ? t("Hide Watch / Force panel") : t("Watch / Force panel")}
+    title={peek ? t("Schowaj panel: {0}", title) : t("Pokaż panel: {0}", title)}
     onclick={() => (peek = !peek)}
   >
-    <Icon name="eye" size={16} /> <span>{t("Watch / Force")}</span>
+    <Icon name={side.tab === "watch" ? "eye" : "grid"} size={16} /> <span>{side.tabs.map((tab) => NAMES[tab]).join(" · ")}</span>
   </button>
 {/if}
 
-{#if plc.watchDock === "docked" && (!narrow || peek)}
+{#if side.tab && (!narrow || peek)}
   {#if !narrow}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
@@ -104,9 +109,14 @@
   ></div>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape only; the × does the same) -->
-  <aside class="watch-dock" onkeydown={onPeekKey} class:above={narrow} style="width:{plc.watchWidth}px" aria-label={t("Watch / Force panel")}>
+  <aside class="watch-dock" data-tab={side.tab} onkeydown={onPeekKey} class:above={narrow} style="width:{plc.watchWidth}px" aria-label={side.tab === "watch" ? t("Watch / Force panel") : title}>
     <div class="watch-dock-header">
-      <span class="watch-dock-title">{t("Watch / Force")}</span>
+      {#if side.tabs.length > 1}
+        <div class="watch-dock-tabs"><Tabs tabs={side.tabs.map((id) => ({ id, label: NAMES[id] }))} value={side.tab} label={t("Panel po prawej")} onselect={(id) => side.show(id)} /></div>
+      {:else}
+        <span class="watch-dock-title">{title}</span>
+      {/if}
+      {#if side.tab === "watch"}
       <button
         type="button"
         class="icon-btn"
@@ -116,18 +126,22 @@
       >
         <Icon name="undock" size={16} />
       </button>
+      {/if}
       <button
         type="button"
         class="icon-btn"
-        title={t("Hide Watch / Force panel")}
-        aria-label={t("Hide Watch / Force panel")}
-        onclick={() => (narrow ? unpeek() : plc.setWatchDock("hidden"))}
+        title={side.tab === "watch" ? t("Hide Watch / Force panel") : t("Schowaj panel: {0}", title)}
+        aria-label={side.tab === "watch" ? t("Hide Watch / Force panel") : t("Schowaj panel: {0}", title)}
+        onclick={() => (narrow ? unpeek() : side.close())}
       >
         <Icon name="x" size={16} />
       </button>
     </div>
     <div class="watch-dock-body">
-      {@render tables()}
+      {#if side.tab === "instructions" && side.card}
+        {@const { card } = side}
+        {#key card}<InstructionCard desk={card.desk} ladder={card.ladder} own={card.own} />{/key}
+      {:else}{@render tables()}{/if}
     </div>
   </aside>
 {/if}
@@ -206,6 +220,10 @@
   }
   .watch-strip:hover {
     background: var(--accent-soft);
+  }
+  .watch-dock-tabs {
+    flex: 1;
+    min-width: 0;
   }
   .watch-dock.above {
     position: absolute;

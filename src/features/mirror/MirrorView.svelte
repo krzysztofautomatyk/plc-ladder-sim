@@ -3,6 +3,8 @@
   import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import BlockView from "./blocks/BlockView.svelte";
+  import BlockWay from "./blocks/BlockWay.svelte";
+  import TopBar from "./TopBar.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import { saveProjectNow } from "../projects/projectActions";
@@ -16,20 +18,14 @@
   import HmiView from "./HmiView.svelte";
   import IoView from "./hardware/IoView.svelte";
   import PrintDialog from "./printing/PrintDialog.svelte";
-  import { printing } from "./printing/printing.svelte";
   import ReportView from "./ReportView.svelte";
   import SearchDialog from "./SearchDialog.svelte";
-  import SimBar from "../sim7/SimBar.svelte";
   import HmiPage from "../hmi/HmiPage.svelte";
   import SignalsPage from "../sim7/SignalsPage.svelte";
   import PlantView from "../sim7/PlantView.svelte";
   import SimView from "../sim7/SimView.svelte";
   import TableView from "./data/TableView.svelte";
   import ToolsView from "../tia/ToolsView.svelte";
-  import { languageName } from "./texts";
-  import { refreshImport } from "../tia/refresh";
-  import { tia } from "../tia/tia.svelte";
-  import { keymap } from "../../shared/stores/keymap.svelte";
 
   const active = $derived(mirror.active);
   let paper = $state<HTMLElement>();
@@ -42,30 +38,20 @@
   const roots = $derived(blocks.filter((i) => i.class === "OB").sort((a, b) => a.number - b.number));
   const shown = $derived(active.startsWith("item:") ? mirror.items.get(Number(active.slice(5))) : undefined);
   const ofPanel = $derived(!!shown && !["block", "system", "type", "tags", "watch"].includes(shown.kind));
+  /** Blocks stand in a hierarchy of calls; tables do not. */
+  const way = $derived(!!shown && !ofPanel && shown.kind !== "tags" && shown.kind !== "watch");
+  /** What sticks below the bar begins there. */
+  let bar = $state(0);
   const refused = $derived(blocks.filter((i) => i.error).length);
 </script>
 
 <PictureDefs />
 {#if mirror.searching && mirror.index}<SearchDialog onClose={() => (mirror.searching = false)} />{/if}
 <PrintDialog />
-<div class="lad-paper" class:filled={active === "visual"} bind:this={paper}>
+<div class="lad-paper" class:filled={active === "visual"} style:--top-bar="{bar}px" bind:this={paper}>
   {#if mirror.index}
-    <div class="tools">
-      <button type="button" class="find" onclick={() => (mirror.searching = true)}><Icon name="search" size={16} /> {t("Szukaj w całym projekcie…")} {#if keymap.hint("search")}<kbd>{keymap.hint("search")}</kbd>{/if}</button>
-      {#if mirror.languages.length > 1}
-        <label title={t("Język komentarzy i tytułów")}>
-          {t("Komentarze")}
-          <select value={mirror.language} onchange={(e) => mirror.speak(e.currentTarget.value)}>
-            {#each mirror.languages as l (l)}<option value={l}>{languageName(l)}</option>{/each}
-          </select>
-        </label>
-      {/if}
-      <label title={t("Na przykład %I12.3 przed nazwą tagu")}><input type="checkbox" bind:checked={mirror.addresses} /> {t("Adresy")}</label>
-      <Button disabled={!!tia.busy || !mirror.index.path} title={t("Pobiera z TIA Portal tylko to, co się zmieniło")} onclick={() => void refreshImport(false, false)}><Icon name="refresh" size={16} /> {t("Odśwież zmienione")}</Button>
-      <Button onclick={() => (printing.asking = true)}><Icon name="printer" size={16} /> {t("Drukuj / PDF…")}</Button>
-    </div>
+    <TopBar bind:height={bar}>{#if way && shown}<BlockWay item={shown} />{/if}</TopBar>
   {/if}
-  {#if mirror.index}<SimBar />{/if}
   {#if mirror.changes}
     {@const c = mirror.changes}
     <div class="done" role="status">
@@ -133,37 +119,6 @@
   }
   .filled > :global(:not(.page)) {
     flex-shrink: 0;
-  }
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 14px;
-    align-items: center;
-    padding: 6px 16px;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg-card-2);
-    font-size: 14px;
-  }
-  .tools label {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-  }
-  .find {
-    display: flex;
-    flex: 1;
-    gap: 8px;
-    align-items: center;
-    min-width: 220px;
-    padding: 5px 10px;
-    border: 1px solid var(--border);
-    background: var(--bg-card);
-    color: var(--text-muted);
-    font: inherit;
-    cursor: text;
-  }
-  .find kbd {
-    margin-left: auto;
   }
   .done {
     display: flex;

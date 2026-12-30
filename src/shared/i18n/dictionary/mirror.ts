@@ -74,7 +74,6 @@ export const english: Record<string, string> = {
   "Język komentarzy i tytułów": "Language of comments and titles",
   "Komentarze": "Comments",
   "Na przykład %I12.3 przed nazwą tagu": "For example %I12.3 before the tag name",
-  "Adresy": "Addresses",
   "Pobiera z TIA Portal tylko to, co się zmieniło": "Fetches from TIA Portal only what has changed",
   "Drukuj / PDF…": "Print / PDF…",
   "Import odświeżony: {0} zmienionych, {1} nowych, {2} usuniętych": "Import refreshed: {0} changed, {1} new, {2} removed",

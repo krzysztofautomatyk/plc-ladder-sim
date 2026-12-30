@@ -1,5 +1,6 @@
 <script lang="ts">
   /** The list at the caret, or the parameters of the call that is being written. It floats over the window. */
+  import { portal } from "../../../shared/lib/portal";
   import { t } from "../../../shared/i18n/index.svelte";
   import type { Hint, Row } from "./suggest";
 
@@ -33,13 +34,13 @@
 </script>
 
 {#if rows.length}
-  <ul class="names" {id} bind:this={list} role="listbox" aria-label={t("Podpowiedzi")} style:left="{place.left}px" style:top="{place.top}px" bind:offsetWidth={box.width} bind:offsetHeight={box.height}>
+  <ul class="names" use:portal {id} bind:this={list} role="listbox" aria-label={t("Podpowiedzi")} style:left="{place.left}px" style:top="{place.top}px" bind:offsetWidth={box.width} bind:offsetHeight={box.height}>
     {#each rows as r, i (`${r.kind}|${r.text}|${i}`)}
       <li id="{id}-{i}" role="option" aria-selected={i === at} class:on={i === at} onpointerdown={(e) => { e.preventDefault(); take(r); }}><i class="s-{r.kind}" aria-hidden="true">{SIGNS[r.kind]}</i><span>{r.text}</span><small>{r.note}</small></li>
     {/each}
   </ul>
 {:else if hint}
-  <div class="hint" style:left="{place.left}px" style:top="{place.top}px" bind:offsetWidth={box.width} bind:offsetHeight={box.height} style:line-height="{height}px">
+  <div class="hint" data-hint use:portal style:left="{place.left}px" style:top="{place.top}px" bind:offsetWidth={box.width} bind:offsetHeight={box.height} style:line-height="{height}px">
     <code>{hint.name}(</code>{#each hint.params as p, i (i)}{#if i}<code>, </code>{/if}<code class:now={i === hint.now}>{p}</code>{/each}<code>)</code>
     {#if hint.about}<small>{hint.about}</small>{/if}
   </div>
@@ -48,6 +49,9 @@
 <style>
   .names,
   .hint {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    line-height: 21px;
     position: fixed;
     z-index: 1200;
     margin: 0;

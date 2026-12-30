@@ -168,6 +168,16 @@ export const english: Record<string, string> = {
   "otwarty teraz": "open now",
   "dzisiaj {0}": "today {0}",
   "wczoraj {0}": "yesterday {0}",
+  "Pokaż panel: {0}": "Show the panel: {0}",
+  "Schowaj panel: {0}": "Hide the panel: {0}",
+  "Panel po prawej": "Panel at the right side",
+  "Widok i druk": "View and print",
+  "Adresy przy tagach": "Addresses beside the tags",
+  "Komentarze, adresy, odświeżanie z TIA Portal, druk": "Comments, addresses, refresh from TIA Portal, print",
+  "Pokazuje albo chowa listę instrukcji po prawej": "Shows or hides the list of instructions at the right side",
+  "Tempo {0}, cykl {1} ms": "Pace {0}, cycle {1} ms",
+  "Tempo, cykl, restart, szczegóły, koniec symulacji": "Pace, cycle, restart, details, end of the simulation",
+  "Podgląd wartości z symulowanego sterownika": "The values of the simulated CPU",
 };
 
 /** English text of the code → Polish. */

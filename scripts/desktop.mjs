@@ -212,7 +212,7 @@ async function writing(app) {
   await until(() => app.js("return /LIMIT/.test(document.querySelector('[role=listbox].names')?.innerText ?? '')"), "LIMIT in the list");
   await app.js("document.querySelector('.code textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true;");
   await until(() => app.js("return document.querySelector('.code textarea').value.endsWith('LIMIT(MN := , IN :=, MX :=)')"), "the call");
-  check(await app.js("return /MN.*IN.*MX/s.test(document.querySelector('.code .hint')?.innerText ?? '')"), "Enter writes the function, and its parameters are told");
+  check(await app.js("return /MN.*IN.*MX/s.test(document.querySelector('[data-hint]')?.innerText ?? '')"), "Enter writes the function, and its parameters are told");
 }
 
 /** The values of the running example: a click on an element changes them, watches them and leads to the editor. */

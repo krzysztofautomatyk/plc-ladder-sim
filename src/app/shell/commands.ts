@@ -14,6 +14,7 @@ import { plc } from "../../shared/stores/plc.svelte";
 import { zoom } from "../../shared/stores/zoom.svelte";
 import { editorHistory } from "./history.svelte";
 import { shell } from "./shell.svelte";
+import { side } from "./side.svelte";
 import { editorTabs } from "./tabs.svelte";
 
 export interface Command {
@@ -48,7 +49,7 @@ const COMMANDS: Record<CommandId, () => Command> = {
   redo: () => ({ name: t("Redo"), icon: "redo", disabled: !history().canRedo, run: () => history().redo() }),
   start: () => ({ name: shell.ofS7 ? t("Uruchom symulację S7") : t("Start PLC"), icon: "play", tone: "run", disabled: !shell.canStart, run: () => shell.start() }),
   stop: () => ({ name: shell.ofS7 ? t("Zatrzymaj symulację S7") : t("Stop PLC"), icon: "stop", tone: "stop", disabled: !shell.canStop, run: () => shell.stop() }),
-  watch: () => ({ name: t("Watch / Force panel"), icon: "eye", active: plc.watchDock !== "hidden", run: () => plc.toggleWatchPanel() }),
+  watch: () => ({ name: t("Watch / Force panel"), icon: "eye", active: plc.watchDock !== "hidden", run: () => side.toggleWatch() }),
   modbus: () => ({
     name: t("Serwer Modbus TCP"),
     icon: "network",

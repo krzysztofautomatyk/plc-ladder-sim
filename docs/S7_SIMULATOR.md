@@ -170,6 +170,7 @@ Kliknięty blok otwiera się od razu do zmian, a w trakcie symulacji pokazuje wa
 **Edytuj** i **Podgląd wartości**. Nic nie otwiera się samo. **Nowy blok…** w drzewie tworzy FB, FC, OB, DB albo typ danych.
 
 - **Networki:** przycisk **Dodaj nowy network** pod ostatnim; obok LAD, FBD, STL i SCL. Network przenosi się za nazwę.
+- **Panel po prawej** ma zakładki **Instrukcje** i **Watch / Force**. Szerokość zmienia się myszą. Aby widzieć oba naraz, odepnij Watch jako osobne okno.
 - **LAD i FBD:** instrukcje przeciąga się z listy po prawej, a bloki także z drzewa projektu. Zielone kwadraty pokazują, gdzie
   można upuścić. Elementy przenosi się między networkami, z Ctrl kopiuje. Timer, licznik i FB dostają instancję same.
   Network zmienia język między LAD i FBD.

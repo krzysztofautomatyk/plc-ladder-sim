@@ -29,3 +29,14 @@ export function blocks(text = "", most = 200): MirrorItem[] {
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
     .slice(0, most);
 }
+
+const LAD: Record<string, string> = { Not: "–|NOT|–", Coil: "–( )–", NegCoil: "–(/)–", SCoil: "–(S)–", RCoil: "–(R)–", PContact: "–|P|–", NContact: "–|N|–", PCoil: "–(P)–", NCoil: "–(N)–" };
+const FBD: Record<string, string> = { A: "&", O: ">=1", X: "X", Coil: "=", NegCoil: "/=", SCoil: "S", RCoil: "R", PCoil: "P=", NCoil: "N=" };
+
+/** An instruction in one line: its sign in the network, and its name when the sign is not the name. */
+export function signOf(what: Instruction, ladder: boolean): { sign: string; name: string } {
+  const drawn = what.name === "Contact" ? (what.negated ? "–|/|–" : "–| |–") : (ladder ? LAD : FBD)[what.name];
+  // The title of a coil or gate repeats the sign in brackets.
+  const name = what.title.replace(/\s*(\([^A-Z]*[SRPN]?\)|\|[PN]\|)$/, "").replace(/^(?:&|>=1|X) \((\w+)\)$/, "$1");
+  return drawn ? { sign: drawn, name: name === drawn ? "" : name } : { sign: what.title, name: "" };
+}

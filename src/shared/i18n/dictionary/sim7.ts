@@ -185,7 +185,6 @@ export const english: Record<string, string> = {
   "Wszystkie zmienne dostają wartości startowe": "All variables get their start values",
   "Tempo": "Pace",
   "Cykl": "Cycle",
-  "Zegar CPU: {0}": "CPU clock: {0}",
   "{0} · cykl {1} · {2} ms": "{0} · cycle {1} · {2} ms",
   "Komputer nie nadąża z tym tempem. Ustaw dłuższy cykl.": "The computer cannot keep up with this pace. Set a longer cycle.",
   "tempo {0}×": "pace {0}×",

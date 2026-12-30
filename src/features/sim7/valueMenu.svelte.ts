@@ -6,6 +6,7 @@ import { dialogs } from "../../shared/stores/dialogs.svelte";
 import { formats } from "../../shared/stores/formats.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
 import type { S7Reading } from "../../shared/types/s7";
+import { onTop } from "../step7/desk/desk.svelte";
 import { within } from "./live";
 import { s7 } from "./s7.svelte";
 
@@ -38,6 +39,7 @@ export async function addToWatch(name: string) {
   if (!full) return void (plc.problem = t("Zmienna {0} istnieje tylko w czasie wywołania bloku, więc nie da się jej obserwować.", name));
   if (!(await s7.add(full))) return;
   if (plc.watchDock === "hidden") plc.setWatchDock("docked");
+  onTop.showWatch();
   plc.message = t("Dodano do Watch: {0}", full);
 }
 

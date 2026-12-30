@@ -5,7 +5,6 @@
   /** A block, data type or table of the imported project, in its own language. */
   import Icon from "../../../shared/components/Icon.svelte";
   import BlockEditor from "../../step7/BlockEditor.svelte";
-  import BlockWay from "./BlockWay.svelte";
   import { sessions } from "../../step7/session/sessions.svelte";
   import { exportAi } from "../../export/exportAi.svelte";
   import CodeText from "../../step7/text/CodeText.svelte";
@@ -128,10 +127,8 @@
 {#if !head}
   <p class="empty">{t("Tego obiektu nie ma w imporcie.")}</p>
 {:else if session}
-  <BlockWay item={head} />
   {#key session}<BlockEditor {head} {session} watch={() => (watching = true)} {reopen} />{/key}
 {:else}
-  {#if head.kind !== "tags" && head.kind !== "watch"}<BlockWay item={head} />{/if}
   <div class="tia-page-header">
     <div>
       <h1>

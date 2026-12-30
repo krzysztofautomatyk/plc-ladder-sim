@@ -36,6 +36,22 @@ export async function checkStep7(page, check) {
     check(true, what);
   };
   const last = nets.last();
+
+  // Instructions and Watch share the panel at the right side.
+  const dock = page.locator(".watch-dock");
+  await dock.locator("[data-instruction]").first().waitFor();
+  check((await dock.getAttribute("data-tab")) === "instructions" && (await page.locator("[data-instruction]").count()) > 20, "the instructions of a block stand in the panel at the right side");
+  const rows = await dock.locator("[data-instruction]:visible").evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
+  check(Math.max(...rows) <= 30, "every instruction takes one line");
+  await page.locator("[data-command=watch]").click();
+  await dock.getByRole("tab", { name: "Instrukcje" }).waitFor();
+  check((await dock.getAttribute("data-tab")) === "watch" && (await dock.locator(".s7-watch").count()) === 1, "the eye brings Watch in front of the instructions");
+  await dock.getByRole("tab", { name: "Instrukcje" }).click();
+  check((await dock.locator("[data-instruction]").count()) > 20, "and a tab goes back");
+  const bars = await page.locator(".top, .page > .bar").evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().height)));
+  check(bars.length === 2 && bars.every((h) => h <= 50), `two bars of one line stand above a block (${bars.join(" + ")} px)`);
+  await page.locator("[data-command=watch]").click();
+  await page.locator("[data-command=watch]").click();
   await checkSpoken(page, check);
 
   // LAD: a contact typed on the keyboard, a block dragged from the project tree.

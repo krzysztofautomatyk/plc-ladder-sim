@@ -43,7 +43,23 @@ const clip = $state<{ now: { ladder: boolean; graph: MirrorGraph } | null }>({ n
 export const wish = $state<{ now: { network: number; part: number } | null }>({ now: null });
 
 /** The desk of the block that is open for editing, for the menu bar. */
-export const onTop = $state<{ desk: Desk | null }>({ desk: null });
+/** What the list of instructions needs to know of the open block. */
+export interface Card {
+  desk: Desk;
+  readonly ladder: boolean;
+  /** The open block does not call itself. */
+  own: string;
+}
+class OnTop {
+  desk = $state.raw<Desk | null>(null);
+  /** Only while its networks take instructions. */
+  card = $state.raw<Card | null>(null);
+  /** Shows or hides the list; set by the window. */
+  toggleCard: () => void = () => {};
+  /** Brings Watch / Force to the front; set by the window. */
+  showWatch: () => void = () => {};
+}
+export const onTop = new OnTop();
 
 export class Desk {
   /** What the names of the page are, and a name for a new instance. */
