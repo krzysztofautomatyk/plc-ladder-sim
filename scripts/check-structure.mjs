@@ -19,7 +19,7 @@ const IMPORTED_PROJECT = ["mirror", "step7", "sim7", "hmi", "tia", "export"]; //
 export const FEATURE_EDGES = {
   diagnostics: ["audit"],
   export: IMPORTED_PROJECT,
-  github: ["ladder", "projects"],
+  github: ["ladder", "projects", "mirror", "step7"], // its comparison draws the programs of both kinds of PLC
   hmi: IMPORTED_PROJECT,
   ladder: ["symbols", "watch"],
   mcp: ["ladder", "modbus", "mirror", "sim7"],

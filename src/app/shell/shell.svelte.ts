@@ -1,10 +1,18 @@
 /** What the frame of the application has open, and the actions that menus, toolbar and shortcuts share. */
 import { t } from "../../shared/i18n/index.svelte";
+import { mirror } from "../../features/mirror/mirror.svelte";
 import { projectFiles } from "../../features/projects/projectFiles.svelte";
+import { s7 } from "../../features/sim7/s7.svelte";
 import { mcp } from "../../shared/stores/mcp.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
 
 export type MenuId = "file" | "edit" | "view" | "project" | "tools" | "comm" | "help";
+
+/** Without a loaded program the CPU stands still. */
+function s7State() {
+  const state = s7.on ? s7.status!.state : "stop";
+  return state === "empty" ? "stop" : state;
+}
 
 class Shell {
   menu = $state<MenuId | null>(null);
@@ -24,11 +32,26 @@ class Shell {
 
   readonly hasProject = $derived(plc.activeProjectId !== null);
   readonly dirty = $derived(plc.programDirty || plc.watchDirty);
-  readonly runState = $derived(plc.status?.run_state ?? "stop");
-  readonly running = $derived(this.runState === "run" || plc.status?.running === true);
+  /** A project with a program for an S7 has one PLC, the simulated S7. Only a ladder that is open beside it has its own. */
+  readonly ofS7 = $derived(!!mirror.id && plc.view !== "ladder");
+  readonly runState = $derived(this.ofS7 ? s7State() : (plc.status?.run_state ?? "stop"));
+  readonly running = $derived(this.ofS7 ? s7.running : this.runState === "run" || plc.status?.running === true);
+  readonly canStart = $derived(!this.running && (this.ofS7 ? !s7.busy && this.runState !== "fault" && !!mirror.index?.cpus.length : !plc.busy));
+  readonly canStop = $derived(this.ofS7 ? this.runState !== "stop" : this.running);
   readonly mcpRunning = $derived(mcp.status?.running === true);
   readonly mcpWaiting = $derived(mcp.waiting.length > 0);
   readonly ioText = $derived(`${plc.memoryConfig.inputs} / ${plc.memoryConfig.outputs}`);
+
+  /** Runs the PLC that one looks at. An S7 program is loaded into its CPU first. */
+  async start() {
+    if (!this.ofS7) return void (await plc.start());
+    if (!s7.on) await s7.load();
+    if (s7.on && !s7.running) await s7.control("run");
+  }
+  async stop() {
+    if (this.ofS7) await s7.control("stop");
+    else await plc.stop();
+  }
 
   /** The window of the system; in the browser its own one. */
   openProjectFile() {

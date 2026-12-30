@@ -18,13 +18,17 @@ Po angielsku: [en/GITHUB.md](en/GITHUB.md).
 7. **Porównaj** gałęzie, wersje albo projekt otwarty w aplikacji („Porównaj wersje”). Drabinka obu stron stoi obok
    siebie: czerwony i `−` to usunięte, zielony i `+` dodane, żółty i `~` zmienione, `↔` przeniesione. Pod siecią jest to
    samo słowami, np. „Czas PT: 2 s → 5 s”. Sieci bez zmian są zwinięte. Z historii i ze zmian prowadzi tam przycisk
-   „Pokaż zmiany w drabince”.
+   „Pokaż zmiany graficznie”.
+   Bloki S7 stoją obok siebie tak samo: SCL i STL wiersz po wierszu, LAD, FBD i GRAPH jako rysunki z ramkami wokół zmienionych elementów,
+   a interfejs, DB i tagi w tabeli.
+
+Kod wpisany w edytorze bloku, ale jeszcze niezapisany, nie należy do projektu. Widok mówi o nim i ma przycisk **Zapisz bloki i pokaż zmiany**.
 
 Nic nie wysyła się samo. Zapis projektu (`Ctrl+S`, Auto Save) nie tworzy wersji.
 
 Aplikacja wysyła i pobiera tylko domyślną gałąź repozytorium. Inne gałęzie można porównać, ale nie zmieniać. Pull requesty
-i issues są na stronie GitHuba. Wizualnie porównują się programy i tagi; tabele Watch, mapa Modbus, pamięć i import z TIA
-Portal są tylko wymienione.
+i issues są na stronie GitHuba. Wizualnie porównują się programy, bloki S7 i tagi; tabele Watch, mapa Modbus, pamięć,
+sprzęt i wizualizacja z importu TIA Portal są tylko wymienione.
 
 ## Logowanie przez przeglądarkę
 
@@ -51,6 +55,7 @@ rusza.
 | `api.rs` | pytania do `api.github.com` |
 | `account.rs`, `sign_in.rs` | token i sposoby, żeby go dostać |
 | `compare.rs` | gałęzie i dwa stany projektu obok siebie |
+| `blocks.rs` | bloki S7 obu stron, wypakowane z importu |
 | `problem.rs` | błędy jako pojedyncze słowa; w zdania zamienia je `src/features/github/words.ts` |
 | `commands.rs` | o co pyta okno; zmiany trafiają do dziennika audytu |
 

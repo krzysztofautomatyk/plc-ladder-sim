@@ -1,6 +1,8 @@
 /** Projects on GitHub; mirrors `src-tauri/src/github`. */
+import type { MirrorItem } from "./mirror";
+
 export type GithubKind = "added" | "removed" | "changed";
-export type GithubArea = "program" | "tag" | "watch" | "modbus" | "memory" | "import" | "project";
+export type GithubArea = "program" | "block" | "tag" | "watch" | "modbus" | "memory" | "import" | "project";
 export type GithubSide = "ours" | "theirs";
 
 export interface GithubAccount {
@@ -51,10 +53,19 @@ export interface GithubBranch {
 /** One side of a comparison. */
 export type GithubPoint = { kind: "now" } | { kind: "version"; id: string } | { kind: "nothing" };
 
+/** A block, data type or table of an S7 program that is not the same on both sides. */
+export interface GithubBlock {
+  kind: GithubKind;
+  name: string;
+  before: MirrorItem | null;
+  after: MirrorItem | null;
+}
+
 export interface GithubCompared {
   before: unknown;
   after: unknown;
   changes: GithubChange[];
+  blocks: GithubBlock[];
 }
 
 export interface GithubLink {

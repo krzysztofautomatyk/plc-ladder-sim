@@ -82,6 +82,7 @@
   const bottomLabel = $derived(def.bottomLabel(element, formatAddress));
 
   const selected = $derived(editable && ladder.selected.has(element.id));
+  const fresh = $derived(editable && ladder.fresh === element.id);
   const dragged = $derived(ladder.drag?.ids.includes(element.id) ?? false);
   const field = $derived(
     editable && ladder.inline?.elementId === element.id ? ladder.inline.field : null,
@@ -177,7 +178,8 @@
   class:editable
   class:simulation
   class:forced
-  class:selected
+  class:selected={selected && !fresh}
+  class:fresh
   class:dragged
   class:editing={field !== null}
   class:bad={issues.length > 0}
@@ -194,7 +196,7 @@
   onkeydown={onKey}
   onfocus={onFocus}
   {...editable || simulation ? { role: "group", tabindex: ladder.stop === element.id ? 0 : -1, "aria-roledescription": t("element drabinki") } : { role: "img" }}
-  aria-label={editable && selected ? t("{0}, zaznaczone", name) : name}
+  aria-label={selected && !fresh ? t("{0}, zaznaczone", name) : name}
   title={simulation
     ? forced
       ? t("Wymuszone. Kliknij, aby zmienić wartość; F zwalnia")
@@ -211,6 +213,18 @@
         e.stopPropagation();
         onReleaseForce?.();
       }}>F</button
+    >
+  {/if}
+  {#if editable && !field}
+    <button
+      type="button"
+      class="cross"
+      tabindex="-1"
+      title={t("Usuń ten element (klawisz Delete)")}
+      aria-label={t("Usuń: {0}", name)}
+      onpointerdown={(e) => e.stopPropagation()}
+      ondblclick={(e) => e.stopPropagation()}
+      onclick={(e) => (e.stopPropagation(), ladder.removeOne(element.id))}>×</button
     >
   {/if}
   {#if mark}
@@ -324,6 +338,31 @@
   .cell.selected {
     background: var(--accent-soft);
     box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  /* Just put in: the next instruction goes to the mark behind it. */
+  .cell.fresh {
+    box-shadow: inset -3px 0 0 var(--green);
+  }
+  .cross {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    z-index: 10;
+    display: none;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    background: var(--red-solid);
+    color: var(--cds-text-on-color);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 18px;
+    cursor: pointer;
+  }
+  .cell:hover > .cross,
+  .cell.selected > .cross {
+    display: block;
   }
   .cell.dragged {
     opacity: 0.35;

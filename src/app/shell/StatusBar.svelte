@@ -27,9 +27,11 @@
   <span class="status-item" title={t("PLC run state")}>
     <span class="status-dot" class:green={runState === "run"} class:red={runState === "fault"}></span>
     <span class:status-run={runState === "run"} class:status-fault={runState === "fault"} class:status-stop={runState === "stop"}>
-      {t("PLC: {0}", runState.toUpperCase())}
+      {shell.ofS7 ? t("S7: {0}", runState.toUpperCase()) : t("PLC: {0}", runState.toUpperCase())}
     </span>
   </span>
+  <!-- These are of the ladder. The cycle of an S7 is in the bar of its simulation. -->
+  {#if !shell.ofS7}
   <span class="status-item" title={t("Scan cycle time (5–100 ms)")}>
     <Icon name="clock" size={12} /> <span class="status-label">{t("Cycle Time:")}</span>
     <NumberInput
@@ -49,6 +51,7 @@
   <span class="status-item spare" title={t("Allocated inputs / outputs")}>
     <Icon name="cpu" size={12} /> I/O: <strong class="mono">{shell.ioText}</strong>
   </span>
+  {/if}
   {#if (plc.status?.fault_code ?? 0) > 0}
     <span class="status-item shrinks status-fault" title={plc.status?.fault_message}>
       <span class="status-text">{t("Fault {0}: {1}", plc.status?.fault_code, plc.status?.fault_message)}</span>

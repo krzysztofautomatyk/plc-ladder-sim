@@ -7,6 +7,7 @@
   import MirrorTree from "../../features/mirror/MirrorTree.svelte";
   import { github } from "../../features/github/github.svelte";
   import { mirror } from "../../features/mirror/mirror.svelte";
+  import { shell } from "../shell/shell.svelte";
   import { navLayout } from "./navLayout.svelte";
   import ProjectTree from "../../features/siemens/ProjectTree.svelte";
   import { tia } from "../../features/tia/tia.svelte";
@@ -51,6 +52,15 @@
   const tagsVisible = $derived(
     matches("plc tags") || matches("inputs") || matches("outputs") || matches("internal"),
   );
+
+  /** A project with an S7 program shows one program. A ladder beside it only when somebody has drawn or named something there. */
+  const ladderToo = $derived(plc.symbols.length > 0 || plc.programs.some((p) => p.program.rungs.length > 0));
+  let ladderOpen = $state(false);
+  const ladderShown = $derived(ladderOpen || filtering);
+  const more = $derived([
+    { view: "tia" as const, label: "TIA Portal", icon: "swap" as const, title: t("Transfer programu do TIA Portal i z powrotem"), meta: tia.waiting.length ? String(tia.waiting.length) : "" },
+    { view: "github" as const, label: "GitHub", icon: "github" as const, title: github.summary ? t("GitHub: {0}", github.summary) : t("Wyślij projekt na GitHub i śledź zmiany"), meta: github.link?.changes.length ? String(github.link.changes.length) : "" },
+  ]);
 
   function openContext(e: MouseEvent, kind: NavigatorEntry, id: string) {
     e.preventDefault();
@@ -187,16 +197,12 @@
 
       {#if activeProject || plc.activeProjectId}
         <div class="nav-project-heading">
-          {t("Active Project")}
           <strong title={plc.projectName}>{plc.projectName}</strong>
+          <span class="state {shell.runState}" title={t("PLC run state")}><i aria-hidden="true"></i>{shell.ofS7 ? "S7" : "LAD"} · {shell.runState.toUpperCase()}</span>
         </div>
 
         {#if siemens}
-          {#if mirror.id}
-            <MirrorTree {search} />
-            <div class="nav-section-title">{t("Program do symulacji")}</div>
-          {/if}
-          <ProjectTree {search} {onOpenProgramCalls} />
+          {#if mirror.id}<MirrorTree {search} {more} />{:else}<ProjectTree {search} {onOpenProgramCalls} />{/if}
         {:else}
           <ProgramGroup {search} {matches} onmenu={(e, id) => openContext(e, "program", id)} />
         {/if}
@@ -257,7 +263,20 @@
         </div>
         {/if}
 
+        {#if mirror.id && ladderToo}
+          <div class="nav-group">
+            <button type="button" class="nav-group-row" class:collapsed={!ladderShown} aria-expanded={ladderShown} title={t("Drabinka narysowana obok programu S7. Ma własny sterownik i własne tagi.")} onclick={() => (ladderOpen = !ladderOpen)}>
+              <span class="chev"><Icon name="chevron-down" size={12} /></span>
+              <Icon name="layers" size={16} />
+              <span>{t("Dodatkowa drabinka")}</span>
+            </button>
+            {#if ladderShown}<ProjectTree {search} {onOpenProgramCalls} />{/if}
+          </div>
+        {/if}
+
+        {#if !mirror.id || ladderToo}
         <div class="nav-items nav-bottom-items">
+          {#if !mirror.id}
           <button
             type="button"
             class="nav-item"
@@ -281,6 +300,7 @@
               {#if tia.waiting.length}<span class="nav-meta">{tia.waiting.length}</span>{/if}
             </button>
           {/if}
+          {/if}
           <button
             type="button"
             class="nav-item"
@@ -302,6 +322,7 @@
             <span class="nav-label">{t("Memory Allocation")}</span>
           </button>
         </div>
+        {/if}
       {:else}
         <div class="no-project">
           <Icon name="folder-open" size={24} />
@@ -326,6 +347,32 @@
 {/if}
 
 <style>
+  .state {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    color: var(--text-muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .state i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-faint);
+  }
+  .state.run {
+    color: var(--green-text);
+  }
+  .state.run i {
+    background: var(--green);
+  }
+  .state.fault {
+    color: var(--red-text);
+  }
+  .state.fault i {
+    background: var(--red);
+  }
   .nav-panel {
     position: relative;
   }

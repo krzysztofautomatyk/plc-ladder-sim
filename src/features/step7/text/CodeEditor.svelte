@@ -8,7 +8,7 @@
   import type { MirrorItem } from "../../../shared/types/mirror";
   import { mirror } from "../../mirror/mirror.svelte";
   import { s7 } from "../../sim7/s7.svelte";
-  import { offers, type Scope } from "../model/operands";
+  import type { Scope } from "../model/operands";
   import { drag, type Load } from "../desk/drag.svelte";
   import { linesOf, operandAt, type Code } from "./codeText";
   import FindBar from "./FindBar.svelte";
@@ -16,8 +16,10 @@
   import FoldMarks from "./FoldMarks.svelte";
   import LiveValue from "./LiveValue.svelte";
   import { lint } from "./lint";
+  import { hintAt, isWhole, rowsFor, wordAt, type Row } from "./suggest";
+  import SuggestList from "./SuggestList.svelte";
   import { deleteLines, duplicateLines, goToLine, indent, lineAt, moveLines, newLine, outdent, toggleComment, formatStl, type Sel } from "./textEdit";
-  import { SCL_FUNCTIONS, SCL_WORDS, SNIPPETS, STL } from "./words";
+  import { SNIPPETS } from "./words";
 
   let { text: whole, language, scope, change, undo, redo, call }: {
     text: string;
@@ -33,6 +35,8 @@
   const uid = $props.id();
   const code = $derived<Code>(language === "STL" ? "STL" : "SCL");
   const ROW = 21;
+  /** Room for the bar that scrolls long lines, so that it does not cover the last one. */
+  const BAR = 16;
   let root = $state<HTMLDivElement>();
   let area = $state<HTMLTextAreaElement>();
   let caret = $state({ from: 0, to: 0 });
@@ -52,8 +56,12 @@
 
   // Only the lines in sight are drawn: a block can have thousands.
   let seen = $state({ first: 0, last: 80 });
+  /** Where the text begins in the window: what floats over it stands outside the field, which would cut it off. */
+  let origin = $state({ left: 0, top: 0 });
   function look() {
     if (!root) return;
+    const box = area?.getBoundingClientRect();
+    if (box && (box.left !== origin.left || box.top !== origin.top)) origin = { left: box.left, top: box.top };
     const { top } = root.getBoundingClientRect();
     const first = Math.max(0, Math.floor(-top / ROW) - 20);
     const last = Math.ceil((window.innerHeight - top) / ROW) + 20;
@@ -151,50 +159,35 @@
   // -- names at the caret ----------------------------------------------------------
   let asked = $state(false);
   let at = $state(0);
-  interface Row {
-    text: string;
-    note: string;
-    item?: MirrorItem;
-  }
-  const word = $derived.by(() => {
-    if (caret.from !== caret.to) return "";
-    const line = text.slice(text.lastIndexOf("\n", caret.to - 1) + 1, caret.to);
-    if (/^[^"']*\/\//.test(line)) return "";
-    return line.match(/(?:#?(?:"[^"]*"?|[\p{L}\d_[\]%])+(?:\.(?:"[^"]*"?|[\p{L}\d_[\]%]*))*)$/u)?.[0] ?? "";
-  });
+  const word = $derived(caret.from === caret.to ? wordAt(text, caret.to) : "");
   const found = $derived.by<Row[]>(() => {
     if (!asked) return [];
-    const wanted = word.toLowerCase().replace(/^["#]/, "");
-    if (!wanted && !/^["#]/.test(word)) return [];
     const line = text.slice(text.lastIndexOf("\n", caret.to - 1) + 1, caret.to - word.length);
-    const rows: Row[] = [];
-    const first = code === "STL" && /^\s*(?:[\p{L}\d_]+:\s*)?$/u.test(line);
-    if (first) for (const [op, [, about]] of STL()) if (op.toLowerCase().startsWith(wanted)) rows.push({ text: op, note: about });
-    if (code === "SCL" && !/["#.]/.test(word)) for (const w of [...SCL_WORDS, ...SCL_FUNCTIONS]) if (w.toLowerCase().startsWith(wanted) && wanted.length > 1) rows.push({ text: w, note: "" });
-    if (!first) {
-      for (const o of offers(word, "", scope(), 12)) rows.push({ text: o.text, note: `${o.type} ${o.note}` });
-      if (!word.includes(".") && !word.startsWith("#")) {
-        for (const item of mirror.byName.values()) {
-          if (rows.length > 24) break;
-          if (["FB", "FC"].includes(item.class ?? "") && item.name.toLowerCase().includes(wanted)) rows.push({ text: `"${item.name}"`, note: item.class!, item });
-        }
-      }
-    }
-    return rows.filter((r) => r.text !== word).slice(0, 14);
+    return rowsFor(word, line, code, scope(), mirror.byName.values());
   });
+  /** Only where one writes: not in every call that one looks at. */
+  const hint = $derived(asked && !found.length && code === "SCL" && caret.from === caret.to ? hintAt(text, caret.to, scope()) : null);
   const popup = $derived.by(() => {
     const line = lineAt(text, caret.to);
     const column = caret.to - lineStart[line - 1]! - word.length;
     return { left: column * letter, top: line * ROW };
   });
   async function complete(r: Row) {
-    let fresh = r.text;
-    const before = text.slice(0, caret.to - word.length);
-    if (r.item && call) fresh = (await call(r.item, code)).replace(/^CALL +/, /CALL\s+$/i.test(before) ? "" : "$&");
     const start = caret.to - word.length;
-    asked = fresh.endsWith(".");
+    if (r.kind === "snippet") {
+      area!.setSelectionRange(start, caret.to);
+      asked = false;
+      return snippet(r.body!);
+    }
+    let fresh = r.body ?? r.text;
+    // The brackets are there already.
+    if (r.kind === "function" && text[caret.to] === "(") fresh = r.text;
+    if (r.item && call) fresh = (await call(r.item, code)).replace(/^CALL +/, /CALL\s+$/i.test(text.slice(0, start)) ? "" : "$&");
+    asked = fresh.endsWith(".") || r.kind === "function";
+    at = 0;
     const mark = fresh.indexOf("§");
-    await put({ text: text.slice(0, start) + fresh.replace("§", "") + text.slice(caret.to), from: start + (mark < 0 ? fresh.length : mark), to: start + (mark < 0 ? fresh.length : mark) });
+    const place = start + (mark < 0 ? fresh.length : mark);
+    await put({ text: text.slice(0, start) + fresh.replace("§", "") + text.slice(caret.to), from: place, to: place });
   }
 
   function snippet(body: string) {
@@ -224,7 +217,7 @@
         at = (at + (e.key === "ArrowDown" ? 1 : found.length - 1)) % found.length;
         return stop();
       }
-      if (e.key === "Tab" || (e.key === "Enter" && at > 0)) return stop(), void complete(found[at]!);
+      if (e.key === "Tab" || (e.key === "Enter" && (at > 0 || !isWhole(word, code, scope())))) return stop(), void complete(found[at]!);
       if (e.key === "Escape") return stop(), void (asked = false);
     }
     const mod = isMod(e);
@@ -253,6 +246,9 @@
     }
     leaving = e.key === "Escape";
   }
+  $effect(() => {
+    if (found.length || hint || over) look();
+  });
   function typed(e: Event & { currentTarget: HTMLTextAreaElement }) {
     kept();
     at = 0;
@@ -314,13 +310,13 @@
   {#if finding}
     <FindBar text={whole} mode={finding} close={() => ((finding = ""), area?.focus())} {show} line={(n) => { const p = goToLine(whole, n); void show(p.from, p.from); finding = ""; }} replace={(next) => change(next)} />
   {/if}
-  <div class="page" style:height="{Math.max(lines.length, 4) * ROW}px">
+  <div class="page" style:height="{Math.max(lines.length, 4) * ROW + BAR}px">
     <div class="numbers" aria-hidden="true">
       {#each shown as { n } (n)}<span class:bad={byLine.get(n + 1)?.some((f) => !f.mild)} class:mild={byLine.has(n + 1)} class:here={n + 1 === row} style:top="{n * ROW}px">{numbers[n]}</span>{/each}
     </div>
     {#if code === "SCL"}<FoldMarks {marks} row={ROW} toggle={turn} />{/if}
     <div class="scroll">
-      <div class="sheet" style:width="max(100%, {longest}ch)">
+      <div class="sheet" style:width="max(100% - 8px, {longest}ch)">
         <div class="here" style:top="{(row - 1) * ROW}px"></div>
         <pre aria-hidden="true">{#each shown as { pieces, n } (n)}<div class="row" style:top="{n * ROW}px">{#each pieces as p, i (i)}<span class="k-{p.kind}">{folds.size ? [...p.text].map((c) => (folds.has(c) ? " ⋯" : c)).join("") : p.text}</span>{/each}{#each byLine.get(n + 1) ?? [] as f, i (i)}<i class:mild={f.mild} style:left="{f.from - lineStart[n]!}ch" style:width="{Math.max(1, Math.min(f.to, lineStart[n + 1] ?? text.length + 1) - f.from)}ch"></i>{/each}</div>{/each}</pre>
         <textarea
@@ -329,7 +325,7 @@
           aria-describedby="{uid}-help"
           aria-autocomplete="list"
           aria-controls={found.length ? `${uid}-names` : undefined}
-          aria-activedescendant={found[at] ? `${uid}-${at}` : undefined}
+          aria-activedescendant={found[at] ? `${uid}-names-${at}` : undefined}
           aria-invalid={hard > 0}
           spellcheck="false"
           autocapitalize="off"
@@ -347,17 +343,11 @@
           onpointerleave={() => (over = null)}
           onkeydown={key}
         ></textarea>
-        {#if over && !found.length}<div class="tip" style:left="{over.left}px" style:top="{over.top}px"><LiveValue name={over.name} /></div>{/if}
-        {#if found.length}
-          <ul class="names" id="{uid}-names" role="listbox" aria-label={t("Podpowiedzi")} style:left="{popup.left}px" style:top="{popup.top}px">
-            {#each found as r, i (`${r.text}|${i}`)}
-              <li id="{uid}-{i}" role="option" aria-selected={i === at} class:on={i === at} onpointerdown={(e) => { e.preventDefault(); void complete(r); }}><span>{r.text}</span><small>{r.note}</small></li>
-            {/each}
-          </ul>
-        {/if}
       </div>
     </div>
   </div>
+  {#if over && !found.length}<div class="tip" style:left="{origin.left + over.left}px" style:top="{origin.top + over.top}px"><LiveValue name={over.name} /></div>{/if}
+  <SuggestList id="{uid}-names" rows={found} {at} {hint} left={origin.left + popup.left} top={origin.top + popup.top} height={ROW} take={(r) => void complete(r)} />
   <p class="sr-only" id="{uid}-help">{t("Tab wstawia wcięcie. Aby wyjść z pola klawiszem Tab, naciśnij przedtem Escape.")} {code === "SCL" ? t("{0} zwija część kodu, {1} ją rozwija.", withMod("Shift+["), withMod("Shift+]")) : ""}</p>
   <div class="sr-only" role="status">{hard ? t("Błędy w kodzie: {0}. Pierwszy w wierszu {1}: {2}", hard, first!.line, first!.text) : ""}</div>
   <div class="foot">
@@ -509,44 +499,14 @@
     color: var(--cds-text-error);
   }
   .tip {
-    position: absolute;
-    z-index: 4;
+    position: fixed;
+    z-index: 1200;
     padding: 1px 8px;
     border: 1px solid var(--border);
     background: var(--bg-card);
     box-shadow: var(--shadow-lg);
     white-space: nowrap;
     pointer-events: none;
-  }
-  .names {
-    position: absolute;
-    z-index: 5;
-    min-width: 240px;
-    max-width: 460px;
-    margin: 0;
-    padding: 0;
-    border: 1px solid var(--accent);
-    background: var(--bg-card);
-    box-shadow: var(--shadow-lg);
-    list-style: none;
-  }
-  .names li {
-    display: flex;
-    gap: 12px;
-    justify-content: space-between;
-    padding: 1px 8px;
-    cursor: pointer;
-  }
-  .names li:hover,
-  .names .on {
-    background: var(--accent-soft);
-  }
-  small {
-    overflow: hidden;
-    color: var(--text-muted);
-    font-size: 12px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .foot {
     display: flex;

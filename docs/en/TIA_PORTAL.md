@@ -149,7 +149,8 @@ new date of change and lists what is new, changed and deleted. Panels have no su
 for it.
 
 - The import is a copy. The [S7 simulator](S7_SIMULATOR.md) runs it, and changes go back only by [sending them](#sending-changed-blocks-back).
-  The program of the ordinary PLC stands in the tree separately.
+  An S7 project has one PLC in the tree. A ladder that was drawn beside it stands at the bottom as **Extra ladder**, and an empty one is hidden.
+  The Watch / Force tables and the Modbus map have a memory of their own and do not show the variables of the S7 program.
 - TIA Portal does not give out blocks that are not compiled, or protected ones. They are in the tree with a padlock and the reason. A safety
   program with a password can only be compiled in TIA Portal.
 - The drawing is laid out anew, because TIA Portal does not save the places of elements. Connections, operands and the order are the

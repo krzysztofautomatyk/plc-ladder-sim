@@ -174,6 +174,10 @@ the other. Nothing opens by itself. **New block** in the tree makes an FB, FC, O
   where something can be dropped. Elements are moved between networks, with Ctrl copied. A timer, a counter and an FB get their instance by
   themselves. A network changes its language between LAD and FBD.
 - **STL and SCL:** suggestions, the call of a block with its parameters, errors while you type, find and replace (Ctrl+F).
+- **Suggestions in SCL:** from the first letter templates (`IF`, `CASE`, `FOR`…), words, functions and variables. Tab or Enter takes the marked one;
+  after a whole word Enter begins a new line, and Tab takes the template. Inside brackets the parameters of the function or block are shown. Ctrl+Space opens the list.
+- **Errors in SCL:** a function that does not exist (with the one that was probably meant), a missing parameter, semicolon or value, a name without `#` or quotes.
+  A function that only TIA Portal knows is a warning.
 - **SCL as well:** a warning when a value does not fit the type of a variable or of a parameter; `REGION`, `IF`, `CASE` and loops fold with
   the arrow beside the line or with Ctrl+Shift+[ and ]; during the simulation the variable under the mouse or the caret shows its value.
 - **GRAPH:** a chart with alternative and simultaneous branches, jumps and an end; beside a step the table of its actions, Interlock and

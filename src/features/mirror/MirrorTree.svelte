@@ -6,14 +6,23 @@
   import { KINDS, titleOf } from "./hardware/hardware";
   import { kindOf, labelOf, mirror, reasonOf } from "./mirror.svelte";
   import { TABLES } from "./data/tables";
+  import type { AppView } from "../../shared/types";
   import type { MirrorItem } from "../../shared/types/mirror";
 
   import { drag, type Load } from "../step7/desk/drag.svelte";
   import { sessions } from "../step7/session/sessions.svelte";
   import NewBlockDialog from "../step7/NewBlockDialog.svelte";
   let making = $state(false);
-  let { search = "" }: { search?: string } = $props();
-  let open = $state<Record<string, boolean>>({ top: true, plc: true, "plc/blocks": true });
+  /** Pages of the application that belong to the tools of the project. */
+  interface More {
+    view: AppView;
+    label: string;
+    icon: IconName;
+    title: string;
+    meta?: string;
+  }
+  let { search = "", more = [] }: { search?: string; more?: More[] } = $props();
+  let open = $state<Record<string, boolean>>({ plc: true, "plc/blocks": true, sim: true, tools: true });
 
   const wanted = $derived(search.trim().toLowerCase());
   const isOpen = (key: string) => !!wanted || !!open[key];
@@ -105,7 +114,7 @@
     if (load.kind === "block") void mirror.load(item.id);
     drag.press(e, load, item.name);
   }
-  const active = (key: string) => plc.view === "mirror" && mirror.active === key;
+  const active = (key: string) => (key.startsWith("view:") ? plc.view === key.slice(5) : plc.view === "mirror" && mirror.active === key);
 </script>
 
 {#snippet row(key: string, label: string, depth: number, ico: IconName, meta: string)}
@@ -154,45 +163,42 @@
   {#if mirror.loading}<p class="nav-empty">{t("Wczytywanie importu z TIA Portal…")}</p>{/if}
   {#if mirror.error && !mirror.index}<p class="nav-empty">{mirror.error}</p>{/if}
   {#if mirror.index}
-    {@render row("top", mirror.index.name, 0, "swap", "TIA")}
-    {#if isOpen("top")}
-      {@render leaf("net", t("Devices & networks"), 1, "wifi", String(mirror.devices.length), "", t("Podsieci i urządzenia"), () => mirror.open({ key: "net", label: t("Devices & networks") }))}
-      {@render leaf("topology", t("Topology"), 1, "swap", "", "", t("Kable między portami"), () => mirror.open({ key: "topology", label: t("Topology") }))}
-      {@render leaf("gsd", t("GSD files"), 1, "file", "", "", t("Opisy urządzeń innych producentów"), () => mirror.open({ key: "gsd", label: t("GSD files") }))}
-      {@render leaf("io", t("Lista I/O"), 1, "table", String(mirror.io.length || ""), "", t("Wejścia i wyjścia z modułami, także do Excela"), () => mirror.open({ key: "io", label: t("Lista I/O") }))}
-      {@render leaf("sim", t("Symulacja"), 1, "play", "", "", t("Program wykonywany w aplikacji: wartości, zdarzenia, wymuszenia"), () => mirror.open({ key: "sim", label: t("Symulacja") }))}
+    {#each cpus as { cpu, parts }, i (cpu.name)}
+      {@const key = i ? `plc${i}` : "plc"}
+      {@render row(key, `${cpu.name} [${cpu.type}]`, 0, "cpu", "")}
+      {#if isOpen(key)}
+        {#if !i}{@render leaf("calls", t("Call structure"), 1, "layers", "", "", t("Hierarchia wywołań od OB w dół"), () => mirror.open({ key: "calls", label: t("Call structure") }))}{/if}
+        {#if !i}{@render leaf("newblock", t("Nowy blok…"), 1, "plus", "", "", t("FB, FC, OB, DB albo typ danych"), () => (making = true))}{/if}
+        {#each parts as p (p.key)}
+          {@render row(`${key}/${p.key}`, p.label, 1, p.icon, String(p.tree.count))}
+          {#if isOpen(`${key}/${p.key}`)}{@render inside(p.tree, `${key}/${p.key}`, 2)}{/if}
+        {/each}
+      {/if}
+    {/each}
+    {#each panels as p (p.key)}
+      {#if !wanted || p.parts.length}
+        {@render row(p.key, p.label, 0, "monitor", "HMI")}
+        {#if isOpen(p.key)}
+          {#each p.parts as part (part.label)}
+            {@render row(`${p.key}/${part.label}`, part.label, 1, part.icon, String(part.tree.count))}
+            {#if isOpen(`${p.key}/${part.label}`)}{@render inside(part.tree, `${p.key}/${part.label}`, 2)}{/if}
+          {/each}
+        {/if}
+      {/if}
+    {/each}
+    {@render row("sim", t("Symulacja"), 0, "play", "")}
+    {#if isOpen("sim")}
+      {@render leaf("sim", t("Wartości i zdarzenia"), 1, "activity", "", "", t("Program wykonywany w aplikacji: wartości, zdarzenia, wymuszenia"), () => mirror.open({ key: "sim", label: t("Symulacja") }))}
       {@render leaf("signals", t("Sygnały"), 1, "zap", "", "", t("Co musi być włączone, żeby linia ruszyła, i czym się ją obsługuje"), () => mirror.open({ key: "signals", label: t("Sygnały") }))}
       {@render leaf("visual", t("Wizualizacja"), 1, "monitor", "", "", t("Obraz linii, który reaguje na program"), () => mirror.open({ key: "visual", label: t("Wizualizacja") }))}
       {@render leaf("plant", t("Instalacja"), 1, "activity", "", "", t("Napędy, czujniki i wózki wokół symulowanego sterownika"), () => mirror.open({ key: "plant", label: t("Instalacja") }))}
-      {@render leaf("report", t("Raport problemów"), 1, "warning", "", "", t("Podwójne zapisy, nieużywane bloki i tagi"), () => mirror.open({ key: "report", label: t("Raport problemów") }))}
-      {@render leaf("tools", t("Narzędzia TIA"), 1, "zap", "", "", t("Odsyłacze, sumy, Safety, eksporty i porównanie ze sterownikiem"), () => mirror.open({ key: "tools", label: t("Narzędzia TIA") }))}
-      {#each mirror.index.tables ?? [] as t (t.key)}
-        {@const title = TABLES()[t.key]?.title ?? t.key}
-        {@render leaf(`table:${t.key}`, title, 2, "table", String(t.count ?? ""), "", title, () => mirror.open({ key: `table:${t.key}`, label: title }))}
-      {/each}
-      {#each cpus as { cpu, parts }, i (cpu.name)}
-        {@const key = i ? `plc${i}` : "plc"}
-        {@render row(key, `${cpu.name} [${cpu.type}]`, 1, "cpu", "")}
-        {#if isOpen(key)}
-          {#if !i}{@render leaf("calls", t("Call structure"), 2, "layers", "", "", t("Hierarchia wywołań od OB w dół"), () => mirror.open({ key: "calls", label: t("Call structure") }))}{/if}
-          {#if !i}{@render leaf("newblock", t("Nowy blok…"), 2, "plus", "", "", t("FB, FC, OB, DB albo typ danych"), () => (making = true))}{/if}
-          {#each parts as p (p.key)}
-            {@render row(`${key}/${p.key}`, p.label, 2, p.icon, String(p.tree.count))}
-            {#if isOpen(`${key}/${p.key}`)}{@render inside(p.tree, `${key}/${p.key}`, 3)}{/if}
-          {/each}
-        {/if}
-      {/each}
-      {#each panels as p (p.key)}
-        {#if !wanted || p.parts.length}
-          {@render row(p.key, p.label, 1, "monitor", "HMI")}
-          {#if isOpen(p.key)}
-            {#each p.parts as part (part.label)}
-              {@render row(`${p.key}/${part.label}`, part.label, 2, part.icon, String(part.tree.count))}
-              {#if isOpen(`${p.key}/${part.label}`)}{@render inside(part.tree, `${p.key}/${part.label}`, 3)}{/if}
-            {/each}
-          {/if}
-        {/if}
-      {/each}
+    {/if}
+    {@render row("devices", t("Urządzenia i sieci"), 0, "wifi", String(mirror.devices.length || ""))}
+    {#if isOpen("devices")}
+      {@render leaf("net", t("Devices & networks"), 1, "wifi", "", "", t("Podsieci i urządzenia"), () => mirror.open({ key: "net", label: t("Devices & networks") }))}
+      {@render leaf("topology", t("Topology"), 1, "swap", "", "", t("Kable między portami"), () => mirror.open({ key: "topology", label: t("Topology") }))}
+      {@render leaf("gsd", t("GSD files"), 1, "file", "", "", t("Opisy urządzeń innych producentów"), () => mirror.open({ key: "gsd", label: t("GSD files") }))}
+      {@render leaf("io", t("Lista I/O"), 1, "table", String(mirror.io.length || ""), "", t("Wejścia i wyjścia z modułami, także do Excela"), () => mirror.open({ key: "io", label: t("Lista I/O") }))}
       {#each groups as [group, list] (group)}
         {#if group}{@render row(`dev/${group}`, group, 1, "folder", String(list.length))}{/if}
         {#if !group || isOpen(`dev/${group}`)}
@@ -200,6 +206,18 @@
             {@render leaf(`dev:${d.name}`, titleOf(d), group ? 2 : 1, KINDS()[d.kind].icon, "", "", titleOf(d), () => mirror.openDevice(d.name))}
           {/each}
         {/if}
+      {/each}
+    {/if}
+    {@render row("tools", t("Tools"), 0, "zap", "")}
+    {#if isOpen("tools")}
+      {@render leaf("report", t("Raport problemów"), 1, "warning", "", "", t("Podwójne zapisy, nieużywane bloki i tagi"), () => mirror.open({ key: "report", label: t("Raport problemów") }))}
+      {@render leaf("tools", t("Narzędzia TIA"), 1, "zap", "", "", t("Odsyłacze, sumy, Safety, eksporty i porównanie ze sterownikiem"), () => mirror.open({ key: "tools", label: t("Narzędzia TIA") }))}
+      {#each mirror.index.tables ?? [] as t (t.key)}
+        {@const title = TABLES()[t.key]?.title ?? t.key}
+        {@render leaf(`table:${t.key}`, title, 2, "table", String(t.count ?? ""), "", title, () => mirror.open({ key: `table:${t.key}`, label: title }))}
+      {/each}
+      {#each more as m (m.view)}
+        {@render leaf(`view:${m.view}`, m.label, 1, m.icon, m.meta ?? "", "", m.title, () => plc.setView(m.view))}
       {/each}
     {/if}
   {/if}

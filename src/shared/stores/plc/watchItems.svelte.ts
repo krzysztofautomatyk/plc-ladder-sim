@@ -16,6 +16,7 @@ import {
   normalizeWatchColors,
   resolveWatchAddress,
 } from "../../project/watchTables";
+import { normalizeRange } from "../../project/watchRange";
 import { WATCH_FROM_LADDER } from "./helpers";
 import { WatchLayout } from "./watch.svelte";
 
@@ -194,6 +195,10 @@ export class WatchItems extends WatchLayout {
 
   setWatchItemFormat(tableId: string, sectionId: string, itemId: string, format: ValueFormat) {
     this.updateWatchItem(tableId, sectionId, itemId, ({ format: _, ...item }) => (format === "dec" ? item : { ...item, format }));
+  }
+
+  setWatchItemRange(tableId: string, sectionId: string, itemId: string, patch: Pick<WatchItem, "slider" | "min" | "max">) {
+    this.updateWatchItem(tableId, sectionId, itemId, ({ slider, min, max, ...item }) => ({ ...item, ...normalizeRange({ slider, min, max, ...patch }) }));
   }
 
   protected colorsOf(table: WatchTable): WatchColor[] {

@@ -5,8 +5,10 @@ import { parseProjectFile } from "../../../shared/project/watchTables";
 import { plc } from "../../../shared/stores/plc.svelte";
 import type { GithubBranch, GithubChange, GithubPoint } from "../../../shared/types/github";
 import type { ProjectFile } from "../../../shared/types";
+import { mirror } from "../../mirror/mirror.svelte";
 import { github } from "../github.svelte";
 import { explain } from "../words";
+import { diffBlock, type BlockDiff } from "./blocks";
 import { diffPrograms, diffTags, type ProgramDiff, type TagDiff } from "./projects";
 
 const BRANCH = "branch:";
@@ -16,6 +18,8 @@ export const branchKey = (name: string): PointKey => BRANCH + name;
 
 export interface Difference {
   programs: ProgramDiff[];
+  /** Of an S7 program. */
+  blocks: BlockDiff[];
   tags: TagDiff[];
   /** Watch tables, the Modbus map, memory and settings: named, not drawn. */
   others: GithubChange[];
@@ -98,8 +102,9 @@ class ComparisonState {
       const [before, after] = [read(res.data.before), read(res.data.after)];
       this.difference = {
         programs: diffPrograms(before, after).filter((p) => p.kind !== "same"),
+        blocks: (res.data.blocks ?? []).map((pair) => diffBlock(pair, (text) => mirror.tr(text))),
         tags: diffTags(before, after),
-        others: res.data.changes.filter((c) => c.area !== "program" && c.area !== "tag"),
+        others: res.data.changes.filter((c) => !["program", "block", "tag"].includes(c.area)),
         names: { before, after },
       };
     } catch (e) {

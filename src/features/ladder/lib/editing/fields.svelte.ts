@@ -10,11 +10,18 @@ import {
 import type { NewTag } from "../../../../shared/ladder/elementFields";
 import { rungElements } from "../../../../shared/ladder/ladderPlace";
 import { plc } from "../../../../shared/stores/plc.svelte";
-import type { LadderElement, PlcSymbol } from "../../../../shared/types";
+import type { LadderElement, PaletteKind, PlcSymbol } from "../../../../shared/types";
 import { symbolDraft } from "../../../symbols/symbolDraft.svelte";
 import { Placing } from "./placing.svelte";
 
 export class Fields extends Placing {
+  /** A click or key of the toolbar: changes the chosen element, or puts in a new one. */
+  pick(kind: PaletteKind) {
+    const el = this.changedBy(kind);
+    if (el) this.setType(el.id, kind as LadderElement["type"]);
+    else this.insert(kind);
+  }
+
   setType(id: string, type: LadderElement["type"]) {
     if (this.blocked()) return;
     const el = this.element(id);

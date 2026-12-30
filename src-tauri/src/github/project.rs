@@ -1,7 +1,8 @@
 //! What a project looks like in a repository: one file whose text changes only when the project does,
 //! the list of differences between two versions, and joining two of them.
 
-use crate::files::IMPORT;
+use super::blocks;
+use crate::files::{IMPORT, MIRROR};
 use crate::plc::compiler::{Address, Rung};
 use crate::plc::notation::format_rung;
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,8 @@ const LISTS: [(&str, Area); 3] = [
 #[serde(rename_all = "snake_case")]
 pub enum Area {
     Program,
+    /// A block, data type or table of an S7 program.
+    Block,
     Tag,
     Watch,
     Modbus,
@@ -213,13 +216,27 @@ fn networks(
         .collect()
 }
 
+fn without_import(unit: &Value) -> Value {
+    let mut unit = unit.clone();
+    let metadata = unit.pointer_mut("/program/metadata");
+    if let Some(fields) = metadata.and_then(Value::as_object_mut) {
+        fields.remove(MIRROR);
+    }
+    unit
+}
+
 /// What has to be done to `old` to get `new`. Both are `stable`.
 pub fn changes(old: &Value, new: &Value) -> Vec<Change> {
     let names = [tag_names(old), tag_names(new)];
+    let imports = blocks::between(old, new);
     let mut found = Vec::new();
     for (key, area) in LISTS {
         for (before, after) in pairs(list(old, key), list(new, key)) {
-            if before == after {
+            // The main program names its import: that is told with the blocks.
+            let only_import = imports.is_some()
+                && area == Area::Program
+                && before.map(without_import) == after.map(without_import);
+            if before == after || only_import {
                 continue;
             }
             found.push(Change {
@@ -247,6 +264,17 @@ pub fn changes(old: &Value, new: &Value) -> Vec<Change> {
         let (before, after) = (a.get(key), b.get(key));
         if before == after || LISTS.iter().any(|(list, _)| list == key) {
             continue;
+        }
+        if let (IMPORT, Some(imports)) = (key.as_str(), &imports) {
+            found.extend(imports.blocks.iter().map(|pair| Change {
+                area: Area::Block,
+                kind: pair.kind,
+                name: pair.name.clone(),
+                networks: blocks::networks(pair),
+            }));
+            if !imports.rest {
+                continue;
+            }
         }
         found.push(Change {
             area: area_of(key),

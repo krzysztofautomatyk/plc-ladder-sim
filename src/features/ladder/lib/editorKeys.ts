@@ -121,7 +121,7 @@ function onKey(e: KeyboardEvent) {
     const kind = kindForKey(e.key);
     if (!kind) return;
     e.preventDefault();
-    ladder.insert(kind);
+    ladder.pick(kind);
   }
 }
 

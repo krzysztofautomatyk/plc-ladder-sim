@@ -13,7 +13,7 @@
   {#each changes as change, i (i)}
     <li>
       {#if change.networks.length}
-        <details>
+        <details open={changes.length <= 3}>
           <summary>
             <span class="chev"><Icon name="chevron-right" size={12} /></span>
             <span class="sign {change.kind}" aria-hidden="true">{SIGNS[change.kind]}</span>
@@ -23,7 +23,9 @@
           {#each change.networks as network, n (n)}
             <div class="network">
               <strong>{t("Sieć {0}", network.number)} · {kindName(network.kind)}</strong>
-              {#if network.before === network.after}
+              {#if !network.before && !network.after && change.area === "block"}
+                <p>{t("Rysunek obu wersji pokazuje przycisk „Pokaż zmiany graficznie”.")}</p>
+              {:else if network.before === network.after}
                 <p>{t("Zmieniły się tylko opisy albo ustawienia elementów.")}</p>
               {:else}
                 {#if network.before}<pre class="before" aria-label={t("Przed zmianą")}>{network.before}</pre>{/if}

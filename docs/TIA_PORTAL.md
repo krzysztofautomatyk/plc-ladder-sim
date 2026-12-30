@@ -152,7 +152,8 @@ nowej dacie zmiany i wypisuje, co jest nowe, zmienione i usunięte. Panele nie m
 na życzenie.
 
 - Import jest kopią. Wykonuje go [symulator S7](S7_SIMULATOR.md), a zmiany wracają tylko przez [wysłanie](#zmienione-bloki-z-powrotem).
-  Program zwykłego PLC stoi w drzewie osobno.
+  Projekt S7 ma w drzewie jeden sterownik. Drabinka narysowana obok niego stoi na dole jako **Dodatkowa drabinka**, a pusta jest ukryta.
+  Tabele Watch / Force i mapa Modbus mają własną pamięć i nie pokazują zmiennych programu S7.
 - TIA Portal nie wydaje bloków nieskompilowanych ani chronionych. Są w drzewie z kłódką i powodem. Program Safety z
   hasłem kompiluje się tylko w TIA Portal.
 - Schemat jest rozmieszczany na nowo, bo TIA Portal nie zapisuje położenia elementów. Połączenia, operandy i

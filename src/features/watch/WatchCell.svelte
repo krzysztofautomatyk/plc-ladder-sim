@@ -8,6 +8,7 @@
   import type { ParsedVar } from "../../shared/ladder/address/addressFormat";
   import type { WatchColor, WatchItem, WatchSection, WatchTable } from "../../shared/types";
   import WatchCellConfig from "./WatchCellConfig.svelte";
+  import WatchSlider from "./WatchSlider.svelte";
   import {
     accessOf,
     canForce,
@@ -135,7 +136,7 @@
               type="button"
               class="wf-btn"
               title={t("Wymuś wartość…")}
-              onclick={() => void openForce(parsed)}>{t("Force…")}</button
+              onclick={() => void openForce(parsed, item)}>{t("Force…")}</button
             >
           {/if}
         {:else if canToggleInput(parsed) || canToggleCoil(parsed)}
@@ -177,6 +178,7 @@
         >
       {/if}
     </div>
+    {#if item.slider && word && access === "rw" && canForce(parsed)}<WatchSlider {parsed} {item} value={Number(val)} />{/if}
     <div class="wf-desc" title={descFor(parsed)}>{descFor(parsed) || "—"}</div>
     {#if plc.watchMode === "edit"}
       <WatchCellConfig
@@ -184,6 +186,7 @@
         sectionId={section.id}
         {item}
         {word}
+        writable={canForce(parsed)}
         {colors}
         colored={color !== null}
       />

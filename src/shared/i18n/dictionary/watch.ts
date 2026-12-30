@@ -99,6 +99,13 @@ export const english: Record<string, string> = {
   "przytrzymaj = 0, puść = 1": "hold = 0, release = 1",
   "klik = przełącz 0/1": "click = toggle 0/1",
   "Zmień wartość {0}": "Change the value of {0}",
+  "Suwak i przyciski ±1, ±10, ±100 w komórce; wartość idzie do sterownika od razu": "A slider and buttons ±1, ±10, ±100 in the cell; the value goes to the PLC at once",
+  "Suwak": "Slider",
+  "Najmniejsza wartość, którą można tu wpisać": "The least value that can be written here",
+  "Największa wartość, którą można tu wpisać": "The greatest value that can be written here",
+  "Najmniejsza wartość": "Least value",
+  "Największa wartość": "Greatest value",
+  "W projekcie S7 widać tu osobną pamięć Watch i Modbus, a nie zmienne programu S7. Te są w Symulacja → Wartości i zdarzenia.": "In an S7 project this is the separate memory of Watch and Modbus, not the variables of the S7 program. Those are in Simulation → Values and events.",
 };
 
 /** English text of the code → Polish. */

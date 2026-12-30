@@ -7,6 +7,8 @@
   import ChangeList from "../ChangeList.svelte";
   import { github } from "../github.svelte";
   import { kindName } from "../words";
+  import BlockCompare from "./BlockCompare.svelte";
+  import { countOf } from "./blocks";
   import { comparison } from "./comparison.svelte";
   import PointPicker from "./PointPicker.svelte";
   import ProgramCompare from "./ProgramCompare.svelte";
@@ -25,6 +27,7 @@
   const parts = $derived(
     difference
       ? [
+          ...difference.blocks.map((b) => b.key),
           ...difference.programs.map((p) => p.key),
           ...(difference.tags.length ? [TAGS] : []),
           ...(difference.others.length ? [OTHERS] : []),
@@ -32,10 +35,11 @@
       : [],
   );
   /** Programs with networks to look at come before the ones that only call others. */
-  const first = $derived(difference?.programs.find((p) => p.rows.some((r) => r.kind !== "same"))?.key ?? parts[0] ?? "");
+  const first = $derived(difference?.programs.find((p) => p.rows.some((r) => r.kind !== "same"))?.key ?? difference?.blocks.find((b) => countOf(b))?.key ?? parts[0] ?? "");
   const shown = $derived(parts.includes(chosen) ? chosen : first);
   const program = $derived(difference?.programs.find((p) => p.key === shown));
-  const count = $derived(program?.rows.filter((r) => r.kind !== "same").length ?? 0);
+  const block = $derived(difference?.blocks.find((b) => b.key === shown));
+  const count = $derived(block ? countOf(block) : (program?.rows.filter((r) => r.kind !== "same").length ?? 0));
   const tagsBefore = $derived([...(difference?.names.before?.tags ?? [])]);
   const tagsAfter = $derived([...(difference?.names.after?.tags ?? [])]);
 
@@ -86,6 +90,13 @@
   {:else}
     <div class="main" aria-busy={comparison.loading}>
       <nav aria-label={t("Co się różni")}>
+        {#each difference.blocks as b (b.key)}
+          <button type="button" aria-current={shown === b.key} onclick={() => choose(b.key)}>
+            <span class="sign {b.kind}" title={kindName(b.kind)}>{SIGNS[b.kind]}</span>
+            <span class="name">{b.name}</span>
+            <small>{b.language && b.language !== "DB" ? b.language : ""}</small>
+          </button>
+        {/each}
         {#each difference.programs as p (p.key)}
           <button type="button" aria-current={shown === p.key} onclick={() => choose(p.key)}>
             <span class="sign {p.kind}" title={kindName(p.kind === "same" ? "changed" : p.kind)}>{SIGNS[p.kind]}</span>
@@ -105,9 +116,9 @@
         {/if}
       </nav>
       <section aria-label={t("Porównanie")}>
-        {#if program}
+        {#if program || block}
           <div class="bar">
-            <strong>{program.name}</strong>
+            <strong>{(program ?? block)!.name}</strong>
             <span class="legend"><i class="removed">−</i> {t("usunięto")} <i class="added">+</i> {t("dodano")} <i class="changed">~</i> {t("zmieniono")} <i class="changed">↔</i> {t("przeniesiono")}</span>
             <label><input type="checkbox" bind:checked={everything} /> {t("Pokaż też sieci bez zmian")}</label>
             <span class="steps">
@@ -120,6 +131,8 @@
         <div class="pane" bind:this={pane}>
           {#if program}
             {#key program.key}<ProgramCompare {program} {everything} {tagsBefore} {tagsAfter} />{/key}
+          {:else if block}
+            {#key block.key}<BlockCompare {block} {everything} />{/key}
           {:else if shown === TAGS}
             <TagCompare tags={difference.tags} />
           {:else}

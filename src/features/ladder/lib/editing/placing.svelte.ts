@@ -1,7 +1,7 @@
 /** Putting elements into a network: insert, copy, paste, move, remove. */
 import { listed } from "../../../../shared/lib/listed";
 import { t } from "../../../../shared/i18n/index.svelte";
-import { TYPE_NAMES, fieldsOf } from "../../../../shared/ladder/elementFields";
+import { TYPE_NAMES, fieldsOf, typeFamily } from "../../../../shared/ladder/elementFields";
 import { createElement, isCoilType } from "../../../../shared/ladder/elements";
 import { newId } from "../../../../shared/ladder/elements/_shared/id";
 import { isCoilNode, makeParallelGroup } from "../../../../shared/ladder/ladderEdit";
@@ -190,6 +190,19 @@ export class Placing extends Selection {
     if (rung && plc.canMoveInRung(rung.id, id, dir)) plc.moveInRung(rung.id, id, dir);
   }
 
+  /** The element that an instruction of the toolbar changes instead of being put in: the one chosen, when it is of the same kind. */
+  changedBy(kind: PaletteKind): LadderElement | null {
+    const el = this.selection.length === 1 && !this.fresh ? this.element(this.selection[0]!) : null;
+    return el && el.type !== kind && (typeFamily(el.type) as readonly string[]).includes(kind) ? el : null;
+  }
+
+  /** The red cross of an element. */
+  removeOne(id: string) {
+    if (this.blocked()) return;
+    this.select(id);
+    this.remove();
+  }
+
   /** Insert an instruction and let its address be typed at once. */
   insert(kind: PaletteKind, slot?: DropSlot) {
     if (this.blocked()) return;
@@ -205,6 +218,7 @@ export class Placing extends Selection {
     ).content;
     if (!this.put({ logic, coils }, slot ?? this.insertSlot(coils.length > 0))) return;
     const el = (logic[0] ?? coils[0]) as LadderElement;
+    this.justPut = el.id;
     plc.message = t("Wstawiono: {0}", TYPE_NAMES()[el.type]);
     this.editFirstField(el);
   }

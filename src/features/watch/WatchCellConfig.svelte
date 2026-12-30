@@ -1,15 +1,17 @@
 <script lang="ts">
   /** Access, write mode and colour of one row, chosen in the edit mode. */
   import { t } from "../../shared/i18n/index.svelte";
+  import NumberInput from "../../shared/components/NumberInput.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import type { WatchColor, WatchColorCondition, WatchItem, WatchWriteMode } from "../../shared/types";
-  import { accessOf, writeModeOf } from "./watchCell";
+  import { accessOf, rangeOf, writeModeOf } from "./watchCell";
 
   let {
     tableId,
     sectionId,
     item,
     word,
+    writable,
     colors,
     colored,
   }: {
@@ -17,12 +19,16 @@
     sectionId: string;
     item: WatchItem;
     word: boolean;
+    /** A register that may be written: it can have a slider and a range. */
+    writable: boolean;
     colors: WatchColor[];
     colored: boolean;
   } = $props();
 
   const access = $derived(accessOf(item));
   const mode = $derived(writeModeOf(item));
+  const range = $derived(rangeOf(item));
+  const setRange = (patch: Pick<WatchItem, "slider" | "min" | "max">) => plc.setWatchItemRange(tableId, sectionId, item.id, patch);
 
   function setAccess(value: string) {
     plc.setWatchItemAccess(tableId, sectionId, item.id, value === "ro" ? "ro" : "rw");
@@ -67,6 +73,20 @@
         <option value="hold1">{t("Przytrzymaj = 1")}</option>
         <option value="hold0">{t("Przytrzymaj = 0")}</option>
       </select>
+    </label>
+  {/if}
+  {#if word && writable && access === "rw"}
+    <label title={t("Suwak i przyciski ±1, ±10, ±100 w komórce; wartość idzie do sterownika od razu")}>
+      <input type="checkbox" checked={item.slider === true} onchange={(e) => setRange({ slider: e.currentTarget.checked })} />
+      <span class="wf-cfg-label">{t("Suwak")}</span>
+    </label>
+    <label title={t("Najmniejsza wartość, którą można tu wpisać")}>
+      <span class="wf-cfg-label">{t("Min")}</span>
+      <NumberInput class="wf-range" max={range.max - 1} value={range.min} label={t("Najmniejsza wartość")} onchange={(min) => setRange({ min })} />
+    </label>
+    <label title={t("Największa wartość, którą można tu wpisać")}>
+      <span class="wf-cfg-label">{t("Max")}</span>
+      <NumberInput class="wf-range" min={range.min + 1} max={65535} value={range.max} label={t("Największa wartość")} onchange={(max) => setRange({ max })} />
     </label>
   {/if}
   <label title={t("Kolor komórki z palety tej tabeli")}>
@@ -119,6 +139,12 @@
   .wf-cfg-label {
     font-size: 12px;
     color: var(--tia-muted);
+  }
+  .wf-config :global(.wf-range) {
+    width: 58px;
+    padding: 1px 4px;
+    font-family: var(--font-mono);
+    font-size: 14px;
   }
   .wf-config select {
     font-size: 14px;

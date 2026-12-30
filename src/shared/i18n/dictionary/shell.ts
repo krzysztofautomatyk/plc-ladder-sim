@@ -96,7 +96,10 @@ export const english: Record<string, string> = {
   "Projekt Siemens S7": "Siemens S7 project",
   "Szerokość nawigatora": "Width of the navigator",
   "Przeciągnij, aby zmienić szerokość; dwa razy, aby rozszerzyć albo przywrócić": "Drag to change the width; double-click to widen or restore",
-  "Program do symulacji": "Program for the simulation",
+  "Urządzenia i sieci": "Devices and networks",
+  "Dodatkowa drabinka": "Extra ladder",
+  "Drabinka narysowana obok programu S7. Ma własny sterownik i własne tagi.": "A ladder that was drawn beside the S7 program. It has a PLC and tags of its own.",
+  "Wartości i zdarzenia": "Values and events",
   "Transfer programu do TIA Portal i z powrotem": "Transfer of the program to TIA Portal and back",
   "Zmiana nazwy projektu": "Rename the project",
   "Zmiana nazwy programu": "Rename the program",
@@ -151,6 +154,9 @@ export const english: Record<string, string> = {
   "Włączony: {0}": "On: {0}",
   "Wyłączony": "Off",
   "Otwórz ostatnio zamkniętą kartę": "Reopen the last closed tab",
+  "Uruchom symulację S7": "Run the S7 simulation",
+  "Zatrzymaj symulację S7": "Stop the S7 simulation",
+  "{0}: zmień o {1}": "{0}: change by {1}",
 };
 
 /** English text of the code → Polish. */
@@ -199,7 +205,6 @@ export const polish: Record<string, string> = {
   "Active project actions": "Działania na aktywnym projekcie",
   "Search projects, programs, tables…": "Szukaj projektów, programów, tabel…",
   "Search project navigator": "Szukaj w nawigatorze projektu",
-  "Active Project": "Aktywny projekt",
   "Modbus Register Map — one per project": "Mapa rejestrów Modbus — jedna na projekt",
   "Modbus Register Map": "Mapa rejestrów Modbus",
   "PLC Tags": "Tagi PLC",

@@ -49,6 +49,11 @@ pub(super) fn unpack(packed: impl Read) -> Result<(Mirror, String), String> {
     Ok((mirror, hex::encode(text.into_inner().digest.finalize())))
 }
 
+/// A packed import on its own, for a comparison; it is not kept.
+pub(crate) fn read_archive(packed: &[u8]) -> Option<Mirror> {
+    unpack(packed).ok().map(|(mirror, _)| mirror)
+}
+
 /// Refuses what `unpack` could not read again.
 pub(super) fn check_size(text: &[u8]) -> Outcome<()> {
     match text.len() as u64 >= MAX_ARCHIVE {

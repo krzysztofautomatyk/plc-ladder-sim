@@ -65,6 +65,10 @@ class Unsaved {
     resolve(discard);
   }
 
+  isDirty(id: UnsavedId): boolean {
+    return this.sources.get(id)?.isDirty() ?? false;
+  }
+
   /** For „Save project”: a source without a way of its own is saved elsewhere. */
   async save(id: UnsavedId): Promise<boolean> {
     return (await this.sources.get(id)?.save?.()) ?? true;

@@ -40,6 +40,11 @@ export interface WatchItem {
   writeMode?: WatchWriteMode;
   /** How a register is shown; decimal without it. */
   format?: ValueFormat;
+  /** Register: a slider in the cell. */
+  slider?: boolean;
+  /** Register: the least and the greatest value that may be written from this table; 0 and 65535 without them. */
+  min?: number;
+  max?: number;
 }
 
 export interface WatchSection {

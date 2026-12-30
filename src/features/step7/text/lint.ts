@@ -2,6 +2,7 @@
 import { t } from "../../../shared/i18n/index.svelte";
 import { unknown, type Scope } from "../model/operands";
 import { pieces, STL_LINE, type Code } from "./codeText";
+import { checkCalls } from "./calls";
 import { checkTypes, type Token } from "./types";
 import { STL } from "./words";
 
@@ -33,8 +34,10 @@ export function lint(text: string, language: Code, scope: Scope): Fault[] {
   const tokens: Token[] = [];
   let at = 0;
   for (const p of pieces(text, language)) {
-    if (p.kind === "bad") tell(at, p.text.length, t("Tekst w cudzysłowie nie ma końca"));
-    else if (p.kind === "local" || p.kind === "global") {
+    if (p.kind === "bad") {
+      tell(at, p.text.length, t("Tekst w cudzysłowie nie ma końca"));
+      tokens.push({ text: p.text, kind: "text", at });
+    } else if (p.kind === "local" || p.kind === "global") {
       if (!p.text.includes("~") && unknown(p.text, scope)) tell(at, p.text.length, p.kind === "local" ? t("W interfejsie nie ma {0}", p.text) : t("W projekcie nie ma {0}", p.text), p.kind === "global");
       tokens.push({ text: p.text, kind: p.kind, at });
     } else if (p.kind === "") {
@@ -46,9 +49,19 @@ export function lint(text: string, language: Code, scope: Scope): Fault[] {
   if (language === "SCL") {
     scl(tokens, tell, lineOf);
     checkTypes(tokens, scope, tell);
+    checkCalls(withoutRegions(tokens, lineOf), scope, tell);
   }
   else stl(text, starts, tell);
   return faults.sort((a, b) => a.from - b.from);
+}
+
+/** The name of a region goes to the end of its line and is no code. */
+function withoutRegions(tokens: Token[], lineOf: (at: number) => number): Token[] {
+  let line = 0;
+  return tokens.filter((token) => {
+    if (token.kind === "word" && token.text === "REGION") line = lineOf(token.at);
+    return lineOf(token.at) !== line;
+  });
 }
 
 type Tell = (from: number, length: number, said: string, mild?: boolean) => void;

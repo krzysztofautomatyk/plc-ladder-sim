@@ -32,6 +32,10 @@ describe("the dictionary of the window", () => {
     expect(texts.filter((text) => !used.has(text))).toEqual([]);
   });
 
+  it("has Polish texts of the code only on the side that makes them English", () => {
+    // Names of views that stand in an English sentence follow an arrow.
+    expect(Object.keys(toPolish).filter((text) => /[ąćęłńóśźż]/i.test(text) && !text.includes("→"))).toEqual([]);
+  });
   it("says every text once", () => {
     const all = [...Object.values(areas).flatMap((a) => [a.english ?? {}, a.polish ?? {}].flatMap(Object.keys)), ...same];
     expect(all.filter((text, i) => all.indexOf(text) !== i)).toEqual([]);

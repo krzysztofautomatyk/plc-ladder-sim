@@ -1,5 +1,6 @@
 //! Two states of a project side by side: a branch, a version or what is in the window now.
 
+use super::blocks::{self, BlockPair};
 use super::project::{self, Change};
 use super::repo::Version;
 use super::{files, parse, Done, GitHub, Problem};
@@ -28,12 +29,13 @@ pub enum Point {
     Nothing,
 }
 
-/// The import from TIA Portal is left out of both projects: it is large, and the window does not draw it.
+/// The import from TIA Portal is left out of both projects: it is large. `blocks` has what differs in it.
 #[derive(Debug, Serialize)]
 pub struct Compared {
     pub before: Option<Value>,
     pub after: Option<Value>,
     pub changes: Vec<Change>,
+    pub blocks: Vec<BlockPair>,
 }
 
 impl GitHub {
@@ -72,6 +74,11 @@ impl GitHub {
             before.as_ref().unwrap_or(&empty),
             after.as_ref().unwrap_or(&empty),
         );
+        let blocks = blocks::between(
+            before.as_ref().unwrap_or(&empty),
+            after.as_ref().unwrap_or(&empty),
+        );
+        let blocks = blocks.map(|i| i.blocks).unwrap_or_default();
         for side in [&mut before, &mut after] {
             if let Some(fields) = side.as_mut().and_then(Value::as_object_mut) {
                 fields.remove(files::IMPORT);
@@ -81,6 +88,7 @@ impl GitHub {
             before,
             after,
             changes,
+            blocks,
         })
     }
 }

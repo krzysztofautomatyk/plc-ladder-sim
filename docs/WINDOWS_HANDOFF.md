@@ -16,13 +16,15 @@ Version 1.15.0 followed on the same day: block editors like TIA Portal (`src/fea
 look and shortcuts. It takes the place of 1.14.0 here; 1.14.0 needs no Windows installers any more.
 
 After 1.15.0 the defects of an expert review were repaired on the Mac (`raporty/` on that computer, not in the repository; the list of
-changes is in `.planning/quick/261229-ocena-10/SUMMARY.md`). They need a new version, **1.16.0**: it is the one to build and publish on Windows.
+changes is in `.planning/quick/261229-ocena-10/SUMMARY.md`). They were to be version 1.16.0.
 Its code and tests compile for Windows from the Mac without a warning (`cargo xwin clippy`), but **has never run there**.
+
+**Decision of the owner on 2026-12-30: 1.16.0 is not published.** Its draft stays on GitHub, but it lacks the repairs of the 360 audit. The next
+release is **1.17.0**, after steps 1, 2 and 4 of the plan in `.planning/quick/261230-wspolna-weryfikacja/PLAN.md`, which is done together with the owner.
 
 ## What you may do without asking
 
 - Repair what fails on Windows, with a test, then commit and push to `main`.
-- Prepare release 1.16.0 as a draft (step 5). The owner says when to publish it.
 
 Everything else in [`AGENTS.md`](../AGENTS.md) still holds, above all the rules for TIA Portal and for plant data. No new
 features. When a step needs the owner (a question of TIA Portal about access, a password, a missing key or licence),
@@ -89,7 +91,7 @@ between decimal, hexadecimal and binary, F5 and Shift+F5.
 
 ### 5. Release
 
-Raise the version to 1.16.0 as in [`RELEASES.md`](RELEASES.md), write `docs/release-notes/v1.16.0.md`, commit and push. Then:
+Raise the version to 1.17.0 as in [`RELEASES.md`](RELEASES.md), write its notes in `docs/release-notes/`, commit and push. Then:
 
 ```powershell
 pwsh scripts/release.ps1
@@ -99,7 +101,7 @@ It builds from the commit, runs all checks first and leaves a draft. Look at the
 
 - `tauri build --no-bundle` followed by `tauri bundle` with the key: every `.exe` and `.msi` has a `.sig` beside it.
 - `…-offline-setup.exe` is there, about 130 MB larger, and installs on a computer without WebView2 and without a network (a Windows Sandbox).
-- `sbom_1.16.0.cdx.json` and `SHA256SUMS.txt` are in the draft, each with its `.sig`.
+- `sbom_1.17.0.cdx.json` and `SHA256SUMS.txt` are in the draft, each with its `.sig`.
 - Linux in WSL needs `scripts/setup-linux.sh` first: on 30 December this computer had no Rust and no WebKit there, so the tests of Rust have not run on Linux.
 
 If `~/.tauri/plc-ladder-sim.key` is missing, stop this step: never make a new key, installed applications would refuse every update.

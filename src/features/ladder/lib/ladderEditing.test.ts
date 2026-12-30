@@ -159,6 +159,55 @@ describe("inserting", () => {
   });
 });
 
+describe("a click in the toolbar", () => {
+  it("changes the chosen element into another of its kind and keeps its address", async () => {
+    const { ladder, shape, all } = await open(rung("r", c("a", 7), c("b"), q("q")));
+    ladder.select("a");
+    ladder.pick("contact_nc");
+    expect(shape()).toEqual(["contact_nc contact_no coil"]);
+    expect(all()[0]).toMatchObject({ id: "a", address: { index: 7 } });
+    expect(ladder.selection).toEqual(["a"]);
+    ladder.select("q");
+    ladder.pick("coil_set");
+    expect(shape()).toEqual(["contact_nc contact_no coil_set"]);
+  });
+
+  it("puts in a new one when nothing is chosen, or something of another kind", async () => {
+    const { ladder, shape } = await open(rung("r", c("a"), q("q")));
+    ladder.pick("contact_nc");
+    expect(shape()).toEqual(["contact_no contact_nc coil"]);
+    ladder.select("a");
+    ladder.pick("ton");
+    expect(shape()).toEqual(["contact_no ton contact_nc coil"]);
+    ladder.select("a");
+    ladder.pick("contact_no");
+    expect(shape()).toEqual(["contact_no contact_no ton contact_nc coil"]);
+  });
+
+  it("goes on behind the element that was just put in, until one clicks it", async () => {
+    const { ladder, shape } = await open(rung("r", q("q")));
+    ladder.pick("contact_no");
+    ladder.pick("contact_nc");
+    expect(shape()).toEqual(["contact_no contact_nc coil"]);
+    const id = ladder.selection[0]!;
+    expect(ladder.fresh).toBe(id);
+    ladder.select(id);
+    expect(ladder.fresh).toBe("");
+    ladder.pick("contact_rising");
+    expect(shape()).toEqual(["contact_no contact_rising coil"]);
+  });
+
+  it("and the red cross removes one element, but not in the simulation", async () => {
+    const { ladder, ids } = await open(rung("r", c("a"), c("b"), q("q")));
+    ladder.select("a");
+    ladder.removeOne("b");
+    expect(ids()).toEqual(["a q"]);
+    ladder.readOnly = true;
+    ladder.removeOne("a");
+    expect(ids()).toEqual(["a q"]);
+  });
+});
+
 describe("networks", () => {
   it("adds above and below and moves", async () => {
     const { plc, ladder } = await open(rung("r", c("a")), rung("s", c("x")));

@@ -173,6 +173,10 @@ Kliknięty blok otwiera się od razu do zmian, a w trakcie symulacji pokazuje wa
   można upuścić. Elementy przenosi się między networkami, z Ctrl kopiuje. Timer, licznik i FB dostają instancję same.
   Network zmienia język między LAD i FBD.
 - **STL i SCL:** podpowiedzi, wywołanie bloku z parametrami, błędy w trakcie pisania, znajdź i zamień (Ctrl+F).
+- **Podpowiedzi SCL:** od pierwszej litery szablony (`IF`, `CASE`, `FOR`…), słowa, funkcje i zmienne. Tab albo Enter wstawia zaznaczoną pozycję;
+  po całym słowie Enter zaczyna nowy wiersz, a szablon wstawia wtedy Tab. W nawiasach widać parametry funkcji albo bloku. Ctrl+Spacja otwiera listę.
+- **Błędy SCL:** funkcja, której nie ma (z podpowiedzią właściwej), brakujący parametr, średnik albo wartość, nazwa bez `#` lub cudzysłowu.
+  Funkcja, którą zna tylko TIA Portal, jest ostrzeżeniem.
 - **SCL dodatkowo:** ostrzeżenie, gdy wartość nie pasuje do typu zmiennej albo parametru; `REGION`, `IF`, `CASE` i pętle zwija strzałka
   obok wiersza albo Ctrl+Shift+[ i ]; w czasie symulacji zmienna pod myszą albo kursorem pokazuje swoją wartość.
 - **GRAPH:** schemat z gałęziami alternatywnymi i równoległymi, skokami i końcem; obok kroku tabela akcji, Interlock

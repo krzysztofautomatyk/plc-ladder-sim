@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * Instructions in groups. A click inserts after the selected element; dragging
+   * Instructions in groups. A click changes the selected element into another of its kind,
+   * or inserts a new one; dragging
    * shows where the instruction can go. The bar wraps, so nothing is cut off.
    */
   import { roving } from "../../../shared/lib/roving";
@@ -27,7 +28,9 @@
   const ink = "var(--text)";
   const hint = (kind: ElementType) => {
     const key = shortcutFor(kind);
-    return t("{0}{1}. Kliknij albo przeciągnij na schemat.", TYPE_NAMES()[kind], key ? t(" (klawisz {0})", key.toUpperCase()) : "");
+    const name = `${TYPE_NAMES()[kind]}${key ? t(" (klawisz {0})", key.toUpperCase()) : ""}`;
+    const el = ladder.changedBy(kind);
+    return el ? t("{0}. Zmienia zaznaczony element: {1}.", name, TYPE_NAMES()[el.type]) : t("{0}. Kliknij albo przeciągnij na schemat.", name);
   };
 </script>
 
@@ -42,7 +45,7 @@
     title={hint(kind)}
     aria-label={TYPE_NAMES()[kind]}
     onpointerdown={(e) => ladder.dragInstruction(e, kind)}
-    onclick={() => ladder.insert(kind)}
+    onclick={() => ladder.pick(kind)}
   >
     {#if text}
       {text}

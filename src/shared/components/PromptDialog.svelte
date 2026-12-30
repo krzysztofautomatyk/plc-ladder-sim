@@ -10,6 +10,8 @@
     maxlength?: number;
     /** Asks for a whole number: nothing else can be typed. */
     number?: { min: number; max: number };
+    /** A slider and buttons for the number as well. */
+    slider?: boolean;
     /** Why the text cannot be used, else null. */
     check?: (text: string) => string | null;
   }
@@ -24,6 +26,7 @@
   import { onlyAllowed } from "../lib/onlyAllowed";
   import { numberRule, rangeText, wholeNumber } from "../lib/typingRules";
   import Dialog from "./Dialog.svelte";
+  import ValueSlider from "./ValueSlider.svelte";
 
   let {
     title,
@@ -35,6 +38,7 @@
     confirmLabel = t("Zapisz"),
     maxlength = 80,
     number,
+    slider = false,
     check,
     onAnswer,
   }: PromptRequest & { onAnswer: (text: string | null) => void } = $props();
@@ -83,6 +87,9 @@
     />
     {/snippet}
   </Field>
+  {#if number && slider}
+    <ValueSlider value={Number(text) || 0} {...number} {label} onchange={(n) => ((draft = String(n)), (touched = true), (refused = ""))} />
+  {/if}
   {#snippet footer()}
     <Button onclick={() => onAnswer(null)}>{t("Anuluj")}</Button>
     <Button type="submit" kind="primary" disabled={!text || !!error}>{confirmLabel}</Button>

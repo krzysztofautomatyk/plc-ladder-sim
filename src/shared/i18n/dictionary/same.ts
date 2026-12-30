@@ -13,6 +13,8 @@ export const same: string[] = [
   "PLC",
   "PLC Ladder Simulator",
   "PLC: {0}",
+  "S7: {0}",
+  "Min",
   "{0} ms",
   "Modbus TCP: {0}",
   "MCP AI: {0}",

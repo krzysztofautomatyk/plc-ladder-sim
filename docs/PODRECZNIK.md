@@ -37,6 +37,8 @@ są w tym samym menu, skróty klawiszy w **Narzędzia → Skróty klawiszy**.
 - **Gałąź równoległa** i zmiana kolejności: przeciągnij element. Wszystko cofa Ctrl+Z.
 - **Zmiana w stanie RUN** działa od razu, jeśli program się kompiluje. Jeśli nie, dalej pracuje poprzedni, a aplikacja mówi dlaczego.
 - **Dlaczego jest wyłączone?** (klawisz `?`) pokazuje, który styk przerywa sygnał.
+- **Suwak:** w trybie edycji tabeli Watch zaznacz przy rejestrze **Suwak** i podaj **Min** i **Max**. Suwak i przyciski ±1, ±10, ±100 zapisują wartość od razu.
+  Te same przyciski są w oknie **Force…**. Zakres obowiązuje tylko w tej tabeli.
 - **Wymuszenie** trzyma wartość mimo programu. W panelu Watch jest oznaczone. Zdejmij je, zanim zaczniesz szukać błędu.
   STOP i FAULT same zdejmują wymuszenia wyjść `Q`, żeby wszystkie wyjścia były wyłączone.
 

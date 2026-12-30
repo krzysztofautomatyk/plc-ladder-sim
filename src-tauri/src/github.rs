@@ -6,6 +6,7 @@
 
 mod account;
 mod api;
+mod blocks;
 pub mod commands;
 mod compare;
 mod problem;

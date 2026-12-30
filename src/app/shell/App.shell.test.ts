@@ -76,7 +76,8 @@ describe("the application shell", () => {
     expect(html).toContain("Project Navigator");
     expect(html).toContain("Favorite Projects");
     expect(html).toContain("Transport 5 Stations");
-    expect(html).toContain("Active Project");
+    expect(html).not.toContain("Active Project");
+    expect(html).toContain("nav-project-heading");
     expect(html).toContain("PLC Programs");
     expect(html).toContain("Watch / Force Tables");
     expect(html).toContain("Modbus Register Map");

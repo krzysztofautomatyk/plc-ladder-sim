@@ -118,8 +118,17 @@ export async function toggleItem(parsed: ParsedVar) {
   else if (area === "coil") await plc.toggleCoil(parsed.address.index);
 }
 
-export async function openForce(parsed: ParsedVar) {
+/** What may be written into a register from this table. */
+export const rangeOf = (item: WatchItem) => ({ min: item.min ?? 0, max: item.max ?? 65535 });
+
+export async function writeWord(parsed: ParsedVar, value: number) {
   const { area, index } = parsed.address;
+  if (area === "memory_word") await plc.setMemoryWord(index, value);
+  else if (area === "holding") await plc.setHolding(index, value);
+}
+
+export async function openForce(parsed: ParsedVar, item: WatchItem) {
+  const { area } = parsed.address;
   if (area !== "holding" && area !== "memory_word") return;
   const now = valueOf(parsed);
   const typed = await dialogs.prompt({
@@ -128,11 +137,11 @@ export async function openForce(parsed: ParsedVar) {
     label: t("Nowa wartość"),
     value: String(typeof now === "number" ? now : 0),
     confirmLabel: t("Zastosuj"),
-    number: { min: 0, max: 65535 },
+    number: rangeOf(item),
+    slider: true,
   });
   if (typed === null) return;
   const value = Number(typed);
-  if (area === "memory_word") await plc.setMemoryWord(index, value);
-  else await plc.setHolding(index, value);
+  await writeWord(parsed, value);
   plc.message = t("Wymuszono {0} = {1}", parsed.display, value);
 }

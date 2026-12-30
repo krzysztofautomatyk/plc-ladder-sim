@@ -2,6 +2,7 @@
 import { t } from "../../../shared/i18n/index.svelte";
 import type { MirrorMember } from "../../../shared/types/mirror";
 import { typeOf, type Scope } from "../model/operands";
+import { resultOf } from "./functions";
 
 export interface Token {
   text: string;
@@ -50,6 +51,12 @@ const STEPS = new Set(["+", "-", "*", "/", "(", ")", "MOD"]);
 /** The type of an expression, as far as it is plain: operands and calculations. Empty when a function or the like is in it. */
 function typeOfTokens(tokens: Token[], scope: Scope): { type: string; literal?: bigint } {
   if (!tokens.length) return { type: "" };
+  // `INT_TO_REAL(…)` and nothing else tells its type by its name.
+  if (tokens[0]!.kind === "name" && tokens[1]?.text === "(") {
+    let open = 0;
+    const end = tokens.findIndex((x) => ((open += x.text === "(" ? 1 : x.text === ")" ? -1 : 0), x.text === ")" && open === 0));
+    if (end === tokens.length - 1) return { type: resultOf(tokens[0]!.text) };
+  }
   let depth = 0;
   for (const token of tokens) {
     if (token.text === "(") depth += 1;

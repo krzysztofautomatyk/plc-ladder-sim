@@ -2,6 +2,7 @@
 import { t } from "../../shared/i18n/index.svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { api } from "../../shared/ipc/api";
+import { importOf, MIRROR } from "../../shared/project/imported";
 import { plc } from "../../shared/stores/plc.svelte";
 import { deviceFacts, titleOf, type DeviceFacts } from "./hardware/hardware";
 import { cpuTags, ioList, ioModules, moduleOf, parseAddress, withAddress } from "./hardware/io";
@@ -25,7 +26,7 @@ const LANGUAGE = "plc-sim-import-language";
 const remembered = () => (typeof localStorage === "undefined" ? "" : (localStorage.getItem(LANGUAGE) ?? ""));
 
 /** Metadata of the main program: the name of the file with the imported project. */
-export const MIRROR = "tia:mirror";
+export { MIRROR };
 
 /** One step of the way from an OB down to the open block. */
 export interface Step {
@@ -112,7 +113,7 @@ class MirrorStore {
   private asked = new Set<number>();
   private loaded = "";
 
-  readonly id = $derived(plc.mainProgram.program.metadata?.[MIRROR] ?? "");
+  readonly id = $derived(importOf(plc.mainProgram));
   readonly devices = $derived.by<DeviceFacts[]>(() => (this.index?.devices ?? []).map(deviceFacts));
   readonly items = $derived.by(() => {
     const all = new Map<number, MirrorItem>();

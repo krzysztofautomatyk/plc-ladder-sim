@@ -46,8 +46,8 @@ const COMMANDS: Record<CommandId, () => Command> = {
   saveAs: () => ({ name: t("Save Project As…"), icon: "download", disabled: plc.busy || plc.applying, run: saveProjectAsNow }),
   undo: () => ({ name: t("Undo"), icon: "undo", disabled: !history().canUndo, run: () => history().undo() }),
   redo: () => ({ name: t("Redo"), icon: "redo", disabled: !history().canRedo, run: () => history().redo() }),
-  start: () => ({ name: t("Start PLC"), icon: "play", tone: "run", disabled: shell.running || plc.busy, run: () => plc.start() }),
-  stop: () => ({ name: t("Stop PLC"), icon: "stop", tone: "stop", disabled: !shell.running, run: () => plc.stop() }),
+  start: () => ({ name: shell.ofS7 ? t("Uruchom symulację S7") : t("Start PLC"), icon: "play", tone: "run", disabled: !shell.canStart, run: () => shell.start() }),
+  stop: () => ({ name: shell.ofS7 ? t("Zatrzymaj symulację S7") : t("Stop PLC"), icon: "stop", tone: "stop", disabled: !shell.canStop, run: () => shell.stop() }),
   watch: () => ({ name: t("Watch / Force panel"), icon: "eye", active: plc.watchDock !== "hidden", run: () => plc.toggleWatchPanel() }),
   modbus: () => ({
     name: t("Serwer Modbus TCP"),

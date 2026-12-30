@@ -20,6 +20,8 @@ const EMPTY: Rung = { id: "", comment: "", enabled: true, or_branches: [], eleme
 export class Selection {
   protected chosen = $state<string[]>([]);
   protected chosenNetworks = $state<string[]>([]);
+  /** Just put in: the next instruction goes behind it. It is not chosen to be changed until one clicks it. */
+  protected justPut = $state("");
   clipboard = $state.raw<LadderClip | null>(null);
   /** The value that is typed on the diagram right now. */
   inline = $state<{ elementId: string; field: string } | null>(null);
@@ -52,6 +54,7 @@ export class Selection {
   /** Chosen elements that still exist: Undo or another program can drop them. */
   readonly selection = $derived(this.chosen.filter((id) => this.owners.has(id)));
   readonly selected = $derived(new Set(this.selection));
+  readonly fresh = $derived(this.selection.length === 1 && this.selection[0] === this.justPut ? this.justPut : "");
   /** The one element that Tab goes to; the arrows walk from there. A folded network shows none. */
   readonly stop = $derived.by(() => {
     const last = this.selection.at(-1);
@@ -141,6 +144,7 @@ export class Selection {
   select(id: string, mode: SelectMode = "single") {
     const rung = this.rungOf(id);
     if (!rung) return;
+    this.justPut = "";
     this.chosenNetworks = [];
     if (mode === "single") this.chosen = [id];
     else if (this.selected.has(id)) this.chosen = this.selection.filter((x) => x !== id);

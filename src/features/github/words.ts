@@ -32,6 +32,7 @@ export const explain = (error: string | null | undefined): string => PROBLEMS()[
 
 const AREAS = perLanguage((): Record<GithubArea, string> => ({
   program: t("Program"),
+  block: t("Blok"),
   tag: t("Tag"),
   watch: t("Tabela Watch"),
   modbus: t("Mapa Modbus"),
@@ -52,7 +53,7 @@ export const kindName = (kind: GithubKind) => KINDS()[kind];
 export function subject({ area, name }: Pick<GithubChange, "area" | "name">): string {
   if (area === "project" && name === "name") return t("Nazwa projektu");
   if (area === "project" && name === "order") return t("Kolejność programów albo tagów");
-  return ["program", "tag", "watch"].includes(area) ? `${AREAS()[area]} ${name}` : AREAS()[area];
+  return ["program", "block", "tag", "watch"].includes(area) ? `${AREAS()[area]} ${name}` : AREAS()[area];
 }
 
 /** A name for a repository from the one of the project. */

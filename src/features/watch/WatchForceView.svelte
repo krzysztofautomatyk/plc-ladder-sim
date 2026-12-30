@@ -19,6 +19,7 @@
     resizedColumnWidths,
     WATCH_COLUMN_CHOICES,
   } from "../../shared/project/watchTables";
+  import { importOf } from "../../shared/project/imported";
   import { trend } from "./trend.svelte";
   import TrendChart from "./TrendChart.svelte";
   import { itemParsed } from "./watchCell";
@@ -122,6 +123,7 @@
   class:wf-drop={ladder.overWatch === ""}
   data-watch-section=""
 >
+  {#if importOf(plc.mainProgram)}<p class="wf-s7">{t("W projekcie S7 widać tu osobną pamięć Watch i Modbus, a nie zmienne programu S7. Te są w Symulacja → Wartości i zdarzenia.")}</p>{/if}
   <div class="wf-mode-bar">
     <div class="wf-mode-switch" role="group" aria-label={t("Tryb widoku Watch / Force")}>
       <button
@@ -294,6 +296,14 @@
 </div>
 
 <style>
+  .wf-s7 {
+    margin: 0;
+    padding: 8px 12px;
+    border-left: 4px solid var(--accent);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    font-size: 12px;
+  }
   .wf-view {
     display: flex;
     flex-direction: column;

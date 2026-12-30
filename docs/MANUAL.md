@@ -36,6 +36,8 @@ same menu, shortcuts under **Tools**.
 - **Parallel branch** and another order: drag the element. Ctrl+Z takes everything back.
 - **A change in RUN** works at once if the program compiles. If it does not, the previous one goes on and the application says why.
 - **Why Is It Off?** (key `?`) shows which contact interrupts the signal.
+- **Slider:** in the edit mode of a Watch table tick **Slider** at a register and give **Min** and **Max**. The slider and the buttons ±1, ±10, ±100
+  write the value at once. The same buttons are in the window **Force…**. The range counts in this table only.
 - **Forcing** holds a value whatever the program does. Release it before you look for a mistake. STOP and FAULT release the
   forces of outputs `Q`, so that all outputs are off.
 

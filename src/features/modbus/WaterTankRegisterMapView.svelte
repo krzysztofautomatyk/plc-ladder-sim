@@ -7,6 +7,7 @@
   import Icon from "../../shared/components/Icon.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { dialogs } from "../../shared/stores/dialogs.svelte";
+  import { importOf } from "../../shared/project/imported";
   import { plc } from "../../shared/stores/plc.svelte";
   import type { ModbusTable } from "../../shared/types";
   import {
@@ -113,6 +114,7 @@
       value: String(liveValue(row) ?? 0),
       confirmLabel: t("Zastosuj"),
       number: { min: 0, max: 65535 },
+      slider: true,
     });
     if (typed === null) return;
     const v = Number(typed);
@@ -161,6 +163,7 @@
       </Button>
     </div>
   </header>
+  {#if importOf(plc.mainProgram)}<p class="of-s7">{t("W projekcie S7 widać tu osobną pamięć Watch i Modbus, a nie zmienne programu S7. Te są w Symulacja → Wartości i zdarzenia.")}</p>{/if}
 
   <RegisterConnection />
 
@@ -247,6 +250,13 @@
 </div>
 
 <style>
+  .of-s7 {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-left: 4px solid var(--accent);
+    background: var(--bg-card);
+    color: var(--text-muted);
+  }
   .page {
     height: 100%;
     overflow: auto;

@@ -15,6 +15,7 @@
   import Publish from "./Publish.svelte";
   import Repositories from "./Repositories.svelte";
   import SignIn from "./SignIn.svelte";
+  import { unsaved } from "../../shared/stores/unsaved.svelte";
   import { summary } from "./words";
 
   let message = $state("");
@@ -27,6 +28,12 @@
     await github.refresh();
     if (github.link && github.account) await github.lookQuietly();
   });
+
+  /** What is written in a block but not saved in the project yet: no version has it, and no comparison shows it. */
+  const drafts = $derived(unsaved.isDirty("blocks"));
+  async function takeDrafts() {
+    if (await unsaved.save("blocks")) await github.refresh();
+  }
 
   async function save(send: boolean) {
     if (await github.saveVersion(message, send)) message = "";
@@ -82,11 +89,17 @@
             {#if link.import_missing}
               <p class="error">{t("Na tym komputerze nie ma importu z TIA Portal, więc nie trafi on na GitHub.")}</p>
             {/if}
+            {#if drafts}
+              <div class="drafts" role="status">
+                <p>{t("W edytorze są zmiany bloków, których nie ma jeszcze w projekcie, więc tu ich nie widać.")}</p>
+                <Button kind="primary" disabled={busy} onclick={() => void takeDrafts()}><Icon name="save" size={16} /> {t("Zapisz bloki i pokaż zmiany")}</Button>
+              </div>
+            {/if}
             {#if changes.length}
               <ChangeList {changes} />
               {#if link.last}
                 {@const last = link.last.id}
-                <div><Button onclick={() => void comparison.show(last, "now")}><Icon name="compare" size={16} /> {t("Pokaż zmiany w drabince")}</Button></div>
+                <div><Button kind="primary" onclick={() => void comparison.show(last, "now")}><Icon name="compare" size={16} /> {t("Pokaż zmiany graficznie")}</Button></div>
               {/if}
               <Field label={t("Co się zmieniło")} hint={t("Puste pole wypełni się samo: {0}", summary(changes))}>
                 {#snippet children(id, describedby)}
@@ -120,6 +133,18 @@
 {/if}
 
 <style>
+  .drafts {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border-left: 4px solid var(--amber);
+    background: var(--amber-soft);
+  }
+  .drafts p {
+    margin: 0;
+  }
   .view {
     display: flex;
     flex-direction: column;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlcSymbol } from "../types";
+import { normalizeRange } from "./watchRange";
 import {
   clampColumnWidth,
   createDefaultWatchTables,
@@ -310,5 +311,17 @@ describe("watch / force table helpers", () => {
     for (const version of [1, 2, undefined, "2"]) {
       expect(parseProjectFile(JSON.stringify({ ...base, version })).project?.name).toBe("Nowy");
     }
+  });
+});
+
+describe("the slider of a register", () => {
+  it("is kept with its range, and a wrong range is left out", () => {
+    expect(normalizeRange({ slider: true, min: 10, max: 200 })).toEqual({ slider: true, min: 10, max: 200 });
+    expect(normalizeRange({ slider: false, min: 0, max: 65535 })).toEqual({});
+    expect(normalizeRange({ min: 50, max: 20 })).toEqual({});
+    expect(normalizeRange({ min: -1, max: 1e9 })).toEqual({});
+    const [table] = normalizeWatchTables([{ id: "t", name: "T", sections: [{ id: "s", name: "S", items: [{ id: "i", address: "R1", slider: true, max: 100 }] }] }]);
+    expect(table!.sections[0]!.items[0]).toMatchObject({ slider: true, max: 100 });
+    expect(watchTablesContent([table!])).toContain('"max":100');
   });
 });

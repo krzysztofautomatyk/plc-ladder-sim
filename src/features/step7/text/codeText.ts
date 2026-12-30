@@ -9,7 +9,7 @@ export type Code = "SCL" | "STL";
 
 /** A name, and what follows it: members, elements and slices. */
 const NAME = '(?:"[^"\\n]*"|[\\p{L}_][\\p{L}\\d_]*)';
-const REST = `(?:\\.(?:${NAME}|%\\w+)|\\[[^\\]\\n]*\\])*`;
+const REST = `(?:\\.(?:${NAME}|%\\w+)|\\[(?:[^[\\]\\n]|\\[[^[\\]\\n]*\\])*\\])*`;
 const COMMON = [
   "(?<text>'(?:[^'$\\n]|\\$.)*')",
   `(?<local>#${NAME}${REST})`,

@@ -18,12 +18,14 @@
     marked?: string;
     network?: number;
     live?: PinValues;
+    /** Boxes that differ from another version of the network, by the number of the part. */
+    marks?: ReadonlyMap<number, "added" | "removed" | "changed">;
     /** Laid out already, by the editor. */
     drawn?: Layout;
     /** The editor draws its marks over the network and takes the clicks. */
     children?: Snippet;
   }
-  let { graph, ladder = false, marked = "", network = 0, live, scale = 1.2, drawn, children }: Props = $props();
+  let { graph, ladder = false, marked = "", network = 0, live, scale = 1.2, marks, drawn, children }: Props = $props();
   const plan = $derived(drawn ?? layoutGraph(graph, ladder, (text) => mirror.shown(text), !!live));
   /** `true`, `false` or nothing for a bit; the values of a simulated CPU. */
   const flow = (part: number, pin: string) => (!live ? "" : !part ? "hot" : ({ TRUE: "hot", FALSE: "cold" }[live.get(pinKey(part, pin))?.value ?? ""] ?? ""));
@@ -83,6 +85,7 @@
   {#each plan.wires as wire, i (i)}<path class="wire {flow(wire.from, wire.out)}" d={path(wire.points)} />{/each}
   {#each plan.boxes as box (box.id)}
     <g transform="translate({box.x} {box.y})">
+      {#if marks?.has(box.id)}{@const above = box.above.length * 15}<rect class="differs {marks.get(box.id)}" x="-6" y={-6 - above} width={box.width + 12} height={box.height + 12 + above + (box.below ? 15 : 0)} rx="3" />{/if}
       {#each box.above as l, i (i)}
         {@const y = -6 - (box.above.length - 1 - i) * 15}
         {#if l.text}{@render operand(l.text, l.shown, box.width / 2, y, "middle")}{:else}{@render hole(l.shown, l.hole, box.width / 2, y, "middle")}{/if}
@@ -209,6 +212,20 @@
   }
   .operand:hover {
     text-decoration: underline;
+  }
+  .differs {
+    fill: var(--amber-soft);
+    stroke: var(--amber-text);
+    stroke-width: 2;
+  }
+  .differs.added {
+    fill: var(--green-soft);
+    stroke: var(--green-text);
+  }
+  .differs.removed {
+    fill: var(--red-soft);
+    stroke: var(--red-text);
+    stroke-dasharray: 5 3;
   }
   .chosen {
     fill: var(--s7-mark);

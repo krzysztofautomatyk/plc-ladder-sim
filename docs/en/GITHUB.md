@@ -17,14 +17,18 @@ Polish: [GITHUB.md](../GITHUB.md).
 6. **Open the project on another computer** from the list of repositories.
 7. **Compare** branches, versions or the project that is open in the application ("Compare versions"). The ladder of both sides
    stands side by side: red and `−` is removed, green and `+` added, yellow and `~` changed, `↔` moved. Below a network it says the
-   same in words, for example "Time PT: 2 s → 5 s". Networks without changes are folded. The button "Show the changes in the
-   ladder" leads there from the history and from the changes.
+   same in words, for example "Time PT: 2 s → 5 s". Networks without changes are folded. The button "Show the changes as
+   drawings" leads there from the history and from the changes. S7 blocks stand side by side in the same way: SCL and STL line by line,
+   LAD, FBD and GRAPH as drawings with frames around the elements that differ, and the interface, DBs and tags in a table.
+
+Code that was typed in the editor of a block and not saved yet does not belong to the project. The view says so and has a button
+**Save the blocks and show the changes**.
 
 Nothing is sent by itself. Saving the project (`Ctrl+S`, Auto Save) makes no version.
 
 The application sends and fetches only the default branch of the repository. Other branches can be compared, not changed. Pull requests
-and issues are on the page of GitHub. Programs and tags are compared as drawings; Watch tables, the Modbus map, the memory and the
-import from TIA Portal are only listed.
+and issues are on the page of GitHub. Programs, S7 blocks and tags are compared as drawings; Watch tables, the Modbus map, the memory,
+the hardware and the visualization of an import from TIA Portal are only listed.
 
 ## Sign-in through the browser
 
@@ -51,6 +55,7 @@ repository, such as a README, are never touched.
 | `api.rs` | questions to `api.github.com` |
 | `account.rs`, `sign_in.rs` | the token and the ways to get one |
 | `compare.rs` | the branches, and two states of the project side by side |
+| `blocks.rs` | the S7 blocks of both sides, unpacked from the import |
 | `problem.rs` | errors as single words; `src/features/github/words.ts` turns them into sentences |
 | `commands.rs` | what the window asks for; changes go into the audit trail |
 

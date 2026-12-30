@@ -34,7 +34,7 @@ const GSD_ENDINGS: [&str; 12] = [
     "gsd", "gse", "gsg", "gsf", "gsi", "gsp", "gss", "xml", "gsdml", "bmp", "dib", "png",
 ];
 /// Its name in the metadata of the main program.
-const MIRROR: &str = "tia:mirror";
+pub(crate) const MIRROR: &str = "tia:mirror";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -195,6 +195,14 @@ pub(crate) fn pack(
 /// The import `id` as it stands in a project file.
 fn import_in(path: &Path, id: &str) -> Option<Value> {
     import_of(serde_json::from_str(&read(path).ok()?).ok()?, id)
+}
+
+/// The import in a project, unpacked. Nothing when there is none or it is damaged.
+pub(crate) fn import_read(project: &Value) -> Option<crate::tia::mirror::Mirror> {
+    let data = BASE64_STANDARD
+        .decode(field(project.get(IMPORT)?, "data"))
+        .ok()?;
+    crate::tia::service::read_archive(&data)
 }
 
 pub(crate) fn import_of(mut project: Value, id: &str) -> Option<Value> {

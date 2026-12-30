@@ -24,6 +24,7 @@ import type {
   WatchViewMode,
   WatchWriteMode,
 } from "../types";
+import { normalizeRange } from "./watchRange";
 import { formatAddress, parseVarString } from "../ladder/address/addressFormat";
 import { migrateLegacyProgram, normalizeProgramUnits, stableProjectId } from "./projectPrograms";
 
@@ -324,6 +325,7 @@ export function normalizeWatchItem(raw: unknown): WatchItem | null {
     colorWhen: normalizeColorWhen(r.colorWhen),
     writeMode: normalizeWriteMode(r.writeMode),
     ...(isFormat(r.format) && r.format !== "dec" ? { format: r.format } : {}),
+    ...normalizeRange(r),
   };
 }
 
@@ -390,6 +392,7 @@ export function watchTablesContent(tables: WatchTable[]): string {
           colorWhen: normalizeColorWhen(item.colorWhen),
           writeMode: normalizeWriteMode(item.writeMode),
           ...(item.format ? { format: item.format } : {}),
+          ...normalizeRange(item),
         })),
       })),
     })),
