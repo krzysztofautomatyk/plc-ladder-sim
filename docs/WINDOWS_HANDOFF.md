@@ -32,16 +32,16 @@ do not work around it: write it in the table, go on with the other steps and nam
 
 | # | Step | Result |
 | --- | --- | --- |
-| 1 | Computer ready, `main` up to date | open |
-| 2 | All checks | open |
-| 3 | TIA bridge compiles | open |
-| 4 | Application tried in its real window | open |
-| 5 | Windows and Linux installers, release marked as latest | open |
-| 6 | What is new since 1.15.0 and differs on Windows | open |
+| 1 | Computer ready, `main` up to date | **done 2026-12-29**: tools, signing key, WSL Ubuntu 22.04, TIA Portal V17 and V19 with Openness |
+| 2 | All checks | **done 2026-12-30**: all ten pass. Repaired: the Rust test program did not link (`tauri-build` 2.8 links the resources itself). Long run of 3600 s: 215 958 of 216 000 scans, 1 931 200 answers, private memory 3.3 to 3.4 MB from start to end |
+| 3 | TIA bridge compiles | **done 2026-12-29**: V17, V18, V19, each with and without `HMI`, no warning |
+| 4 | Application tried in its real window | **done 2026-12-29** at a scale of 175 % (not 125 or 150 %), WebView2 159: every point of the list. The first exercise was passed with its built-in solution, not drawn by hand |
+| 5 | Windows and Linux installers, release marked as latest | **Windows done 2026-12-30**, draft v1.16.0 of commit `b123610`: `-setup.exe` and `.msi` with `.sig`, offline installer (292 MB, not 130), parts list. In a Windows Sandbox without network and WebView2 the offline installer works; 1.16.0 over 1.10.0 keeps projects, settings and all 29 audit entries. **Open:** Linux (WSL needs `scripts/setup-linux.sh` with the password of the owner, and Node.js 22.12), the files of the Mac, publishing, and the update offered by an older version afterwards |
+| 6 | What is new since 1.15.0 and differs on Windows | **checked 2026-12-29**, zoom at 175 %. Open: links to web pages, and the GitHub token after an update (needs the sign-in of the owner) |
 | 7 | Tests with a running TIA Portal | open, needs the owner |
 | 8 | Comparison with PLCSIM | open, needs a licence |
 | 9 | Certificate for the installers | open, needs the owner |
-| 10 | Accessibility with NVDA | open |
+| 10 | Accessibility with NVDA | open, NVDA is not installed on this computer |
 
 ### 1. Prepare
 
