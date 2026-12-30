@@ -5,7 +5,7 @@
 | A ladder project to TIA Portal and back | `export.rs`, `import.rs`, `sync.rs` (changes on both sides), `station.rs` (example) |
 | The steps of a transfer | `service.rs`: look, preview, apply, read back; `commands.rs` for the window |
 | A whole project to look at | `mirror.rs`, `refs.rs`, `find.rs`, `panel.rs`, `pictures.rs`, `starts.rs`, `trace.rs` |
-| Changed S7 blocks back to TIA Portal | `write.rs` with `write/` (LAD and FBD, STL, SCL, GRAPH, interfaces) puts a block on top of the file that TIA Portal has now; `service/give_back.rs`: plan, send, read back |
+| Changed S7 blocks back to TIA Portal | `write.rs` with `write/` (LAD and FBD, STL, SCL, GRAPH, interfaces; `samples.rs`: versions of instructions from the other blocks) puts a block on top of the file that TIA Portal has now; `service/give_back.rs`: plan, send, read back |
 | A project as text | `readable.rs`, `document.rs` |
 | The worker | `bridge.rs` compiles and runs `src-tauri/tia-bridge/`; `access.rs` |
 | Basics | `model.rs`, `xml.rs` |

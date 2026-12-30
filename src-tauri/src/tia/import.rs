@@ -14,7 +14,7 @@ use network::*;
 use parts::*;
 pub use types::*;
 
-use super::export::{automatic_name, instance_name, register_name};
+use super::export::{automatic_double, automatic_name, double_name, instance_name, register_name};
 use super::model::{keys, Findings, Level, Project, StartValue, Unit, UnitKind, Var};
 use super::model::{DATA_BLOCK, EDGE_BLOCK, SKIPPED};
 use super::xml::{self, Node};
@@ -22,7 +22,7 @@ use crate::plc::compiler::{
     Address, CmpOp, LadderElement, LadderProgram, MathOp, MemArea, NumType, Rung,
 };
 use crate::plc::memory::{COUNTER_HR_BASE, TIMER_HR_BASE};
-use crate::plc::siemens::{format_siemens, parse_siemens};
+use crate::plc::siemens::{format_double, format_siemens, parse_double, parse_siemens};
 use crate::plc::symbols::{DataType, PlcSymbol, SiemensTag};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -54,6 +54,8 @@ struct Importer {
     out: Imported,
     /// Address of a name in small letters: a tag, or `block.member`.
     names: HashMap<String, Address>,
+    /// Those of them that name a number of 32 bits.
+    doubles: HashMap<String, NumType>,
     /// Name of an instance DB in small letters, `true` for a timer, its number.
     instances: HashMap<String, (bool, u16)>,
     next_bit: u16,
@@ -77,6 +79,7 @@ pub fn import(name: &str, files: &[(String, String)], tree: &Tree) -> Imported {
     let mut importer = Importer {
         out: Imported::default(),
         names: HashMap::new(),
+        doubles: HashMap::new(),
         instances: HashMap::new(),
         next_bit: FIRST_BIT,
         next_word: FIRST_WORD,

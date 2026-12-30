@@ -33,6 +33,8 @@
     </div>
     {#if r.path}
       <p>{t("Plik projektu:")} <code>{r.path}</code></p>
+    {:else if r.errors}
+      <p class="notice">{t("Projekt w TIA Portal nie został zapisany. Popraw tam błędy albo cofnij cały import: to w TIA Portal jedna czynność, więc wystarczy jedno Cofnij (Ctrl+Z).")}</p>
     {:else if !r.saved}
       <p class="notice">{t("Projekt w TIA Portal nie jest jeszcze zapisany. Zapisz go tam (Ctrl+S).")}</p>
     {/if}

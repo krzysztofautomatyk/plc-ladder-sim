@@ -30,6 +30,40 @@ fn typed_values_must_have_room() {
     assert_eq!(typed("2", Elem::Bool), None);
 }
 
+/// The window asks four times a second, and still sees what a single scan has done.
+#[test]
+fn a_curve_keeps_the_pulse_of_one_scan() {
+    use crate::s7::sim::{Action, Simulator};
+    let made = Made::new()
+        .db("D", "n DInt; pulse Bool; text String")
+        .main("\"D\".n += 1; \"D\".pulse := \"D\".n = 30;");
+    let mirror: Mirror = serde_json::from_value(
+        json!({"format": 1, "cpus": [{"name": "PLC", "items": made.items}]}),
+    )
+    .unwrap();
+    let sim = Simulator::new();
+    assert!(sim.curves(&[]).is_err());
+    sim.load(&mirror, "id", 0).unwrap();
+    sim.settings(10, 0.0).unwrap();
+    let names = ["pulse", "n", "text", "none"].map(|n| format!("\"D\".{n}"));
+    sim.curves(&names).unwrap();
+    for _ in 0..60 {
+        sim.control(Action::Step).unwrap();
+    }
+    let curves = sim.curves(&names).unwrap();
+    // 25 scans make a point; the first one ends a scan earlier.
+    let pulse = curves[0].clone().unwrap();
+    assert_eq!(pulse, [(0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 0.0)]);
+    assert_eq!(curves[1].as_ref().unwrap()[0], (1.0, 24.0, 24.0));
+    assert!(curves[2].is_none() && curves[3].is_none());
+    // A longer cycle leaves out steps, and the value holds over them.
+    sim.settings(1000, 0.0).unwrap();
+    sim.control(Action::Step).unwrap();
+    assert_eq!(sim.curves(&names).unwrap()[0].as_ref().unwrap().len(), 7);
+    sim.control(Action::Cold).unwrap();
+    assert_eq!(sim.curves(&names[..1]).unwrap(), [Some(vec![])]);
+}
+
 #[test]
 fn the_thread_runs_and_stands_still_when_asked() {
     use crate::s7::sim::{Action, Simulator, State};

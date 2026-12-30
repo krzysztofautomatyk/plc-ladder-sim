@@ -295,6 +295,8 @@ export const english: Record<string, string> = {
   "Przypisania bez konwersji": "Assignments without a conversion",
   "Wartość traci część zakresu albo ułamek. TIA Portal nie skompiluje takiego wiersza bez jawnej konwersji, na przykład REAL_TO_INT.": "The value loses a part of its range or its fraction. TIA Portal does not compile such a line without a written conversion, for example REAL_TO_INT.",
   "Dotyczą sprzętu albo komunikacji. Kończą się od razu, bez błędu i bez danych.": "They concern hardware or communication. They finish at once, without an error and without data.",
+  "Moduły F-I/O bez pasywacji": "F-I/O modules without passivation",
+  "Program czyta bloki danych tych modułów. Symulator ich nie pasywuje: PASS_OUT, QBAD i ACK_REQ zostają FALSE, dopóki ich nie wymusisz.": "The program reads the data blocks of these modules. The simulator does not passivate them: PASS_OUT, QBAD and ACK_REQ stay FALSE until you force them.",
   "Stałe sprzętowe": "Hardware constants",
   "Numery sprzętu nadaje TIA Portal. W symulatorze mają wartość 0.": "TIA Portal assigns the hardware numbers. In the simulator they are 0.",
 };

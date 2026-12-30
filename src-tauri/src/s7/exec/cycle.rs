@@ -186,6 +186,7 @@ impl Cpu {
         }
         let prog = Arc::clone(&self.program);
         self.fuel = FUEL;
+        self.longer = false;
         self.pulse(&prog);
         self.hold();
         if self.round(&prog).is_err() {

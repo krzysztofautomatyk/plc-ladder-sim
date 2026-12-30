@@ -56,10 +56,10 @@ pub(super) const SYSTEM: &[(&str, &str, &str)] = &[
     ("FDBACK", "FDBACK", "ON Bool,FEEDBACK Bool,QBAD_FIO Bool,ACK_NEC Bool=TRUE,ACK Bool,FDB_TIME Time,Q Bool,ERROR Bool,ACK_REQ Bool,DIAG Byte,_RUN Bool,_ACK Bool,_ST DInt"),
     ("SFDOOR", "SFDOOR", "IN1 Bool,IN2 Bool,QBAD_IN1 Bool,QBAD_IN2 Bool,OPEN_NEC Bool=TRUE,ACK_NEC Bool=TRUE,ACK Bool,Q Bool,ACK_REQ Bool,DIAG Byte,_OPENED Bool,_ACK Bool,_RAN Bool,_WAS Bool"),
     ("ACK_GL", "ACK_GL", "ACK_GLOB Bool"),
-    ("TWO_H_EN", "TWO_H_EN", "IN1 Bool,IN2 Bool,ENABLE Bool,DISCTIME Time,Q Bool,DIAG Byte,_ST DInt,_RU Bool,_BAD Bool"),
+    ("TWO_H_EN", "TWO_H_EN", "IN1 Bool,IN2 Bool,ENABLE Bool,DISCTIME Time,Q Bool,DIAG Byte,_ST DInt,_RU Bool,_BAD Bool,_LATE Bool"),
     ("ACK_OP", "ACK_OP", "ACK_ID Int=9,IN Int,OUT Bool,Q Bool,DIAG Byte"),
-    ("TWO_HAND", "TWO_HAND", "IN1 Bool,IN2 Bool,DISCTIME Time,Q Bool,_ST DInt,_RU Bool,_BAD Bool"),
-    ("EV1oo2DI", "EV1oo2DI", "IN1 Bool,IN2 Bool,QBAD_IN1 Bool,QBAD_IN2 Bool,DISCTIME Time,ACK_NEC Bool=TRUE,ACK Bool,Q Bool,ACK_REQ Bool,DISC_FLT Bool,DIAG Byte,_ST DInt,_RU Bool,_ACK Bool"),
+    ("TWO_HAND", "TWO_HAND", "IN1 Bool,IN2 Bool,DISCTIME Time,Q Bool,_ST DInt,_RU Bool,_BAD Bool,_LATE Bool"),
+    ("EV1oo2DI", "EV1oo2DI", "IN1 Bool,IN2 Bool,QBAD_IN1 Bool,QBAD_IN2 Bool,DISCTIME Time,ACK_NEC Bool=TRUE,ACK Bool,Q Bool,ACK_REQ Bool,DISC_FLT Bool,DIAG Byte,_ST DInt,_RU Bool,_ACK Bool,_OLD Bool"),
 ];
 
 /// The type of the instance of an instruction in a box, for example `TON_TIME`.

@@ -39,6 +39,28 @@ pub fn data_type(name: &str) -> Option<DataType> {
     })
 }
 
+/// The types with two registers. A member of an ordinary data block has no such place here, so
+/// `data_type` does not know them.
+pub(super) fn double_type(name: &str) -> Option<(DataType, NumType)> {
+    match name.trim_matches('"').to_lowercase().as_str() {
+        "dint" => Some((DataType::DInt, NumType::DInt)),
+        "real" => Some((DataType::Real, NumType::Real)),
+        _ => None,
+    }
+}
+
+/// A constant of 32 bits: `-100000`, `DINT#5`, `16#FF`, `1.5`, `1.0e20`.
+pub(super) fn double_of(text: &str, kind: NumType) -> Option<Address> {
+    let text = text.trim().to_lowercase().replace('_', "");
+    let own = format!("{}#", kind.name().to_lowercase());
+    let text = text.strip_prefix(&own).unwrap_or(&text);
+    if let (Some(hex), NumType::DInt) = (text.strip_prefix("16#"), kind) {
+        let bits = u32::from_str_radix(hex, 16).ok()?;
+        return kind.parse_constant(&(bits as i32).to_string());
+    }
+    kind.parse_constant(text)
+}
+
 /// A whole number that fits the type, as the 16 bits that the simulator keeps.
 pub(super) fn bits_of(text: &str, data_type: DataType) -> Option<u16> {
     let text = text.trim().to_lowercase().replace('_', "");

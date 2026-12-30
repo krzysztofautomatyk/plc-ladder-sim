@@ -1,5 +1,6 @@
 //! Tables of tags and checks of names and addresses.
 
+use super::operands::double_type;
 use super::*;
 
 impl Exporter<'_> {
@@ -18,12 +19,18 @@ impl Exporter<'_> {
             list.push(TagOut {
                 name: tag.name.clone(),
                 r#type: type_name(tag.data_type),
-                address: format_siemens(&Address {
-                    area: tag.area,
-                    index: tag.index,
-                    bit: None,
-                    high: None,
-                }),
+                address: {
+                    let a = Address {
+                        area: tag.area,
+                        index: tag.index,
+                        bit: None,
+                        high: None,
+                    };
+                    match tag.data_type.is_double() {
+                        true => format_double(&a),
+                        false => format_siemens(&a),
+                    }
+                },
                 comment: tag.comment.clone(),
                 accessible: more.accessible,
                 writable: more.writable,
@@ -45,6 +52,27 @@ impl Exporter<'_> {
                 name: automatic_name(&a),
                 r#type: type_name(self.data_type(&a)),
                 address: format_siemens(&a),
+                comment: String::new(),
+                accessible: true,
+                writable: true,
+                visible: true,
+                table: String::new(),
+            });
+        }
+        for (&(area, index), data_type) in &self.doubles {
+            if area == MemArea::Holding || self.tags.contains_key(&(area, index)) {
+                continue;
+            }
+            let a = Address {
+                area,
+                index,
+                bit: None,
+                high: None,
+            };
+            list.push(TagOut {
+                name: automatic_double(&a),
+                r#type: double_type(*data_type),
+                address: format_double(&a),
                 comment: String::new(),
                 accessible: true,
                 writable: true,
@@ -76,12 +104,6 @@ impl Exporter<'_> {
                 self.error(format!("TIA Portal does not take the name `{name}`"));
             }
         }
-        for tag in tags.iter().filter(|t| t.r#type == "DInt") {
-            self.error(format!(
-                "{}: this editor has no 32-bit memory; use Int",
-                tag.name
-            ));
-        }
     }
 
     /// Bits and words are apart here, but share their bytes in a PLC of Siemens.
@@ -109,6 +131,24 @@ impl Exporter<'_> {
                 MemArea::Coil => (MemArea::MemoryWord, crate::plc::siemens::QW_BASE + word),
                 _ => (MemArea::MemoryWord, word),
             };
+            let upper = word.1.checked_sub(1).map(|i| (word.0, i));
+            let double = [Some(word), upper]
+                .into_iter()
+                .flatten()
+                .find(|k| self.doubles.contains_key(k));
+            if let Some((area, index)) = double {
+                let a = Address {
+                    area,
+                    index,
+                    bit: None,
+                    high: None,
+                };
+                self.warn(format!(
+                    "{text} is a part of {}: in the PLC writing one changes the other, but not in \
+                     the simulator",
+                    format_double(&a)
+                ));
+            }
             if used.contains(&word) {
                 let word = Address {
                     area: word.0,

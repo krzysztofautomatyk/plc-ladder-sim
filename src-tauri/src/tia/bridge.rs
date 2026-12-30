@@ -30,6 +30,23 @@ const SOURCE: &str = concat!(
 /// Longer than any project should need; TIA Portal may also wait for the user.
 const LIMIT: Duration = Duration::from_secs(15 * 60);
 
+/// Those that the worker is made for. V21 has other libraries, and it has not been tried with them.
+const KNOWN_VERSIONS: std::ops::RangeInclusive<u32> = 17..=20;
+
+/// Versions of TIA Portal in the answer of `reg query /s` that the worker is not made for.
+fn read_unknown(text: &str) -> Vec<u32> {
+    let below = |line: &str| -> Option<u32> {
+        let (_, rest) = line.trim().split_once(r"\Automation\Openness\")?;
+        rest.split(['\\', '.']).next()?.parse().ok()
+    };
+    let keys = text.lines().filter(|l| l.starts_with("HKEY_"));
+    let mut found: Vec<u32> = keys.filter_map(below).collect();
+    found.retain(|v| !KNOWN_VERSIONS.contains(v));
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
 /// A failure with a code that the window explains, for example `AUTH_DENIED`.
 #[derive(Debug, Clone, Serialize)]
 pub struct TiaError {
@@ -92,8 +109,7 @@ fn read_registry(text: &str) -> Vec<Installation> {
     found.dedup_by_key(|f| f.0);
     found
         .into_iter()
-        // V21 has other libraries, and the worker has not been tried with it.
-        .filter(|(portal, ..)| (17..=20).contains(portal))
+        .filter(|(portal, ..)| KNOWN_VERSIONS.contains(portal))
         .map(|(version, _, library)| Installation { version, library })
         .collect()
 }
@@ -113,13 +129,22 @@ mod windows {
     const LOOK: Duration = Duration::from_millis(500);
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-    pub fn installations() -> Vec<Installation> {
+    fn registry() -> String {
         let output = Command::new(system(r"System32\reg.exe"))
             .args(["query", r"HKLM\SOFTWARE\Siemens\Automation\Openness", "/s"])
             .creation_flags(CREATE_NO_WINDOW)
             .output();
         let text = output.map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
-        let mut found = read_registry(&text.unwrap_or_default());
+        text.unwrap_or_default()
+    }
+
+    /// Installed versions that this application does not know.
+    pub fn unknown_versions() -> Vec<u32> {
+        read_unknown(&registry())
+    }
+
+    pub fn installations() -> Vec<Installation> {
+        let mut found = read_registry(&registry());
         found.retain(|i| i.library.is_file());
         found
     }
@@ -321,7 +346,7 @@ mod windows {
 }
 
 #[cfg(windows)]
-pub use windows::{call, installations};
+pub use windows::{call, installations, unknown_versions};
 
 /// Where programs keep what belongs to all users.
 pub fn data_of_all() -> Option<PathBuf> {
@@ -355,6 +380,11 @@ pub fn installations() -> Vec<Installation> {
     let _ = (read_registry, SOURCE, LIMIT, Sha256::new, Instant::now);
     let _ = STOP.with_borrow(|s| s.as_ref().map(|s| s.load(Ordering::SeqCst)));
     Vec::new()
+}
+
+#[cfg(not(windows))]
+pub fn unknown_versions() -> Vec<u32> {
+    read_unknown("")
 }
 
 #[cfg(not(windows))]
@@ -429,5 +459,8 @@ HKEY_LOCAL_MACHINE\SOFTWARE\Siemens\Automation\Openness\17.0\PublicAPI\17.0.0.0
             ]
         );
         assert!(read_registry("ERROR: nothing").is_empty());
+        assert!(read_unknown(text).is_empty());
+        let newer = text.replace(r"Openness\19.0", r"Openness\21.0");
+        assert_eq!(read_unknown(&newer), [21]);
     }
 }

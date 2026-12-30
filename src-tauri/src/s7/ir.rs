@@ -428,6 +428,8 @@ pub struct Program {
     pub modules: Vec<Module>,
     /// The organization block for errors of the program; without one they stop the CPU.
     pub error_ob: Option<u32>,
+    /// OB 80, for a scan that takes too long; without it the CPU stops.
+    pub time_ob: Option<u32>,
     /// An S7-1200: an error of the program is only recorded, and it goes on.
     pub small: bool,
     pub clock_byte: Option<u32>,

@@ -11,6 +11,7 @@ mod code;
 mod graph;
 mod interface;
 mod names;
+mod samples;
 mod sequence;
 mod statements;
 #[cfg(test)]
@@ -19,6 +20,7 @@ mod tests;
 
 pub use check::same;
 use names::*;
+pub use samples::Samples;
 
 use super::mirror::{self, Body, Graph, Item, Member, Net, Part, Sequence, Step, Transition};
 use super::xml::{self, Node};
@@ -33,6 +35,8 @@ pub struct Around<'a> {
     pub culture: &'a str,
     /// All of the CPU: blocks, types and tags.
     pub items: &'a [Item],
+    /// Patterns for instructions that a block has not had yet.
+    pub samples: &'a Samples,
 }
 
 struct Pen<'a> {

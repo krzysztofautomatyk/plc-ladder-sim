@@ -86,7 +86,7 @@ const STATE_CHANGING: [&str; 78] = [
 /// something and leave no entry on purpose: `tia_set_project` hands over what the window shows,
 /// with every edit, `s7_plant_carry` is a part moved by hand, many times a second, and
 /// `github_merge` only prepares what `github_accept` takes over.
-const OTHER: [&str; 99] = [
+const OTHER: [&str; 100] = [
     "github_status",
     "github_device",
     "github_device_stop",
@@ -115,6 +115,7 @@ const OTHER: [&str; 99] = [
     "s7_status",
     "s7_notes",
     "s7_read",
+    "s7_curves",
     "s7_probes",
     "s7_live",
     "tia_tools",

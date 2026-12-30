@@ -169,6 +169,8 @@ pub struct Cpu {
     marks: BTreeMap<(u32, u32), sequence::Marks>,
     /// The organization block for errors runs.
     erring: bool,
+    /// This scan has had its time once more.
+    longer: bool,
     /// Milliseconds since the start, in steps of whole scans.
     pub now: i64,
     pub scans: u64,
@@ -218,6 +220,7 @@ impl Cpu {
             counts: vec![OldCounter::default(); 2048],
             marks: BTreeMap::new(),
             erring: false,
+            longer: false,
             now: 0,
             scans: 0,
             clock,
@@ -360,26 +363,32 @@ impl Cpu {
         // An error in the block for errors has no block of its own.
         if !self.erring && self.depth < DEPTH {
             self.erring = true;
-            let call = Call {
-                code: ob,
-                site: 0,
-                net: 0,
-                inst: None,
-                ins: vec![],
-                outs: vec![],
-                ret: None,
-            };
-            let (mine, stl) = (self.f, std::mem::take(&mut self.stl));
-            // Behind everything that the block that failed has on the stack.
-            let top = self.top;
-            self.top += 1 << 16;
-            let prog = Arc::clone(&self.program);
-            let done = self.call(&call, &prog);
-            (self.f, self.stl, self.top) = (mine, stl, top);
+            let done = self.aside(ob);
             self.erring = false;
             done?;
         }
         Ok(V::None)
+    }
+
+    /// Runs an organization block in the middle of another block, which then goes on.
+    fn aside(&mut self, ob: u32) -> Ran<()> {
+        let call = Call {
+            code: ob,
+            site: 0,
+            net: 0,
+            inst: None,
+            ins: vec![],
+            outs: vec![],
+            ret: None,
+        };
+        let (mine, stl) = (self.f, std::mem::take(&mut self.stl));
+        // Behind everything that the block that failed has on the stack.
+        let top = self.top;
+        self.top += 1 << 16;
+        let prog = Arc::clone(&self.program);
+        let done = self.call(&call, &prog).map(|_| ());
+        (self.f, self.stl, self.top) = (mine, stl, top);
+        done
     }
 
     pub(super) fn halt<X>(&mut self, kind: &str, text: impl Into<String>) -> Ran<X> {
@@ -393,7 +402,20 @@ impl Cpu {
                 self.fuel = rest;
                 Ok(())
             }
-            None => self.halt("time", ""),
+            None => self.late(),
         }
+    }
+
+    /// The scan takes too long. STEP 7: OB 80 is called and the scan gets its time once more;
+    /// the second time in a scan, or without OB 80, the CPU stops.
+    #[inline(never)]
+    fn late(&mut self) -> Ran<()> {
+        let ob = self.program.time_ob.filter(|_| self.depth < DEPTH);
+        let Some(ob) = ob.filter(|_| !std::mem::replace(&mut self.longer, true)) else {
+            return self.halt("time", "");
+        };
+        self.event("time", String::new(), false);
+        self.fuel = FUEL;
+        self.aside(ob)
     }
 }

@@ -17,7 +17,8 @@ Z własnym projektem:
    wpisanie. Kłódka wymusza wartość.
    Kliknięcie liczby w podglądzie bloku albo **AUTO** przy wartości wybiera zapis: dziesiętny, szesnastkowy albo binarny.
    Wybór zostaje w projekcie, osobno dla każdej zmiennej. To samo działa w tabeli Watch i na blokach drabinki.
-4. Strona **Symulacja** w drzewie ma listę obserwowanych zmiennych z wykresem, zdarzenia CPU, wymuszenia oraz pełny
+4. Strona **Symulacja** w drzewie ma listę obserwowanych zmiennych z wykresem ostatniej minuty czasu CPU (rysuje go każdy cykl,
+   więc widać też impuls jednego cyklu), zdarzenia CPU, wymuszenia oraz pełny
    spis tego, czego symulator nie robi albo robi inaczej.
 
 Klient AI może przez MCP czytać program i wartości oraz sprawdzać program na osobnej kopii, a z dostępem „Pełny dostęp”
@@ -30,6 +31,7 @@ także sterować symulacją i zmieniać wartości startowe ([INDUSTRIAL_MCP.md](
 - Timery i liczniki IEC (`Q` i `ET` odświeżają się także przy odczycie, nie tylko przy wywołaniu), timery S5, zbocza, matematyka, konwersje, teksty, czas, kopiowanie bloków, Serialize.
 - GRAPH: tryby automatyczny, półautomatyczny (TAP, TOP) i ręczny, zdarzenia akcji, Interlock, Supervision i potwierdzanie.
 - Z Safety: ESTOP1, FDBACK, SFDOOR, EV1oo2DI, TWO_HAND i ACK_GL, w uproszczonej postaci i jako zwykła logika.
+  `DIAG` mówi, dlaczego blok nie zwalnia wyjścia; które bity działają, jest w [COMPATIBILITY.md](COMPATIBILITY.md).
 - `DPRD_DAT` i `DPWR_DAT` przenoszą telegramy pod adresami modułów z konfiguracji.
 - Bajt zegarowy i systemowy według ustawień CPU.
 - Przypisanie SCL, które traci zakres albo ułamek (`Int := Real`), wykona się, ale raport zgodności je wymienia:
@@ -40,12 +42,13 @@ także sterować symulacją i zmieniać wartości startowe ([INDUSTRIAL_MCP.md](
 - Sprzętu poza opisem instalacji (niżej). Wejścia, których opis nie zna, mają wartości wpisane przez użytkownika.
 - Komunikacji i diagnostyki (TCON, TSEND, RDREC, DeviceStates i podobne). Kończą się od razu, bez błędu i bez danych.
 - Stałych sprzętowych, poza adresami modułów: mają wartość 0.
-- `GET_ERROR`, OB80 i czasu nadzoru cyklu, przerwań opóźnionych, pamięci trwałej po zaniku zasilania, pasywacji F-I/O.
+- `GET_ERROR`, czasu nadzoru cyklu w milisekundach, przerwań opóźnionych, pamięci trwałej po zaniku zasilania, pasywacji F-I/O.
 - Pozostałych OB zdarzeń (na przykład OB82, OB83, OB86): sprzęt niczego nie zgłasza. Raport zgodności je wymienia.
 - Bloków, których TIA Portal nie wydało. Wywoływane są z nich tylko te FC bez parametrów, które znają odsyłacze.
 
 Błąd programu, na przykład indeks poza tablicą, zatrzymuje S7-1500 i wyłącza wyjścia. Gdy projekt ma OB121, CPU działa
-dalej, a błąd jest na liście zdarzeń. S7-1200 (`6ES7 21…`) nie ma OB121 i działa dalej zawsze, jak podaje pomoc STEP 7. Pętla bez końca także zatrzymuje CPU.
+dalej, a błąd jest na liście zdarzeń. S7-1200 (`6ES7 21…`) nie ma OB121 i działa dalej zawsze, jak podaje pomoc STEP 7. Pętla bez końca
+najpierw wywołuje OB80, jeśli projekt go ma, a cykl dostaje swój czas jeszcze raz; potem zatrzymuje CPU.
 
 Co z tego sprawdzono i czym, mówi [COMPATIBILITY.md](COMPATIBILITY.md).
 

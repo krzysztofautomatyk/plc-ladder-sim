@@ -17,7 +17,7 @@ vi.mock("../../shared/ipc/api", async (original) => {
 import { plc } from "../../shared/stores/plc.svelte";
 import { layoutGraph } from "../step7/ladfbd/graphLayout";
 import { besideLines, netOf, pinKey, sortValues, within } from "./live";
-import { numberOf, s7 } from "./s7.svelte";
+import { s7 } from "./s7.svelte";
 import { errorText, eventText } from "./words";
 
 const probe = (p: Partial<S7Probe>): S7Probe => ({ net: 1, part: 0, pin: "", line: 0, col: 0, of: "", type: "Int", ...p });
@@ -57,12 +57,6 @@ describe("a network of a program that runs", () => {
     const live = layoutGraph(graph, false, undefined, true);
     expect(live.height).toBeGreaterThan(quiet.height);
     expect(live.wires.map((w) => [w.from, w.out])).toEqual([[1, "out"]]);
-  });
-});
-
-describe("curves", () => {
-  it("take bits, patterns and times as numbers", () => {
-    expect(["TRUE", "16#FF", "-3.5", "T#1m_2s_5ms", "T#-1s", "'text'", ""].map(numberOf)).toEqual([1, 255, -3.5, 62005, -1000, null, null]);
   });
 });
 

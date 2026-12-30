@@ -71,6 +71,12 @@ pub(super) fn access(node: &Node, project: &Importer) -> Read<Operand> {
     let mut a = known
         .cloned()
         .ok_or_else(|| format!("the editor does not know {name}"))?;
+    if let Some(kind) = project.doubles.get(&name.to_lowercase()) {
+        return match slice {
+            None => Ok(Operand::Double(a, *kind)),
+            Some(_) => Err(format!("it uses a bit of {name}, a number of 32 bits")),
+        };
+    }
     a.bit = slice;
     let bit = slice.is_some()
         || matches!(
@@ -106,7 +112,7 @@ pub(super) fn part(node: &Node, project: &Importer) -> Read<Part> {
             Some(*known)
         }
     };
-    let blocks = ["TON", "TOF", "TP", "TONR", "CTU", "CTD"];
+    let blocks = ["TON", "TOF", "TP", "TONR", "CTU", "CTD", "CTUD"];
     if instance.is_some() && !blocks.contains(&name.as_str()) {
         return Err(format!("the editor has no {name}"));
     }
@@ -122,9 +128,19 @@ pub(super) fn part(node: &Node, project: &Importer) -> Read<Part> {
         negated: node.child("Negated").is_some(),
         count: template("Card").and_then(|c| c.parse().ok()).unwrap_or(1),
         data_type: template("SrcType").unwrap_or_default(),
+        to: template("DestType").unwrap_or_default(),
         instance,
         name,
     })
+}
+
+/// The registers of an operand of a box.
+fn registers(a: &Address, data_type: NumType) -> impl Iterator<Item = (MemArea, u16)> {
+    let lower = a.index.checked_add(1).filter(|_| data_type.is_double());
+    let area = a.area;
+    std::iter::once(a.index)
+        .chain(lower)
+        .map(move |i| (area, i))
 }
 
 /// Whether an output and the elements after it see a difference when they change
@@ -155,11 +171,44 @@ fn touched(list: &[LadderElement]) -> (Words, Words) {
             | E::CoilNegated { address, .. }
             | E::CoilSet { address, .. }
             | E::CoilReset { address, .. } => (vec![], vec![address]),
-            E::Math { a, b, dest, .. } => (vec![a, b], vec![dest]),
-            E::Move { source, dest, .. } | E::Convert { source, dest, .. } => {
-                (vec![source], vec![dest])
+            E::Math {
+                a,
+                b,
+                dest,
+                data_type,
+                ..
+            } => {
+                reads.extend(registers(a, *data_type).chain(registers(b, *data_type)));
+                writes.extend(registers(dest, *data_type));
+                continue;
             }
-            E::Compare { a, b, .. } => (vec![a, b], vec![]),
+            E::Move {
+                source,
+                dest,
+                data_type,
+                ..
+            } => {
+                reads.extend(registers(source, *data_type));
+                writes.extend(registers(dest, *data_type));
+                continue;
+            }
+            E::Convert {
+                source,
+                dest,
+                from,
+                to,
+                ..
+            } => {
+                reads.extend(registers(source, *from));
+                writes.extend(registers(dest, *to));
+                continue;
+            }
+            E::Compare {
+                a, b, data_type, ..
+            } => {
+                reads.extend(registers(a, *data_type).chain(registers(b, *data_type)));
+                continue;
+            }
             E::Ton { timer_index: n, .. }
             | E::Tof { timer_index: n, .. }
             | E::Tp { timer_index: n, .. }

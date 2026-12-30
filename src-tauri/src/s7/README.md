@@ -8,7 +8,7 @@ Runs the blocks of an imported TIA Portal project. What it does and does not do 
 | Meaning of names and instructions | `lower.rs`, `types.rs`, `value.rs`, `lib.rs` (instructions of STEP 7) |
 | The common code | `ir.rs`; `build.rs` makes a whole program |
 | Running | `exec.rs` (watched blocks), `lean.rs` and `fast.rs` (all others), `mem.rs` |
-| The CPU of the window | `sim.rs`, `commands.rs`, `find.rs` (variables by name), `trial.rs` (a copy to try things on) |
+| The CPU of the window | `sim.rs` with `sim/` (`chart.rs`: curves that every scan goes on with), `commands.rs`, `find.rs` (variables by name), `trial.rs` (a copy to try things on) |
 | Around the CPU | `plant.rs`, `drive.rs`, `scene.rs` (what a project may contain), `signals.rs`, `effects.rs` |
 | Bundled project | `example.rs` |
 

@@ -145,6 +145,31 @@ pub fn format_siemens(a: &Address) -> String {
     }
 }
 
+/// A 32-bit number whose upper word is this register, for example `%MD10`.
+pub fn format_double(a: &Address) -> String {
+    let index = u32::from(a.index);
+    match a.area {
+        MemArea::InputReg => format!("%ID{}", 2 * index),
+        MemArea::MemoryWord if a.index >= QW_BASE => {
+            format!("%QD{}", 2 * (index - u32::from(QW_BASE)))
+        }
+        MemArea::MemoryWord => format!("%MD{}", 2 * index),
+        MemArea::Holding => format!("%DB1.DBD{}", 2 * index),
+        _ => format_siemens(a),
+    }
+}
+
+/// The register with the upper word of `%MD10`, `%ID4` or `%QD8`.
+pub fn parse_double(text: &str) -> Option<Address> {
+    let text = text.trim().to_ascii_uppercase();
+    let (area, byte) = text.trim_start_matches('%').split_once('D')?;
+    let upper = parse_siemens(&format!("%{area}W{byte}")).filter(|a| a.bit.is_none())?;
+    let byte: u32 = byte.parse().ok()?;
+    // The lower word has to be there as well.
+    parse_siemens(&format!("%{area}W{}", byte + 2))?;
+    ["I", "Q", "M"].contains(&area).then_some(upper)
+}
+
 /// The timer (`true`) or counter behind a register, its number, and whether the
 /// register is the done bit.
 pub fn instance_of(a: &Address) -> Option<(bool, u16, bool)> {
@@ -186,6 +211,30 @@ mod tests {
             let a = parse_siemens(text).unwrap_or_else(|| panic!("{text}"));
             assert_eq!((a.area, a.index, a.bit), (area, index, bit), "{text}");
             assert_eq!(format_siemens(&a), text);
+        }
+    }
+
+    #[test]
+    fn a_double_word_is_named_by_its_upper_word() {
+        for (text, area, index) in [
+            ("%MD10", MemArea::MemoryWord, 5),
+            ("%QD4", MemArea::MemoryWord, 2050),
+            ("%ID64", MemArea::InputReg, 32),
+        ] {
+            let a = parse_double(text).unwrap_or_else(|| panic!("{text}"));
+            assert_eq!((a.area, a.index), (area, index), "{text}");
+            assert_eq!(format_double(&a), text);
+        }
+        for text in [
+            "%MD11",
+            "%MD4094",
+            "%MW10",
+            "%DB1.DBD4",
+            "%MD10.X1",
+            "%D4",
+            "",
+        ] {
+            assert_eq!(parse_double(text), None, "{text}");
         }
     }
 

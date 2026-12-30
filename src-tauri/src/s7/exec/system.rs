@@ -25,6 +25,17 @@ impl Cpu {
         };
         let begin =
             |cpu: &mut Self, i: usize| cpu.write(there(i), Elem::DInt, &V::I(i64::from(now)));
+        let place = |name: &str| s.fields.iter().position(|f| f.name == name);
+        // The byte DIAG of a safety block, of the bits that are true. Only those that the help
+        // of STEP 7 Safety defines without a time that it does not name.
+        let tell = |cpu: &mut Self, bits: &[(u32, bool)]| {
+            let byte = bits
+                .iter()
+                .fold(0, |all, (n, on)| all | i64::from(*on) << n);
+            if let Some(i) = place("DIAG") {
+                cpu.write(there(i), Elem::Byte, &V::I(byte));
+            }
+        };
         match kind {
             System::Ton | System::Tof | System::Tp | System::Tonr => {
                 // _ST, PT, ET, _RU, IN, Q, R
@@ -163,6 +174,7 @@ impl Cpu {
                 let span = self.read(there(3), Elem::Time).map_or(0, |v| v.int());
                 let late = q || on(self, 5) && since(self, 10) < span;
                 self.set_bit(at, off(5), late);
+                tell(self, &[(0, span < 0), (6, ok && !q), (7, q)]);
             }
             System::Feedback => {
                 // ON, FEEDBACK, QBAD_FIO, ACK_NEC, ACK, FDB_TIME, Q, ERROR, ACK_REQ, DIAG, _RUN, _ACK, _ST
@@ -188,6 +200,8 @@ impl Cpu {
                 }
                 let error = on(self, 7);
                 self.set_bit(at, off(8), error && back && on(self, 3));
+                let (ask, q) = (on(self, 8), on(self, 6));
+                tell(self, &[(0, error), (1, on(self, 2)), (6, ask), (7, q)]);
             }
             System::Door => {
                 // IN1, IN2, QBAD_IN1, QBAD_IN2, OPEN_NEC, ACK_NEC, ACK, Q, ACK_REQ, DIAG,
@@ -217,11 +231,17 @@ impl Cpu {
                 let q = ready && (on(self, 7) || !on(self, 5) || edge || on(self, 13));
                 self.set_bit(at, off(7), q);
                 self.set_bit(at, off(8), ready && !q);
+                let unopened = !q && !on(self, 10);
+                let (open, ask) = (!(a && b), ready && !q);
+                tell(
+                    self,
+                    &[(1, unopened), (2, open), (3, bad), (6, ask), (7, q)],
+                );
             }
             System::TwoHand => {
                 // IN1, IN2, (ENABLE), DISCTIME, Q, (DIAG), _ST, _RU, _BAD
                 let enabled = s.field("ENABLE").is_none_or(|f| self.bit(at, f.off));
-                let place = |name: &str| s.fields.iter().position(|f| f.name == name).unwrap_or(0);
+                let place = |name: &str| place(name).unwrap_or(0);
                 let (time, q_at, st, ru, spoilt) = (
                     place("DISCTIME"),
                     place("Q"),
@@ -233,22 +253,32 @@ impl Cpu {
                 if !a && !b {
                     self.set_bit(at, off(ru), false);
                     self.set_bit(at, off(spoilt), false);
+                    self.set_bit(at, off(spoilt + 1), false);
                 }
                 if (a || b) && !on(self, ru) {
                     self.set_bit(at, off(ru), true);
                     begin(self, st);
                 }
                 // Longer than half a second is no use of both hands.
-                let span = self
-                    .read(there(time), Elem::Time)
-                    .map_or(0, |v| v.int())
-                    .clamp(0, 500);
+                let asked = self.read(there(time), Elem::Time).map_or(0, |v| v.int());
+                let span = asked.clamp(0, 500);
                 let q = on(self, q_at);
                 let late = !q && on(self, ru) && !(a && b) && since(self, st) > span;
                 if q && !(a && b && enabled) || late || !enabled && (a || b) {
                     self.set_bit(at, off(spoilt), true);
                 }
-                self.set_bit(at, off(q_at), a && b && enabled && !on(self, spoilt));
+                if late {
+                    self.set_bit(at, off(spoilt + 1), true);
+                }
+                let (bad, late) = (on(self, spoilt), on(self, spoilt + 1));
+                let q = a && b && enabled && !bad;
+                self.set_bit(at, off(q_at), q);
+                let wrong = asked != span;
+                let held = bad && !late && enabled;
+                tell(
+                    self,
+                    &[(0, wrong), (1, late), (4, held), (5, !enabled), (7, q)],
+                );
             }
             System::TwoOfTwo => {
                 // IN1, IN2, QBAD_IN1, QBAD_IN2, DISCTIME, ACK_NEC, ACK, Q, ACK_REQ, DISC_FLT, DIAG, _ST, _RU, _ACK
@@ -270,6 +300,24 @@ impl Cpu {
                 let fault = on(self, 9);
                 self.set_bit(at, off(7), a && b && !fault);
                 self.set_bit(at, off(8), fault && sound && a == b && on(self, 5));
+                // The input that has left the common state last.
+                let moved = |new: bool, cpu: &Self| fault && a != b && new != on(cpu, 14);
+                let kept = |cpu: &Self, bit: i64| {
+                    let old = cpu.read(there(10), Elem::Byte).map_or(0, |v| v.int());
+                    fault && old & bit != 0
+                };
+                let (first, second) = match a == b {
+                    true => (kept(self, 2), kept(self, 4)),
+                    false => (moved(a, self), moved(b, self)),
+                };
+                if a == b {
+                    self.set_bit(at, off(14), a);
+                }
+                let (ask, q) = (on(self, 8), on(self, 7));
+                tell(
+                    self,
+                    &[(0, fault), (1, first), (2, second), (6, ask), (7, q)],
+                );
             }
             System::Confirm => {
                 // The acknowledgement by the panel comes in two steps, 6 and then its number.

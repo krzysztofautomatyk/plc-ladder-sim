@@ -16,8 +16,8 @@ pub(super) struct Net {
     pub(super) accesses: String,
     parts: String,
     wires: Vec<(Source, Vec<String>)>,
-    /// Timers and counters.
-    pub(super) blocks: Vec<u32>,
+    /// Outputs of timers and counters.
+    pub(super) blocks: Vec<(u32, &'static str)>,
 }
 impl Net {
     pub(super) fn id(&mut self) -> u32 {
@@ -61,10 +61,10 @@ impl Net {
     }
 
     pub(super) fn write(mut self, version: u32) -> String {
-        for block in std::mem::take(&mut self.blocks) {
-            let q = Source::Pin(block, "Q");
+        for (block, pin) in std::mem::take(&mut self.blocks) {
+            let q = Source::Pin(block, pin);
             if !self.wires.iter().any(|(source, _)| *source == q) {
-                self.leave_open(block, "Q");
+                self.leave_open(block, pin);
             }
         }
         let mut wires = String::new();

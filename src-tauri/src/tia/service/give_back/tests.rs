@@ -201,6 +201,7 @@ fn the_packing_line_goes_there_whole() {
             version,
             culture: "en-GB",
             items: &cpu.items,
+            samples: &write::Samples::default(),
         };
         for item in cpu.items.iter().filter(|i| i.kind == "block") {
             count += 1;

@@ -138,6 +138,23 @@ impl Writer<'_, '_> {
         Ok(out)
     }
 
+    /// The types of the variables among the operands of a call. Of an expression it is not
+    /// known, and then no pattern with a type fits.
+    fn operand_types(&self, text: &str) -> Vec<String> {
+        let inner = text.get(1..text.len() - 1).unwrap_or_default();
+        let mut out = Vec::new();
+        for piece in listed(inner) {
+            let value = piece.split_once(":=").map_or(piece, |(_, v)| v).trim();
+            if constant(value, "").is_ok() {
+                continue;
+            }
+            let whole = path(value).is_some_and(|(_, _, end)| end == value.len());
+            let kind = self.pen.type_at(value).filter(|_| whole);
+            out.push(kind.unwrap_or_else(|| "?".into()));
+        }
+        out
+    }
+
     fn call(&self, name: &str, text: &str) -> Result<Node, String> {
         if self.action {
             return Err(format!(
@@ -153,10 +170,14 @@ impl Writer<'_, '_> {
         };
         if !quoted {
             let known = self.sample(name).and_then(|a| a.child("Instruction"));
+            let known = known.or_else(|| {
+                let kinds = self.operand_types(text);
+                self.pen.around.samples.instruction(name, &kinds)
+            });
             let mut node = known.cloned().ok_or_else(|| {
                 format!(
-                    "the instruction {name} is new in this block and its version is known only to \
-                     TIA Portal; insert the first one there"
+                    "no block of this CPU has the instruction {name} for these types yet, and only \
+                     TIA Portal knows its version; insert the first one there"
                 )
             })?;
             node.children.retain(|c| c.name == "TemplateValue");
@@ -181,9 +202,17 @@ impl Writer<'_, '_> {
                 let short = of.split('_').next().unwrap_or_default();
                 let known = self.sample(&of).or_else(|| self.sample(short));
                 let known = known.and_then(|a| a.child("Instruction"));
+                // The type of the instance says the type of the instruction.
+                let time = match of.contains("LTIME") {
+                    true => "LTime",
+                    false => "Time",
+                };
+                let library = self.pen.around.samples;
+                let named = |n: &str| library.instruction(n, &[time.into()]);
+                let known = known.or_else(|| named(&of).or_else(|| named(short)));
                 let mut node = known.cloned().ok_or_else(|| {
                     format!(
-                        "the first call of {of} in this block has to be inserted in TIA Portal, \
+                        "no block of this CPU calls {of} yet; insert the first call in TIA Portal, \
                          which knows its version"
                     )
                 })?;

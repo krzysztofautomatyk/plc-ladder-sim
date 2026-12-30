@@ -23,6 +23,7 @@ impl Exporter<'_> {
                         E::Rto { timer_index, .. } => ((true, *timer_index), "TONR"),
                         E::Ctu { counter_index, .. } => ((false, *counter_index), "CTU"),
                         E::Ctd { counter_index, .. } => ((false, *counter_index), "CTD"),
+                        E::Ctud { counter_index, .. } => ((false, *counter_index), "CTUD"),
                         _ => continue,
                     };
                     if self.instances.insert(key, kind).is_some() {
@@ -63,6 +64,22 @@ impl Exporter<'_> {
         for unit in &self.project.programs {
             for e in unit.program.rungs.iter().flat_map(elements) {
                 use LadderElement as E;
+                if let E::Convert {
+                    from,
+                    to,
+                    source,
+                    dest,
+                    ..
+                } = e
+                {
+                    // Each side has a type of its own.
+                    for (data_type, a) in [(from, source), (to, dest)] {
+                        if !data_type.is_double() {
+                            boxes.push((*data_type == NumType::Int, vec![a]));
+                        }
+                    }
+                    continue;
+                }
                 let (data_type, operands) = match e {
                     E::Compare {
                         data_type, a, b, ..
@@ -82,6 +99,9 @@ impl Exporter<'_> {
                     } if source.area == MemArea::Constant => (data_type, vec![dest]),
                     _ => continue,
                 };
+                if data_type.is_double() {
+                    continue;
+                }
                 boxes.push((*data_type == NumType::Int, operands));
             }
         }
@@ -144,10 +164,10 @@ impl Exporter<'_> {
                     self.error(format!("{name} is read, but no timer or counter has it"));
                     "Q"
                 }
-                (Some("CTU"), true) => "QU",
+                (Some("CTU" | "CTUD"), true) => "QU",
                 (Some("CTD"), true) => "QD",
                 (_, true) => "Q",
-                (Some("CTU" | "CTD"), false) => "CV",
+                (Some("CTU" | "CTD" | "CTUD"), false) => "CV",
                 (_, false) => "ET",
             };
             return vec![self.instance(key), member.to_string()];
@@ -170,7 +190,62 @@ impl Exporter<'_> {
     }
 
     pub(super) fn symbol(&mut self, net: &mut Net, a: &Address) -> u32 {
+        let tag = self.tags.get(&(a.area, a.index));
+        if let Some(tag) = tag.filter(|t| t.data_type.is_double()) {
+            let message = format!(
+                "{} has the type {}, but it is used here as a word of 16 bits",
+                tag.name,
+                type_name(tag.data_type)
+            );
+            self.error(message);
+        }
         let path = self.path(a);
+        self.access(net, a, &path)
+    }
+
+    /// A number of 32 bits, which takes the register `a` and the next one.
+    fn double(&mut self, net: &mut Net, a: &Address, data_type: NumType) -> u32 {
+        let kind = double_type(data_type);
+        let text = format_double(a);
+        if a.bit.is_some() || is_bit(a.area) || instance_of(a).is_some() {
+            self.error(format!(
+                "{} is no number of the type {kind}",
+                format_siemens(a)
+            ));
+        }
+        let key = (a.area, a.index);
+        let tag = self.tags.get(&key).copied();
+        if let Some(tag) = tag.filter(|t| type_name(t.data_type) != kind) {
+            self.error(format!(
+                "{} has the type {}, but this box works on {kind}",
+                tag.name,
+                type_name(tag.data_type)
+            ));
+        }
+        if let Some(tag) = tag.filter(|t| t.name.contains('.')) {
+            self.error(format!(
+                "{}: a member of a data block of one's own cannot have 32 bits yet",
+                tag.name
+            ));
+        }
+        match self.doubles.insert(key, data_type) {
+            Some(before) if before != data_type => {
+                self.error(format!("{text} is used as DINT and as REAL"));
+            }
+            _ => {}
+        }
+        let name = tag.map(|t| t.name.clone());
+        let path = match a.area {
+            MemArea::Holding => vec![
+                DATA_BLOCK.to_string(),
+                name.unwrap_or_else(|| double_name(a.index)),
+            ],
+            _ => vec![name.unwrap_or_else(|| automatic_double(a))],
+        };
+        self.access(net, a, &path)
+    }
+
+    fn access(&mut self, net: &mut Net, a: &Address, path: &[String]) -> u32 {
         let id = net.id();
         let last = path.len().saturating_sub(1);
         let components: String = path
@@ -223,15 +298,6 @@ impl Exporter<'_> {
         net.connect(&Source::Operand(access), part, pin);
     }
 
-    pub(super) fn only_16_bits(&mut self, data_type: NumType) {
-        if data_type.is_double() {
-            self.error(format!(
-                "a box for {} cannot be transferred yet, only those of 16 bits",
-                data_type.name()
-            ));
-        }
-    }
-
     /// The type of a box: INT where the user chose it, else what the tags say.
     pub(super) fn box_type(
         &mut self,
@@ -239,7 +305,9 @@ impl Exporter<'_> {
         operands: &[&Address],
         math: bool,
     ) -> &'static str {
-        self.only_16_bits(data_type);
+        if data_type.is_double() {
+            return double_type(data_type);
+        }
         if data_type != NumType::Int {
             return self.common_type(operands, math);
         }
@@ -282,7 +350,7 @@ impl Exporter<'_> {
             }
             return "Time";
         }
-        if types.contains("Bool") || types.contains("DInt") {
+        if ["Bool", "DInt", "Real"].iter().any(|t| types.contains(t)) {
             self.error("this box needs operands of 16 bits: Int, UInt or Word");
         }
         let large = |a: &&&Address| a.area == MemArea::Constant && a.index > 32_767;
@@ -309,8 +377,18 @@ impl Exporter<'_> {
         part: u32,
         pin: &str,
     ) {
-        let access = match a.area {
-            MemArea::Constant => {
+        let number = match data_type {
+            "DInt" => Some(NumType::DInt),
+            "Real" => Some(NumType::Real),
+            _ => None,
+        };
+        let access = match (a.area, number) {
+            (MemArea::Constant, Some(number)) => {
+                let value = double_text(number, a);
+                self.literal(net, data_type, &value)
+            }
+            (_, Some(number)) => self.double(net, a, number),
+            (MemArea::Constant, None) => {
                 let value = match data_type {
                     "Time" => format!("T#{}ms", a.index),
                     "Word" => format!("16#{:X}", a.index),
@@ -322,5 +400,37 @@ impl Exporter<'_> {
             _ => self.symbol(net, a),
         };
         net.connect(&Source::Operand(access), part, pin);
+    }
+
+    /// Where a box writes to; `data_type` is that of the box.
+    pub(super) fn target(&mut self, net: &mut Net, a: &Address, data_type: NumType) -> u32 {
+        match data_type.is_double() {
+            true => self.double(net, a, data_type),
+            false => self.symbol(net, a),
+        }
+    }
+}
+
+pub(super) fn double_type(data_type: NumType) -> &'static str {
+    match data_type {
+        NumType::Real => "Real",
+        _ => "DInt",
+    }
+}
+
+/// Name of a tag for a number of 32 bits without one.
+pub fn automatic_double(a: &Address) -> String {
+    format!("Tag_{}", format_double(a).trim_start_matches('%'))
+}
+
+/// A constant as TIA Portal writes it: a Real always has a point.
+pub(super) fn double_text(data_type: NumType, a: &Address) -> String {
+    if data_type != NumType::Real {
+        return data_type.constant_text(a);
+    }
+    let text = format!("{:?}", f32::from_bits(data_type.constant_bits(a)));
+    match text.split_once('e') {
+        Some((number, power)) if !number.contains('.') => format!("{number}.0e{power}"),
+        _ => text,
     }
 }

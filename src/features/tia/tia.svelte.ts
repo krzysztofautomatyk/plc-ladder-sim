@@ -31,6 +31,7 @@ const REASONS = perLanguage((): Record<string, string> => ({
     t("Windows nie pozwala łączyć się z TIA Portal. Kliknij „Sprawdź dostęp”: aplikacja sprawdzi grupę „Siemens TIA Openness” i pomoże ją ustawić."),
   BRIDGE_NOT_INSTALLED: t("Nie znaleziono TIA Portal V17–V20 z zainstalowanym składnikiem Openness."),
   POLICY: t("Administrator tego komputera wyłączył połączenie z TIA Portal."),
+  VERSION_UNKNOWN: t("Ta wersja TIA Portal nie jest jeszcze obsługiwana. Łącznik działa z V17–V20."),
   BRIDGE_BUILD_FAILED: t("Nie udało się przygotować łącznika z TIA Portal."),
   SDK_MISMATCH: t("Wersja Openness nie pasuje do TIA Portal."),
   PROJECT_CLOSED: t("W tym TIA Portal nie ma otwartego projektu."),

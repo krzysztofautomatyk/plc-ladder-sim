@@ -22,8 +22,17 @@ pub enum DataType {
     Bool,
     Word,
     Int,
+    /// Two registers, the upper word in the first one.
     DInt,
     UInt,
+    /// Two registers, as `DInt`.
+    Real,
+}
+
+impl DataType {
+    pub fn is_double(self) -> bool {
+        matches!(self, Self::DInt | Self::Real)
+    }
 }
 
 /// What a project for Siemens says of a tag or a member of a data block besides its

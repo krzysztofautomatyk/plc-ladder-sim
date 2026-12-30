@@ -11,6 +11,7 @@ import type {
   S7Action,
   S7Live,
   S7Note,
+  S7Point,
   S7Probe,
   S7Reading,
   S7Said,
@@ -21,8 +22,6 @@ import { errorText } from "./words";
 const EVERY = 250;
 /** The most names that one reading asks for. */
 const MOST = 4000;
-/** So many values of a watched variable make its curve. */
-const CURVE = 240;
 /** The most conditions that one reading asks for. */
 const ASKED = 2000;
 const LIST = "s7-watch:";
@@ -37,7 +36,7 @@ class S7Store {
   readonly values = new SvelteMap<string, S7Reading | null>();
   /** Variables that the user has put on the list, for this project. */
   list = $state.raw<string[]>([]);
-  curves = $state.raw<Record<string, number[]>>({});
+  curves = $state.raw<Record<string, S7Point[]>>({});
 
   /** The machines around the CPU; they are saved with the project. */
   readonly plan = $derived.by<PlantPlan | null>(() => {
@@ -324,11 +323,14 @@ class S7Store {
       const names = [...new Set([...[...this.wanted.values()].flat(), ...this.list])];
       this.over.set("names", Math.max(0, names.length - MOST));
       names.length = Math.min(names.length, MOST);
-      const [status, values, live, picture] = await Promise.all([
+      const { list } = this;
+      const [status, values, live, picture, curves] = await Promise.all([
         api.s7Status(),
         this.on && names.length ? api.s7Read(names) : null,
         this.on && item ? api.s7Live(item, way) : null,
         this.on && this.drawn > 0 ? api.s7PlantPicture() : null,
+        // The scans draw them, so that a pulse between two readings is not lost.
+        this.on && list.length ? api.s7Curves(list) : null,
         this.on ? this.askConditions(false) : null,
         this.on ? this.askConditions(true) : null,
       ]);
@@ -342,7 +344,10 @@ class S7Store {
           // Only what has changed is drawn again.
           if (old === undefined || old?.value !== v?.value || old?.forced !== v?.forced) this.values.set(name, v);
         });
-        this.record();
+      }
+      if (curves?.ok && curves.data && this.list === list) {
+        const { data } = curves;
+        this.curves = Object.fromEntries(list.flatMap((name, i) => (data[i] ? [[name, data[i]]] : [])));
       }
       if (live?.ok && live.data && this.item === item) this.live = live.data;
     } finally {
@@ -392,33 +397,6 @@ class S7Store {
     const { [name]: _, ...rest } = this.curves;
     this.curves = rest;
   }
-
-  private record() {
-    if (this.status?.state !== "run" || !this.list.length) return;
-    const next: Record<string, number[]> = {};
-    for (const name of this.list) {
-      const text = this.values.get(name)?.value ?? "";
-      const n = numberOf(text);
-      if (n !== null) next[name] = [...(this.curves[name] ?? []), n].slice(-CURVE);
-    }
-    this.curves = next;
-  }
-}
-
-/** A value as a point of a curve; a text has none. */
-export function numberOf(text: string): number | null {
-  if (text === "TRUE") return 1;
-  if (text === "FALSE") return 0;
-  if (/^16#[\dA-F]+$/i.test(text)) return parseInt(text.slice(3), 16);
-  const time = text.match(/^L?S?5?T#(-?)([\d_a-z]+)$/);
-  if (time) {
-    const units: Record<string, number> = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1000, ms: 1, us: 0.001, ns: 0.000001 };
-    let sum = 0;
-    for (const [, n, unit] of time[2]!.matchAll(/(\d+)([a-z]+)/g)) sum += Number(n) * (units[unit!] ?? 0);
-    return time[1] ? -sum : sum;
-  }
-  const n = Number(text);
-  return text.trim() && Number.isFinite(n) ? n : null;
 }
 
 export const s7 = new S7Store();

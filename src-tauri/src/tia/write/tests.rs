@@ -27,7 +27,50 @@ fn around(items: &[Item]) -> Around<'_> {
         version: 19,
         culture: "en-GB",
         items,
+        samples: Box::leak(Box::default()),
     }
+}
+
+/// The first `LIMIT` of a block takes its version from another block of the CPU, but only from
+/// one for the same type.
+#[test]
+fn an_instruction_takes_its_version_from_another_block() {
+    let file = |kind: &str| {
+        format!(
+            r#"<Document><StructuredText><Access Scope="Call"><Instruction Name="LIMIT" Version="1.1"><TemplateValue Name="value_type" Type="Type">{kind}</TemplateValue><Token Text="(" /></Instruction></Access><Access Scope="Call"><Instruction Name="INT_TO_REAL" Version="1.2" /></Access></StructuredText><Member Name="t" Datatype="TON_TIME" Version="1.4" /><Part Name="CALCULATE" Version="3.1" UId="21" /></Document>"#
+        )
+    };
+    let written = |code: &str, files: &[String]| {
+        let samples = Samples::of(files.iter().map(String::as_str));
+        let body = json!({"networks": [{"language": "SCL", "text": code}], "sections": [{"name": "Temp", "members": [
+            {"name": "a", "type": "Int"}, {"name": "r", "type": "Real"}]}]});
+        let made = item("FC", "SCL", serde_json::from_value(body).unwrap());
+        let around = Around {
+            samples: &samples,
+            ..around(&[])
+        };
+        block(&made, None, &around)
+    };
+    let limit = "#a := LIMIT(MN := 1, IN := #a, MX := 3);";
+    let text = written(limit, &[file("Real"), "broken <".into(), file("Int")]).unwrap();
+    assert!(text.contains("Name=\"LIMIT\"") && text.contains("Version=\"1.1\""));
+    assert!(text.contains(">Int</TemplateValue>") && !text.contains(">Real<"));
+    for (code, files) in [
+        (limit, vec![]),
+        (limit, vec![file("Real")]),
+        // The type of an expression is not known.
+        (
+            "#a := LIMIT(MN := 1, IN := #a + 1, MX := 3);",
+            vec![file("Int")],
+        ),
+        ("#a := LIMIT(MN := 1, IN := 2, MX := 3);", vec![file("Int")]),
+    ] {
+        let wrong = written(code, &files).unwrap_err();
+        assert!(wrong[0].contains("LIMIT"), "{code}: {wrong:?}");
+    }
+    // The name says the types.
+    let text = written("#r := INT_TO_REAL(#a);", &[file("Int")]).unwrap();
+    assert!(text.contains("Version=\"1.2\""));
 }
 
 /// For a look with the schemas of Siemens, which are not in the repository.

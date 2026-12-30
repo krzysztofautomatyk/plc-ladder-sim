@@ -417,6 +417,7 @@ pub fn build(mirror: &Mirror, cpu: &MirrorCpu) -> Program {
         cyclic: vec![],
         modules: vec![],
         error_ob: None,
+        time_ob: None,
         small: cpu.order.replace(' ', "").starts_with("6ES721"),
         clock_byte: byte("ClockMemoryByte"),
         system_byte: byte("SystemMemoryByte"),
@@ -529,6 +530,7 @@ pub fn build(mirror: &Mirror, cpu: &MirrorCpu) -> Program {
                 });
             }
             ("ProgrammingError", _) => b.program.error_ob = Some(code),
+            (_, 80) => b.program.time_ob = Some(code),
             (event, number) => {
                 let block = codes.get(code as usize).map_or(0, |i| i.id);
                 let event = if event.is_empty() { "?" } else { event };

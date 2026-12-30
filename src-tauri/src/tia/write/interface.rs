@@ -130,6 +130,7 @@ impl Pen<'_> {
             node.children
                 .retain(|c| ["AttributeList", "Comment"].contains(&c.name.as_str()));
             let sample = self.versions.get(&new.r#type);
+            let sample = sample.or(self.around.samples.versions.get(&new.r#type));
             if let Some(version) = sample.map(String::as_str) {
                 node.set("Version", version);
             } else if is_timer(&new.r#type) {

@@ -1,6 +1,7 @@
 //! The simulated CPU that the window works with: it runs in a thread of its own, scan
 //! after scan, and stands still the moment it is asked to.
 
+mod chart;
 mod machine;
 mod values;
 
@@ -12,6 +13,7 @@ use super::plant::{Missing, Picture, Plan, Plant, Problem, ValueSet, When};
 use super::types::Ty;
 use super::value::{self, Ptr, V};
 use crate::tia::mirror::Mirror;
+pub use chart::Point;
 use parking_lot::{Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -130,6 +132,7 @@ struct Machine {
     conditions: HashMap<String, Result<When, String>>,
     /// What stood in the variables before the last set was written.
     before: Option<Before>,
+    curves: Vec<chart::Curve>,
 }
 
 /// A value as it lies in the memory; only a text goes the way through its spelling.
@@ -391,6 +394,7 @@ impl Simulator {
                     m.cpu.restore(&saved.0);
                     m.plant = saved.1;
                     m.before = None;
+                    m.clear_curves();
                     m.pace = (Instant::now(), m.cpu.now, 0.0);
                     if m.state != State::Run {
                         m.state = State::Pause;

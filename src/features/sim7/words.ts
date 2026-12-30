@@ -56,5 +56,6 @@ export const NOTES = perLanguage((): [kind: string, title: string, about: string
   ["event", t("Bloki OB zdarzeń"), t("Sprzęt w symulatorze nie zgłasza zdarzeń, więc te bloki OB nigdy się nie wykonują.")],
   ["stub", t("Instrukcje udawane"), t("Dotyczą sprzętu albo komunikacji. Kończą się od razu, bez błędu i bez danych.")],
   ["narrow", t("Przypisania bez konwersji"), t("Wartość traci część zakresu albo ułamek. TIA Portal nie skompiluje takiego wiersza bez jawnej konwersji, na przykład REAL_TO_INT.")],
+  ["passivation", t("Moduły F-I/O bez pasywacji"), t("Program czyta bloki danych tych modułów. Symulator ich nie pasywuje: PASS_OUT, QBAD i ACK_REQ zostają FALSE, dopóki ich nie wymusisz.")],
   ["constant", t("Stałe sprzętowe"), t("Numery sprzętu nadaje TIA Portal. W symulatorze mają wartość 0.")],
 ]);

@@ -100,6 +100,54 @@ fn an_emergency_stop_waits_for_its_acknowledgement() {
     assert_eq!(all(&cpu), ["FALSE", "FALSE", "FALSE"]);
 }
 
+/// The bits of DIAG as the help of STEP 7 Safety lists them.
+#[test]
+fn the_blocks_for_safety_say_why_they_do_not_release() {
+    let mut cpu = Made::new()
+        .db("D", "a Bool; b Bool; ack Bool; bad Bool; en Bool := TRUE; t Time := T#20ms; e Byte; f Byte; s Byte; v Byte; h Byte")
+        .instance("E", "ESTOP1")
+        .instance("F", "FDBACK")
+        .instance("S", "SFDOOR")
+        .instance("V", "EV1oo2DI")
+        .instance("H", "TWO_H_EN")
+        .main(
+            r#""E"(E_STOP := "D".a, ACK := "D".ack, TIME_DEL := "D".t, DIAG => "D".e);
+               "F"(ON := "D".a, FEEDBACK := TRUE, QBAD_FIO := "D".bad, ACK := "D".ack, FDB_TIME := T#20ms, DIAG => "D".f);
+               "S"(IN1 := "D".a, IN2 := "D".b, QBAD_IN1 := "D".bad, ACK := "D".ack, DIAG => "D".s);
+               "V"(IN1 := "D".a, IN2 := "D".b, DISCTIME := T#20ms, ACK := "D".ack, DIAG => "D".v);
+               "H"(IN1 := "D".a, IN2 := "D".b, ENABLE := "D".en, DISCTIME := T#20ms, DIAG => "D".h);"#,
+        )
+        .cpu();
+    let mut now = |changes: &[(&str, &str)], n: usize| {
+        for (name, value) in changes {
+            set(&mut cpu, &format!("\"D\".{name}"), value);
+        }
+        scans(&mut cpu, n);
+        ["e", "f", "s", "v", "h"].map(|n| get(&cpu, &format!("\"D\".{n}"))[3..].to_string())
+    };
+    // The door is open, and nothing else is wanted.
+    assert_eq!(now(&[], 1), ["00", "00", "04", "00", "00"]);
+    // One input alone: it waits for the acknowledgement, the feedback does not follow, and
+    // IN1 has moved last.
+    assert_eq!(now(&[("a", "1")], 5), ["40", "41", "04", "03", "02"]);
+    assert_eq!(now(&[("b", "1")], 1), ["40", "41", "40", "43", "02"]);
+    assert_eq!(now(&[("ack", "1")], 1), ["80", "80", "80", "80", "02"]);
+    // One hand lets go and the other does not.
+    now(&[("a", "0"), ("b", "0"), ("ack", "0")], 1);
+    assert_eq!(now(&[("a", "1"), ("b", "1")], 1)[4], "80");
+    assert_eq!(now(&[("b", "0")], 1)[4], "10");
+    assert_eq!(now(&[("en", "0")], 1)[4], "20");
+    // The door has been released and then not opened all the way.
+    now(&[("b", "1")], 1);
+    assert_eq!(now(&[("ack", "1")], 1)[2], "80");
+    now(&[("b", "0")], 1);
+    assert_eq!(now(&[("b", "1")], 1)[2], "02");
+    assert_eq!(
+        now(&[("bad", "1"), ("t", "-10ms")], 1)[..3],
+        ["81", "43", "0A"].map(String::from)
+    );
+}
+
 #[test]
 fn a_saved_state_and_a_restart() {
     let mut cpu = Made::new()

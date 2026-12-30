@@ -11,6 +11,8 @@ type Pin = (u32, String);
 #[derive(Debug, Clone)]
 pub(super) enum Operand {
     Address(Address, bool),
+    /// Two registers with one number.
+    Double(Address, NumType),
     Literal(String),
     Time(u32),
     /// Why the editor cannot use it; no harm where nothing reads it.
@@ -22,6 +24,8 @@ pub(super) struct Part {
     pub(super) negated: bool,
     pub(super) count: usize,
     pub(super) data_type: String,
+    /// What CONVERT makes.
+    pub(super) to: String,
     pub(super) instance: Option<(bool, u16)>,
 }
 
@@ -40,7 +44,7 @@ pub(super) type Read<T> = Result<T, String>;
 
 const COILS: [&str; 3] = ["Coil", "SCoil", "RCoil"];
 
-const BOXES: [&str; 5] = ["Move", "Add", "Sub", "Mul", "Div"];
+const BOXES: [&str; 6] = ["Move", "Add", "Sub", "Mul", "Div", "Convert"];
 
 const COMPARES: [&str; 6] = ["Eq", "Ne", "Gt", "Ge", "Lt", "Le"];
 
@@ -48,8 +52,15 @@ const COMPARES: [&str; 6] = ["Eq", "Ne", "Gt", "Ge", "Lt", "Le"];
 fn number_type(name: &str) -> NumType {
     match name {
         "Int" => NumType::Int,
+        "DInt" => NumType::DInt,
+        "Real" => NumType::Real,
         _ => NumType::Word,
     }
+}
+
+/// Whether a box can calculate with it here.
+fn is_number(name: &str) -> bool {
+    is_16_bit(name) || matches!(name, "DInt" | "Real")
 }
 
 fn uid(node: &Node) -> Read<u32> {
@@ -223,6 +234,7 @@ impl Network {
             }
             out.push(self.element(&next)?);
             from = match self.part(next.0)?.instance {
+                Some(_) if self.part(next.0)?.name == "CTUD" => (next.0, "QU".to_string()),
                 Some(_) => (next.0, "Q".to_string()),
                 None => (next.0, "out".to_string()),
             };
@@ -315,6 +327,7 @@ impl Network {
         match self.operand(id, pin)? {
             Operand::Address(a, false) => Ok(a.clone()),
             Operand::Address(..) => Err(format!("{pin} is a bit")),
+            Operand::Double(..) => Err(format!("{pin} is a number of 32 bits")),
             Operand::Time(ms) => u16::try_from(*ms)
                 .map(constant)
                 .map_err(|_| "it compares with a time above 65 s".to_string()),
@@ -335,6 +348,52 @@ impl Network {
         }
     }
 
+    /// An operand of a box that works on `data_type`.
+    fn number(&self, id: u32, pin: &str, data_type: &str) -> Read<Address> {
+        let kind = number_type(data_type);
+        if !kind.is_double() {
+            return self.word(id, pin, data_type);
+        }
+        match self.operand(id, pin)? {
+            Operand::Double(a, own) if *own == kind => Ok(a.clone()),
+            Operand::Literal(text) => double_of(text, kind).ok_or_else(|| {
+                format!("the simulator has no constant {text} of the type {data_type}")
+            }),
+            _ => Err(format!("{pin} has another type than the box, {data_type}")),
+        }
+    }
+
+    /// MOVE does not say its type, but where it writes to has one.
+    fn moved(&self, id: u32) -> Read<&'static str> {
+        Ok(match self.operand(id, "out1")? {
+            Operand::Double(_, NumType::Real) => "Real",
+            Operand::Double(..) => "DInt",
+            _ => "Word",
+        })
+    }
+
+    /// The bit that `QD` of a counter goes to, if it goes to one coil and nowhere else.
+    fn zero(&mut self, id: u32) -> Read<Option<Address>> {
+        let source = (id, "QD".to_string());
+        if self.operands.contains_key(&source) {
+            return Err("QD of CTUD is written to an operand".into());
+        }
+        let Some(sinks) = self.power.get(&source).cloned() else {
+            return Ok(None);
+        };
+        let [(coil, _)] = sinks.as_slice() else {
+            return Err("QD of CTUD goes to more than one coil".into());
+        };
+        let part = self.part(*coil)?;
+        let behind = self.power.contains_key(&(*coil, "out".to_string()));
+        if part.name != "Coil" || part.negated || behind {
+            return Err("QD of CTUD goes to more than one coil".into());
+        }
+        let address = self.bit(*coil, "operand")?;
+        self.seen.insert(*coil);
+        Ok(Some(address))
+    }
+
     fn element(&mut self, pin: &Pin) -> Read<LadderElement> {
         let id = pin.0;
         if !self.seen.insert(id) {
@@ -345,7 +404,7 @@ impl Network {
         let name = part.name.as_str();
         let expected = match name {
             "TON" | "TOF" | "TP" | "TONR" => "IN",
-            "CTU" => "CU",
+            "CTU" | "CTUD" => "CU",
             "CTD" => "CD",
             "Contact" => "in",
             name if COILS.contains(&name) => "in",
@@ -362,6 +421,19 @@ impl Network {
             let value = if timer { "ET" } else { "CV" };
             if self.operands.contains_key(&(id, value.to_string())) {
                 return Err(format!("{value} of {name} is written to an operand"));
+            }
+            if name == "CTUD" {
+                let zero_address = self.zero(id)?;
+                return Ok(LadderElement::Ctud {
+                    id: element_id,
+                    preset: self.preset(id)?,
+                    counter_index: number,
+                    down_address: self.input(id, "CD")?,
+                    reset_address: self.input(id, "R")?,
+                    load_address: self.input(id, "LD")?,
+                    done_address: None,
+                    zero_address,
+                });
             }
             return self.block(id, element_id, name, number);
         }
@@ -382,13 +454,23 @@ impl Network {
                     _ => LadderElement::CoilReset { id, address },
                 }
             }
-            "Move" if part.count <= 1 => LadderElement::Move {
+            "Move" if part.count <= 1 => {
+                let kind = self.moved(id)?;
+                LadderElement::Move {
+                    id: element_id,
+                    source: self.number(id, "in", kind)?,
+                    dest: self.number(id, "out1", kind)?,
+                    data_type: number_type(kind),
+                }
+            }
+            "Convert" if is_number(data_type) && is_number(&part.to) => LadderElement::Convert {
                 id: element_id,
-                source: self.word(id, "in", "Word")?,
-                dest: self.word(id, "out1", "Word")?,
-                data_type: NumType::Word,
+                from: number_type(data_type),
+                to: number_type(&part.to),
+                source: self.number(id, "in", data_type)?,
+                dest: self.number(id, "out", &part.to)?,
             },
-            "Add" | "Sub" | "Mul" | "Div" if two && is_16_bit(data_type) => LadderElement::Math {
+            "Add" | "Sub" | "Mul" | "Div" if two && is_number(data_type) => LadderElement::Math {
                 id: element_id,
                 op: match name {
                     "Add" => MathOp::Add,
@@ -396,12 +478,12 @@ impl Network {
                     "Mul" => MathOp::Mul,
                     _ => MathOp::Div,
                 },
-                a: self.word(id, "in1", data_type)?,
-                b: self.word(id, "in2", data_type)?,
-                dest: self.word(id, "out", data_type)?,
+                a: self.number(id, "in1", data_type)?,
+                b: self.number(id, "in2", data_type)?,
+                dest: self.number(id, "out", data_type)?,
                 data_type: number_type(data_type),
             },
-            _ if COMPARES.contains(&name) && (is_16_bit(data_type) || data_type == "Time") => {
+            _ if COMPARES.contains(&name) && (is_number(data_type) || data_type == "Time") => {
                 LadderElement::Compare {
                     id: element_id,
                     op: match name {
@@ -412,8 +494,8 @@ impl Network {
                         "Lt" => CmpOp::Lt,
                         _ => CmpOp::Le,
                     },
-                    a: self.word(id, "in1", data_type)?,
-                    b: self.word(id, "in2", data_type)?,
+                    a: self.number(id, "in1", data_type)?,
+                    b: self.number(id, "in2", data_type)?,
                     data_type: number_type(data_type),
                 }
             }
@@ -426,6 +508,13 @@ impl Network {
         })
     }
 
+    fn preset(&self, id: u32) -> Read<u16> {
+        match self.word(id, "PV", "Int")? {
+            a if a.area == MemArea::Constant && a.index > 0 => Ok(a.index),
+            _ => Err("the count PV is not a constant above 0".to_string()),
+        }
+    }
+
     pub(super) fn block(
         &self,
         id: u32,
@@ -436,10 +525,6 @@ impl Network {
         let preset_ms = || match self.operand(id, "PT")? {
             Operand::Time(ms) => Ok(*ms),
             _ => Err("the time PT is not a constant".to_string()),
-        };
-        let preset = || match self.word(id, "PV", "Int")? {
-            a if a.area == MemArea::Constant && a.index > 0 => Ok(a.index),
-            _ => Err("the count PV is not a constant above 0".to_string()),
         };
         Ok(match name {
             "TON" => LadderElement::Ton {
@@ -469,14 +554,14 @@ impl Network {
             },
             "CTU" => LadderElement::Ctu {
                 id: element_id,
-                preset: preset()?,
+                preset: self.preset(id)?,
                 counter_index: number,
                 done_address: None,
                 reset_address: self.input(id, "R")?,
             },
             "CTD" => LadderElement::Ctd {
                 id: element_id,
-                preset: preset()?,
+                preset: self.preset(id)?,
                 counter_index: number,
                 done_address: None,
                 load_address: self.input(id, "LD")?,

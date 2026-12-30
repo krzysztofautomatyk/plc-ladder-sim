@@ -133,6 +133,11 @@ Only on a copy of a project, and only when the owner is there to answer the ques
 - **Sending blocks back** (new in 1.15.0, never tried): on a project with blocks in LAD, FBD, STL, SCL and GRAPH run `tia_lab_blocks`, then once by hand
   (*Więcej → Wyślij do TIA…*). Every block has to import, compile and come back equal.
 - **The export after the repair of 29 December:** a program of the simple editor and an S7 example, both exported, imported and compiled without an error.
+- **Numbers of 32 bits, CTUD and CONVERT** (new on 30 December; the files pass the schemas of V19, but no TIA Portal has imported them): a program with
+  `MATH`, `MOVE` and `CMP` of DINT and REAL in `%MW` and `%DB1.DBW`, a `CONV` and a `CTUD` with `zero=`. Export, compile, import back, compare.
+- **The first `LIMIT` of a block** whose version comes from another block: send it with `tia_lab_blocks` or by hand and compile.
+- **A project of several people (Multiuser):** import into a local session and see that it is saved.
+- An import with an error of the compiler: one Undo in TIA Portal takes all of it back.
 - The other `tia_lab_*` tests in `src-tauri/src/tia/tests/lab.rs`.
 - V17, V18 and V20 have never been tried. With one of them installed, repeat the first point and add the result to [`TIA_PORTAL.md`](TIA_PORTAL.md).
 

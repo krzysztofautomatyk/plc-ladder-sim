@@ -2,6 +2,19 @@
 
 use super::*;
 
+/// What a tag of the table `table` says besides its type.
+fn tag_access(tag: &Node, table: &str) -> SiemensTag {
+    // Left out means yes.
+    let is = |key: &str| tag.property(key) != "false";
+    SiemensTag {
+        accessible: is("ExternalAccessible"),
+        writable: is("ExternalWritable"),
+        visible: is("ExternalVisible"),
+        table: table.to_string(),
+        ..SiemensTag::default()
+    }
+}
+
 impl Importer {
     pub(super) fn stays(&mut self, name: &str, kind: &str) {
         self.report(
@@ -31,6 +44,7 @@ impl Importer {
             // A member has no address of its own in a PLC of Siemens.
             address_display: match member {
                 true => name.to_string(),
+                false if data_type.is_double() => format_double(&a),
                 false => format_siemens(&a),
             },
             siemens: (more != SiemensTag::default()).then_some(more),
@@ -46,6 +60,18 @@ impl Importer {
         for tag in objects.filter(|o| o.name == "SW.Tags.PlcTag") {
             let name = tag.property("Name").to_string();
             let (kind, at) = (tag.property("DataTypeName"), tag.property("LogicalAddress"));
+            if let (Some((data_type, number)), Some(address)) =
+                (double_type(kind), parse_double(at))
+            {
+                let key = name.to_lowercase();
+                self.names.insert(key.clone(), address.clone());
+                self.doubles.insert(key, number);
+                if name != automatic_double(&address) {
+                    let more = tag_access(tag, own);
+                    self.symbol(&name, address, data_type, comment_of(tag, "Comment"), more);
+                }
+                continue;
+            }
             let address = parse_siemens(at).filter(|a| a.bit.is_none());
             let (Some(data_type), Some(address)) = (data_type(kind), address) else {
                 let message = format!("the tag {at} of the type {kind} is not supported");
@@ -54,15 +80,7 @@ impl Importer {
             };
             self.names.insert(name.to_lowercase(), address.clone());
             if name != automatic_name(&address) {
-                // Left out means yes.
-                let is = |key: &str| tag.property(key) != "false";
-                let more = SiemensTag {
-                    accessible: is("ExternalAccessible"),
-                    writable: is("ExternalWritable"),
-                    visible: is("ExternalVisible"),
-                    table: own.to_string(),
-                    ..SiemensTag::default()
-                };
+                let more = tag_access(tag, own);
                 self.symbol(&name, address, data_type, comment_of(tag, "Comment"), more);
             }
         }
@@ -119,15 +137,24 @@ impl Importer {
             let known = m.attr("Datatype").and_then(data_type);
             known.is_some_and(|t| t != DataType::Bool)
         };
-        // The registers come first; what follows them has no address in the simulator.
-        let count = flat().take_while(|m| words(m)).count();
+        let double = |m: &Node| m.attr("Datatype").and_then(double_type);
+        // The registers come first, up to the last word of 16 bits; what follows them is only
+        // declared. A number of 32 bits among them takes two registers.
+        let count = flat()
+            .take_while(|m| words(m) || double(m).is_some())
+            .enumerate()
+            .filter(|(_, m)| words(m))
+            .last()
+            .map_or(0, |(i, _)| i + 1);
+        let size = |m: &Node| 1 + usize::from(double(m).is_some());
+        let taken: usize = flat().take(count).map(size).sum();
         let plain = |m: &Node| {
             let kind = m.attr("Datatype").unwrap_or_default();
             kind != "Struct" && !m.attr("Name").unwrap_or_default().contains('.')
         };
         let registers = name == DATA_BLOCK
             && block.property("MemoryLayout") == "Standard"
-            && count <= usize::from(FIRST_WORD)
+            && taken <= usize::from(FIRST_WORD)
             && flat().skip(count).all(|m| !words(m) && plain(m));
         if registers {
             let mut order = Vec::new();
@@ -137,11 +164,24 @@ impl Importer {
                 self.var(&format!("{name}.{own}"), member, access_of(member));
             }
             self.order(&name, &order);
-            for (index, member) in (0u16..).zip(flat().take(count)) {
+            let mut next = 0u16;
+            for member in flat().take(count) {
+                let index = next;
                 let member_name = member.attr("Name").unwrap_or_default().to_string();
                 let a = Address::holding(index);
                 let key = format!("{name}.{member_name}").to_lowercase();
-                self.names.insert(key, a.clone());
+                self.names.insert(key.clone(), a.clone());
+                if let Some((kind, number)) = double(member) {
+                    next = next.saturating_add(2);
+                    self.doubles.insert(key, number);
+                    self.double_seed(member, &a, number);
+                    if member_name != double_name(index) {
+                        let more = access_of(member);
+                        self.symbol(&member_name, a, kind, member_comment(member), more);
+                    }
+                    continue;
+                }
+                next = next.saturating_add(1);
                 let kind = member.attr("Datatype").and_then(data_type);
                 let kind = kind.unwrap_or(DataType::Int);
                 self.seed(member, &a, kind);
@@ -271,6 +311,21 @@ impl Importer {
             self.symbol(&name, a, kind, member_comment(member), more);
         }
         left_out
+    }
+
+    fn double_seed(&mut self, member: &Node, a: &Address, kind: NumType) {
+        let text = member.child("StartValue").map_or("", |n| n.text.as_str());
+        let Some(value) = double_of(text, kind) else {
+            return;
+        };
+        let words = [value.high.unwrap_or_default(), value.index];
+        for (index, value) in (a.index..).zip(words).filter(|(_, v)| *v != 0) {
+            self.out.project.seeds.push(StartValue {
+                area: a.area,
+                index,
+                value,
+            });
+        }
     }
 
     fn seed(&mut self, member: &Node, a: &Address, kind: DataType) {

@@ -183,10 +183,11 @@ impl Pen<'_> {
         }
         // The same box somewhere else in the block tells the version.
         let sample = old.map(|(node, _)| *node).or(self.boxes.get(&part.name));
+        let sample = sample.or(self.around.samples.boxes.get(&part.name));
         let timed = TIMED.contains(&part.name.as_str());
         if sample.is_none() && !timed && !BOXES.contains(&part.name.as_str()) {
             return Err(format!(
-                "the instruction {} is new in this block; insert the first one in TIA Portal",
+                "no block of this CPU has the instruction {} yet; insert the first one in TIA Portal",
                 part.name
             ));
         }

@@ -110,6 +110,7 @@
                 <option value="word" disabled={!isWord(r.area)}>{t("Word")}</option>
                 <option value="int" disabled={!isWord(r.area)}>{t("Int")}</option>
                 <option value="d_int" disabled={!isWord(r.area)}>{t("DInt")}</option>
+                <option value="real" disabled={!isWord(r.area)}>{t("Real")}</option>
               </select>
             </td>
             <td>

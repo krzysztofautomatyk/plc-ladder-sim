@@ -76,6 +76,33 @@ fn a_loop_without_an_end_and_a_block_that_calls_itself_stop_it() {
     assert_eq!(cpu.events.back().unwrap().kind, "depth");
 }
 
+/// STEP 7: OB 80 gives a scan its time once more, and only once.
+#[test]
+fn a_scan_that_takes_too_long_calls_ob_80_and_then_stops() {
+    let ob = json!({"kind": "block", "class": "OB", "name": "Late", "number": 80, "body": {
+        "facts": {"SecondaryType": "TimeErrorInterrupt"},
+        "networks": [{"language": "SCL", "text": "\"D\".late += 1; \"D\".go := FALSE;"}]}});
+    let made = |main: &str| {
+        Made::new()
+            .db("D", "go Bool := TRUE; late Int; after Int")
+            .main(main)
+            .item(ob.clone())
+            .cpu()
+    };
+    let mut cpu = made("WHILE \"D\".go DO ; END_WHILE; \"D\".after += 1;");
+    assert!(cpu.scan() && cpu.scan());
+    assert_eq!(
+        ["late", "after"].map(|n| get(&cpu, &format!("\"D\".{n}"))),
+        ["1", "2"]
+    );
+    let event = cpu.events.back().unwrap();
+    assert_eq!((event.kind.as_str(), event.stopped), ("time", false));
+    let mut cpu = made("WHILE TRUE DO ; END_WHILE;");
+    assert!(!cpu.scan());
+    assert_eq!(get(&cpu, "\"D\".late"), "1");
+    assert!(cpu.events.back().unwrap().stopped);
+}
+
 #[test]
 fn an_instruction_that_is_not_known_is_told_and_the_rest_runs() {
     let mirror: Mirror = serde_json::from_value(json!({"format": 1, "cpus": [{"name": "PLC", "items": [

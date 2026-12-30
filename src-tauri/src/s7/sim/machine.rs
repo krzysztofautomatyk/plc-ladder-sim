@@ -17,12 +17,14 @@ impl Machine {
             places: HashMap::new(),
             conditions: HashMap::new(),
             before: None,
+            curves: Vec::new(),
         }
     }
 
     /// The CPU begins anew, and the machines stand where the plan puts them.
     pub(super) fn fresh(&mut self, warm: bool) {
         self.before = None;
+        self.clear_curves();
         self.cpu.fresh(warm);
         if let Some(old) = self.plant.take() {
             let mut plant = Plant::new(Plan::clone(&old.plan), &self.cpu.program);
@@ -36,6 +38,9 @@ impl Machine {
         let goes = self.cpu.scan();
         if let Some(plant) = self.plant.as_mut().filter(|_| goes) {
             plant.step(&mut self.cpu);
+        }
+        if goes {
+            self.draw();
         }
         let us = begin.elapsed().as_micros() as u64;
         self.longest = self.longest.max(us);

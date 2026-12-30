@@ -3,7 +3,7 @@
 //! same steps as in a transfer apply: look, preview, consent, import, read back.
 
 use super::*;
-use crate::tia::write::{self, Around};
+use crate::tia::write::{self, Around, Samples};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -129,6 +129,17 @@ fn uses(xml: &str, item: &Item) -> bool {
     .any(|sign| xml.contains(sign))
 }
 
+/// The patterns that the blocks of this CPU give, always in the same order.
+fn samples_of(target: &CpuRef, live: &Live) -> Samples {
+    let owner = format!("{}|", target.cpu);
+    let files = live.files.iter();
+    let mut own: Vec<_> = files
+        .filter(|((kind, _), _)| kind.starts_with(&owner))
+        .collect();
+    own.sort();
+    Samples::of(own.into_iter().map(|(_, xml)| xml.as_str()))
+}
+
 /// What would happen with the chosen blocks. Nothing is asked of TIA Portal here.
 pub(super) fn draught(
     here: &Mirror,
@@ -144,10 +155,12 @@ pub(super) fn draught(
     let own = own.ok_or_else(|| missing("the import"))?;
     let there = live.mirror.cpus.iter().find(|c| c.name == target.cpu);
     let there = there.ok_or_else(|| missing("the project in TIA Portal"))?;
+    let samples = samples_of(target, live);
     let around = Around {
         version: target.version,
         culture: &live.culture,
         items: &own.items,
+        samples: &samples,
     };
     let mut findings = Findings::default();
     if here.name != live.mirror.name {
@@ -299,6 +312,7 @@ pub(super) fn settle(here: &mut Mirror, target: &CpuRef, sent: &[Sent], live: &L
         version: target.version,
         culture: &live.culture,
         items: &all,
+        samples: &Samples::default(),
     };
     let (mut equal, mut different) = (0, Vec::new());
     for block in sent {

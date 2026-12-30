@@ -40,10 +40,13 @@ Znaczenie kolumny „Podstawa”:
 | GRAPH: tryb nauki, `T_PREV`, `T_NEXT`, `EN_SSKIP`, `DISP_*`, domyślne czasy kroków | nie ma | brak |
 | OB121 | błąd programu wywołuje OB121 i CPU działa dalej | test |
 | OB zdarzeń sprzętu | nie wykonują się, raport zgodności je wymienia | test |
+| OB80 | za długi cykl wywołuje OB80 i dostaje czas jeszcze raz; drugi raz w tym samym cyklu albo bez OB80 CPU przechodzi w STOP. Miarą jest liczba kroków, nie milisekundy | test |
 | Priorytety OB | OB cykliczne wykonują się między cyklami, nie przerywają OB1 w środku | opis |
 | Czas cyklu | zależy od komputera, nie od CPU w projekcie | opis |
 | Safety | uproszczona zwykła logika; nie jest programem bezpieczeństwa | opis |
-| Komunikacja, diagnostyka, `GET_ERROR`, OB80, pamięć trwała | nie ma | brak |
+| `DIAG` bloków Safety | ESTOP1: bity 0, 6, 7; FDBACK: 0, 1, 6, 7; SFDOOR: 1, 2, 3, 6, 7; EV1oo2DI: 0, 1, 2, 6, 7; TWO_H_EN: 0, 1, 4, 5, 7, według pomocy STEP 7 Safety V20. Bity „ACK stale 1” (5), bit 4 ESTOP1 i bit 2 FDBACK zostają 0: pomoc nie podaje, kiedy powstają | test |
+| Pasywacja F-I/O | nie ma; raport zgodności wymienia moduły, których bloki danych program czyta | brak |
+| Komunikacja, diagnostyka, `GET_ERROR`, pamięć trwała | nie ma | brak |
 
 ## Jak dopisać wynik porównania
 

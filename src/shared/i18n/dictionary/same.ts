@@ -87,6 +87,7 @@ export const same: string[] = [
   "Word",
   "Int",
   "DInt",
+  "Real",
   "M (Marker)",
   "STW1",
   "ZSW1",

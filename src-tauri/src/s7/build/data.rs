@@ -116,6 +116,7 @@ impl<'a> Builder<'a> {
             .iter()
             .all(|n| fields.iter().any(|f| f.name.eq_ignore_ascii_case(n)));
         if known {
+            self.note("passivation", key, 0, 0);
             return io;
         }
         let members: Vec<Member> = names

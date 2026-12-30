@@ -216,6 +216,12 @@ export const TYPES: { id: DataType; name: string }[] = [
   { id: "word", name: "Word" },
 ];
 
+/** Tags can also name two registers with one number; a member of such a type is only declared. */
+export const TAG_TYPES: { id: DataType; name: string }[] = [...TYPES, { id: "d_int", name: "DInt" }, { id: "real", name: "Real" }];
+
+/** The number type of a tag with 32 bits, else null. */
+export const doubleOf = (type: DataType): "d_int" | "real" | null => (type === "d_int" || type === "real" ? type : null);
+
 /** The 16 bits of a value as the type writes them. */
 export function valueText(value: number, type: DataType): string {
   if (type === "bool") return value ? "TRUE" : "FALSE";
@@ -293,4 +299,7 @@ export const memberName = (tag: PlcSymbol) => (isMember(tag) ? tag.name.slice(ta
 export const offsetText = (tag: PlcSymbol) => (isRegister(tag) ? `${tag.index * 2}.0` : "");
 
 /** The address in the tag table; a member of a data block has none. */
-export const placeText = (tag: PlcSymbol) => formatSiemens({ area: tag.area, index: tag.index });
+export function placeText(tag: PlcSymbol): string {
+  const text = formatSiemens({ area: tag.area, index: tag.index });
+  return doubleOf(tag.data_type) ? text.replace(/^%([IQM])W/, "%$1D") : text;
+}

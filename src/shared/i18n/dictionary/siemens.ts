@@ -91,7 +91,7 @@ export const english: Record<string, string> = {
   "Pamięć timerów i liczników": "Memory of timers and counters",
   "Żaden blok nie pasuje do „{0}”.": "No block matches “{0}”.",
   "Dodaj tabelę tagów": "Add tag table",
-  "Przykłady: %I0.0, %Q0.1, %M10.2, %MW20, %IW64, %QW64": "Examples: %I0.0, %Q0.1, %M10.2, %MW20, %IW64, %QW64",
+  "Przykłady: %I0.0, %Q0.1, %M10.2, %MW20, %IW64, %QW64, %MD24": "Examples: %I0.0, %Q0.1, %M10.2, %MW20, %IW64, %QW64, %MD24",
   "Tag dostaje całe słowo, nie jego bit.": "The tag gets the whole word, not its bit.",
   "Ten adres ma już tag {0}.": "This address already has the tag {0}.",
   "Wejścia, wyjścia i markery. Zmienne z wartością początkową dodaj w bloku danych (DB).": "Inputs, outputs and markers. Add variables with a start value in a data block (DB).",

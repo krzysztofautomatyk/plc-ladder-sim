@@ -12,12 +12,13 @@ mod tags;
 
 use members::*;
 use net::*;
+pub use operands::automatic_double;
 
 use super::model::{keys, metadata_of, vars_of, Findings, Level, Project, Unit, UnitKind, Var};
 use super::model::{DATA_BLOCK, EDGE_BLOCK, SKIPPED};
 use super::xml::{self, escape, Node};
 use crate::plc::compiler::{Address, CmpOp, LadderElement, MathOp, MemArea, NumType, Rung};
-use crate::plc::siemens::{format_siemens, instance_of};
+use crate::plc::siemens::{format_double, format_siemens, instance_of};
 use crate::plc::symbols::{DataType, PlcSymbol, SiemensTag};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -102,6 +103,7 @@ fn type_name(data_type: DataType) -> &'static str {
         DataType::Int => "Int",
         DataType::DInt => "DInt",
         DataType::UInt => "UInt",
+        DataType::Real => "Real",
     }
 }
 
@@ -119,6 +121,11 @@ pub fn automatic_name(a: &Address) -> String {
 /// Name of a register of `DATA_BLOCK` that has no tag.
 pub fn register_name(index: u16) -> String {
     format!("W{}", u32::from(index) * 2)
+}
+
+/// The same for two registers with one number: its upper word is `index`.
+pub fn double_name(index: u16) -> String {
+    format!("D{}", u32::from(index) * 2)
 }
 
 pub fn instance_name(timer: bool, number: u16) -> String {
@@ -141,6 +148,8 @@ struct Exporter<'a> {
     tags: HashMap<Key, &'a PlcSymbol>,
     /// Addresses of the program that need a tag, or a word of a data block.
     used: BTreeMap<Key, ()>,
+    /// Numbers of 32 bits that the program uses, by their upper word.
+    doubles: BTreeMap<Key, NumType>,
     /// Words without a tag that a box reads as a number without a sign.
     unsigned: BTreeSet<Key>,
     instances: BTreeMap<(bool, u16), &'static str>,
@@ -171,6 +180,7 @@ pub fn export(project: &Project, target: &Target) -> Package {
         findings: Findings::default(),
         tags,
         used: BTreeMap::new(),
+        doubles: BTreeMap::new(),
         unsigned: BTreeSet::new(),
         instances: BTreeMap::new(),
         names,

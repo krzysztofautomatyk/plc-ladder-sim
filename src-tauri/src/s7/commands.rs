@@ -8,7 +8,7 @@ use super::ir::{Note, Probe};
 use super::plant::{Picture, Plan, Problem, ValueSet};
 use super::scene::{self, Texts};
 use super::signals::{self, Mapped, Signal};
-use super::sim::{Action, Applied, Live, Reading, Said, Status};
+use super::sim::{Action, Applied, Live, Point, Reading, Said, Status};
 use crate::commands::{waiting, AppState, CommandResult};
 use crate::tia::service::{Archived, Offered};
 use crate::tia::trace::{self, Origin};
@@ -129,6 +129,15 @@ pub fn s7_read(
     names: Vec<String>,
 ) -> CommandResult<Vec<Option<Reading>>> {
     waiting(|| answer(state.s7.read(&names)))
+}
+
+/// The curves of these variables, which every scan goes on with until others are asked for.
+#[tauri::command(async)]
+pub fn s7_curves(
+    state: State<'_, AppState>,
+    names: Vec<String>,
+) -> CommandResult<Vec<Option<Vec<Point>>>> {
+    waiting(|| answer(state.s7.curves(&names)))
 }
 
 #[tauri::command(async)]

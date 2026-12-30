@@ -1,5 +1,6 @@
 //! Networks and blocks with code.
 
+use super::operands::double_type;
 use super::*;
 
 impl Exporter<'_> {
@@ -93,7 +94,12 @@ impl Exporter<'_> {
             escape(&self.instance(key))
         );
         let part = net.part(name, " Version=\"1.0\"", &inner);
-        net.blocks.push(part);
+        // TIA Portal wants to hear of every output, also of one that goes nowhere.
+        let outputs: &[&'static str] = match name {
+            "CTUD" => &["QU", "QD"],
+            _ => &["Q"],
+        };
+        net.blocks.extend(outputs.iter().map(|pin| (part, *pin)));
         part
     }
 
@@ -175,14 +181,61 @@ impl Exporter<'_> {
         q
     }
 
-    fn destination(&mut self, net: &mut Net, dest: &Address, part: u32, pin: &'static str) {
+    /// CTUD: the power counts up, everything else is an operand.
+    fn up_and_down(&mut self, net: &mut Net, e: &LadderElement, power: &Source) -> Source {
+        let LadderElement::Ctud {
+            preset,
+            counter_index,
+            down_address,
+            reset_address,
+            load_address,
+            done_address,
+            zero_address,
+            ..
+        } = e
+        else {
+            return power.clone();
+        };
+        if *preset > 32_767 {
+            self.error("a counter of the type Int counts to 32767");
+        }
+        let part = self.instance_part(net, (false, *counter_index), "CTUD");
+        net.connect(power, part, "CU");
+        for (pin, a) in [
+            ("CD", down_address),
+            ("R", reset_address),
+            ("LD", load_address),
+        ] {
+            self.input(net, a.as_ref(), part, pin);
+        }
+        let count = self.literal(net, "Int", &preset.to_string());
+        net.connect(&Source::Operand(count), part, "PV");
+        net.leave_open(part, "CV");
+        if let Some(zero) = zero_address {
+            self.coil(net, "Coil", zero, false, &Source::Pin(part, "QD"));
+        }
+        let q = Source::Pin(part, "QU");
+        if let Some(done) = done_address {
+            self.coil(net, "Coil", done, false, &q);
+        }
+        q
+    }
+
+    fn destination(
+        &mut self,
+        net: &mut Net,
+        dest: &Address,
+        data_type: NumType,
+        part: u32,
+        pin: &'static str,
+    ) {
         if matches!(dest.area, MemArea::InputReg | MemArea::Constant)
             || is_bit(dest.area)
             || instance_of(dest).is_some()
         {
             self.error(format!("{} cannot take the result", format_siemens(dest)));
         }
-        let access = self.symbol(net, dest);
+        let access = self.target(net, dest, data_type);
         net.output(part, pin, access);
     }
 
@@ -229,8 +282,25 @@ impl Exporter<'_> {
                 let done = done_address.as_ref();
                 return self.timer(net, "TP", *timer_index, *preset_ms, None, done, &power);
             }
-            E::Ctud { .. } => self.error("CTUD: the transfer cannot carry this block yet"),
-            E::Convert { .. } => self.error("CONV: the transfer cannot carry this box yet"),
+            E::Ctud { .. } => return self.up_and_down(net, e, &power),
+            E::Convert {
+                from,
+                to,
+                source,
+                dest,
+                ..
+            } => {
+                let source_type = self.box_type(*from, &[source], true);
+                let dest_type = self.box_type(*to, &[dest], true);
+                let choice = |name: &str, kind: &str| {
+                    format!("<TemplateValue Name=\"{name}\" Type=\"Type\">{kind}</TemplateValue>")
+                };
+                let inner = choice("SrcType", source_type) + &choice("DestType", dest_type);
+                let part = net.part("Convert", " DisabledENO=\"true\"", &inner);
+                net.connect(&power, part, "en");
+                self.value(net, source, source_type, part, "in");
+                self.destination(net, dest, *to, part, "out");
+            }
             E::Rto {
                 preset_ms,
                 timer_index,
@@ -310,17 +380,17 @@ impl Exporter<'_> {
                 net.connect(&power, part, "en");
                 self.value(net, a, data_type, part, "in1");
                 self.value(net, b, data_type, part, "in2");
-                self.destination(net, dest, part, "out");
+                self.destination(net, dest, here, part, "out");
             }
             E::Move {
                 source,
                 dest,
-                data_type,
+                data_type: data_type_here,
                 ..
             } => {
-                self.only_16_bits(*data_type);
                 let data_type = match source.area {
-                    MemArea::Constant => self.box_type(*data_type, &[source, dest], false),
+                    _ if data_type_here.is_double() => double_type(*data_type_here),
+                    MemArea::Constant => self.box_type(*data_type_here, &[source, dest], false),
                     _ => {
                         if matches!(instance_of(source), Some((true, _, _))) {
                             self.error(
@@ -341,7 +411,7 @@ impl Exporter<'_> {
                 let part = net.part("Move", " DisabledENO=\"true\"", card);
                 net.connect(&power, part, "en");
                 self.value(net, source, data_type, part, "in");
-                self.destination(net, dest, part, "out1");
+                self.destination(net, dest, *data_type_here, part, "out1");
             }
         }
         power

@@ -79,7 +79,10 @@
         {
             Stage("save");
             var whole = project as Project;
-            if (whole != null) { whole.Save(); saved = true; }
+            if (whole != null) whole.Save();
+            // A project of several people is saved through the session of the user.
+            else tia.LocalSessions.First(s => (ProjectBase)s.Project == project).Save();
+            saved = true;
         }
         return Map("objects", done, "errors", result.ErrorCount, "warnings", result.WarningCount,
             "messages", messages, "saved", saved, "project", project.Name, "cpu", cpu.Name);

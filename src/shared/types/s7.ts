@@ -51,6 +51,9 @@ export interface S7Applied {
   values: [to: string, before: string, after: string][];
 }
 
+/** Lowest, highest and last value of a quarter of a second. */
+export type S7Point = [low: number, high: number, last: number];
+
 export interface S7Reading {
   value: string;
   type: string;

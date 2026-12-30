@@ -1,22 +1,47 @@
 //! Data blocks.
 
+use super::operands::double_text;
 use super::*;
+
+fn double_of(data_type: DataType) -> Option<NumType> {
+    match data_type {
+        DataType::DInt => Some(NumType::DInt),
+        DataType::Real => Some(NumType::Real),
+        _ => None,
+    }
+}
 
 impl Exporter<'_> {
     // -- data --------------------------------------------------------------
 
     fn start_value(&self, key: Key, data_type: DataType) -> Option<String> {
-        let seed = self
-            .project
-            .seeds
-            .iter()
-            .find(|s| (s.area, s.index) == key)?;
+        let seed = self.project.seeds.iter().find(|s| (s.area, s.index) == key);
+        if let Some(number) = double_of(data_type) {
+            let seeds = &self.project.seeds;
+            let half = |index: Option<u16>| {
+                let found = seeds
+                    .iter()
+                    .find(|s| (s.area, Some(s.index)) == (key.0, index));
+                found.map(|s| s.value)
+            };
+            let (high, low) = (half(Some(key.1)), half(key.1.checked_add(1)));
+            // Nothing is said of a number whose words both begin with 0.
+            high.or(low)?;
+            let whole = Address {
+                area: MemArea::Constant,
+                index: low.unwrap_or_default(),
+                bit: None,
+                high: Some(high.unwrap_or_default()),
+            };
+            return Some(double_text(number, &whole));
+        }
+        let seed = seed?;
         Some(match data_type {
             DataType::Bool => (if seed.value != 0 { "TRUE" } else { "FALSE" }).to_string(),
             DataType::Word => format!("16#{:X}", seed.value),
             // The bits stay; only the sign of the text follows the type.
             DataType::Int => (seed.value as i16).to_string(),
-            DataType::UInt | DataType::DInt => seed.value.to_string(),
+            DataType::UInt | DataType::DInt | DataType::Real => seed.value.to_string(),
         })
     }
 
@@ -250,7 +275,15 @@ impl Exporter<'_> {
             .tags
             .iter()
             .filter(|t| own(t))
-            .map(|t| t.index)
+            // One register more behind a number of 32 bits at the end: the import tells such a
+            // number from a member that is only declared by a word that follows it.
+            .map(|t| t.index + 2 * u16::from(t.data_type.is_double()))
+            .chain(
+                self.doubles
+                    .keys()
+                    .filter(|(area, _)| *area == MemArea::Holding)
+                    .map(|(_, i)| i.saturating_add(2)),
+            )
             .chain(
                 self.used
                     .keys()
@@ -268,17 +301,44 @@ impl Exporter<'_> {
                 || behind
                     .iter()
                     .any(|i| i.node.attr("Remanence") == Some("Retain"));
-            let members: Vec<Node> = (0..count)
-                .map(|i| {
-                    let key = (MemArea::Holding, i);
-                    let tag = self.tags.get(&key).copied().filter(|t| own(t));
-                    match tag {
-                        Some(tag) => self.member(&tag.name, key, tag.data_type, Some(tag)),
-                        None => {
-                            self.member(&register_name(i), key, self.type_without_tag(key), None)
-                        }
+            let mut plain = Vec::new();
+            let mut i = 0;
+            while i < count {
+                let key = (MemArea::Holding, i);
+                let tag = self.tags.get(&key).copied().filter(|t| own(t));
+                let double = match (tag, self.doubles.get(&key)) {
+                    (Some(tag), _) => Some(tag.data_type).filter(|t| t.is_double()),
+                    (None, Some(NumType::Real)) => Some(DataType::Real),
+                    (None, Some(_)) => Some(DataType::DInt),
+                    (None, None) => None,
+                };
+                plain.push(match (tag, double) {
+                    (Some(tag), _) => self.member(&tag.name, key, tag.data_type, Some(tag)),
+                    (None, Some(double)) => self.member(&double_name(i), key, double, None),
+                    (None, None) => {
+                        self.member(&register_name(i), key, self.type_without_tag(key), None)
                     }
-                })
+                });
+                if double.is_some() {
+                    let lower = (MemArea::Holding, i.saturating_add(1));
+                    let taken = [key, lower].iter().any(|k| self.used.contains_key(k))
+                        || self.doubles.contains_key(&lower)
+                        || self.tags.contains_key(&lower);
+                    if taken {
+                        self.at = DATA_BLOCK.into();
+                        let a = Address::holding(i);
+                        self.error(format!(
+                            "{} is used as one number of 32 bits and as single words; a data block \
+                             of Siemens has one member there",
+                            format_double(&a)
+                        ));
+                    }
+                    i = i.saturating_add(1);
+                }
+                i = i.saturating_add(1);
+            }
+            let members: Vec<Node> = plain
+                .into_iter()
                 .chain(behind.into_iter().map(|item| item.node))
                 .map(|mut member| {
                     member.attrs.retain(|(name, _)| name != "Remanence");

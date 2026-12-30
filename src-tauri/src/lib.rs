@@ -342,6 +342,7 @@ pub fn run() {
             s7::commands::s7_control,
             s7::commands::s7_settings,
             s7::commands::s7_read,
+            s7::commands::s7_curves,
             s7::commands::s7_write,
             s7::commands::s7_force,
             s7::commands::s7_release_all,

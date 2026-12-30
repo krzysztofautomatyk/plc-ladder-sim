@@ -240,6 +240,12 @@ impl TiaService {
         if installed.is_empty() {
             problem = problem.or(unusable.pop().map(|(_, e)| e));
         }
+        if installed.is_empty() && problem.is_none() {
+            // A newer one is there: "not installed" would send the user looking for a mistake.
+            problem = bridge::unknown_versions()
+                .last()
+                .map(|version| TiaError::new("VERSION_UNKNOWN", format!("TIA Portal V{version}")));
+        }
         Ok(json!({"installed": installed, "sessions": sessions, "problem": problem}))
     }
 }

@@ -290,18 +290,107 @@ fn pulses_and_numbers_below_zero_go_there_and_back() {
     assert!(text.contains("SUB.INT(") && text.contains("-5"), "{text}");
 }
 
+#[test]
+fn counters_both_ways_and_numbers_of_32_bits_go_there_and_back() {
+    let mut project = everything();
+    let logic = [
+        "%I0.0 & CTUD(C5, 2, down=%I0.1, reset=%I0.2, load=%I0.3, zero=%Q2.2) -> %Q2.0",
+        "%I0.0 & CTUD(C6, 9, down=%I0.1) & IEC_Counter_5_DB.QU -> %Q2.1",
+        "TRUE -> CONV.INT.REAL(%MW20, %MW40), CONV.REAL.DINT(%MW40, %MW42)",
+        "TRUE -> ADD.REAL(%MW40, 1.5, %MW44), MOVE.REAL(-2, %MW46), MOVE.DINT(-100000, %MW42)",
+        "GT.DINT(%MW42, 70000) & LT.REAL(%MW44, 1.5) -> %Q2.3",
+        "TRUE -> MUL.DINT(%DB1.DBW20, 3, %DB1.DBW24), MOVE(7, %DB1.DBW28)",
+        "TRUE -> MOVE.REAL(%DB1.DBW40, %DB1.DBW40)",
+    ];
+    project.programs.push(unit("p3", "Nowe", &[], &logic));
+    project.programs[0].calls.push("p3".into());
+    project.tags.push(tag("Masa", "%MW44", DataType::Real));
+    project.tags.push(tag("Suma", "%DB1.DBW20", DataType::DInt));
+    // -100000 and 1.5, the upper word first.
+    for (index, value) in [(10, 0xFFFE), (11, 0x7960), (20, 0x3FC0)] {
+        project.seeds.push(StartValue {
+            area: MemArea::Holding,
+            index,
+            value,
+        });
+    }
+    let package = export(&project, &Target::default());
+    let all: String = package.blocks.iter().map(|b| b.xml.as_str()).collect();
+    for part in [
+        "<Part Name=\"CTUD\"",
+        "Name=\"QD\"",
+        "<TemplateValue Name=\"DestType\" Type=\"Type\">Real</TemplateValue>",
+        "<ConstantValue>-2.0</ConstantValue>",
+        "Name=\"Suma\" Datatype=\"DInt\"",
+        "<StartValue>-100000</StartValue>",
+        "Name=\"D40\" Datatype=\"Real\"",
+        "<StartValue>1.5</StartValue>",
+    ] {
+        assert!(all.contains(part), "{part}");
+    }
+    let named = |name: &str| package.tags.iter().find(|t| t.name == name).unwrap();
+    assert_eq!(
+        (named("Masa").r#type, named("Masa").address.as_str()),
+        ("Real", "%MD44")
+    );
+    assert_eq!(
+        (named("Tag_MD42").r#type, named("Tag_MD42").address.as_str()),
+        ("DInt", "%MD42")
+    );
+
+    let back = round_trip(&project);
+    assert_eq!(back.kept, 0, "{:#?}", back.findings.0);
+    let same = compare(&project, &back.project);
+    assert_eq!(same["different"], serde_json::json!([]));
+    let sorted = |p: &Project| {
+        let mut all: Vec<_> = p.seeds.iter().map(|s| (s.index, s.value)).collect();
+        all.sort_unstable();
+        all
+    };
+    assert_eq!(sorted(&back.project), sorted(&project));
+    for (name, kind, index) in [("Masa", DataType::Real, 22), ("Suma", DataType::DInt, 10)] {
+        let tag = back.project.tags.iter().find(|t| t.name == name).unwrap();
+        assert_eq!((tag.data_type, tag.index), (kind, index), "{name}");
+    }
+    // A second time nothing changes any more.
+    let again = round_trip(&back.project);
+    assert_eq!(
+        compare(&back.project, &again.project)["different"],
+        serde_json::json!([])
+    );
+}
+
 /// Refused with a reason, not sent as something else.
 #[test]
 fn what_the_transfer_cannot_carry_stops_it() {
     for (text, part) in [
-        ("%I0.0 & CTUD(C5, 2, down=%I0.1) -> %Q2.0", "CTUD"),
-        ("TRUE -> CONV.INT.REAL(%MW20, %MW22)", "CONV"),
-        ("TRUE -> ADD.REAL(%MW20, 1, %MW22)", "REAL"),
-        ("GT.DINT(%MW20, 1) -> %Q2.0", "DINT"),
-        ("TRUE -> MOVE.REAL(1.5, %MW22)", "REAL"),
+        ("%I0.0 & CTUD(C5, 40000, down=%I0.1) -> %Q2.0", "32767"),
+        (
+            "TRUE -> MOVE.REAL(1.5, %MW22), MOVE.DINT(1, %MW22)",
+            "as DINT and as REAL",
+        ),
+        (
+            "TRUE -> MOVE.REAL(1.5, %DB1.DBW20), MOVE(1, %DB1.DBW22)",
+            "single words",
+        ),
+        ("TRUE -> ADD.DINT(IEC_Timer_0_DB.ET, 1, %MW22)", "DInt"),
+        (
+            "TRUE -> ADD.DINT(%IW64, 1, %MW22)",
+            "Poziom has the type Int",
+        ),
+        (
+            "TRUE -> ADD.REAL(Rezept.Masa, 1, %MW22)",
+            "cannot have 32 bits yet",
+        ),
+        ("TRUE -> MOVE(%MW60, %MW22)", "used here as a word"),
     ] {
         let mut project = everything();
-        project.programs.push(unit("p3", "Nowe", &[], &[text]));
+        project
+            .tags
+            .push(tag("Rezept.Masa", "%DB1.DBW2100", DataType::Real));
+        project.tags.push(tag("Wynik", "%MW60", DataType::Real));
+        let text = text.replace("Rezept.Masa", "%DB1.DBW2100");
+        project.programs.push(unit("p3", "Nowe", &[], &[&text]));
         project.programs[0].calls.push("p3".into());
         let package = export(&project, &Target::default());
         assert!(package.findings.failed(), "{text}");

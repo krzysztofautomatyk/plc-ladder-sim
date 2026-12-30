@@ -11,9 +11,10 @@
   import { addressError } from "../../shared/ladder/elementFields";
   import { freeIndex, takenIndexes } from "../../shared/ladder/address/freeAddress";
   import { readMemoryValue } from "../../shared/ladder/memoryRead";
+  import { numberText, parseDouble, readNumber } from "../../shared/ladder/numberTypes";
   import { parseSiemens } from "../../shared/ladder/address/siemensAddress";
   import AccessCells from "./AccessCells.svelte";
-  import { DEFAULT_TABLE, freeName, isPlcTag, nameError, placeText, TYPES, valueText, withAccess } from "../../shared/project/siemensBlocks";
+  import { DEFAULT_TABLE, doubleOf, freeName, isPlcTag, nameError, placeText, TAG_TYPES, valueText, withAccess } from "../../shared/project/siemensBlocks";
   import { siemens } from "./siemens.svelte";
   import ValueCell from "./ValueCell.svelte";
 
@@ -46,16 +47,25 @@
     return nameError(text, others) || siemens.change(tag, { name: text.trim() });
   }
 
+  function liveText(tag: PlcSymbol): string {
+    const a = { area: tag.area, index: tag.index };
+    const double = doubleOf(tag.data_type);
+    return double ? numberText(double, readNumber(plc.memory, a, double)) : valueText(readMemoryValue(plc.memory, a), tag.data_type);
+  }
+
   function move(tag: PlcSymbol, text: string) {
-    const a = parseSiemens(text);
-    if (!a || a.area === "holding") return t("Przykłady: %I0.0, %Q0.1, %M10.2, %MW20, %IW64, %QW64");
+    // %MD20 is a number of 32 bits, %MW20 one of 16.
+    const double = parseDouble(text);
+    const a = double ?? parseSiemens(text);
+    if (!a || a.area === "holding") return t("Przykłady: %I0.0, %Q0.1, %M10.2, %MW20, %IW64, %QW64, %MD24");
     if (a.bit != null) return t("Tag dostaje całe słowo, nie jego bit.");
     const bit = ["discrete", "coil", "memory_bit"].includes(a.area);
-    const error = addressError(a, bit ? "bit" : "word", plc.memoryConfig);
+    const error = addressError(a, bit ? "bit" : "word", plc.memoryConfig) || (double ? addressError({ ...a, index: a.index + 1 }, "word", plc.memoryConfig) : null);
     if (error) return error;
     const other = plc.symbols.find((t) => t.id !== tag.id && isPlcTag(t) && t.area === a.area && t.index === a.index);
     if (other) return t("Ten adres ma już tag {0}.", other.name);
-    const data_type: DataType = bit ? "bool" : tag.data_type === "bool" ? "int" : tag.data_type;
+    const kept = tag.data_type !== "bool" && !!double === !!doubleOf(tag.data_type) ? tag.data_type : null;
+    const data_type: DataType = bit ? "bool" : (kept ?? (double ? "d_int" : "int"));
     return siemens.change(tag, { area: a.area, index: a.index, data_type });
   }
 </script>
@@ -103,12 +113,12 @@
                 {t("Bool")}
               {:else}
                 <select value={tag.data_type} aria-label={t("{0}: typ", tag.name)} onchange={(e) => tell(siemens.change(tag, { data_type: e.currentTarget.value as DataType }))}>
-                  {#each TYPES.filter((t) => t.id !== "bool") as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+                  {#each TAG_TYPES.filter((t) => t.id !== "bool") as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
                 </select>
               {/if}
             </td>
             <td><ValueCell mono value={placeText(tag)} label={t("{0}: adres", tag.name)} accept={(t) => move(tag, t)} /></td>
-            <td><code class:live={running}><FormatText name={formats.place(tag)} label={tag.name} type={tag.data_type} value={valueText(readMemoryValue(plc.memory, { area: tag.area, index: tag.index }), tag.data_type)} /></code></td>
+            <td><code class:live={running}><FormatText name={formats.place(tag)} label={tag.name} type={tag.data_type} value={liveText(tag)} /></code></td>
             <AccessCells
                   name={tag.name}
                   of={tag}

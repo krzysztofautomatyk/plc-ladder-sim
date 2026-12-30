@@ -65,8 +65,11 @@ Zbiornik liczy sam program, więc działa od razu po **Start PLC**, także w PLC
 | `%DB1.DBW4` | zmienna w `Data_block_1` o dostępie standardowym |
 | tag `Motor.Predkosc` | zmienna `Predkosc` w DB `Motor` |
 | TON, TOF, RTO, TP, CTU, CTD | TON, TOF, TONR, TP, CTU, CTD z DB instancji `IEC_Timer_0_DB` itd. |
-| MATH, MOVE i CMP typu INT | te same instrukcje typu Int |
-| CTUD, CONV, liczby DINT i REAL | nie przenoszą się: transfer mówi, w której sieci stoją |
+| MATH, MOVE i CMP typu INT, DINT i REAL | te same instrukcje typu Int, DInt i Real |
+| CONV | CONVERT z typem źródła i celu |
+| CTUD | CTUD z DB instancji; `zero=` staje się cewką za `QD` |
+| liczba 32-bitowa w `%MW20` | tag `%MD20` typu DInt albo Real (bez nazwy: `Tag_MD20`) |
+| liczba 32-bitowa w `%DB1.DBW4` | zmienna DInt albo Real w `Data_block_1`, zajmuje dwa rejestry |
 | styk zbocza | P/N z pamięcią w `PLC_Sim_Edges` |
 
 ## Cały projekt do przeglądania
@@ -119,8 +122,9 @@ Zmiany z [edytorów S7](S7_SIMULATOR.md#edytory) wysyła **TIA Portal → Wyśli
 
 Czego nie wyśle i mówi o tym w planie, zanim cokolwiek zapisze: typy danych (przez **Źródło dla TIA…**), bloki
 chronione i Safety, nowy blok GRAPH (utwórz pusty w TIA Portal i odśwież import), nowe OB inne niż cykliczne oraz
-instrukcje, których wersję zna tylko TIA Portal, a nie ma ich jeszcze w tym bloku (np. pierwsze `LIMIT` albo
-`INT_TO_REAL` w bloku SCL: wstaw je raz w TIA Portal).
+instrukcje, których wersję zna tylko TIA Portal, a nie ma ich jeszcze żaden blok tego CPU (np. pierwsze `LIMIT` albo
+`INT_TO_REAL` w SCL: wstaw je raz w TIA Portal). Wzór instrukcji z typem, takiej jak `LIMIT`, pasuje tylko do zmiennych
+tego samego typu.
 
 Pliki sprawdzono schematami XSD z Openness V19 i odczytem zwrotnym w testach. **Importu do działającego TIA Portal
 jeszcze nie sprawdzono**; robi to test `tia_lab_blocks`.
@@ -232,4 +236,7 @@ TIA_LAB=<folder> cargo test --lib tia_lab_blocks -- --ignored --nocapture
 ```
 
 Sprawdzone: **V19 Update 3**. V17, V18 i V20 korzystają z tego samego API, ale nie były sprawdzone. V21 ma inne
-biblioteki i nie jest obsługiwane.
+biblioteki i nie jest obsługiwane; aplikacja mówi to wprost, gdy znajdzie tylko tę wersję.
+
+Projekt wielu osób (Multiuser) jest zapisywany przez sesję lokalną. Gdy import skończy się błędami kompilacji, projekt nie jest
+zapisywany, a całość cofa w TIA Portal jedno **Cofnij**.

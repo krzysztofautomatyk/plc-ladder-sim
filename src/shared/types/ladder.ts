@@ -15,7 +15,7 @@ export type CmpOp = "eq" | "ne" | "gt" | "ge" | "lt" | "le";
 export type MathOp = "add" | "sub" | "mul" | "div";
 /** Number type of a box; a box without one works on plain words. */
 export type NumType = "word" | "int" | "d_int" | "real";
-export type DataType = "bool" | "word" | "int" | "d_int" | "u_int";
+export type DataType = "bool" | "word" | "int" | "d_int" | "u_int" | "real";
 
 export interface Address {
   area: MemArea;
