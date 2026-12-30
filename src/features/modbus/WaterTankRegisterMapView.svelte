@@ -163,7 +163,7 @@
       </Button>
     </div>
   </header>
-  {#if importOf(plc.mainProgram)}<p class="of-s7">{t("W projekcie S7 widać tu osobną pamięć Watch i Modbus, a nie zmienne programu S7. Te są w Symulacja → Wartości i zdarzenia.")}</p>{/if}
+  {#if importOf(plc.mainProgram)}<p class="of-s7">{t("To osobna pamięć Watch i Modbus, a nie zmienne programu S7. Te są w panelu Watch, w części „Zmienne S7”.")}</p>{/if}
 
   <RegisterConnection />
 

@@ -1,5 +1,7 @@
 <script lang="ts">
   /** The Watch/Force panel beside the editor, or as a window of its own above it. */
+  import { mirror } from "../../features/mirror/mirror.svelte";
+  import S7Watch from "../../features/sim7/S7Watch.svelte";
   import WatchForceView from "../../features/watch/WatchForceView.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import { t } from "../../shared/i18n/index.svelte";
@@ -59,6 +61,17 @@
 
 <svelte:window bind:innerWidth={windowWidth} />
 
+{#snippet tables()}
+  {#if mirror.id}
+    <div class="both">
+      <S7Watch />
+      <WatchForceView />
+    </div>
+  {:else}
+    <WatchForceView />
+  {/if}
+{/snippet}
+
 {#if plc.watchDock === "docked" && narrow}
   <button
     type="button"
@@ -114,7 +127,7 @@
       </button>
     </div>
     <div class="watch-dock-body">
-      <WatchForceView />
+      {@render tables()}
     </div>
   </aside>
 {/if}
@@ -156,7 +169,7 @@
       </button>
     </div>
     <div class="watch-float-body">
-      <WatchForceView />
+      {@render tables()}
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
@@ -214,6 +227,11 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
+  }
+  /* One panel to scroll: the variables of the S7, and the memory of Watch and Modbus below them. */
+  .both > :global(.wf-view) {
+    height: auto;
+    overflow: visible;
   }
   .float-resize {
     position: absolute;

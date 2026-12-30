@@ -7,7 +7,7 @@
   import { besideLines, type LiveNet } from "../../sim7/live";
   import { touches } from "../../mirror/blocks/operands";
 
-  let { text, language = "SCL", network = 0, live }: { text: string; language?: string; network?: number; live?: LiveNet["lines"] } = $props();
+  let { text, language = "SCL", network = 0, live, act }: { /** A right click on a variable while values are looked at. */ act?: (e: MouseEvent, name: string) => void; text: string; language?: string; network?: number; live?: LiveNet["lines"] } = $props();
   const block = $derived(mirror.items.get(mirror.current ?? 0)?.name ?? "");
   const beside = $derived(live ? besideLines(text, live) : null);
   const blockOf = (operand: string) => operand.match(/^"([^"]+)"/)?.[1] ?? "";
@@ -25,6 +25,7 @@
           class:chosen={!!mirror.selected && touches(p.text, mirror.selected)}
           title={isCode(p.text) ? t("Wejdź do {0}", blockOf(p.text)) : t("Kliknij, aby zaznaczyć wszędzie; dwa razy, aby otworzyć blok")}
           onclick={() => (isCode(p.text) ? mirror.goTo(blockOf(p.text), network) : mirror.select(p.text))}
+          oncontextmenu={(e) => !isCode(p.text) && act?.(e, p.text)}
           ondblclick={() => {
             if (isCode(p.text)) return;
             mirror.select(p.text, true);

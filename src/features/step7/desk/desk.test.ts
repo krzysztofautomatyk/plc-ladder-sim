@@ -37,6 +37,23 @@ describe("the desk of a network", () => {
     desk.commit("%I0.1", "stay", second);
     expect(operands()).toEqual(["%I0.0", "%I0.1"]);
   });
+  it("changes the chosen element into another of its kind, but not the one that was just put in", async () => {
+    const closed = INSTRUCTIONS().find((i) => i.name === "Contact" && i.negated)!;
+    const contacts = () => graph.parts.filter((p) => p.name === "Contact").map((p) => (p.negated?.length ? "NC" : "NO"));
+    await desk.pick(contact());
+    desk.commit("%I0.0", "stay");
+    await desk.pick(closed);
+    desk.commit("%I0.1", "stay");
+    expect(contacts()).toEqual(["NO", "NC"]);
+    desk.choose("n1", [graph.parts.find((p) => p.name === "Contact")!.id]);
+    await desk.pick(closed);
+    expect(contacts()).toEqual(["NC", "NC"]);
+    expect(operands()).toContain("%I0.0");
+    // Nothing chosen: a new one.
+    desk.point("n1", null);
+    await desk.pick(contact());
+    expect(contacts()).toHaveLength(3);
+  });
   it("copies between networks of the same language", async () => {
     await desk.insert(contact());
     desk.commit("%I0.0", "stay");

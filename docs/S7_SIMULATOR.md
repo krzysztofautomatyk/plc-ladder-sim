@@ -18,6 +18,7 @@ Z własnym projektem:
    wpisanie. Kłódka wymusza wartość.
    Kliknięcie liczby w podglądzie bloku albo **AUTO** przy wartości wybiera zapis: dziesiętny, szesnastkowy albo binarny.
    Wybór zostaje w projekcie, osobno dla każdej zmiennej. To samo działa w tabeli Watch i na blokach drabinki.
+   Klik w element albo zmienną daje menu: ustaw, wymuś, **Dodaj do Watch**, **Zmień element…**. Zmienne S7 stoją na górze panelu Watch, liczby także z suwakiem.
 4. Strona **Symulacja** w drzewie ma listę obserwowanych zmiennych z wykresem ostatniej minuty czasu CPU (rysuje go każdy cykl,
    więc widać też impuls jednego cyklu), zdarzenia CPU, wymuszenia oraz pełny
    spis tego, czego symulator nie robi albo robi inaczej.

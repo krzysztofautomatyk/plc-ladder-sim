@@ -6,9 +6,9 @@
   import { quoted } from "../../mirror/data/dbTree";
   import SequenceChart from "./SequenceChart.svelte";
   import GraphSvg from "../ladfbd/GraphSvg.svelte";
-  import type { MirrorNet, MirrorSequence } from "../../../shared/types/mirror";
+  import type { MirrorNet, MirrorPart, MirrorSequence } from "../../../shared/types/mirror";
 
-  let { sequence, nets }: { sequence: MirrorSequence; /** Values of a simulated CPU. */ nets?: Map<string, LiveNet> } = $props();
+  let { sequence, nets, act }: { sequence: MirrorSequence; /** A click on an element while values are looked at. */ act?: (e: MouseEvent, part: MirrorPart, name: string) => void; /** Values of a simulated CPU. */ nets?: Map<string, LiveNet> } = $props();
   const pins = (of: string) => (nets ? netOf(nets, 1, of).pins : undefined);
   const bitOf = (name: string) => (nets && s7.instance ? `${s7.instance}.${quoted(name)}.X` : "");
   $effect(() => s7.want(sequence.steps.map((s) => bitOf(s.name))));
@@ -42,7 +42,7 @@
 {#snippet permanent(title: string, of: string, all: MirrorNet[] | undefined)}
   {#each all ?? [] as net, i (i)}
     {#if net.graph?.parts.length}
-      <div class="permanent"><p class="kind">{title} {i + 1}</p><GraphSvg graph={net.graph} ladder={net.language.startsWith("LAD")} live={pins(of)} /></div>
+      <div class="permanent"><p class="kind">{title} {i + 1}</p><GraphSvg graph={net.graph} ladder={net.language.startsWith("LAD")} live={pins(of)} {act} /></div>
     {/if}
   {/each}
 {/snippet}
@@ -59,7 +59,7 @@
         {/if}
         {#each s.conditions as [kind, graph], i (i)}
           <!-- Every step has both; without anything in front of the coil they say nothing. -->
-          {#if graph.parts.length > 1 || Object.keys(graph.parts[0]?.reads ?? {}).length}<p class="kind">{kind}</p><GraphSvg {graph} ladder live={pins(`S${s.number}${kind.startsWith("Super") ? "V" : "C"}`)} />{/if}
+          {#if graph.parts.length > 1 || Object.keys(graph.parts[0]?.reads ?? {}).length}<p class="kind">{kind}</p><GraphSvg {graph} ladder live={pins(`S${s.number}${kind.startsWith("Super") ? "V" : "C"}`)} {act} />{/if}
         {/each}
       </div>
       {#each after(`S${s.number}`) as key (key)}
@@ -67,7 +67,7 @@
         {#if at}
           <div class="transition">
             <span><strong>{key}</strong> {at.name} → {after(key).map((k) => `${k} ${step(k)?.name ?? ""}`).join(", ") || t("koniec")}</span>
-            {#if at.graph?.parts.length}<div class="condition"><GraphSvg graph={at.graph} ladder={!at.language.startsWith("FBD")} live={pins(key)} /></div>{/if}
+            {#if at.graph?.parts.length}<div class="condition"><GraphSvg graph={at.graph} ladder={!at.language.startsWith("FBD")} live={pins(key)} {act} /></div>{/if}
           </div>
         {/if}
       {/each}

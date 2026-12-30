@@ -52,6 +52,7 @@ Ja uruchamiam `npm run tauri:dev`, Ty klikasz i mówisz, co widzisz.
 | GitHub nie pokazuje zmian w blokach S7 | import był pomijany; teraz bloki stoją obok siebie, a niezapisany kod jest zgłaszany |
 | Dwa programy w drzewie projektu S7 | jedno drzewo i jeden sterownik; pusta druga drabinka jest ukryta, Watch i mapa Modbus zostają |
 | Projekty i ulubione zajmują nawigator | nawigator pokazuje tylko otwarty projekt; historia otwieranych jest w menu Plik |
+| W bloku S7 nie da się klikać elementów ani dodać do Watch | podgląd wartości tylko zaznaczał; teraz klik daje menu (ustaw, wymuś, Watch, zmień), a panel Watch ma zmienne S7 |
 
 ## Etap 2. TIA Portal V19
 

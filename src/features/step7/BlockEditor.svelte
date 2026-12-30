@@ -16,7 +16,7 @@
   import { kindOf, mirror } from "../mirror/mirror.svelte";
   import { s7 } from "../sim7/s7.svelte";
   import BoxPicker from "./desk/BoxPicker.svelte";
-  import { Desk, onTop } from "./desk/desk.svelte";
+  import { Desk, onTop, wish } from "./desk/desk.svelte";
   import { drag, type Load } from "./desk/drag.svelte";
   import Favorites from "./desk/Favorites.svelte";
   import InstructionCard from "./desk/InstructionCard.svelte";
@@ -53,6 +53,20 @@
     return () => {
       if (onTop.desk === desk) onTop.desk = null;
     };
+  });
+  // Asked for in the view of the values: that element, ready to be changed.
+  $effect(() => {
+    const { now } = wish;
+    if (!now) return;
+    wish.now = null;
+    void tick().then(() => {
+      const id = session.nets[now.network - 1];
+      const sheet = desk.sheet(`n${id}`);
+      document.getElementById(`edit-net-${id}`)?.scrollIntoView({ block: "center" });
+      if (!sheet) return;
+      desk.choose(sheet.key, [now.part]);
+      sheet.focus();
+    });
   });
   // A new network, or one that was clicked, takes what comes next.
   $effect(() => {

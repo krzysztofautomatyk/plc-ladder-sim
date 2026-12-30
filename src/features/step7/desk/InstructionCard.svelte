@@ -32,7 +32,7 @@
       <details open={!!wanted || i < 2}>
         <summary>{g.name}</summary>
         {#each g.all as what (what.title)}
-          <button type="button" data-instruction={what.title} title={t("{0}. Przeciągnij do sieci albo kliknij.", what.about)} onpointerdown={(e) => drag.press(e, { kind: "instruction", what }, what.title)} onclick={() => !drag.justNow && void desk.insert(what)}>
+          <button type="button" data-instruction={what.title} title={t("{0}. Przeciągnij do sieci albo kliknij.", what.about)} onpointerdown={(e) => drag.press(e, { kind: "instruction", what }, what.title)} onclick={() => !drag.justNow && void desk.pick(what)}>
             <b>{what.title}</b><small>{what.about}</small>
           </button>
         {/each}

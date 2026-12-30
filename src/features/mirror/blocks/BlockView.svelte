@@ -16,7 +16,11 @@
   import { netOf } from "../../sim7/live";
   import { s7 } from "../../sim7/s7.svelte";
   import SimValue from "../../sim7/SimValue.svelte";
-  import type { MirrorNet, MirrorTag } from "../../../shared/types/mirror";
+  import { valueMenu } from "../../sim7/valueMenu.svelte";
+  import ContextMenu from "../../../shared/components/ContextMenu.svelte";
+  import { wish } from "../../step7/desk/desk.svelte";
+  import { nameOf } from "../../step7/ladfbd/ladEdit";
+  import type { MirrorNet, MirrorPart, MirrorTag } from "../../../shared/types/mirror";
   import UsesPanel from "./UsesPanel.svelte";
 
   let { id }: { id: number } = $props();
@@ -72,6 +76,20 @@
   $effect(() => {
     if (sim && body?.tags) return s7.want(body.tags.map(simName));
   });
+
+  /** Back to writing, with the element chosen that was clicked. */
+  function write(network: number, part: number) {
+    if (!head) return;
+    watching = false;
+    sessions.open(head, body);
+    if (network) wish.now = { network, part };
+  }
+  const act = $derived(
+    followed
+      ? (network: number) => (e: MouseEvent, part: MirrorPart, name: string) =>
+          void valueMenu.open(e, { name, title: nameOf(part), edit: sessions.can(head) ? () => write(network, part.id) : undefined, uses: name ? () => mirror.select(name, true) : undefined })
+      : null,
+  );
 
   let search = $state("");
   let closed = $state<Record<number, boolean>>({});
@@ -184,6 +202,7 @@
               {#each s7.live.ways as w, i (i)}<option value={i}>{w.caller ? t("{0}, sieć {1}", w.caller, w.network) : t("wywołuje CPU")}{w.instance ? ` · ${w.instance}` : ""}</option>{/each}
             </select>
           </label>
+          <span>{t("Kliknij element, aby zmienić jego wartość, dodać go do Watch albo go edytować.")}</span>
           <span>{s7.live.ways.length > 1 ? t("{0} wywołań w programie{1}", s7.live.ways.length, s7.live.ways.length === 2000 ? t(", dalszych nie widać") : "") : ""}</span>
         {:else}<span>{s7.status?.state === "run" ? t("Program nie wywołuje teraz tego bloku.") : t("Uruchom symulację, aby zobaczyć wartości.")}</span>{/if}
       </div>
@@ -206,7 +225,7 @@
         {/if}
       </div>
     {/if}
-    {#if body.sequence}<SequenceView sequence={body.sequence} nets={followed && s7.live.ways.length ? s7.nets : undefined} />{/if}
+    {#if body.sequence}<SequenceView sequence={body.sequence} nets={followed && s7.live.ways.length ? s7.nets : undefined} act={act?.(0)} />{/if}
     {#each nets as { net, number } (number)}
       <section class="net" class:lit={lit === number} id="net-{id}-{number}">
         <button type="button" class="net-head" aria-expanded={!closed[number]} onclick={() => (closed = { ...closed, [number]: !closed[number] })}>
@@ -220,8 +239,8 @@
           <div class="canvas" style:zoom>
             {#if net.graph}
               {#each net.graph.labels ?? [] as label (label)}<p class="label">{label}:</p>{/each}
-              {#if net.graph.parts.length}<GraphSvg graph={net.graph} ladder={net.language.endsWith("LAD")} marked={wanted} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).pins : undefined} />{/if}
-            {:else if net.text !== undefined}<CodeText text={net.text} language={net.language} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).lines : undefined} />
+              {#if net.graph.parts.length}<GraphSvg graph={net.graph} ladder={net.language.endsWith("LAD")} marked={wanted} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).pins : undefined} act={act?.(number)} />{/if}
+            {:else if net.text !== undefined}<CodeText text={net.text} language={net.language} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).lines : undefined} act={followed ? (e, name) => void valueMenu.open(e, { name, edit: sessions.can(head) ? () => write(0, 0) : undefined, uses: () => mirror.select(name, true) }) : undefined} />
             {:else if !body.sequence}<p class="blank">{t("Pusta sieć")}</p>{/if}
           </div>
         {/if}
@@ -232,6 +251,7 @@
   {/if}
 {/if}
 
+{#if valueMenu.request}{#key valueMenu.request}<ContextMenu {...valueMenu.request} onClose={valueMenu.close} />{/key}{/if}
 <UsesPanel />
 
 <style>

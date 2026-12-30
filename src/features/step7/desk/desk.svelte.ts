@@ -39,6 +39,9 @@ export interface Entry {
 /** Copied once, pasted in any network of any block. */
 const clip = $state<{ now: { ladder: boolean; graph: MirrorGraph } | null }>({ now: null });
 
+/** An element that is to be chosen as soon as its block is open for writing. */
+export const wish = $state<{ now: { network: number; part: number } | null }>({ now: null });
+
 /** The desk of the block that is open for editing, for the menu bar. */
 export const onTop = $state<{ desk: Desk | null }>({ desk: null });
 
@@ -49,6 +52,8 @@ export class Desk {
   instance: (part: MirrorPart, kind: string) => string | Promise<string>;
 
   private puts = 0;
+  /** Just put in: the next instruction goes behind it instead of taking its place, until one clicks it. */
+  fresh = 0;
   private sheets = new Map<string, Sheet>();
   active = $state("");
   ids = $state.raw<ReadonlySet<number>>(new Set());
@@ -90,6 +95,7 @@ export class Desk {
     this.active = key;
     this.ids = next;
     this.cursor = null;
+    if (!next.has(this.fresh)) this.fresh = 0;
   }
   point(key: string, spot: Spot | null) {
     this.active = key;
@@ -161,6 +167,21 @@ export class Desk {
     if (part) return isCoil(part) ? { at: "input", id: part.id, pin: "in" } : { at: "output", id: part.id, pin: pinsOf(part).outs.find((o) => pinType(part, o) === "Bool") ?? "out" };
     const end = graph.parts.find(isCondition);
     return end ? { at: "input", id: end.id, pin: "in" } : { at: "free", id: 0 };
+  }
+
+  /** A click in the lists of instructions: another one of its kind takes the place of the chosen element. */
+  async pick(what: Instruction): Promise<boolean> {
+    const [sheet, part] = [this.sheet(), this.lone];
+    const now = part && { name: part.name, negated: part.name === "Contact" && !!part.negated?.includes("operand") };
+    const kin = sheet && part ? this.kinOf(part, sheet.ladder()) : [];
+    const other = now && (now.name !== what.name || now.negated !== !!what.negated);
+    if (sheet && part && other && part.id !== this.fresh && kin.some((k) => k.name === what.name && !!k.negated === !!what.negated)) {
+      this.become(sheet.key, part.id, what);
+      return true;
+    }
+    const good = await this.insert(what);
+    if (good) this.fresh = this.lone?.id ?? 0;
+    return good;
   }
 
   insert(what: Instruction, at?: Spot | null, key = this.active, ask = true): Promise<boolean> {

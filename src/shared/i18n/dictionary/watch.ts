@@ -105,7 +105,7 @@ export const english: Record<string, string> = {
   "Największa wartość, którą można tu wpisać": "The greatest value that can be written here",
   "Najmniejsza wartość": "Least value",
   "Największa wartość": "Greatest value",
-  "W projekcie S7 widać tu osobną pamięć Watch i Modbus, a nie zmienne programu S7. Te są w Symulacja → Wartości i zdarzenia.": "In an S7 project this is the separate memory of Watch and Modbus, not the variables of the S7 program. Those are in Simulation → Values and events.",
+  "To osobna pamięć Watch i Modbus, a nie zmienne programu S7. Te są w panelu Watch, w części „Zmienne S7”.": "This is the separate memory of Watch and Modbus, not the variables of the S7 program. Those are in the Watch panel, under “S7 variables”.",
 };
 
 /** English text of the code → Polish. */

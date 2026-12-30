@@ -18,6 +18,8 @@ With a project of your own:
    typing. The padlock forces a value.
    A click on a number in the view of a block, or on **AUTO** beside a value, chooses how it is written: decimal, hexadecimal or binary.
    The choice stays in the project, for each variable. The same works in the Watch table and on the blocks of the ladder.
+   A click on an element or a variable gives a menu: set, force, **Add to Watch**, **Change the element…**. The S7 variables stand at the top
+   of the Watch panel, numbers with a slider too.
 4. The page **Simulation** in the tree has a list of watched variables with a curve of the last minute of the time of the CPU (every
    cycle draws it, so a pulse of one cycle can be seen as well), the events of the CPU, the forces, and the whole list of what the
    simulator does not do or does in another way.

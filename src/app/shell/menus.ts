@@ -3,7 +3,9 @@ import { onTop } from "../../features/step7/desk/desk.svelte";
 import { exportAi } from "../../features/export/exportAi.svelte";
 import { plcopen } from "../../features/plcopen/plcopen.svelte";
 import { ladder } from "../../features/ladder/lib/ladderEditing.svelte";
+import { mirror } from "../../features/mirror/mirror.svelte";
 import { openExample } from "../../features/sim7/example";
+import { addToWatch } from "../../features/sim7/valueMenu.svelte";
 import { updates } from "../../features/updates/updates.svelte";
 import type { IconName } from "../../shared/components/Icon.svelte";
 import type { MenuItem, MenuSection } from "../../shared/components/menu";
@@ -113,6 +115,9 @@ function file(): MenuSection[] {
 function editStep7(): MenuSection[] {
   const desk = plc.view === "mirror" ? onTop.desk : null;
   const chosen = !!desk?.ids.size;
+  const parts = desk?.sheet()?.graph().parts.filter((p) => desk.ids.has(p.id)) ?? [];
+  const names = parts.flatMap((p) => [...Object.values(p.reads ?? {}), ...Object.values(p.writes ?? {}).flat()]).filter((n) => /^["#%]/.test(n));
+  const watched = names.length ? [...new Set(names)] : mirror.selected ? [mirror.selected] : [];
   return [
     { items: [item("undo"), item("redo")] },
     {
@@ -123,6 +128,7 @@ function editStep7(): MenuSection[] {
         { label: t("Duplicate"), icon: "layers", keys: withMod("D"), disabled: !chosen, run: () => desk?.duplicate() },
         { label: t("Delete"), icon: "trash", keys: DELETE_KEY, disabled: !chosen, run: () => desk?.remove() },
         { label: t("Select All"), icon: "grid", keys: withMod("A"), disabled: !desk?.active, run: () => desk?.chooseAll() },
+        { label: t("Add to Watch"), icon: "eye", disabled: !watched.length, run: async () => { for (const name of watched) await addToWatch(name); } },
       ],
     },
   ];

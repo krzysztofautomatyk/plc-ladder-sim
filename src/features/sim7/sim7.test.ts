@@ -121,7 +121,16 @@ describe("the store", () => {
     expect(plc.message).toBe("Ta wartość nie pasuje do typu zmiennej: abc");
   });
 
+  it("keeps a name for later while nothing is simulated", async () => {
+    await s7.unload();
+    expect(await s7.add('"DB".later')).toBe(true);
+    s7.setSlider('"DB".later', [-10, 10]);
+    expect([s7.list, s7.sliders]).toEqual([['"DB".later'], { '"DB".later': [-10, 10] }]);
+    s7.remove('"DB".later');
+    expect([s7.list, s7.sliders]).toEqual([[], {}]);
+  });
   it("puts only known variables on the list", async () => {
+    await s7.load();
     calls.read.mockResolvedValue(ok([null]));
     expect(await s7.add('"Nobody"')).toBe(false);
     calls.read.mockResolvedValue(ok([{ value: "5", type: "Int", forced: false }]));

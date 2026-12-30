@@ -36,6 +36,8 @@ class S7Store {
   readonly values = new SvelteMap<string, S7Reading | null>();
   /** Variables that the user has put on the list, for this project. */
   list = $state.raw<string[]>([]);
+  /** Variables of the list with a slider, and its range. */
+  sliders = $state.raw<Record<string, [number, number]>>({});
   curves = $state.raw<Record<string, S7Point[]>>({});
 
   /** The machines around the CPU; they are saved with the project. */
@@ -360,8 +362,29 @@ class S7Store {
 
   // -- the watch list -------------------------------------------------------------
 
+  /** The list of the open project, also while nothing is simulated. */
+  openList() {
+    if (this.listOf !== `${LIST}${plc.projectName}`) this.readList();
+  }
+
+  setSlider(name: string, range: [number, number] | null) {
+    const { [name]: _, ...rest } = this.sliders;
+    this.sliders = range ? { ...rest, [name]: range } : rest;
+    try {
+      localStorage.setItem(`${this.listOf}:sliders`, JSON.stringify(this.sliders));
+    } catch {
+      // It stays until the window closes.
+    }
+  }
+
   private readList() {
     this.listOf = `${LIST}${plc.projectName}`;
+    try {
+      const kept = Object.entries(JSON.parse(localStorage.getItem(`${this.listOf}:sliders`) ?? "{}") as Record<string, unknown>);
+      this.sliders = Object.fromEntries(kept.filter((one): one is [string, [number, number]] => Array.isArray(one[1]) && one[1].length === 2 && one[1].every((n) => typeof n === "number") && one[1][0] < one[1][1]));
+    } catch {
+      this.sliders = {};
+    }
     try {
       const kept: unknown = JSON.parse(localStorage.getItem(this.listOf) ?? "[]");
       this.list = Array.isArray(kept) ? kept.filter((n): n is string => typeof n === "string") : [];
@@ -381,7 +404,13 @@ class S7Store {
 
   async add(name: string): Promise<boolean> {
     const wanted = name.trim();
+    this.openList();
     if (!wanted || this.list.includes(wanted)) return !!wanted;
+    // Without a loaded program nobody can say whether there is such a variable.
+    if (!this.on) {
+      this.keepList([...this.list, wanted]);
+      return true;
+    }
     const res = await api.s7Read([wanted]);
     if (!res.ok || !res.data?.[0]) {
       this.refuse(res.ok ? `S7_NO_VARIABLE: ${wanted}` : res.error);
@@ -394,6 +423,7 @@ class S7Store {
 
   remove(name: string) {
     this.keepList(this.list.filter((n) => n !== name));
+    this.setSlider(name, null);
     const { [name]: _, ...rest } = this.curves;
     this.curves = rest;
   }

@@ -14,7 +14,7 @@
 
 <div class="favorites" role="toolbar" aria-label={t("Ulubione instrukcje")}>
   {#each own as { what, sign, keys } (sign)}
-    <button type="button" data-favorite={sign} title={keys ? `${what.title} (${keys})` : what.title} aria-label={what.title} onpointerdown={(e) => drag.press(e, { kind: "instruction", what }, what.title)} onclick={() => !drag.justNow && void desk.insert(what)}>{sign}</button>
+    <button type="button" data-favorite={sign} title={keys ? `${what.title} (${keys})` : what.title} aria-label={what.title} onpointerdown={(e) => drag.press(e, { kind: "instruction", what }, what.title)} onclick={() => !drag.justNow && void desk.pick(what)}>{sign}</button>
   {/each}
   <button type="button" title={t("Pusty blok: wpisz, co to ma być (F8)")} aria-label={t("Pusty blok")} onclick={(e) => { const at = e.currentTarget.getBoundingClientRect(); desk.emptyBox({ x: at.left, y: at.bottom + 4 }); }}>??</button>
   {#if ladder}

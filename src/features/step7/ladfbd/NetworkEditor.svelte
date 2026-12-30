@@ -10,7 +10,8 @@
   import type { Desk } from "../desk/desk.svelte";
   import { drag, type Load } from "../desk/drag.svelte";
   import { INSTRUCTIONS, isCoil, known, pinsOf, pinType } from "../model/instructions";
-  import { callPart, resize } from "../model/edit";
+  import { addToWatch } from "../../sim7/valueMenu.svelte";
+  import { callPart, operandOf, resize } from "../model/edit";
   import GraphSvg from "./GraphSvg.svelte";
   import { layoutGraph } from "./graphLayout";
   import { lintGraph } from "./lint";
@@ -120,6 +121,7 @@
     root?.focus({ preventScroll: true });
     const more = isModClick(e) || e.shiftKey;
     if (!desk.isChosen(key, id) || more) desk.choose(key, [id], more);
+    desk.fresh = 0;
     const part = graph.parts.find((p) => p.id === id);
     if (!part || fixed(part) || more) return;
     drag.press(e, { kind: "parts", sheet: key, ids: desk.ids }, desk.ids.size > 1 ? t("{0} elementów", desk.ids.size) : nameOf(part));
@@ -129,6 +131,7 @@
     e.stopPropagation();
     const again = desk.isChosen(key, f.part) && desk.ids.size === 1;
     desk.choose(key, [f.part]);
+    desk.fresh = 0;
     if (!f.text || again) {
       e.preventDefault();
       return desk.write(key, f.part, f.pin);
@@ -167,7 +170,8 @@
       if (ladder && !isCoil(part)) items.push({ label: t("Styk równolegle"), keys: "Shift+F10", run: () => void desk.parallel() });
       items.push({ label: t("Połącz z…"), keys: ladder ? withMod("Shift+L") : "Shift+F9", run: () => setTimeout(join) });
       if (part.call) items.push({ label: t("Wejdź do {0}", part.name), icon: "folder-open", run: () => mirror.goTo(part.name) });
-      const text = part.reads?.operand;
+      const text = operandOf(part, "operand");
+      if (text) items.push({ label: t("Dodaj do Watch"), icon: "eye", run: () => addToWatch(text) });
       if (text) items.push({ label: t("Pokaż użycia {0}", text), icon: "search", run: () => mirror.select(text, true) });
     }
     desk.menu = {
@@ -389,7 +393,13 @@
     {/each}
     {#if marked?.part && !drag.load}
       {#if desk.kinOf(marked.part, ladder).length > 1}
-        <path class="corner" role="button" tabindex="-1" aria-label={t("Zamień na inną instrukcję")} d="M{marked.x + marked.width - 9} {marked.y - 1}h10v10z" onpointerdown={(e) => { e.stopPropagation(); choose(e, kin(marked.id), t("Zamień na")); }} />
+        <path class="corner" role="button" tabindex="-1" aria-label={t("Zamień na inną instrukcję")} d="M{marked.x - 1} {marked.y - 1}h10l-10 10z" onpointerdown={(e) => { e.stopPropagation(); choose(e, kin(marked.id), t("Zamień na")); }} />
+      {/if}
+      {#if !fixed(marked.part)}
+        <g class="cross" role="button" tabindex="-1" aria-label={t("Usuń: {0}", nameOf(marked.part))} transform="translate({marked.x + marked.width - 3} {marked.y - 4})" onpointerdown={(e) => { e.stopPropagation(); desk.choose(key, [marked.id]); desk.remove(); }}>
+          <title>{t("Usuń ten element (klawisz Delete)")}</title>
+          <rect x="-6" y="-6" width="12" height="12" /><path d="M-3 -3L3 3M3 -3L-3 3" />
+        </g>
       {/if}
       {#if known(marked.part)?.more}
         {@const out = known(marked.part)!.more === "out"}
@@ -494,6 +504,16 @@
   .corner {
     fill: var(--accent);
     cursor: pointer;
+  }
+  .cross {
+    cursor: pointer;
+  }
+  .cross rect {
+    fill: var(--red-solid);
+  }
+  .cross path {
+    stroke: var(--cds-text-on-color);
+    stroke-width: 1.8;
   }
   .star {
     cursor: pointer;

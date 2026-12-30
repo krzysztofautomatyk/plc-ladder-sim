@@ -9,7 +9,7 @@
   import { hasFormats } from "../../../shared/lib/valueFormat";
   import { pinKey, type PinValues } from "../../sim7/live";
   import { touches } from "../../mirror/blocks/operands";
-  import type { MirrorGraph } from "../../../shared/types/mirror";
+  import type { MirrorGraph, MirrorPart } from "../../../shared/types/mirror";
 
   interface Props {
     graph: MirrorGraph;
@@ -20,12 +20,14 @@
     live?: PinValues;
     /** Boxes that differ from another version of the network, by the number of the part. */
     marks?: ReadonlyMap<number, "added" | "removed" | "changed">;
+    /** While values are looked at: a click on an element or its variable. */
+    act?: (e: MouseEvent, part: MirrorPart, name: string) => void;
     /** Laid out already, by the editor. */
     drawn?: Layout;
     /** The editor draws its marks over the network and takes the clicks. */
     children?: Snippet;
   }
-  let { graph, ladder = false, marked = "", network = 0, live, scale = 1.2, marks, drawn, children }: Props = $props();
+  let { graph, ladder = false, marked = "", network = 0, live, scale = 1.2, marks, act, drawn, children }: Props = $props();
   const plan = $derived(drawn ?? layoutGraph(graph, ladder, (text) => mirror.shown(text), !!live));
   /** `true`, `false` or nothing for a bit; the values of a simulated CPU. */
   const flow = (part: number, pin: string) => (!live ? "" : !part ? "hot" : ({ TRUE: "hot", FALSE: "cold" }[live.get(pinKey(part, pin))?.value ?? ""] ?? ""));
@@ -38,6 +40,8 @@
   const chosen = (text: string) => !!mirror.selected && touches(text, mirror.selected);
   /** The wires at the pins of the marked variable are marked with it. */
   const kindOfCall = (call: string | undefined) => (call === "FB" ? "fb" : call === "FC" ? "fc" : "");
+  /** The variable of a contact, a coil or a comparison; a box has one at each pin. */
+  const ownName = (part: MirrorPart | null | undefined) => part?.reads?.operand ?? part?.writes?.operand?.[0] ?? "";
   /** Block of an operand such as `"DB".Member`. */
   const blockOf = (text: string) => text.match(/^"([^"]+)"/)?.[1] ?? "";
 </script>
@@ -55,7 +59,7 @@
     >
   {/if}
 {/snippet}
-{#snippet operand(text: string, shown: string, x: number, y: number, anchor: "start" | "middle" | "end")}
+{#snippet operand(text: string, shown: string, x: number, y: number, anchor: "start" | "middle" | "end", part?: MirrorPart | null)}
   {@const block = blockOf(text)}
   {@const width = textWidth(shown)}
   {@const tag = mirror.tagOf(text)}
@@ -73,7 +77,11 @@
     text-anchor={anchor}
     role="button"
     tabindex="-1"
-    onclick={() => mirror.select(text)}
+    onclick={(e) => {
+      mirror.select(text);
+      if (part) act?.(e, part, text);
+    }}
+    oncontextmenu={(e) => part && act?.(e, part, text)}
     ondblclick={() => {
       mirror.select(text, true);
       if (block) mirror.goTo(block);
@@ -88,12 +96,12 @@
       {#if marks?.has(box.id)}{@const above = box.above.length * 15}<rect class="differs {marks.get(box.id)}" x="-6" y={-6 - above} width={box.width + 12} height={box.height + 12 + above + (box.below ? 15 : 0)} rx="3" />{/if}
       {#each box.above as l, i (i)}
         {@const y = -6 - (box.above.length - 1 - i) * 15}
-        {#if l.text}{@render operand(l.text, l.shown, box.width / 2, y, "middle")}{:else}{@render hole(l.shown, l.hole, box.width / 2, y, "middle")}{/if}
+        {#if l.text}{@render operand(l.text, l.shown, box.width / 2, y, "middle", box.part)}{:else}{@render hole(l.shown, l.hole, box.width / 2, y, "middle")}{/if}
         {#if l.text && l.pin !== "instance"}{@render now(l.text, box.id, l.pin, box.width / 2 + textWidth(l.shown) / 2 + 6, y)}{/if}
       {/each}
       {#if box.below}
         {@const l = box.below}
-        {#if l.text}{@render operand(l.text, l.shown, box.width / 2, box.height + 15, "middle")}{:else}{@render hole(l.shown, l.hole, box.width / 2, box.height + 15, "middle")}{/if}
+        {#if l.text}{@render operand(l.text, l.shown, box.width / 2, box.height + 15, "middle", box.part)}{:else}{@render hole(l.shown, l.hole, box.width / 2, box.height + 15, "middle")}{/if}
         {#if l.text}{@render now(l.text, box.id, l.pin, box.width / 2 + textWidth(l.shown) / 2 + 6, box.height + 15)}{/if}
       {/if}
       {#if box.shape === "contact"}
@@ -122,7 +130,7 @@
       {#each box.left as pin (pin.name)}
         {#if pin.text}
           <path class="wire {flow(box.id, pin.name)}" d="M{-14} {pin.y}H0" />
-          {@render operand(pin.text, pin.shown, -18, pin.y + 4, "end")}
+          {@render operand(pin.text, pin.shown, -18, pin.y + 4, "end", box.part)}
           {@render now(pin.text, box.id, pin.name, -18, pin.y + 14, "end")}
         {:else if box.shape === "box" && !graph.wires.some((w) => w[2] === box.id && w[3] === pin.name)}
           <path class="wire open" d="M-14 {pin.y}H0" />
@@ -134,7 +142,7 @@
       {#each box.right as pin (pin.name)}
         {#if pin.text}
           <path class="wire {flow(box.id, pin.name)}" d="M{box.width} {pin.y}h14" />
-          {@render operand(pin.text, pin.shown, box.width + 18, pin.y + 4, "start")}
+          {@render operand(pin.text, pin.shown, box.width + 18, pin.y + 4, "start", box.part)}
           {@render now(pin.text, box.id, pin.name, box.width + 18, pin.y + 14)}
         {:else if pin.shown}
           <path class="wire open" d="M{box.width} {pin.y}h14" />
@@ -143,6 +151,15 @@
         {#if pin.negated}<circle class="not" cx={box.width + 4} cy={pin.y} r="3.6" />{/if}
         {#if pin.label}<text class="pin" x={box.width - 6} y={pin.y + 4} text-anchor="end">{pin.label}</text>{/if}
       {/each}
+      {#if act && box.part}
+        {@const { part } = box}
+        <rect class="act" data-act={box.id} width={box.width} height={box.height} role="button" tabindex="0" aria-label={t("{0}: wartość i zmiana", ownName(part) || box.title)} onclick={(e) => act(e, part, ownName(part))} oncontextmenu={(e) => act(e, part, ownName(part))} ondblclick={() => part.call && mirror.goTo(part.name, network, box.id)} onkeydown={(e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          const at = e.currentTarget.getBoundingClientRect();
+          act(new MouseEvent("click", { clientX: at.left, clientY: at.bottom }), part, ownName(part));
+        }} />
+      {/if}
     </g>
   {/each}
   {@render children?.()}
@@ -212,6 +229,16 @@
   }
   .operand:hover {
     text-decoration: underline;
+  }
+  .act {
+    fill: transparent;
+    cursor: pointer;
+    outline: none;
+  }
+  .act:hover,
+  .act:focus-visible {
+    fill: color-mix(in srgb, var(--accent) 14%, transparent);
+    stroke: var(--accent);
   }
   .differs {
     fill: var(--amber-soft);
