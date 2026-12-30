@@ -57,6 +57,7 @@ app  ──▶  features  ──▶  shared
 | `symbols/` | PLC tags |
 | `tia/` | transfer to TIA Portal and back |
 | `updates/` | updates of the application |
+| `plcopen/` | exchange with other tools over PLCopen XML |
 | `watch/` | Watch / Force tables and the time chart |
 
 ### Paths of programming
@@ -104,6 +105,7 @@ fails when one path imports another.
 | `lib.rs`, `main.rs` | start; every Tauri command is registered in `lib.rs` |
 | `commands.rs` | commands of the ladder simulator, one file for each subject in `commands/` |
 | `fault.rs` | errors as a code with values; their words are in `src/shared/ipc/faults.ts` |
+| `plcopen.rs` | projects as PLCopen XML; `plcopen/ways.rs` finds series and branches in a diagram |
 | `plc/` | the ladder PLC: compiler, scan engine, memory, Modbus ([README](../src-tauri/src/plc/README.md)) |
 | `s7/` | the simulated CPU of Siemens ([README](../src-tauri/src/s7/README.md)) |
 | `tia/` | SimaticML and TIA Portal; `write/` makes files of changed S7 blocks ([README](../src-tauri/src/tia/README.md)) |

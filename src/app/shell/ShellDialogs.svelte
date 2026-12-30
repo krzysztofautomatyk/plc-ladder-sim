@@ -9,6 +9,8 @@
   import ProgramCallsDialog from "../../features/ladder/components/ProgramCallsDialog.svelte";
   import UsageSearchDialog from "../../features/ladder/components/UsageSearchDialog.svelte";
   import { ladder } from "../../features/ladder/lib/ladderEditing.svelte";
+  import PlcopenDialog from "../../features/plcopen/PlcopenDialog.svelte";
+  import { plcopen } from "../../features/plcopen/plcopen.svelte";
   import UpdateDialog from "../../features/updates/UpdateDialog.svelte";
   import { updates } from "../../features/updates/updates.svelte";
   import ContextMenu from "../../shared/components/ContextMenu.svelte";
@@ -60,6 +62,8 @@
   hidden
   onchange={(e) => take(e, (file) => plc.importProjectFile(file))}
 />
+<input bind:this={shell.plcopenInput} type="file" accept=".xml,application/xml,text/xml" hidden onchange={(e) => take(e, (file) => plcopen.read(file))} />
+<PlcopenDialog />
 
 {#if plc.dialogOpen && plc.editingElement}
   <ElementPropertiesDialog

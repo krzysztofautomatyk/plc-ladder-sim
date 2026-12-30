@@ -2,6 +2,18 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "Nie zapisano PLCopen XML: {0}": "PLCopen XML was not saved: {0}",
+  "Zapisano PLCopen XML": "PLCopen XML saved",
+  "Sieci w pliku: {0}": "Networks in the file: {0}",
+  "Plik {0} jest za duży": "The file {0} is too large",
+  "Nie wczytano PLCopen XML: {0}": "PLCopen XML was not read: {0}",
+  "Wczytano PLCopen XML": "PLCopen XML read",
+  "Sieci: {0}, pominięte: {1}. Program jest w nowym projekcie; sprawdź go, zanim go uruchomisz.": "Networks: {0}, left out: {1}. The program is in a new project; check it before you run it.",
+  "Wymiana z CODESYS, OpenPLC i innymi": "Exchange with CODESYS, OpenPLC and others",
+  "Wczytaj PLCopen XML…": "Read PLCopen XML…",
+  "Programy LD z pliku stają się nowym projektem": "The LD programs of the file become a new project",
+  "Zapisz jako PLCopen XML": "Save as PLCopen XML",
+  "Programy, zmienne i kolejność wywołań według IEC 61131-10": "Programs, variables and the order of the calls by IEC 61131-10",
   "W przeglądarce tego nie ma. To działa tylko w aplikacji na komputerze.": "The browser does not have this. It works only in the desktop application.",
   "TIA Portal działa tylko z aplikacją desktopową": "TIA Portal works only with the desktop application",
   "Sieć jest pusta: nie ma elementów ani gałęzi": "The network is empty: it has no elements and no branches",

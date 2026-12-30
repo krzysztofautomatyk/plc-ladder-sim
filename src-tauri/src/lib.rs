@@ -21,6 +21,7 @@ mod keychain;
 mod logbuf;
 mod one_instance;
 mod plc;
+mod plcopen;
 mod policy;
 mod s7;
 mod stamp;
@@ -275,6 +276,8 @@ pub fn run() {
             commands::get_app_info,
             commands::set_zoom,
             commands::set_language,
+            commands::export_plcopen,
+            commands::import_plcopen,
             commands::open_project_link,
             commands::save_text_file,
             commands::show_saved_file,

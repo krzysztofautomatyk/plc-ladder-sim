@@ -133,3 +133,10 @@ export interface ProjectFile {
   activeWatchTableId: string | null;
   layout?: ProjectLayout;
 }
+
+/** A remark of a transfer over PLCopen XML, in the words of the backend. */
+export interface PlcopenFinding {
+  level: "error" | "warning" | "info";
+  at: string;
+  message: string;
+}

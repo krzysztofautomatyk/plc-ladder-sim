@@ -49,6 +49,7 @@ v1 builds are **unsigned** (expect Gatekeeper / SmartScreen prompts). Details: [
 - **Bit logic** — NO / NC contacts, rising / falling edge, coil, negated coil, **SET / RESET**
 - **Parallel OR branches** on rungs
 - **Timers / counters** — TON, TOF, RTO, TP, CTU, CTD, CTUD; SR, RS, P_TRIG, N_TRIG; MIN, MAX, MOD, bit operations and shifts, LIMIT, SEL, MUX, NORM_X, SCALE_X
+- **PLCopen XML** — LD programs to and from CODESYS, OpenPLC and others ([details](./docs/PLCOPEN.md))
 - **Siemens projects** — S7-1200/1500 addresses, tags, OB1/FC/DB, and transfer to **TIA Portal** and back over Openness ([details](./docs/TIA_PORTAL.md))
 - **Siemens S7 simulator** — runs an imported TIA Portal program inside the app: LAD, FBD, SCL, STL and GRAPH with live values, forcing, watch curves and saved states; a simulated plant with drives, sensors and carriers; start signals and a 2D visualization of the line that you or an AI client draw and edit; editors for its blocks; tells what it leaves out; a packing line to try it on is included ([details](./docs/S7_SIMULATOR.md))
 - **Math / MOVE / Compare / CONV** — words, INT, DINT and REAL

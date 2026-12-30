@@ -20,6 +20,7 @@ class Shell {
   /** The hidden file inputs; only the browser uses the one for projects. */
   blockInput = $state<HTMLInputElement>();
   projectInput = $state<HTMLInputElement>();
+  plcopenInput = $state<HTMLInputElement>();
 
   readonly hasProject = $derived(plc.activeProjectId !== null);
   readonly dirty = $derived(plc.programDirty || plc.watchDirty);

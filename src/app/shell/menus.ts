@@ -1,6 +1,7 @@
 /** What stands in the menu bar and in the Import/Export menu. One function for each menu. */
 import { onTop } from "../../features/step7/desk/desk.svelte";
 import { exportAi } from "../../features/export/exportAi.svelte";
+import { plcopen } from "../../features/plcopen/plcopen.svelte";
 import { ladder } from "../../features/ladder/lib/ladderEditing.svelte";
 import { openExample } from "../../features/sim7/example";
 import { updates } from "../../features/updates/updates.svelte";
@@ -84,6 +85,13 @@ function file(): MenuSection[] {
     { title: t("Ostatnie projekty"), items: recent },
     { items: [{ label: t("Close Project"), icon: "x", run: () => plc.closeProject() }] },
     { items: [forAi()] },
+    {
+      title: t("Wymiana z CODESYS, OpenPLC i innymi"),
+      items: [
+        { label: t("Wczytaj PLCopen XML…"), icon: "upload", title: t("Programy LD z pliku stają się nowym projektem"), run: () => shell.plcopenInput?.click() },
+        { label: t("Zapisz jako PLCopen XML"), icon: "download", title: t("Programy, zmienne i kolejność wywołań według IEC 61131-10"), disabled: !shell.hasProject, run: () => plcopen.write() },
+      ],
+    },
     { title: t("Aktywny blok LAD: {0}", plc.program.name), items: blockFiles() },
     { items: [{ label: t("Quit"), icon: "x", keys: QUIT_KEYS, run: () => (shell.quitOpen = true) }] },
   ];
