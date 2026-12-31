@@ -78,7 +78,7 @@ const TEXTS: [text: string, on: string[]][] = [
   ["green-text", ["bg-app", "bg-card", "green-soft"]],
   ["red-text", ["bg-app", "bg-card", "red-soft"]],
   ["amber-text", ["bg-app", "bg-card", "amber-soft"]],
-  ["purple", ["bg-app", "bg-card"]],
+  ["purple", ["bg-app", "bg-card", "purple-soft"]],
   ["header-text", ["header", "header-hover", "header-active"]],
   ["cds-text-on-color", ["accent", "green-solid", "red-solid"]],
 ];

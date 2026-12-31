@@ -69,8 +69,8 @@ export interface Layout {
 }
 
 export const ROW = 18;
-/** With room for a value below each operand. */
-export const LIVE_ROW = 27;
+/** With a value above each operand, and a gap that keeps it apart from the operand before. */
+export const LIVE_ROW = 34;
 export const HEAD = 22;
 const CHAR = 6.7;
 export const STUB = 14;

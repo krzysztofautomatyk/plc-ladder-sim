@@ -57,9 +57,9 @@
   {@const at = isName(text) ? valueAt(part, pin) : undefined}
   {#if at}
     {@const shown = formats.show(at.value, at.type, text, block)}
-    {@const width = textWidth(shown) + 6}
+    {@const width = textWidth(shown) + 8}
     {@const many = hasFormats(at.type)}
-    <rect class="chip" x={anchor === "end" ? x - width + 3 : x - 3} y={y - 10} {width} height="13" />
+    <rect class="chip {flow(part, pin)}" x={anchor === "end" ? x - width + 4 : x - 4} y={y - 10} {width} height="13" rx="3" />
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_tabindex -->
     <text class="now {flow(part, pin)}" class:many {x} {y} text-anchor={anchor} role={many ? "button" : undefined} tabindex={many ? -1 : undefined} onclick={(e) => formats.ask(e, at.value, at.type, text, block)} oncontextmenu={(e) => formats.ask(e, at.value, at.type, text, block)}
       >{shown}{#if many}<title>{t("Kliknij, aby zmienić format: dziesiętnie, szesnastkowo, binarnie")}</title>{/if}</text
@@ -113,12 +113,12 @@
       {#each box.above as l, i (i)}
         {@const y = -6 - (box.above.length - 1 - i) * 15}
         {#if l.text}{@render operand(l.text, l.shown, box.width / 2, y, "middle", box.part)}{:else}{@render hole(l.shown, l.hole, box.width / 2, y, "middle")}{/if}
-        {#if l.text && l.pin !== "instance" && !plain}{@render now(l.text, box.id, l.pin, box.width / 2 + textWidth(l.shown) / 2 + 6, y)}{/if}
+        {#if l.text && l.pin !== "instance" && !plain}{@render now(l.text, box.id, l.pin, box.width / 2 + textWidth(l.shown) / 2 + 9, y)}{/if}
       {/each}
       {#if box.below}
         {@const l = box.below}
         {#if l.text}{@render operand(l.text, l.shown, box.width / 2, box.height + 15, "middle", box.part)}{:else}{@render hole(l.shown, l.hole, box.width / 2, box.height + 15, "middle")}{/if}
-        {#if l.text}{@render now(l.text, box.id, l.pin, box.width / 2 + textWidth(l.shown) / 2 + 6, box.height + 15)}{/if}
+        {#if l.text}{@render now(l.text, box.id, l.pin, box.width / 2 + textWidth(l.shown) / 2 + 9, box.height + 15)}{/if}
       {/if}
       {#if box.shape === "contact"}
         <path class="glyph {on}" d="M0 12H10M20 12H30M10 3V21M20 3V21" />
@@ -202,13 +202,22 @@
     stroke: var(--accent);
     stroke-dasharray: 5 3;
   }
+  /* A value has a filled field and a colour of its own; the name of a variable never has. */
   .chip {
-    fill: var(--bg-hover);
-    stroke: var(--border-subtle);
+    fill: var(--purple-soft);
+    stroke: var(--purple);
     stroke-width: 0.8;
   }
+  .chip.hot {
+    fill: var(--green-solid);
+    stroke: var(--green-solid);
+  }
+  .chip.cold {
+    fill: var(--accent-soft);
+    stroke: var(--accent);
+  }
   text.now {
-    fill: var(--text-strong);
+    fill: var(--purple);
     font-size: 11px;
     font-weight: 600;
   }
@@ -219,10 +228,10 @@
     text-decoration: underline;
   }
   text.now.hot {
-    fill: var(--green-text);
+    fill: var(--cds-text-on-color);
   }
   text.now.cold {
-    fill: var(--text-muted);
+    fill: var(--accent-text);
   }
   .glyph.hot,
   .box.hot {
