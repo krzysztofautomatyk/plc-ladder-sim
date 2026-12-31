@@ -1,6 +1,6 @@
 <script lang="ts">
   /** A LAD or FBD network that is written: one chooses, types, drags, and the drawing arranges itself. */
-  import type { MenuItem } from "../../../shared/components/menu";
+  import type { MenuItem, MenuSection } from "../../../shared/components/menu";
   import { t } from "../../../shared/i18n/index.svelte";
   import { DELETE_KEY, isMod, isModClick, withMod } from "../../../shared/lib/keys";
   import { say } from "../../../shared/stores/announce.svelte";
@@ -11,7 +11,8 @@
   import { drag, type Load } from "../desk/drag.svelte";
   import { INSTRUCTIONS, isCoil, known, pinsOf, pinType } from "../model/instructions";
   import { addToWatch } from "../../sim7/valueMenu.svelte";
-  import { callPart, operandOf, resize } from "../model/edit";
+  import { callPart, operandOf, resize, setOperand } from "../model/edit";
+  import { typeAt, writings } from "../model/literal";
   import GraphSvg from "./GraphSvg.svelte";
   import { layoutGraph } from "./graphLayout";
   import { lintGraph } from "./lint";
@@ -147,7 +148,17 @@
     desk.point(key, spot);
   }
 
-  function menu(e: MouseEvent, id: number) {
+  /** The numbers of an element, or the one at `pin`, each to be written decimal, hexadecimal or binary. */
+  function numbers(id: number, pin?: string): MenuSection[] {
+    const part = graph.parts.find((p) => p.id === id);
+    const names = { dec: t("Dziesiętnie"), hex: t("Szesnastkowo"), bin: t("Binarnie") };
+    return Object.entries(part?.reads ?? {}).filter(([at]) => !pin || at === pin).map(([at, text]) => ({
+      title: t("Zapis stałej {0}", text),
+      items: writings(text, typeAt(part!, at, desk.scope())).map((w) => ({ label: `${names[w.format]}: ${w.text}`, checked: w.now, run: () => w.now || change(setOperand(graph, id, at, w.text)) })),
+    }));
+  }
+
+  function menu(e: MouseEvent, id: number, at?: string) {
     e.preventDefault();
     e.stopPropagation();
     // The menu key gives no place: the chosen element is meant.
@@ -178,6 +189,7 @@
       ...spot,
       label: t("Network"),
       sections: [
+        ...numbers(id, at),
         ...(part && desk.kinOf(part, ladder).length > 1 ? [{ title: t("Zamień na"), items: kin(id) }] : []),
         { items },
         {
@@ -387,7 +399,7 @@
       {/if}
     {/each}
     {#each fields as f (`${f.part}|${f.pin}|${f.text}`)}
-      <rect class="field" data-field="{f.part}|{f.pin}" role="button" tabindex="-1" aria-label={f.text || t("Wpisz zmienną: {0}", f.pin)} x={f.x - 2} y={f.y - 2} width={f.width + 4} height="17" onpointerdown={(e) => pressField(e, f)} ondblclick={() => desk.write(key, f.part, f.pin)} oncontextmenu={(e) => menu(e, f.part)}>
+      <rect class="field" data-field="{f.part}|{f.pin}" role="button" tabindex="-1" aria-label={f.text || t("Wpisz zmienną: {0}", f.pin)} x={f.x - 2} y={f.y - 2} width={f.width + 4} height="17" onpointerdown={(e) => pressField(e, f)} ondblclick={() => desk.write(key, f.part, f.pin)} oncontextmenu={(e) => menu(e, f.part, f.pin)}>
         <title>{f.text || `${f.pin}: ${pinType(graph.parts.find((p) => p.id === f.part)!, f.pin)}`}</title>
       </rect>
     {/each}

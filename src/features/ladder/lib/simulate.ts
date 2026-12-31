@@ -23,7 +23,7 @@ export async function setBit(field: SimulationField, on: boolean) {
   if (forceForAddress(plc.forces, address)) return void (await force(field, on));
   if (!once(address)) {
     // The program writes it in every scan.
-    if (await force(field, on)) plc.message = t("{0} = {1}, wymuszone: ten bit zapisuje program. Klawisz F zwalnia.", formatAddress(address), on ? 1 : 0);
+    if (await force(field, on)) plc.message = t("{0} = {1}, wymuszone: tę zmienną zapisuje program. Następne kliknięcie zwalnia.", formatAddress(address), on ? 1 : 0);
     return;
   }
   if (address.area === "discrete") await plc.setDiscreteValue(address.index, on);
@@ -38,7 +38,8 @@ export async function setBit(field: SimulationField, on: boolean) {
 /** Turns the bit of a contact or coil over; false when the element has more than one value. */
 export function turn(el: LadderElement): boolean {
   const field = quickBitField(el);
-  if (field) void setBit(field, readMemoryValue(plc.memory, field.address) === 0);
+  if (field && forceForAddress(plc.forces, field.address)) void release(el);
+  else if (field) void setBit(field, readMemoryValue(plc.memory, field.address) === 0);
   return !!field;
 }
 

@@ -12,7 +12,7 @@ export const english: Record<string, string> = {
   "Sterownik wykonuje starszą wersję programu.": "The PLC runs an older version of the program.",
   "Zastosuj wgrywa zmiany bez zatrzymania, jeżeli przejdą próbę na kopii.": "Apply loads the changes without a stop, if they pass a trial on a copy.",
   "Program jest znowu taki jak w sterowniku.": "The program is again the one in the PLC.",
-  "{0} = {1}, wymuszone: ten bit zapisuje program. Klawisz F zwalnia.": "{0} = {1}, forced: the program writes this bit. The key F releases it.",
+  "{0} = {1}, wymuszone: tę zmienną zapisuje program. Następne kliknięcie zwalnia.": "{0} = {1}, forced: the program writes this variable. The next click releases it.",
   "Program nadpisał {0}. Aby utrzymać wartość, użyj Wymuś.": "The program has overwritten {0}. To hold a value, use Force.",
   "Próba na kopii: program zatrzymałby sterownik dzieleniem przez zero": "Trial on a copy: the program would stop the PLC with a division by zero",
   "Próba na kopii: program zatrzymałby sterownik przepełnieniem w obliczeniu": "Trial on a copy: the program would stop the PLC with an overflow in a calculation",

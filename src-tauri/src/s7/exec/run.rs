@@ -308,13 +308,14 @@ impl Cpu {
         Ok(ret.flatten().unwrap_or_default())
     }
 
-    /// A block that somebody watches shows every value on its way.
+    /// A block that somebody watches shows every value on its way, and the short way
+    /// has no lines at which the forced variables get their values again.
     #[inline]
     pub(super) fn long(&self, frame: &Frame) -> bool {
         #[cfg(test)]
         if self.plain {
             return true;
         }
-        frame.watched
+        frame.watched || !self.forces.is_empty()
     }
 }

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LadderElement, SimStatus } from "../../../shared/types";
 
-const calls = vi.hoisted(() => ({ discrete: vi.fn(), bit: vi.fn(), force: vi.fn(), update: vi.fn() }));
+const calls = vi.hoisted(() => ({ discrete: vi.fn(), bit: vi.fn(), force: vi.fn(), release: vi.fn(async () => ({ ok: true, data: true })), update: vi.fn() }));
 vi.mock("../../../shared/ipc/api", async (original) => {
   const real = await original<typeof import("../../../shared/ipc/api")>();
-  return { ...real, api: { ...real.api, setDiscrete: calls.discrete, setMemoryBit: calls.bit, setForceValue: calls.force, updateProgram: calls.update, getMemory: vi.fn(async () => ({ ok: false })) } };
+  return { ...real, api: { ...real.api, setDiscrete: calls.discrete, setMemoryBit: calls.bit, setForceValue: calls.force, releaseForceValue: calls.release, updateProgram: calls.update, getMemory: vi.fn(async () => ({ ok: false })) } };
 });
 
 import { plc } from "../../../shared/stores/plc.svelte";
@@ -36,11 +36,12 @@ describe("a click in the simulation", () => {
     expect(calls.force).toHaveBeenCalledWith("coil", 0, null, 1);
     expect(plc.message).toContain("wymuszone");
   });
-  it("changes the force of a forced bit", async () => {
+  it("lets go of a forced bit", async () => {
     plc.forces = [{ area: "discrete", index: 0, value: 0 }];
     turn(contact("discrete"));
     await settled();
-    expect(calls.force).toHaveBeenCalledWith("discrete", 0, null, 1);
+    expect(calls.release).toHaveBeenCalledWith("discrete", 0, null);
+    expect(calls.force).not.toHaveBeenCalled();
     expect(calls.discrete).not.toHaveBeenCalled();
   });
   it("says when the program has overwritten the value", async () => {

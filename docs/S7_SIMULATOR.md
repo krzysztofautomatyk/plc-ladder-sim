@@ -17,6 +17,7 @@ Z własnym projektem:
 3. Wartości zmieniasz w tabelach tagów, blokach danych, na liście I/O i przy modułach: bit kliknięciem, resztę przez
    wpisanie. Kłódka wymusza wartość.
    Kliknięcie liczby w podglądzie bloku albo **AUTO** przy wartości wybiera zapis: dziesiętny, szesnastkowy albo binarny.
+   W edytorze LAD i FBD prawy przycisk na stałej, na przykład `16#047E`, zapisuje ją dziesiętnie, szesnastkowo albo binarnie; wartość się nie zmienia.
    Wybór zostaje w projekcie, osobno dla każdej zmiennej. To samo działa w tabeli Watch i na blokach drabinki.
    Klik w element albo zmienną daje menu: ustaw, wymuś, **Dodaj do Watch**, **Zmień element…**. Zmienne S7 stoją na górze panelu Watch, liczby także z suwakiem.
 4. Strona **Symulacja** w drzewie ma listę obserwowanych zmiennych z wykresem ostatniej minuty czasu CPU (rysuje go każdy cykl,
@@ -168,7 +169,7 @@ Obie strony mają własne **Cofnij**. Może je też przygotować [AI podłączon
 
 Kliknięty blok otwiera się od razu do zmian, a w trakcie symulacji pokazuje wartości; między jednym a drugim przełączają
 **Edycja** i **Symulacja**. W symulacji kliknięcie zmienia zmienną: bit od razu, liczbę po wpisaniu wartości; prawy przycisk
-wymusza, zwalnia, dodaje do Watch i pokazuje użycia. Gdy program nadpisze wartość, aplikacja to mówi. Nic nie otwiera się samo. **Nowy blok…** w drzewie tworzy FB, FC, OB, DB albo typ danych.
+wymusza, zwalnia, dodaje do Watch i pokazuje użycia. Zmienną, którą program zapisuje w każdym cyklu (cewka, wyjście bloku), kliknięcie wymusza, a następne zwalnia; w rysunku stoi przy niej **F**. Kliknięcie parametru bloku zmienia zmienną, którą podłączył blok wywołujący. Styki, cewki i ramki świecą jak w TIA Portal: zielona linia ciągła to stan spełniony, niebieska przerywana niespełniony, szara to sieć, której program nie wykonał. Wymuszenie trzyma wartość także między sieciami i instrukcjami SCL; w prawdziwym S7-1500 wymusza się tylko wejścia i wyjścia. Gdy wartość nadpisze coś innego, aplikacja to mówi. Nic nie otwiera się samo. **Nowy blok…** w drzewie tworzy FB, FC, OB, DB albo typ danych.
 
 - **Networki:** przycisk **Dodaj nowy network** pod ostatnim; obok LAD, FBD, STL i SCL. Network przenosi się za nazwę.
 - **Panel po prawej** ma zakładki **Instrukcje** i **Watch / Force**. Szerokość zmienia się myszą. Aby widzieć oba naraz, odepnij Watch jako osobne okno.

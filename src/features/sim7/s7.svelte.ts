@@ -175,20 +175,29 @@ class S7Store {
     else this.refuse(res.error);
   }
 
+  /** The force on a variable, also when it was forced by its tag and is asked for by its address. */
+  forceOf(name: string): { name: string; value: string } | undefined {
+    if (!this.on || !name || !this.status?.forces.length) return undefined;
+    const place = (one: string) => (mirror.tagOf(one)?.address ?? one).toLowerCase();
+    const found = this.status.forces.find(([one]) => place(one) === place(name));
+    return found && { name: found[0], value: found[1] };
+  }
+
   async write(name: string, value: string): Promise<boolean> {
-    const held = this.values.get(name)?.forced;
+    const held = this.forceOf(name)?.name ?? (this.values.get(name)?.forced ? name : "");
     // A forced variable would go back at once.
-    const res = held ? await api.s7Force(name, value) : await api.s7Write(name, value);
+    const res = held ? await api.s7Force(held, value) : await api.s7Write(name, value);
     if (!res.ok) this.refuse(res.error);
     this.beat();
     return res.ok;
   }
 
-  async force(name: string, value: string | null) {
+  async force(name: string, value: string | null): Promise<boolean> {
     const res = await api.s7Force(name, value);
     if (res.ok) this.take(res.data);
     else this.refuse(res.error);
     this.beat();
+    return res.ok;
   }
 
   async releaseAll() {

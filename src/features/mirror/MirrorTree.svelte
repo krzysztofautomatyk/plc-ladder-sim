@@ -248,8 +248,7 @@
     padding-left: 6px;
     gap: 5px;
     text-align: left;
-    content-visibility: auto;
-    contain-intrinsic-size: auto 26px;
+    contain: content;
   }
   .indent {
     flex-shrink: 0;

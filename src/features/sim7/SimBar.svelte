@@ -22,6 +22,18 @@
     return `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
   };
 
+  function forces(e: MouseEvent & { currentTarget: HTMLElement }) {
+    const box = e.currentTarget.getBoundingClientRect();
+    menu = {
+      x: box.left,
+      y: box.bottom + 2,
+      label: t("Wymuszone: {0}", s?.forces.length ?? 0),
+      sections: [
+        { items: [{ label: t("Zwolnij wszystkie"), icon: "lock", run: () => s7.releaseAll() }, { label: t("Szczegóły"), icon: "activity", run: about }] },
+        { title: t("Zwolnij wymuszenie"), items: (s?.forces ?? []).slice(0, 12).map(([name, value]) => ({ label: `${name} = ${value}`, run: () => void s7.force(name, null) })) },
+      ],
+    };
+  }
   let menu = $state.raw<MenuRequest | null>(null);
   function more(e: MouseEvent & { currentTarget: HTMLElement }) {
     if (!s) return;
@@ -63,7 +75,7 @@
     {/if}
     {#if !short}<Button disabled={s.state === "fault"} title={t("Wykonuje jeden cykl i czeka")} onclick={() => void s7.control("step")}>{t("1 cykl")}</Button>{/if}
     {#if s.state === "run" && s.speed > 0 && s.pace > 0 && s.pace < s.speed * 0.9}<b class="slow" title={t("Komputer nie nadąża z tym tempem. Ustaw dłuższy cykl.")}>{t("tempo {0}×", s.pace.toFixed(2))}</b>{/if}
-    {#if s.forces.length}<Button class="forced" onclick={about}><Icon name="lock" size={12} /> {t("Wymuszone: {0}", s.forces.length)}</Button>{/if}
+    {#if s.forces.length}<Button class="forced" aria-haspopup="menu" onclick={forces}><Icon name="lock" size={12} /> {t("Wymuszone: {0}", s.forces.length)}</Button>{/if}
     {#if s.events.length}<Button class={["events", { bad: s.state === "fault" }]} onclick={about}><Icon name="warning" size={12} /> {t("Zdarzenia: {0}", s.events.length)}</Button>{/if}
     <Button aria-label={t("Tempo {0}, cykl {1} ms", pace(s.speed), s.cycleMs)} title={t("Tempo, cykl, restart, szczegóły, koniec symulacji")} aria-haspopup="menu" onclick={more}>{pace(s.speed)} · {t("{0} ms", s.cycleMs)} <Icon name="chevron-down" size={16} /></Button>
   {/if}

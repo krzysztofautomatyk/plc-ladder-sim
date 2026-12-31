@@ -31,6 +31,13 @@ describe("the look", () => {
     expect(small).toEqual([]);
   });
 
+  it("never leaves the drawing of what is out of sight to the browser", () => {
+    // With content-visibility WebKit left a network of a block empty until it was clicked. It was no quicker either:
+    // 100 networks were laid out in 2.1 ms with it and in 0.3 ms with "contain: content" (macOS 27).
+    const own = files.filter((name) => /content-visibility|contain-intrinsic/.test(styleOf(name)) || /contentVisibility|style="[^"]*content-visibility/.test(read(name)));
+    expect(own).toEqual([]);
+  });
+
   it("draws every button with a text through Button.svelte", () => {
     const own = files.filter((name) => /<(button|label|a)\b[^>]*class="[^"]*\btia-btn\b/.test(read(name)));
     expect(own).toEqual([]);

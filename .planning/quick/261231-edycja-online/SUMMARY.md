@@ -10,4 +10,4 @@ date: 2026-12-31
 - Right-click menus on the project, the S7 tree and the pages of the navigator.
 - Checked: cargo test, clippy, fmt, vitest, svelte-check, structure, e2e, `npm run test:desktop` (23 checks, real scan).
 - Not done: momentary button for inputs, warning for an output that no network writes any more.
-- Not committed: the owner did not ask for it.
+- Commit: 6f73a84.

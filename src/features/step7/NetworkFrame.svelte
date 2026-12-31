@@ -137,9 +137,8 @@
     margin: 10px 12px;
     border: 1px solid var(--border);
     background: var(--bg-card);
-    /* A block can have a hundred networks: only those in sight are drawn. */
-    content-visibility: auto;
-    contain-intrinsic-size: auto 180px;
+    /* A block can have a hundred networks: a change in one does not lay out the others. Never content-visibility: look.test.ts. */
+    contain: content;
   }
   .net.active {
     border-color: var(--accent);

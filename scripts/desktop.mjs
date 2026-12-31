@@ -261,9 +261,12 @@ async function clicking(app) {
   await click("[data-probe]");
   await until(() => menu("/Zwolnij wymuszenie|Release/"), "the release");
   await until(async () => !(await forced()).forced, "the released coil");
+  const badge = () => app.js("return !!document.querySelector('section.net .force')");
   await click("[data-probe]", "click");
-  await until(() => app.js("return /(nadpisał|overwr)/i.test(document.body.innerText)"), "the word about the overwritten bit");
-  check(true, "a left click writes the bit once, and the window says that the program has overwritten it");
+  await until(async () => (await forced()).forced && (await badge()), "the coil forced by a click, with its mark");
+  await click("[data-probe]", "click");
+  await until(async () => !(await forced()).forced && !(await badge()), "the coil released by the next click");
+  check(true, "a left click on a coil forces it, F marks it, and the next click releases it");
   await click("[data-probe]");
   await until(() => menu("/Zmień element|Change the element/"), "the way to the editor");
   await until(() => app.js("return document.querySelectorAll('.paper .part.chosen').length === 1"), "the chosen element");
@@ -278,6 +281,28 @@ async function clicking(app) {
     return status.scans > old.scans && status;
   }, "more scans of the S7");
   check(now.state === "run", `the changed block goes into the running S7 without a restart (scan ${old.scans}, then ${now.scans})`);
+  // A constant in the block of the drive, written decimal.
+  await app.js("[...document.querySelectorAll('.tree button')].find((b) => /^Conveyor(?!_)/.test(b.innerText.trim())).click(); return true;");
+  await until(() => app.js("const b = [...document.querySelectorAll('.mode-switch button')].find((x) => /^(Edycja|Edit)$/.test(x.innerText.trim())); if (!document.querySelector('.act') || !b) return false; b.click(); return true;"), "the block of the drive");
+  const nets = await app.js("const all = [...document.querySelectorAll('section.net > .head')]; return { all: all.length, drawn: all.filter((x) => x.checkVisibility({ contentVisibilityAuto: true })).length };");
+  check(nets.all > 2 && nets.drawn === nets.all, `the editor draws every network, also those out of sight (${nets.drawn} of ${nets.all})`);
+  await until(() => click('.field[aria-label="16#047E"]'), "the constant");
+  await until(() => menu("/(Dziesiętnie|Decimal): 1150$/"), "Decimal in the menu");
+  await until(() => app.js("return !!document.querySelector('.field[aria-label=\"1150\"]')"), "the constant written decimal");
+  await app.js("[...document.querySelectorAll('button')].find((x) => /^(Zastosuj|Apply)$/.test(x.innerText.trim()) && !x.disabled).click(); return true;");
+  await until(() => app.js("return /(Blok|Block) Conveyor (zastosowany|applied)/.test(document.body.innerText) && !document.querySelector('.refused')"), "the applied block of the drive");
+  check((await app.good("s7_status")).state === "run", "the menu of a constant writes 16#047E as 1150, and the running S7 takes it");
+  await app.js("[...document.querySelectorAll('.mode-switch button')].find((x) => /^(Symulacja|Simulation)$/.test(x.innerText.trim())).click(); return true;");
+  await until(() => app.js("return !!document.querySelector('section.net .glyph.hot, section.net .glyph.cold')"), "the lit symbols of the block");
+  const symbols = () => app.js("return ['hot', 'cold'].map((c) => document.querySelectorAll(`section.net .glyph.${c}`).length)");
+  const start = async () => (await app.good("s7_read", { names: ['"Start"'] }))[0].value;
+  const [before, lit] = [await start(), await symbols()];
+  await app.js("const e = [...document.querySelectorAll('section.net text.operand')].find((x) => x.firstChild.textContent.endsWith('#start')); e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 })); return true;");
+  await until(async () => (await start()) !== before, "the input behind #start").catch(async (e) => {
+    throw new Error(`${e.message}; forces ${JSON.stringify((await app.good("s7_status")).forces)}, ${await app.js("return [...document.querySelectorAll('[role=status], [role=alert], [role=menu]')].map((x) => x.innerText).join(' | ')")}`);
+  });
+  const now2 = await until(async () => { const all = await symbols(); return String(all) !== String(lit) && all; }, "other symbols lit");
+  check(now2[0] + now2[1] > 0, `a click on the parameter #start turns the input "Start" over, and the symbols follow (lit ${lit[0]}, then ${now2[0]})`);
 }
 
 async function main() {

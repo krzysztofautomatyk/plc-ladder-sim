@@ -354,6 +354,7 @@ export const english: Record<string, string> = {
   "Pętla: zmniejsza licznik i skacze": "Loop: decreases the counter and jumps",
   "Skok według listy": "Jump by a list",
   "Jak w sterowniku": "As in the controller",
+  "Zapis stałej {0}": "Constant {0} written as",
   "Dziesiętnie": "Decimal",
   "Szesnastkowo": "Hexadecimal",
   "Binarnie": "Binary",

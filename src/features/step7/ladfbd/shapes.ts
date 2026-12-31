@@ -52,6 +52,8 @@ export interface Wire {
   /** The output that it begins at; 0 is the power rail. */
   from: number;
   out: string;
+  /** Other outputs whose current comes together in this line. */
+  also?: [part: number, pin: string][];
   /** The input that it leads to, where there is one. */
   to?: number;
   into?: string;

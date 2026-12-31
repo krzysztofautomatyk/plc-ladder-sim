@@ -115,10 +115,13 @@ impl Cpu {
         .map(|_| ())
     }
 
-    fn hold(&mut self) {
-        for force in self.forces.values().cloned().collect::<Vec<_>>() {
+    /// Gives the forced variables their values again.
+    pub(super) fn hold(&mut self) {
+        let forces = std::mem::take(&mut self.forces);
+        for force in forces.values() {
             self.write(force.at, force.elem, &force.value);
         }
+        self.forces = forces;
     }
 
     /// The bytes that the CPU itself writes.

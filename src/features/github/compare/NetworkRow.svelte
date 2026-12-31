@@ -109,8 +109,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 0 8px;
     scroll-margin: 12px;
-    content-visibility: auto;
-    contain-intrinsic-size: auto 150px;
+    contain: content;
   }
   .half {
     overflow-x: auto;

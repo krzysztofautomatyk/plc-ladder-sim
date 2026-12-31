@@ -8,6 +8,7 @@
   import { formats } from "../../../shared/stores/formats.svelte";
   import { hasFormats } from "../../../shared/lib/valueFormat";
   import { pinKey, type PinValues } from "../../sim7/live";
+  import { isName, power } from "./power";
   import { touches } from "../../mirror/blocks/operands";
   import type { MirrorGraph, MirrorPart } from "../../../shared/types/mirror";
 
@@ -18,6 +19,8 @@
     marked?: string;
     network?: number;
     live?: PinValues;
+    /** The value that an operand is forced to. */
+    held?: (operand: string) => string | undefined;
     /** Boxes that differ from another version of the network, by the number of the part. */
     marks?: ReadonlyMap<number, "added" | "removed" | "changed">;
     /** While values are looked at: a click on an element or its variable. */
@@ -27,10 +30,11 @@
     /** The editor draws its marks over the network and takes the clicks. */
     children?: Snippet;
   }
-  let { graph, ladder = false, marked = "", network = 0, live, scale = 1.2, marks, act, drawn, children }: Props = $props();
+  let { graph, ladder = false, marked = "", network = 0, live, held, scale = 1.2, marks, act, drawn, children }: Props = $props();
   const plan = $derived(drawn ?? layoutGraph(graph, ladder, (text) => mirror.shown(text), !!live));
-  /** `true`, `false` or nothing for a bit; the values of a simulated CPU. */
-  const flow = (part: number, pin: string) => (!live ? "" : !part ? "hot" : ({ TRUE: "hot", FALSE: "cold" }[live.get(pinKey(part, pin))?.value ?? ""] ?? ""));
+  const lit = $derived(power(graph, live, held));
+  /** A pin with a bit is lit like the bit; one with another value is only a line. */
+  const flow = (part: number, pin: string) => ({ TRUE: "hot", FALSE: "cold" })[live?.get(pinKey(part, pin))?.value ?? ""] ?? "";
   /** For the value behind the last operand above a box. */
   const spare = $derived(live ? 60 : 0);
   const valueAt = (part: number, pin: string) => live?.get(pinKey(part, pin));
@@ -50,12 +54,15 @@
   <text class="hole" class:must={kind === "!"} {x} {y} text-anchor={anchor}>{shown}</text>
 {/snippet}
 {#snippet now(text: string, part: number, pin: string, x: number, y: number, anchor: "start" | "end" = "start")}
-  {@const at = valueAt(part, pin)}
+  {@const at = isName(text) ? valueAt(part, pin) : undefined}
   {#if at}
+    {@const shown = formats.show(at.value, at.type, text, block)}
+    {@const width = textWidth(shown) + 6}
     {@const many = hasFormats(at.type)}
+    <rect class="chip" x={anchor === "end" ? x - width + 3 : x - 3} y={y - 10} {width} height="13" />
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_tabindex -->
     <text class="now {flow(part, pin)}" class:many {x} {y} text-anchor={anchor} role={many ? "button" : undefined} tabindex={many ? -1 : undefined} onclick={(e) => formats.ask(e, at.value, at.type, text, block)} oncontextmenu={(e) => formats.ask(e, at.value, at.type, text, block)}
-      >{formats.show(at.value, at.type, text, block)}{#if many}<title>{t("Kliknij, aby zmienić format: dziesiętnie, szesnastkowo, binarnie")}</title>{/if}</text
+      >{shown}{#if many}<title>{t("Kliknij, aby zmienić format: dziesiętnie, szesnastkowo, binarnie")}</title>{/if}</text
     >
   {/if}
 {/snippet}
@@ -65,6 +72,11 @@
   {@const tag = mirror.tagOf(text)}
   {#if chosen(text)}
     <rect class="chosen" x={anchor === "end" ? x - width - 3 : anchor === "middle" ? x - width / 2 - 3 : x - 3} y={y - 11} width={width + 6} height="15" rx="3" />
+  {/if}
+  {@const force = held?.(text)}
+  {#if force !== undefined}
+    {@const left = anchor === "end" ? x - width : anchor === "middle" ? x - width / 2 : x + width + 16}
+    <g class="force"><title>{t("Wymuszone: {0}", force)}</title><rect x={left - 15} y={y - 10} width="12" height="13" rx="2" /><text x={left - 9} {y} text-anchor="middle">F</text></g>
   {/if}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <text
@@ -78,26 +90,30 @@
     role="button"
     tabindex="-1"
     onclick={(e) => {
-      mirror.select(text);
-      if (part) act?.(e, part, text);
+      if (act && part) act(e, part, text);
+      else mirror.select(text);
     }}
     oncontextmenu={(e) => part && act?.(e, part, text)}
     ondblclick={() => {
+      if (act) return;
       mirror.select(text, true);
       if (block) mirror.goTo(block);
-    }}>{shown}<title>{t("{0}{1} — kliknij, aby zaznaczyć wszędzie{2}", text, tag ? ` ${tag.address} ${mirror.tr(tag.comment)}` : "", block ? t("; dwa razy, aby otworzyć {0}", block) : "")}</title></text
+    }}>{shown}<title>{act && part ? t("Kliknij, aby zmienić wartość. Prawy przycisk: wymuś") : t("{0}{1} — kliknij, aby zaznaczyć wszędzie{2}", text, tag ? ` ${tag.address} ${mirror.tr(tag.comment)}` : "", block ? t("; dwa razy, aby otworzyć {0}", block) : "")}</title></text
   >
 {/snippet}
 
 <svg width={(plan.width + spare) * scale} height={(plan.height + 6) * scale} viewBox="0 -4 {plan.width + spare} {plan.height + 6}" role="img" aria-label={t("Sieć {0}", ladder ? 'LAD' : 'FBD')}>
-  {#each plan.wires as wire, i (i)}<path class="wire {flow(wire.from, wire.out)}" d={path(wire.points)} />{/each}
+  {#each plan.wires as wire, i (i)}<path class="wire {live ? lit.line([wire.from, wire.out], ...(wire.also ?? [])) : ""}" d={path(wire.points)} />{/each}
   {#each plan.boxes as box (box.id)}
+    {@const on = live && box.part ? lit.symbol(box.part) : ""}
+    <!-- As in TIA Portal the colour says what the bit of a contact or a coil is. -->
+    {@const plain = box.shape === "contact" || box.shape === "coil"}
     <g transform="translate({box.x} {box.y})">
       {#if marks?.has(box.id)}{@const above = box.above.length * 15}<rect class="differs {marks.get(box.id)}" x="-6" y={-6 - above} width={box.width + 12} height={box.height + 12 + above + (box.below ? 15 : 0)} rx="3" />{/if}
       {#each box.above as l, i (i)}
         {@const y = -6 - (box.above.length - 1 - i) * 15}
         {#if l.text}{@render operand(l.text, l.shown, box.width / 2, y, "middle", box.part)}{:else}{@render hole(l.shown, l.hole, box.width / 2, y, "middle")}{/if}
-        {#if l.text && l.pin !== "instance"}{@render now(l.text, box.id, l.pin, box.width / 2 + textWidth(l.shown) / 2 + 6, y)}{/if}
+        {#if l.text && l.pin !== "instance" && !plain}{@render now(l.text, box.id, l.pin, box.width / 2 + textWidth(l.shown) / 2 + 6, y)}{/if}
       {/each}
       {#if box.below}
         {@const l = box.below}
@@ -105,18 +121,18 @@
         {#if l.text}{@render now(l.text, box.id, l.pin, box.width / 2 + textWidth(l.shown) / 2 + 6, box.height + 15)}{/if}
       {/if}
       {#if box.shape === "contact"}
-        <path class="glyph" d="M0 12H10M20 12H30M10 3V21M20 3V21" />
-        {#if box.title === "/"}<path class="glyph" d="M8 21L22 3" />
-        {:else if box.title}<text class="mark" x="15" y="16" text-anchor="middle">{box.title}</text>{/if}
+        <path class="glyph {on}" d="M0 12H10M20 12H30M10 3V21M20 3V21" />
+        {#if box.title === "/"}<path class="glyph {on}" d="M8 21L22 3" />
+        {:else if box.title}<text class="mark {on}" x="15" y="16" text-anchor="middle">{box.title}</text>{/if}
       {:else if box.shape === "coil"}
-        <path class="glyph" d="M0 12H6M24 12H30M10 3Q3 12 10 21M20 3Q27 12 20 21" />
-        <text class="mark" x="15" y="16" text-anchor="middle">{box.title}</text>
+        <path class="glyph {on}" d="M0 12H6M24 12H30M10 3Q3 12 10 21M20 3Q27 12 20 21" />
+        <text class="mark {on}" x="15" y="16" text-anchor="middle">{box.title}</text>
       {:else if box.shape === "compare"}
-        <path class="glyph" d="M0 12H6M42 12H48M6 0V24M42 0V24" />
-        <text class="sign" x="24" y="10" text-anchor="middle">{box.title}</text>
+        <path class="glyph {on}" d="M0 12H6M42 12H48M6 0V24M42 0V24" />
+        <text class="sign {on}" x="24" y="10" text-anchor="middle">{box.title}</text>
         <text class="note" x="24" y="21" text-anchor="middle">{box.note}</text>
       {:else}
-        <rect class="box {kindOfCall(box.part?.call)}" class:hit={hit(box.title)} width={box.width} height={box.height} rx="2" />
+        <rect class="box {kindOfCall(box.part?.call)} {on}" class:hit={hit(box.title)} width={box.width} height={box.height} rx="2" />
         {#if box.part?.call && mirror.byName.has(box.title.toLowerCase())}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <text class="title link" x={box.width / 2} y="15" text-anchor="middle" role="link" tabindex="-1" onclick={() => mirror.goTo(box.title, network, box.id)}
@@ -131,7 +147,7 @@
         {#if pin.text}
           <path class="wire {flow(box.id, pin.name)}" d="M{-14} {pin.y}H0" />
           {@render operand(pin.text, pin.shown, -18, pin.y + 4, "end", box.part)}
-          {@render now(pin.text, box.id, pin.name, -18, pin.y + 14, "end")}
+          {@render now(pin.text, box.id, pin.name, -18, pin.y - 9, "end")}
         {:else if box.shape === "box" && !graph.wires.some((w) => w[2] === box.id && w[3] === pin.name)}
           <path class="wire open" d="M-14 {pin.y}H0" />
           {#if pin.shown}{@render hole(pin.shown, pin.hole, -18, pin.y + 4, "end")}{/if}
@@ -143,7 +159,7 @@
         {#if pin.text}
           <path class="wire {flow(box.id, pin.name)}" d="M{box.width} {pin.y}h14" />
           {@render operand(pin.text, pin.shown, box.width + 18, pin.y + 4, "start", box.part)}
-          {@render now(pin.text, box.id, pin.name, box.width + 18, pin.y + 14)}
+          {@render now(pin.text, box.id, pin.name, box.width + 18, pin.y - 9)}
         {:else if pin.shown}
           <path class="wire open" d="M{box.width} {pin.y}h14" />
           {@render hole(pin.shown, pin.hole, box.width + 18, pin.y + 4, "start")}
@@ -153,7 +169,7 @@
       {/each}
       {#if act && box.part}
         {@const { part } = box}
-        <rect class="act" data-act={box.id} width={box.width} height={box.height} role="button" tabindex="0" aria-label={t("{0}: wartość i zmiana", ownName(part) || box.title)} onclick={(e) => act(e, part, ownName(part))} oncontextmenu={(e) => act(e, part, ownName(part))} ondblclick={() => part.call && mirror.goTo(part.name, network, box.id)} onkeydown={(e) => {
+        <rect class="act" data-act={box.id} width={box.width} height={box.height} role="button" tabindex="0" aria-label={t("{0}: wartość i zmiana", ownName(part) || box.title) + (plain && on ? ` (${valueAt(part.id, "operand")?.value ?? on})` : "")} onclick={(e) => act(e, part, ownName(part))} oncontextmenu={(e) => act(e, part, ownName(part))} ondblclick={() => part.call && mirror.goTo(part.name, network, box.id)} onkeydown={(e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();
           const at = e.currentTarget.getBoundingClientRect();
@@ -186,8 +202,13 @@
     stroke: var(--accent);
     stroke-dasharray: 5 3;
   }
+  .chip {
+    fill: var(--bg-hover);
+    stroke: var(--border-subtle);
+    stroke-width: 0.8;
+  }
   text.now {
-    fill: var(--purple);
+    fill: var(--text-strong);
     font-size: 11px;
     font-weight: 600;
   }
@@ -202,6 +223,37 @@
   }
   text.now.cold {
     fill: var(--text-muted);
+  }
+  .glyph.hot,
+  .box.hot {
+    stroke: var(--wire-hot);
+  }
+  .glyph.hot {
+    stroke-width: 2.8;
+  }
+  .box.hot {
+    stroke-width: 2.2;
+  }
+  .glyph.cold,
+  .box.cold {
+    stroke: var(--accent);
+    stroke-dasharray: 5 3;
+  }
+  .glyph.cold {
+    stroke-width: 2;
+    stroke-dasharray: 3 2;
+  }
+  .mark.hot,
+  .sign.hot {
+    fill: var(--green-text);
+  }
+  .force rect {
+    fill: var(--amber);
+  }
+  .force text {
+    fill: var(--bg-card);
+    font-size: 10px;
+    font-weight: 700;
   }
   .open {
     stroke: var(--border-strong);

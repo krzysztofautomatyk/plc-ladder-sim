@@ -198,5 +198,9 @@ impl Cpu {
 
     pub fn set_line(&mut self, net: u32, line: u32) {
         (self.f.net, self.f.line) = (net, line);
+        // What the program has written over a forced variable is gone before anything reads it.
+        if !self.forces.is_empty() {
+            self.hold();
+        }
     }
 }

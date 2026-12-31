@@ -218,6 +218,11 @@ impl Low<'_, '_> {
                 }
             }
             let x = self.binary(op, a, b)?;
+            // The comparison itself, also while no current reaches it. An index that is worked out
+            // is not read for the window alone: it could be wrong just then.
+            if !["in1", "in2"].iter().any(|pin| self.wanders(seat, pin)) {
+                self.show(part.id, "result", x.clone());
+            }
             let e = match flow {
                 Some(flow) => E::All(vec![flow, x.e]),
                 None => x.e,
@@ -229,7 +234,16 @@ impl Low<'_, '_> {
             // Timers have no EN; their first input is the current itself.
             return self.guarded(seat, |s, args| {
                 let path = path_of(&part.instance)?;
-                s.instance_call(&path, system.or(Some(part.name.clone())), args)
+                s.instance_call(&path, system.or(Some(part.name.clone())), args)?;
+                // The frame of the box shows its output, also when nothing is connected there.
+                if !part.writes.keys().any(|k| k.eq_ignore_ascii_case("q"))
+                    && seat.reg("q").is_none()
+                {
+                    if let Ok(q) = operand(&format!("{}.Q", part.instance)).and_then(|q| s.ex(&q)) {
+                        s.show(part.id, "q", q);
+                    }
+                }
+                Ok(())
             });
         }
         let args = self.arguments(seat, false)?;
@@ -245,6 +259,12 @@ impl Low<'_, '_> {
             }
             Ok(())
         })
+    }
+
+    /// Whether the place of an operand is only known while the program runs.
+    fn wanders(&self, seat: &Seat, pin: &str) -> bool {
+        let text = seat.read(pin).map(|(_, text)| path_of(text));
+        matches!(text, Some(Ok(path)) if path.segs.iter().any(moves))
     }
 
     fn edge(&mut self, seat: &Seat, rising: bool, memory: &str, e: E) -> Res<E> {

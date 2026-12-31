@@ -17,6 +17,7 @@ With a project of your own:
 3. Values are changed in tag tables, data blocks, in the I/O list and beside the modules: a bit by a click, everything else by
    typing. The padlock forces a value.
    A click on a number in the view of a block, or on **AUTO** beside a value, chooses how it is written: decimal, hexadecimal or binary.
+   In the LAD and FBD editor the right button on a constant, for example `16#047E`, writes it decimal, hexadecimal or binary; the value stays the same.
    The choice stays in the project, for each variable. The same works in the Watch table and on the blocks of the ladder.
    A click on an element or a variable gives a menu: set, force, **Add to Watch**, **Change the element…**. The S7 variables stand at the top
    of the Watch panel, numbers with a slider too.
@@ -170,7 +171,7 @@ Both pages have an **Undo** of their own. An [AI connected over MCP](../INDUSTRI
 
 A block that is clicked opens ready for changes, and shows values during the simulation; **Edit** and **Simulation** go from one to
 the other. In the simulation a click changes a variable: a bit at once, a number after its value is typed; the right button
-forces, releases, adds to Watch and shows the uses. When the program overwrites a value, the application says so. Nothing opens by itself. **New block** in the tree makes an FB, FC, OB, DB or a data type.
+forces, releases, adds to Watch and shows the uses. A variable that the program writes in every cycle (a coil, an output of a box) is forced by the click and released by the next one; **F** stands beside it in the drawing. A click on a parameter of a block changes the variable that the calling block has wired to it. Contacts, coils and frames are lit as in TIA Portal: a green solid line is fulfilled, a blue dashed one is not, and grey is a network that the program did not run. A force also holds between networks and statements of SCL; a real S7-1500 forces only inputs and outputs. When something else overwrites a value, the application says so. Nothing opens by itself. **New block** in the tree makes an FB, FC, OB, DB or a data type.
 
 - **Networks:** the button **Add new network** below the last one; beside it LAD, FBD, STL and SCL. A network is moved by its name.
 - **The panel at the right side** has the tabs **Instructions** and **Watch / Force**. Its width is changed with the mouse. To see both at once, undock Watch

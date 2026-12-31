@@ -7,7 +7,9 @@ import { formats } from "../../shared/stores/formats.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
 import type { S7Reading } from "../../shared/types/s7";
 import { onTop } from "../step7/desk/desk.svelte";
-import { within } from "./live";
+import { mirror } from "../mirror/mirror.svelte";
+import { isName } from "../step7/ladfbd/power";
+import { callerOf, deed, meant, writes, type Meant } from "./click";
 import { s7 } from "./s7.svelte";
 
 export interface Asked {
@@ -20,15 +22,33 @@ export interface Asked {
   uses?: () => void;
 }
 
-/** Writes a value, and says so when the program has not left it there. */
-export async function setOnce(name: string, value: string) {
-  if (!(await s7.write(name, value))) return;
+/** The variable that a name in the open block stands for, in the call that is looked at. */
+export function meantNow(name: string): Meant {
+  const way = s7.live.ways[s7.live.chosen];
+  const own = mirror.items.get(mirror.current ?? 0);
+  const parts = (way && mirror.item(way.item)?.body?.networks[way.network - 1]?.graph?.parts) || [];
+  return meant(name, s7.instance, own ? callerOf(parts, own.name, s7.instance) : null);
+}
+
+/** Whether the program sets it in every cycle, so that a value written once would not stay. */
+async function steady({ name, via, fed }: Meant, shown: string): Promise<boolean> {
+  if (fed) return true;
+  const asked = via || !shown.startsWith("#") ? name : shown;
+  const res = await api.tiaMirrorUses(mirror.id, asked, asked.startsWith("#") ? mirror.current : null);
+  return res.ok && writes(res.data ?? []);
+}
+
+/** Writes a value, and says so when the program has not left it there; then it gives `false`. */
+export async function setOnce(name: string, value: string): Promise<boolean> {
+  if (!(await s7.write(name, value))) return true;
   const before = s7.status;
-  if (before?.state !== "run") return;
+  if (before?.state !== "run") return true;
   // Two cycles, however slow the clock of the CPU is; longer nobody waits for an answer.
   await new Promise((done) => setTimeout(done, Math.min(2000, 100 + (2 * before.cycleMs) / (before.speed || 1))));
   const now = (await api.s7Read([name])).data?.[0];
-  if (now && !now.forced && now.type === "Bool" && now.value !== value) plc.message = t("Program nadpisał {0}. Aby utrzymać wartość, użyj Wymuś.", name);
+  const lost = !!now && !now.forced && now.type === "Bool" && now.value !== value;
+  if (lost) plc.message = t("Program nadpisał {0}. Aby utrzymać wartość, użyj Wymuś.", name);
+  return !lost;
 }
 
 async function newValue(name: string, now: S7Reading, force: boolean) {
@@ -46,7 +66,7 @@ async function newValue(name: string, now: S7Reading, force: boolean) {
 
 /** Puts a variable on the list and shows the panel that has it. */
 export async function addToWatch(name: string) {
-  const full = within(name, s7.instance);
+  const full = meantNow(name).name;
   if (!full) return void (plc.problem = t("Zmienna {0} istnieje tylko w czasie wywołania bloku, więc nie da się jej obserwować.", name));
   if (!(await s7.add(full))) return;
   if (plc.watchDock === "hidden") plc.setWatchDock("docked");
@@ -56,7 +76,8 @@ export async function addToWatch(name: string) {
 
 function valueItems(name: string, now: S7Reading): MenuItem[] {
   const passing = t("Program może ją zmienić już w następnym cyklu. Wymuszenie trzyma wartość.");
-  const release: MenuItem[] = now.forced ? [{ label: t("Zwolnij wymuszenie"), icon: "lock", run: () => s7.force(name, null) }] : [];
+  const held = s7.forceOf(name)?.name ?? (now.forced ? name : "");
+  const release: MenuItem[] = held ? [{ label: t("Zwolnij wymuszenie"), icon: "lock", run: () => s7.force(held, null) }] : [];
   if (now.type !== "Bool") {
     return [
       { label: t("Zmień wartość…"), icon: "edit", keys: formats.show(now.value, now.type, name), title: passing, run: () => newValue(name, now, false) },
@@ -78,19 +99,38 @@ class ValueMenu {
   request = $state.raw<MenuRequest | null>(null);
   private asked = 0;
 
-  /** A left click changes the value at once: a bit turns over, a number is asked for. Everything else opens the menu. */
+  /**
+   * A left click changes the value at once, and what it did can be seen: a bit turns over, one that the program
+   * writes is forced, a forced one is let go, a number is asked for. Everything else opens the menu.
+   */
   async act(e: MouseEvent, asked: Asked) {
-    const full = asked.name ? within(asked.name, s7.instance) : "";
-    if (e.type === "contextmenu" || !full || !s7.on) return this.open(e, asked);
+    const goal = asked.name && isName(asked.name) ? meantNow(asked.name) : null;
+    const name = goal?.name;
+    if (e.type === "contextmenu" || !goal || !name || !s7.on) return this.open(e, asked);
     e.preventDefault();
     e.stopPropagation();
     const turn = ++this.asked;
-    const res = await api.s7Read([full]);
+    const [res, holds] = await Promise.all([api.s7Read([name]), steady(goal, asked.name)]);
     if (turn !== this.asked) return;
     const now = res.ok ? res.data?.[0] : null;
     if (!now) return this.open(e, asked);
-    if (now.type === "Bool") await setOnce(full, now.value === "TRUE" ? "FALSE" : "TRUE");
-    else await newValue(full, now, false);
+    const force = s7.forceOf(name);
+    const forced = !!force || now.forced;
+    if (now.type !== "Bool") return newValue(force?.name ?? name, now, forced || holds);
+    const next = now.value === "TRUE" ? "FALSE" : "TRUE";
+    const says = goal.via ? `${goal.via} ← ${name}` : name;
+    const what = deed({ forced }, holds);
+    if (what === "release") {
+      await s7.force(force?.name ?? name, null);
+      plc.message = t("{0}: wymuszenie zwolnione.", says);
+    } else if (what === "force") {
+      if (await s7.force(name, next)) plc.message = t("{0} = {1}, wymuszone: tę zmienną zapisuje program. Następne kliknięcie zwalnia.", says, next);
+    } else {
+      const stays = await setOnce(name, next);
+      // Something else writes it, such as the plant: then only a force helps, and it is offered.
+      if (!stays && turn === this.asked) await this.open(e, asked);
+      else if (stays && goal.via) plc.message = `${says} = ${next}`;
+    }
   }
 
   async open(e: MouseEvent, { name, title, edit, uses }: Asked) {
@@ -101,7 +141,10 @@ class ValueMenu {
     const x = e.clientX || (box?.left ?? 0);
     const y = e.clientY || (box?.bottom ?? 0);
     const turn = ++this.asked;
-    const full = name ? within(name, s7.instance) : "";
+    const goal = isName(name) ? meantNow(name) : null;
+    const full = goal?.name ?? "";
+    // Without an instance the values of a call are gone when it ends.
+    if (goal && !full && s7.on) plc.message = t("Zmienna {0} istnieje tylko w czasie wywołania bloku, więc nie da się jej zmienić.", name);
     const res = full && s7.on ? await api.s7Read([full]) : null;
     // Only the last click counts.
     if (turn !== this.asked) return;
@@ -113,11 +156,11 @@ class ValueMenu {
       y,
       label: title || name || t("Element"),
       sections: [
-        { title: [title, name].filter(Boolean).join(" "), items: values.slice(0, split) },
+        { title: [title, name, goal?.via && `← ${full}`].filter(Boolean).join(" "), items: values.slice(0, split) },
         { items: values.slice(split) },
         {
           items: [
-            ...(name ? [{ label: t("Dodaj do Watch"), icon: "eye" as const, run: () => addToWatch(name) }] : []),
+            ...(goal ? [{ label: t("Dodaj do Watch"), icon: "eye" as const, run: () => addToWatch(name) }] : []),
             ...(edit ? [{ label: t("Zmień element…"), icon: "edit" as const, title: t("Otwiera blok do edycji z tym elementem zaznaczonym"), run: edit }] : []),
             ...(uses ? [{ label: t("Pokaż użycia {0}", name), icon: "search" as const, run: uses }] : []),
           ],

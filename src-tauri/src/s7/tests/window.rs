@@ -143,3 +143,94 @@ fn no_speed_ends_the_thread_of_the_cpu() {
     assert!(status.scans >= 2, "{}", status.scans);
     assert_eq!(status.state, State::Stop);
 }
+
+/// The values at the pins of one network of `Main`, as the window gets them.
+fn pins(cpu: &mut Cpu, net: u32) -> Vec<(u32, String, String)> {
+    let index = cpu.program.codes.iter().position(|c| c.name == "Main");
+    let index = index.unwrap();
+    cpu.watch.code = Some(index as u32);
+    cpu.watch.ways.clear();
+    assert!(cpu.scan(), "{:?}", cpu.events);
+    let program = Arc::clone(&cpu.program);
+    let seen = cpu.watch.ways.values().next().unwrap();
+    let of = program.codes[index].probes.iter();
+    of.filter(|(_, p)| p.net == net)
+        .filter_map(|(reg, p)| {
+            let v = match reg.checked_sub(crate::s7::ir::SHOWN) {
+                Some(n) => seen.shown.get(n as usize),
+                None => seen.regs.get(*reg as usize),
+            };
+            let v = v.filter(|v| **v != crate::s7::value::V::None)?;
+            Some((
+                p.part,
+                p.pin.to_lowercase(),
+                crate::s7::value::show(v, p.elem),
+            ))
+        })
+        .collect()
+}
+
+#[test]
+fn a_box_shows_its_result_without_current_and_without_a_wire() {
+    let nets = json!([{"language": "LAD", "graph": {"parts": [
+        part(1, "Contact", json!({"operand": "\"D\".on"}), json!({})),
+        {"id": 2, "name": "Gt", "choices": [["SrcType", "Int"]], "reads": {"in1": "\"D\".n", "in2": "3"}},
+        part(3, "Coil", json!({"operand": "\"D\".q"}), json!({})),
+        {"id": 4, "name": "TON", "instance": "\"T\"", "reads": {"PT": "T#20ms"}},
+    ], "wires": [[0, "", 1, "in"], [1, "out", 2, "pre"], [2, "out", 3, "in"], [0, "", 4, "IN"]]}}]);
+    let mut cpu = Made::new()
+        .db("D", "on Bool; n Int := 5; q Bool")
+        .instance("T", "TON_TIME")
+        .code("OB", "Main", &[], nets)
+        .cpu();
+    let value = |all: &[(u32, String, String)], id: u32, pin: &str| {
+        let one = all.iter().find(|(p, n, _)| *p == id && n == pin);
+        one.map(|(.., v)| v.clone())
+    };
+    let all = pins(&mut cpu, 1);
+    assert_eq!(value(&all, 2, "result").as_deref(), Some("TRUE"), "{all:?}");
+    assert_eq!(value(&all, 2, "out").as_deref(), Some("FALSE"));
+    assert_eq!(value(&all, 4, "q").as_deref(), Some("FALSE"));
+    set(&mut cpu, "\"D\".n", "1");
+    scans(&mut cpu, 5);
+    let all = pins(&mut cpu, 1);
+    assert_eq!(value(&all, 2, "result").as_deref(), Some("FALSE"));
+    assert_eq!(value(&all, 4, "q").as_deref(), Some("TRUE"));
+}
+
+#[test]
+fn a_force_holds_within_the_cycle_whether_watched_or_not() {
+    let net = |parts: Value, wires: Value| json!({"language": "LAD", "graph": {"parts": parts, "wires": wires}});
+    let row = |from: &str, to: &str| {
+        net(
+            json!([
+                part(1, "Contact", json!({"operand": from}), json!({})),
+                part(2, "Coil", json!({"operand": to}), json!({}))
+            ]),
+            json!([[0, "", 1, "in"], [1, "out", 2, "in"]]),
+        )
+    };
+    let nets = json!([row("\"D\".a", "\"D\".b"), row("\"D\".b", "\"D\".c"), {"language": "SCL", "text": "\"D\".n := 1;\n\"D\".m := \"D\".n;"}]);
+    let mut cpu = Made::new()
+        .db("D", "a Bool; b Bool; c Bool; n Int; m Int")
+        .code("OB", "Main", &[], nets)
+        .cpu();
+    for (name, text) in [("\"D\".b", "1"), ("\"D\".n", "7")] {
+        let at = find::locate(&cpu.program, name).unwrap();
+        let crate::s7::types::Ty::El(elem) = cpu.program.types.info(at.ty).ty else {
+            panic!()
+        };
+        let value = find::typed(text, elem).unwrap();
+        let force = crate::s7::exec::Force { at, elem, value };
+        cpu.forces.insert(name.into(), force);
+    }
+    for watched in [false, true] {
+        cpu.watch.code = watched.then_some(0);
+        scans(&mut cpu, 2);
+        let all = ["b", "c", "n", "m"].map(|n| get(&cpu, &format!("\"D\".{n}")));
+        assert_eq!(all, ["TRUE", "TRUE", "7", "7"], "watched: {watched}");
+    }
+    cpu.forces.clear();
+    scans(&mut cpu, 1);
+    assert_eq!(get(&cpu, "\"D\".c"), "FALSE");
+}

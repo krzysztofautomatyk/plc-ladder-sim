@@ -17,8 +17,16 @@ const plain = (type: string) => type.toLowerCase().replace(/_/g, "");
 export const hasFormats = (type: string) => Object.hasOwn(WIDTH, plain(type));
 export const isFormat = (value: unknown): value is ValueFormat => VALUE_FORMATS.includes(value as ValueFormat);
 
+/** Whether a number goes into the type; bits also go into a signed one. */
+export function fitsInto(n: bigint, type: string, bits: boolean): boolean {
+  const width = BigInt(WIDTH[plain(type)] ?? 0);
+  if (!width) return false;
+  const half = SIGNED.has(plain(type)) ? 1n << (width - 1n) : 0n;
+  return bits || !half ? n >= 0n && n < 1n << width : n >= -half && n < half;
+}
+
 /** `255`, `-1`, `16#00FF` or `2#0000_1111`; nothing for any other text. */
-function whole(text: string): bigint | null {
+export function whole(text: string): bigint | null {
   const m = text.trim().replace(/_/g, "").match(/^([+-]?)(?:(16|8|2)#)?([\da-f]+)$/i);
   if (!m) return null;
   const [, sign, base, digits] = m;

@@ -334,8 +334,7 @@
     border: 1px solid var(--border);
   }
   .net.lazy {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 800px auto 122px;
+    contain: content;
   }
   .net:hover {
     border-color: var(--border-strong);

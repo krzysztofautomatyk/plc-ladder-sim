@@ -111,14 +111,17 @@ export function layoutLadder(graph: MirrorGraph, show: Show = (text) => text, li
         wire(from, [[x, y], [a, y]]);
         place({ at: "before", id: p.id }, x + 5, y);
         const out: From = [p.id, "out"];
+        const ends: From[] = [];
         for (const [i, size] of all.entries()) {
           const at = y + ys[i]!;
           const branch = p.branches[i]!.flatMap(membersOf);
           if (i) wire(from, [[a, y + ys[i - 1]!], [a, at]], { branch });
           const end = size.draw(a, at, from);
           wire(end, [[a + size.width, at], [b, at]], { branch });
-          if (i) wire(end, [[b, at], [b, y + ys[i - 1]!]], { branch });
+          ends.push(end);
         }
+        // On its way up the line takes the current of every branch below.
+        for (let i = 1; i < all.length; i++) wire(ends[i]!, [[b, y + ys[i]!], [b, y + ys[i - 1]!]], { branch: p.branches[i]!.flatMap(membersOf), also: ends.slice(i + 1) });
         wire(out, [[b, y], [x + width, y]]);
         return out;
       },

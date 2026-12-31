@@ -16,7 +16,7 @@
   import { netOf } from "../../sim7/live";
   import { s7 } from "../../sim7/s7.svelte";
   import SimValue from "../../sim7/SimValue.svelte";
-  import { valueMenu } from "../../sim7/valueMenu.svelte";
+  import { meantNow, valueMenu } from "../../sim7/valueMenu.svelte";
   import ContextMenu from "../../../shared/components/ContextMenu.svelte";
   import { wish } from "../../step7/desk/desk.svelte";
   import { nameOf } from "../../step7/ladfbd/ladEdit";
@@ -90,6 +90,13 @@
           void valueMenu.act(e, { name, title: nameOf(part), edit: sessions.can(head) ? () => write(network, part.id) : undefined, uses: name ? () => mirror.select(name, true) : undefined })
       : null,
   );
+
+  // The block that calls says what stands behind a parameter.
+  $effect(() => {
+    const caller = followed && s7.live.ways[s7.live.chosen]?.item;
+    if (caller) void untrack(() => mirror.load(caller));
+  });
+  const held = (operand: string) => (followed ? s7.forceOf(meantNow(operand).name)?.value : undefined);
 
   let search = $state("");
   let closed = $state<Record<number, boolean>>({});
@@ -204,7 +211,7 @@
               {#each s7.live.ways as w, i (i)}<option value={i}>{w.caller ? t("{0}, sieć {1}", w.caller, w.network) : t("wywołuje CPU")}{w.instance ? ` · ${w.instance}` : ""}</option>{/each}
             </select>
           </label>
-          <span>{t("Kliknij zmienną, aby zmienić jej wartość. Prawy przycisk: wymuś, dodaj do Watch, edytuj.")}</span>
+          <span>{t("Kliknij zmienną, aby ją przełączyć. Tę, którą zapisuje program, kliknięcie wymusza (F), a następne zwalnia. Prawy przycisk: więcej.")}</span>
           <span>{s7.live.ways.length > 1 ? t("{0} wywołań w programie{1}", s7.live.ways.length, s7.live.ways.length === 2000 ? t(", dalszych nie widać") : "") : ""}</span>
         {:else}<span>{s7.status?.state === "run" ? t("Program nie wywołuje teraz tego bloku.") : t("Uruchom symulację, aby zobaczyć wartości.")}</span>{/if}
       </div>
@@ -241,7 +248,7 @@
           <div class="canvas" style:zoom>
             {#if net.graph}
               {#each net.graph.labels ?? [] as label (label)}<p class="label">{label}:</p>{/each}
-              {#if net.graph.parts.length}<GraphSvg graph={net.graph} ladder={net.language.endsWith("LAD")} marked={wanted} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).pins : undefined} act={act?.(number)} />{/if}
+              {#if net.graph.parts.length}<GraphSvg graph={net.graph} ladder={net.language.endsWith("LAD")} marked={wanted} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).pins : undefined} act={act?.(number)} {held} />{/if}
             {:else if net.text !== undefined}<CodeText text={net.text} language={net.language} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).lines : undefined} act={followed ? (e, name) => void valueMenu.act(e, { name, edit: sessions.can(head) ? () => write(0, 0) : undefined, uses: () => mirror.select(name, true) }) : undefined} />
             {:else if !body.sequence}<p class="blank">{t("Pusta sieć")}</p>{/if}
           </div>
@@ -325,10 +332,9 @@
   .net {
     overflow: hidden;
   }
-  /* A block can have a hundred networks: only those in sight are drawn. */
+  /* A block can have a hundred networks: a change in one does not lay out the others. Never content-visibility: look.test.ts. */
   .net {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 260px;
+    contain: content;
   }
   .behind {
     margin: 10px 16px 0;
