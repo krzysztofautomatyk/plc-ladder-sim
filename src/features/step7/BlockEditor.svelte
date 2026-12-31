@@ -151,6 +151,15 @@
   let width = $state(1000);
   let foundAt = -1;
   const hits = $derived(search.trim() ? shown.filter(({ net }) => textOf(net).includes(search.trim().toLowerCase())) : []);
+  let field = $state<HTMLInputElement>();
+  $effect(() => {
+    if (shown.length < 2) return;
+    const go = () => ((seeking = true), void tick().then(() => field?.select()));
+    onTop.seek = go;
+    return () => {
+      if (onTop.seek === go) onTop.seek = null;
+    };
+  });
   function seek(by: 1 | -1) {
     if (!hits.length) return;
     foundAt = (foundAt + by + hits.length) % hits.length;
@@ -205,7 +214,7 @@
     {#if graphs}<span class="gap"></span><Favorites {desk} {ladder} short={width < 900} />{/if}
     <span class="rest"></span>
     {#if shown.length > 1 && (width >= 900 || seeking)}
-      <label class="seek"><Icon name="search" size={16} /><input type="search" placeholder={t("Szukaj w sieciach…")} aria-label={t("Szukaj w sieciach bloku")} bind:value={search} oninput={() => (foundAt = -1)} onkeydown={(e) => e.key === "Enter" && (e.preventDefault(), seek(e.shiftKey ? -1 : 1))} /><small>{search.trim() ? hits.length : ""}</small></label>
+      <label class="seek"><Icon name="search" size={16} /><input type="search" placeholder={t("Szukaj w sieciach…")} aria-label={t("Szukaj w sieciach bloku")} bind:this={field} bind:value={search} oninput={() => (foundAt = -1)} onkeydown={(e) => e.key === "Enter" && (e.preventDefault(), seek(e.shiftKey ? -1 : 1))} /><small>{search.trim() ? hits.length : ""}</small></label>
     {/if}
     {#if graphs}<Button title={t("Pokazuje albo chowa listę instrukcji po prawej")} aria-label={t("Instrukcje")} onclick={() => onTop.toggleCard()}><Icon name="grid" size={16} /></Button>{/if}
     {#if s7.on && code}<ModeSwitch mode="edit" setMode={(m) => m === "simulation" && watch()} short={width < 700} />{/if}

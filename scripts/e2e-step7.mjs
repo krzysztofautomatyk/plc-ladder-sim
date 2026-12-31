@@ -54,6 +54,20 @@ export async function checkStep7(page, check) {
   await page.locator("[data-command=watch]").click();
   await checkSpoken(page, check);
 
+  // Search stands in the menu Edit of a block of S7 as well.
+  const fromEdit = async (words) => {
+    await page.locator(".app-menu-btn").nth(1).click();
+    await page.locator("[role=menu] button", { hasText: words }).click();
+  };
+  await fromEdit("Szukaj w sieciach");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Szukaj w sieciach bloku");
+  check(true, "Edit → search in the networks goes to the field of the open block");
+  await fromEdit("Szukaj w całym projekcie");
+  await page.getByRole("dialog").locator("input[type=search]").waitFor();
+  check(true, "Edit → search in the whole project opens the search");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+
   // LAD: a contact typed on the keyboard, a block dragged from the project tree.
   await page.getByRole("button", { name: "Dodaj nowy network", exact: true }).click();
   await count(before + 1, "the button under the last network adds one more");

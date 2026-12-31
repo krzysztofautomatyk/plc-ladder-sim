@@ -197,6 +197,7 @@ forces, releases, adds to Watch and shows the uses. A variable that the program 
 | Shift+F8, Shift+F9, Shift+F10 | open a branch, close a branch, contact in parallel |
 | Alt+F9 | negation |
 | Enter or typing | the variable of the chosen element; Enter leads to the next empty place |
+| Ctrl+F | search in the whole project (also **Edit → Search in the whole project**; beside it **Search in the networks** of the open block), and in a text of STL or SCL find and replace |
 | Ctrl+R | new network after this one |
 
 On a Mac it is ⌘ in place of Ctrl.

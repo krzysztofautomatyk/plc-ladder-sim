@@ -131,6 +131,14 @@ function editStep7(): MenuSection[] {
         { label: t("Add to Watch"), icon: "eye", disabled: !watched.length, run: async () => { for (const name of watched) await addToWatch(name); } },
       ],
     },
+    {
+      items: [
+        { ...item("search"), label: t("Szukaj w całym projekcie…"), disabled: !mirror.index },
+        onTop.find && !onTop.seek
+          ? { label: t("Znajdź i zamień"), icon: "search", run: () => onTop.find?.() }
+          : { label: t("Szukaj w sieciach…"), icon: "search", disabled: !onTop.seek, run: () => onTop.seek?.() },
+      ],
+    },
   ];
 }
 

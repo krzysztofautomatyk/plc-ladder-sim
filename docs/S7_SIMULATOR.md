@@ -194,6 +194,7 @@ wymusza, zwalnia, dodaje do Watch i pokazuje użycia. Zmienną, którą program 
 | Shift+F8, Shift+F9, Shift+F10 | otwórz gałąź, zamknij gałąź, styk równolegle |
 | Alt+F9 | negacja |
 | Enter albo pisanie | zmienna przy zaznaczonym elemencie; Enter prowadzi do następnego pustego miejsca |
+| Ctrl+F | szukaj w całym projekcie (też **Edycja → Szukaj w całym projekcie**; obok **Szukaj w sieciach** otwartego bloku), a w tekście STL i SCL znajdź i zamień |
 | Ctrl+R | nowy network za obecnym |
 
 Na Macu zamiast Ctrl jest ⌘.

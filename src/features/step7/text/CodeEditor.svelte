@@ -10,6 +10,7 @@
   import { mirror } from "../../mirror/mirror.svelte";
   import { s7 } from "../../sim7/s7.svelte";
   import type { Scope } from "../model/operands";
+  import { onTop } from "../desk/desk.svelte";
   import { drag, type Load } from "../desk/drag.svelte";
   import { linesOf, operandAt, type Code } from "./codeText";
   import FindBar from "./FindBar.svelte";
@@ -203,6 +204,13 @@
 
   // -- keys ------------------------------------------------------------------------
   let finding = $state<"" | "find" | "line">("");
+  $effect(() => {
+    const go = () => (finding = "find");
+    onTop.find = go;
+    return () => {
+      if (onTop.find === go) onTop.find = null;
+    };
+  });
   /** Tab writes, so Escape before it lets one leave the field. */
   let leaving = false;
   function key(e: KeyboardEvent) {

@@ -18,7 +18,7 @@
   import SimValue from "../../sim7/SimValue.svelte";
   import { meantNow, valueMenu } from "../../sim7/valueMenu.svelte";
   import ContextMenu from "../../../shared/components/ContextMenu.svelte";
-  import { wish } from "../../step7/desk/desk.svelte";
+  import { onTop, wish } from "../../step7/desk/desk.svelte";
   import { nameOf } from "../../step7/ladfbd/ladEdit";
   import type { MirrorNet, MirrorPart, MirrorTag } from "../../../shared/types/mirror";
   import UsesPanel from "./UsesPanel.svelte";
@@ -99,6 +99,15 @@
   const held = (operand: string) => (followed ? s7.forceOf(meantNow(operand).name)?.value : undefined);
 
   let search = $state("");
+  let field = $state<HTMLInputElement>();
+  $effect(() => {
+    if (!field) return;
+    const go = () => field?.select();
+    onTop.seek = go;
+    return () => {
+      if (onTop.seek === go) onTop.seek = null;
+    };
+  });
   let closed = $state<Record<number, boolean>>({});
   let zoom = $state(1);
   let faceOpen = $state<boolean | null>(null);
@@ -162,7 +171,7 @@
     {/if}
     {#if code}
       <div class="tia-actions">
-        <input type="search" placeholder={t("Szukaj w sieciach…")} aria-label={t("Szukaj w sieciach bloku")} bind:value={search} />
+        <input type="search" placeholder={t("Szukaj w sieciach…")} aria-label={t("Szukaj w sieciach bloku")} bind:this={field} bind:value={search} />
         <Button onclick={() => fold(Object.keys(closed).length === 0)}>
           {Object.keys(closed).length ? t("Rozwiń wszystkie") : t("Zwiń wszystkie")}
         </Button>

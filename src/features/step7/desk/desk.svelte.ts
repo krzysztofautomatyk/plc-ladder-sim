@@ -54,6 +54,10 @@ class OnTop {
   desk = $state.raw<Desk | null>(null);
   /** Only while its networks take instructions. */
   card = $state.raw<Card | null>(null);
+  /** Goes to the search field over the networks of the open block, when it has one. */
+  seek = $state.raw<(() => void) | null>(null);
+  /** Opens find and replace of the open text. */
+  find = $state.raw<(() => void) | null>(null);
   /** Shows or hides the list; set by the window. */
   toggleCard: () => void = () => {};
   /** Brings Watch / Force to the front; set by the window. */
