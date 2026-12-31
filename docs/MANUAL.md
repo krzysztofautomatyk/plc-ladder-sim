@@ -46,7 +46,8 @@ and switches the outputs off. The status bar says what happened. Correct the pro
 
 ## 4. Projects and files
 
-- A project is one `.plcproj` file (Ctrl+S).
+- A project is one `.plcproj` file (Ctrl+S). **File → Export a copy of the project** makes a file for somebody else, and **Import a
+  project as a separate one** replaces no project.
 - Each saving keeps the version before it beside the file as `.bak`. When a file is damaged, the application reads that copy and tells you.
 - Versions and a comparison of changes: [GitHub](en/GITHUB.md). Nothing is sent without your click.
 

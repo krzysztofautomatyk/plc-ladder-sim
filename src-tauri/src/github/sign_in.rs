@@ -1,13 +1,17 @@
 //! Signing in and out: with a token, or through the page of GitHub where the user types a code.
 
 use super::account;
-use super::api::{Account, Repository, Waiting, CLIENT_ID};
+use super::api::{Account, Holds, Repository, Waiting, CLIENT_ID};
 use super::{Done, GitHub, Problem};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
+
+/// GitHub answers a question about more repositories than this too slowly.
+const MAX_ASKED: usize = 25;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Device {
@@ -88,6 +92,16 @@ impl GitHub {
 
     pub async fn repositories(&self) -> Done<Vec<Repository>> {
         self.api.repositories(&self.token().await?).await
+    }
+
+    pub async fn contents(&self, names: &[String]) -> Done<BTreeMap<String, Holds>> {
+        for name in names {
+            super::full_name(name)?;
+        }
+        if names.len() > MAX_ASKED {
+            return Err(Problem::Limit);
+        }
+        self.api.contents(&self.token().await?, names).await
     }
 
     /// The keychain can ask the user, so it is not read on a thread of the window.

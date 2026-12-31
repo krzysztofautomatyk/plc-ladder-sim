@@ -68,9 +68,10 @@ pub async fn save_workbook<R: tauri::Runtime>(
 pub async fn open_project_file<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     path: Option<PathBuf>,
+    import: bool,
 ) -> CommandResult<Option<Opened>> {
     let tia = Arc::clone(&app.state::<AppState>().tia);
-    let opened = files::open(&app, &tia, path).await;
+    let opened = files::open(&app, &tia, path, import).await;
     if let Ok(Some(file)) = &opened {
         let state = app.state::<AppState>();
         let detail = format!("path={}", file.path.display());

@@ -6,11 +6,13 @@
 use super::Problem;
 use crate::stamp::Stamp;
 use git2::{
-    Commit, Cred, Direction, ErrorCode, FetchOptions, FetchPrune, ObjectType, Oid, ProxyOptions,
-    PushOptions, RemoteCallbacks, Repository, RepositoryInitOptions, Signature, Sort,
+    build::TreeUpdateBuilder, Commit, Cred, Direction, ErrorCode, FetchOptions, FetchPrune,
+    FileMode, ObjectType, Oid, ProxyOptions, PushOptions, RemoteCallbacks, Repository,
+    RepositoryInitOptions, Signature, Sort,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
+use std::collections::{hash_map::Entry, HashMap};
 use std::path::Path;
 
 pub const DEFAULT_BRANCH: &str = "main";
@@ -19,17 +21,47 @@ const ENDING: &str = ".plcproj";
 const REMOTE: &str = "origin";
 const BRANCH_KEY: &str = "plcsim.branch";
 const FILE_KEY: &str = "plcsim.file";
-const FILE_MODE: i32 = 0o100_644;
+const VISIT_KEY: &str = "plcsim.visit";
+const LINK_MODE: i32 = 0o120_000;
+/// Deeper folders are not looked through, and more files than this are not offered.
+const MAX_DEPTH: usize = 12;
+const MAX_SPOTS: usize = 100;
+/// Of all branches together. Folders can name each other, so a small repository can have endless paths.
+const MAX_LOOKED: usize = 1_000_000;
 /// GitHub refuses a file of 100 MB.
 const MAX_PUSHED: usize = 95 * 1024 * 1024;
 const MAX_READ: usize = 256 * 1024 * 1024;
 
 type Done<T> = Result<T, Problem>;
 
+/// Whether a file with this name is a project.
+pub fn is_project(name: &str) -> bool {
+    name.to_lowercase().ends_with(ENDING)
+}
+
 pub struct Repo {
     git: Repository,
     branch: String,
     file: String,
+}
+
+/// A project file in a repository.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Spot {
+    pub branch: String,
+    /// With its folders.
+    pub file: String,
+    /// The last version of the branch.
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub at: String,
+}
+
+impl Spot {
+    pub fn same(&self, other: &Self) -> bool {
+        self.branch == other.branch && self.file == other.file
+    }
 }
 
 /// Who signs a version.
@@ -144,45 +176,131 @@ impl Repo {
         Ok(())
     }
 
-    /// Takes the whole history of a repository and finds the project in it.
+    /// Takes the whole history of a repository. Where the project is in it says `settle`.
     pub fn clone(folder: &Path, url: &str, access: &Access) -> Done<Self> {
         let mut repo = Self::create(folder, url)?;
-        let branch = {
+        let main = {
             let mut remote = repo.git.find_remote(REMOTE)?;
             let connection =
                 remote.connect_auth(Direction::Fetch, Some(access.callbacks()), Some(proxy()))?;
-            let head = connection.default_branch().map_err(|_| Problem::Empty)?;
-            let head = head.as_str().map_err(|_| Problem::Empty)?.to_string();
-            head.strip_prefix("refs/heads/")
-                .ok_or(Problem::Empty)?
-                .to_string()
+            let head = connection.default_branch().ok();
+            let head = head.and_then(|name| name.as_str().ok().map(str::to_string));
+            head.and_then(|name| name.strip_prefix("refs/heads/").map(str::to_string))
         };
-        repo.branch = branch;
         repo.fetch(access)?;
-        let head = repo.remote_head().ok_or(Problem::Empty)?;
-        repo.git.set_head(&repo.local_name())?;
-        repo.git
-            .reference(&repo.local_name(), head, true, "clone")?;
-        repo.file = repo.find_file(head)?;
+        // The main branch can be named but missing, while others are there.
+        let names: Vec<String> = repo.branches()?.into_iter().map(|(name, _)| name).collect();
+        repo.branch = main
+            .filter(|name| names.contains(name))
+            .or_else(|| names.first().cloned())
+            .ok_or(Problem::Empty)?;
         repo.remember()?;
         Ok(repo)
     }
 
-    /// `project.plcproj`, or the only project file on the first level.
-    fn find_file(&self, at: Oid) -> Done<String> {
-        let tree = self.git.find_commit(at)?.tree()?;
-        if tree.get_name(FILE).is_some() {
-            return Ok(FILE.into());
+    /// Every project file on every branch, the main one first.
+    pub fn spots(&self) -> Done<Vec<Spot>> {
+        let mut branches = self.branches()?;
+        branches.sort_by_key(|(name, _)| *name != self.branch);
+        let mut seen: HashMap<Oid, Vec<String>> = HashMap::new();
+        let mut all = Vec::new();
+        let mut left = MAX_LOOKED;
+        for (branch, tip) in branches {
+            let commit = self.git.find_commit(tip)?;
+            let files = match seen.entry(commit.tree_id()) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(new) => new.insert(self.files_in(commit.tree_id(), &mut left)?),
+            };
+            let version = self.version(tip)?;
+            all.extend(files.iter().map(|file| Spot {
+                branch: branch.clone(),
+                file: file.clone(),
+                title: version.title.clone(),
+                at: version.at.clone(),
+            }));
         }
-        let names: Vec<String> = tree
-            .iter()
-            .filter(|e| e.kind() == Some(ObjectType::Blob))
-            .map(|e| String::from_utf8_lossy(e.name_bytes()).into_owned())
-            .filter(|name| name.to_lowercase().ends_with(ENDING))
-            .collect();
-        match names.as_slice() {
-            [only] => Ok(only.clone()),
-            _ => Err(Problem::NoProject),
+        all.truncate(MAX_SPOTS);
+        Ok(all)
+    }
+
+    /// The project files of a tree, the ones closest to its top first.
+    fn files_in(&self, root: Oid, left: &mut usize) -> Done<Vec<String>> {
+        let mut found = Vec::new();
+        let mut open = vec![(String::new(), root, 0)];
+        while let Some((folder, id, depth)) = open.pop() {
+            for entry in self.git.find_tree(id)?.iter() {
+                if *left == 0 || found.len() >= MAX_SPOTS {
+                    tracing::warn!("the repository is too large to look through all of it");
+                    open.clear();
+                    break;
+                }
+                *left -= 1;
+                // A name that is no text cannot be asked for either.
+                let Ok(name) = std::str::from_utf8(entry.name_bytes()) else {
+                    continue;
+                };
+                let path = format!("{folder}{name}");
+                match entry.kind() {
+                    Some(ObjectType::Tree) if depth < MAX_DEPTH => {
+                        open.push((format!("{path}/"), entry.id(), depth + 1));
+                    }
+                    Some(ObjectType::Blob) if entry.filemode() != LINK_MODE && is_project(name) => {
+                        found.push(path);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        found.sort_by_key(|path| (path.matches('/').count(), path != FILE, path.clone()));
+        Ok(found)
+    }
+
+    /// From now on the project is this file on this branch. For a repository that was just cloned.
+    pub fn settle(&mut self, spot: &Spot) -> Done<()> {
+        self.branch.clone_from(&spot.branch);
+        self.file.clone_from(&spot.file);
+        let head = self.remote_head().ok_or(Problem::Empty)?;
+        self.git.set_head(&self.local_name())?;
+        self.git
+            .reference(&self.local_name(), head, true, "clone")?;
+        self.remember()
+    }
+
+    /// The name that Git gives to a content.
+    pub fn sum(content: &str) -> Done<Oid> {
+        Ok(Oid::hash_object(ObjectType::Blob, content.as_bytes())?)
+    }
+
+    fn entry(&self, at: Oid) -> Done<Option<Oid>> {
+        let tree = self.git.find_commit(at)?.tree()?;
+        match tree.get_path(Path::new(&self.file)) {
+            Ok(entry) => Ok(Some(entry.id())),
+            Err(e) if e.code() == ErrorCode::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Remembers that an older version is open, and the text of the project right after it was opened. Kept with the
+    /// repository: after a restart, edits of an old version must not count as work on the newest one.
+    pub fn visit(&self, version: Oid, sum: Oid) -> Done<()> {
+        let mut config = self.git.config()?;
+        match self.head() == Some(version) {
+            true => self.leave(),
+            false => Ok(config.set_str(VISIT_KEY, &format!("{version} {sum}"))?),
+        }
+    }
+
+    /// The older version that is open, and the text it had when it was opened.
+    pub fn visited(&self) -> Option<(Oid, Oid)> {
+        let kept = self.git.config().ok()?.get_string(VISIT_KEY).ok()?;
+        let (version, sum) = kept.split_once(' ')?;
+        Some((self.id(version).ok()?, Oid::from_str(sum).ok()?))
+    }
+
+    fn leave(&self) -> Done<()> {
+        match self.git.config()?.remove(VISIT_KEY) {
+            Err(e) if e.code() != ErrorCode::NotFound => Err(e.into()),
+            _ => Ok(()),
         }
     }
 
@@ -196,6 +314,10 @@ impl Repo {
 
     pub fn branch(&self) -> &str {
         &self.branch
+    }
+
+    pub fn file(&self) -> &str {
+        &self.file
     }
 
     pub fn url(&self) -> Done<String> {
@@ -254,17 +376,16 @@ impl Repo {
 
     /// The project file of a version. `None` when that version has none.
     pub fn content(&self, at: Oid) -> Done<Option<String>> {
-        let tree = self.git.find_commit(at)?.tree()?;
-        let Some(entry) = tree.get_name(&self.file) else {
+        let Some(entry) = self.entry(at)? else {
             return Ok(None);
         };
         // Looked at before it is read: the repository can come from anybody.
-        let (size, kind) = self.git.odb()?.read_header(entry.id())?;
+        let (size, kind) = self.git.odb()?.read_header(entry)?;
         if kind != ObjectType::Blob || size > MAX_READ {
             return Err(Problem::TooLarge);
         }
-        let blob = self.git.find_blob(entry.id())?;
-        let text = std::str::from_utf8(blob.content()).map_err(|_| Problem::NoProject)?;
+        let blob = self.git.find_blob(entry)?;
+        let text = std::str::from_utf8(blob.content()).map_err(|_| Problem::Damaged)?;
         Ok(Some(text.to_string()))
     }
 
@@ -284,10 +405,15 @@ impl Repo {
             .map(|id| self.git.find_commit(*id))
             .collect::<Result<_, _>>()?;
         // Of a join the other side: files beside the project come from GitHub.
-        let before = parents.last().map(Commit::tree).transpose()?;
-        let mut builder = self.git.treebuilder(before.as_ref())?;
-        builder.insert(&self.file, self.git.blob(content.as_bytes())?, FILE_MODE)?;
-        let tree = self.git.find_tree(builder.write()?)?;
+        let before = match parents.last() {
+            Some(before) => before.tree()?,
+            None => self.git.find_tree(self.git.treebuilder(None)?.write()?)?,
+        };
+        let blob = self.git.blob(content.as_bytes())?;
+        let tree = TreeUpdateBuilder::new()
+            .upsert(self.file.as_str(), blob, FileMode::Blob)
+            .create_updated(&self.git, &before)?;
+        let tree = self.git.find_tree(tree)?;
         let who = Signature::now(&author.name, &author.email)?;
         let parents: Vec<&Commit> = parents.iter().collect();
         Ok(self
@@ -298,7 +424,9 @@ impl Repo {
     /// Puts a new version after the last one.
     pub fn commit(&self, content: &str, message: &str, author: &Author) -> Done<Oid> {
         let parents: Vec<Oid> = self.head().into_iter().collect();
-        self.make(content, message, author, &parents, Some(&self.local_name()))
+        let made = self.make(content, message, author, &parents, Some(&self.local_name()))?;
+        self.leave()?;
+        Ok(made)
     }
 
     /// A version that joins both sides. It counts only after `accept`.
@@ -321,7 +449,7 @@ impl Repo {
         }
         self.git
             .reference(&self.local_name(), id, true, "take over")?;
-        Ok(())
+        self.leave()
     }
 
     pub fn fetch(&self, access: &Access) -> Done<()> {

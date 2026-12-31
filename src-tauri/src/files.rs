@@ -4,8 +4,10 @@
 //! The web view never decides where something is read or written: a path comes from a
 //! window of the system, or it is on the list that such a window has filled.
 
+mod exports;
 mod trust;
 
+pub use exports::{save_archive, save_copy, save_gsd, save_workbook};
 pub(crate) use trust::on_a_drive;
 pub use trust::{allow_folder, allow_tia, remember_tia};
 use trust::{same, with_its_ending};
@@ -29,10 +31,6 @@ const KEPT: usize = 12;
 const MAX_FILE: u64 = 256 * 1024 * 1024;
 /// The import from TIA Portal inside a project file: `{id, data}`.
 pub(crate) const IMPORT: &str = "tiaImport";
-/// GSD files of all languages and their bitmaps. An import can name anything else.
-const GSD_ENDINGS: [&str; 12] = [
-    "gsd", "gse", "gsg", "gsf", "gsi", "gsp", "gss", "xml", "gsdml", "bmp", "dib", "png",
-];
 /// Its name in the metadata of the main program.
 pub(crate) const MIRROR: &str = "tia:mirror";
 
@@ -68,6 +66,8 @@ pub enum Ask {
     IfNew,
     /// Auto save.
     Never,
+    /// A copy for somebody else: the project keeps the file that it has.
+    Copy,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -262,7 +262,12 @@ fn read(path: &Path) -> Result<String, String> {
     if size.len() > MAX_FILE {
         return Err("the file is too large".into());
     }
-    std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    // An editor of Windows can put a mark at the beginning.
+    Ok(match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_string(),
+        None => text,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -345,11 +350,13 @@ pub async fn pick_tia<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>,
     Ok(Some(path))
 }
 
-/// Opens a project file: one of the list, or the one that the user chooses.
+/// Opens a project file: one of the list, or the one that the user chooses. With `import` its project becomes one of
+/// its own, so the file does not count as the place where it is saved.
 pub async fn open<R: Runtime>(
     app: &AppHandle<R>,
     tia: &TiaService,
     path: Option<PathBuf>,
+    import: bool,
 ) -> Result<Option<Opened>, String> {
     let folder = data_folder(app)?;
     let path = match path {
@@ -361,7 +368,11 @@ pub async fn open<R: Runtime>(
             let last = app.state::<Files>().list(&folder);
             let last = last.iter().find(|r| r.kind == Kind::Project);
             let start = last.and_then(|r| Some(r.path.parent()?.to_path_buf()));
-            let dialog = dialog(app, said("Otwórz projekt", "Open project")).add_filter(
+            let title = match import {
+                true => said("Importuj projekt z pliku", "Import a project from a file"),
+                false => said("Otwórz projekt", "Open project"),
+            };
+            let dialog = dialog(app, title).add_filter(
                 said(
                     "Projekt PLC Ladder Simulator",
                     "PLC Ladder Simulator project",
@@ -377,9 +388,11 @@ pub async fn open<R: Runtime>(
     };
     let unpacked = unpack(&read(&path)?, tia).map_err(|e| damaged(&path, &e))?;
     let project = unpacked.project;
-    let files = app.state::<Files>();
-    let (name, id) = (field(&project, "name"), field(&project, "id"));
-    files.remember(&folder, &path, Kind::Project, name, id);
+    if !import {
+        let files = app.state::<Files>();
+        let (name, id) = (field(&project, "name"), field(&project, "id"));
+        files.remember(&folder, &path, Kind::Project, name, id);
+    }
     Ok(Some(Opened {
         path,
         json: unpacked.json,
@@ -408,7 +421,11 @@ pub async fn save<R: Runtime>(
             let start = known
                 .and_then(|p| Some(p.parent()?.to_path_buf()))
                 .or_else(|| app.path().document_dir().ok());
-            let dialog = dialog(app, said("Zapisz projekt jako", "Save project as"))
+            let title = match ask {
+                Ask::Copy => said("Eksportuj kopię projektu", "Export a copy of the project"),
+                _ => said("Zapisz projekt jako", "Save project as"),
+            };
+            let dialog = dialog(app, title)
                 .add_filter(
                     said(
                         "Projekt PLC Ladder Simulator",
@@ -424,8 +441,10 @@ pub async fn save<R: Runtime>(
         }
     };
     write(&path, &content)?;
-    let files = app.state::<Files>();
-    files.remember(&folder, &path, Kind::Project, name, id);
+    if ask != Ask::Copy {
+        let files = app.state::<Files>();
+        files.remember(&folder, &path, Kind::Project, name, id);
+    }
     Ok(Some(path))
 }
 
@@ -450,60 +469,6 @@ pub async fn pick_workbook<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Vec<
     std::fs::read(file.path()).map(Some).map_err(text)
 }
 
-/// Writes tables into an Excel workbook that the user names.
-pub async fn save_workbook<R: Runtime>(
-    app: &AppHandle<R>,
-    name: &str,
-    sheets: &[Sheet],
-) -> Result<Option<PathBuf>, String> {
-    let data = crate::xlsx::write(sheets)?;
-    let what = (
-        said("Zapisz arkusz Excela", "Save the Excel workbook"),
-        "Excel",
-        "xlsx",
-    );
-    save_as(app, what, name, &data).await
-}
-
-/// Writes a ZIP file that the user names.
-pub async fn save_archive<R: Runtime>(
-    app: &AppHandle<R>,
-    name: &str,
-    data: &[u8],
-) -> Result<Option<PathBuf>, String> {
-    save_as(
-        app,
-        (
-            said("Zapisz diagnostykę", "Save the diagnostics"),
-            "ZIP",
-            "zip",
-        ),
-        name,
-        data,
-    )
-    .await
-}
-
-/// Asks where to write a file; `(title, kind, ending)` say what it is.
-async fn save_as<R: Runtime>(
-    app: &AppHandle<R>,
-    (title, kind, ending): (&str, &str, &str),
-    name: &str,
-    data: &[u8],
-) -> Result<Option<PathBuf>, String> {
-    let (stem, _) = safe_name(&format!("{name}.json"))?;
-    let dialog = dialog(app, title)
-        .add_filter(kind, &[ending])
-        .set_file_name(format!("{stem}.{ending}"));
-    let start = app.path().document_dir().ok();
-    let Some(file) = begin_in(dialog, start).save_file().await else {
-        return Ok(None);
-    };
-    let path = with_its_ending(file.path(), ending)?;
-    storage::replace(&path, data, false)?;
-    Ok(Some(path))
-}
-
 pub async fn pick_folder<R: Runtime>(
     app: &AppHandle<R>,
     title: &str,
@@ -522,37 +487,6 @@ pub async fn pick_file<R: Runtime>(
     let dialog = dialog(app, title).add_filter(ending.to_uppercase(), &[ending]);
     let file = begin_in(dialog, start).pick_file().await;
     Ok(file.map(|f| f.path().to_path_buf()))
-}
-
-/// Writes the GSD files of an imported project into a folder that the user chooses.
-pub async fn save_gsd<R: Runtime>(
-    app: &AppHandle<R>,
-    files: Vec<(String, Vec<u8>)>,
-) -> Result<Option<PathBuf>, String> {
-    let start = app.path().document_dir().ok();
-    let dialog = dialog(app, "Folder na pliki GSD");
-    let Some(folder) = begin_in(dialog, start).pick_folder().await else {
-        return Ok(None);
-    };
-    let folder = folder.path().to_path_buf();
-    for (name, content) in files {
-        // Only the name of a file, whatever the import says.
-        let name = Path::new(&name).file_name().ok_or("a file has no name")?;
-        let ending = Path::new(name).extension().and_then(|e| e.to_str());
-        if !ending.is_some_and(|e| GSD_ENDINGS.contains(&e.to_ascii_lowercase().as_str())) {
-            tracing::warn!(name = %name.to_string_lossy(), "not a GSD file, so it was not written");
-            continue;
-        }
-        if crate::desktop::is_device(&name.to_string_lossy()) {
-            tracing::warn!("a GSD file has the name of a device of Windows, so it was not written");
-            continue;
-        }
-        let path = folder.join(name);
-        if !path.exists() {
-            storage::replace(&path, &content, false)?;
-        }
-    }
-    Ok(Some(folder))
 }
 
 #[cfg(test)]

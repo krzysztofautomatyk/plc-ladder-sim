@@ -71,10 +71,16 @@ export interface GithubCompared {
 export interface GithubLink {
   full_name: string;
   branch: string;
+  /** The project file in the repository, with its folders. */
+  file: string;
   changes: GithubChange[];
   ahead: number;
   behind: number;
   last: GithubVersion | null;
+  /** The older version that is open, with edits or without. */
+  visited: GithubVersion | null;
+  /** Something was changed since it was opened. */
+  edited: boolean;
   import_missing: boolean;
 }
 
@@ -94,6 +100,23 @@ export interface GithubRepository {
   description: string | null;
   pushed_at: string | null;
 }
+
+/** What a repository has on the first level of its main branch. */
+export type GithubHolds = "project" | "other" | "empty";
+
+/** A project file in a repository. */
+export interface GithubSpot {
+  branch: string;
+  file: string;
+  /** The last version of the branch. */
+  title: string;
+  at: string;
+}
+
+export type GithubArrival =
+  | { kind: "ready"; project: GithubProject; spot: GithubSpot }
+  | { kind: "choose"; main: string; spots: GithubSpot[] }
+  | { kind: "nothing"; main: string; branches: string[] };
 
 export interface GithubProject {
   json: string;

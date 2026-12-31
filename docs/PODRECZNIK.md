@@ -48,6 +48,7 @@ i wyłącza wyjścia. Pasek stanu mówi, co się stało. Popraw program i urucho
 ## 4. Projekty i pliki
 
 - Projekt zapisuje się w pliku `.plcproj` (Ctrl+S). Przenosi się go jak każdy inny plik.
+  **Plik → Eksportuj kopię projektu** daje plik dla innej osoby, a **Importuj projekt jako osobny** nie zastępuje żadnego projektu.
 - Przy każdym zapisie poprzednia wersja zostaje obok jako `.bak`. Gdy plik jest uszkodzony, aplikacja czyta kopię i mówi o tym.
 - Wersje projektu i porównanie zmian: [GitHub](GITHUB.md). Nic nie jest wysyłane bez Twojego kliknięcia.
 

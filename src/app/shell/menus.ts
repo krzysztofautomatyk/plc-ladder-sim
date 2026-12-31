@@ -15,7 +15,7 @@ import { DELETE_KEY, QUIT_KEYS, withMod, withModShift } from "../../shared/lib/k
 import type { AppView, ThemeMode, WatchDock } from "../../shared/types";
 import { keymap } from "../../shared/stores/keymap.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
-import { askDeleteProject } from "../../features/projects/projectActions";
+import { askDeleteProject, exportProjectCopy } from "../../features/projects/projectActions";
 import { projectFiles } from "../../features/projects/projectFiles.svelte";
 import { projectHistory, when } from "../projects/history";
 import { command } from "./commands";
@@ -41,6 +41,23 @@ const registerMap = () => item("map");
 const diagnostics = (): MenuItem => ({ ...item("diagnostics"), label: t("Diagnostics") });
 const openProject = (): MenuItem => ({ ...item("open"), label: t("Open Project (.plcproj)…") });
 const saveAs = () => item("saveAs");
+/** Files for somebody else: the open project and its own file stay as they are. */
+const copies = (): MenuItem[] => [
+  {
+    label: t("Importuj projekt jako osobny…"),
+    icon: "upload",
+    title: t("Projekt z pliku .plcproj staje obok tych, które już są, i żadnego nie zastępuje"),
+    disabled: !projectFiles.here,
+    run: () => projectFiles.importCopy(),
+  },
+  {
+    label: t("Eksportuj kopię projektu…"),
+    icon: "download",
+    title: t("Cały projekt w jednym pliku .plcproj, na przykład dla innej osoby; dalszy zapis trafia tam, gdzie dotąd"),
+    disabled: !projectFiles.here || !shell.hasProject,
+    run: () => exportProjectCopy(),
+  },
+];
 const forAi = (): MenuItem => ({
   label: t("Eksport dla AI (Markdown)…"),
   icon: "download",
@@ -99,7 +116,7 @@ function file(): MenuSection[] {
       ],
     },
     { items: [{ label: t("Close Project"), icon: "x", run: () => plc.closeProject() }] },
-    { items: [forAi()] },
+    { items: [...copies(), forAi()] },
     {
       title: t("Wymiana z CODESYS, OpenPLC i innymi"),
       items: [
@@ -324,5 +341,5 @@ export const MENUS = perLanguage((): ReadonlyArray<{ id: MenuId; label: string; 
 ]);
 
 export function importExport(): MenuSection[] {
-  return [{ items: [openProject(), saveAs()] }, { items: [forAi()] }, { title: t("Aktywny blok LAD: {0}", plc.program.name), items: blockFiles() }];
+  return [{ items: [openProject(), saveAs()] }, { items: copies() }, { items: [forAi()] }, { title: t("Aktywny blok LAD: {0}", plc.program.name), items: blockFiles() }];
 }

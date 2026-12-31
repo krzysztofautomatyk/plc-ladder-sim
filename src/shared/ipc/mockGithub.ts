@@ -3,13 +3,16 @@
  * Only programs and tags are compared, as whole things. Any token signs in.
  */
 import type { CommandResult, ProjectFile } from "../types";
-import type { GithubAccount, GithubBranch, GithubChange, GithubPoint, GithubVersion } from "../types/github";
+import { createStarterProjects } from "../samples/sampleProjects";
+import type { GithubAccount, GithubBranch, GithubChange, GithubPoint, GithubSpot, GithubVersion } from "../types/github";
 
 type Made = GithubVersion & { json: string };
 let account: GithubAccount | null = null;
 let name = "";
 let project = "";
 let versions: Made[] = [];
+/** The older version that is open, as it was right after that. */
+let visit: { version: string; json: string } | null = null;
 
 const ok = (data: unknown): CommandResult<unknown> => ({ ok: true, data });
 const err = (error: string): CommandResult<unknown> => ({ ok: false, error });
@@ -56,6 +59,17 @@ function branches(): GithubBranch[] {
   ];
 }
 
+/** `demo/linia` has a project on two branches, `demo/kod` has none, `demo/pusta` is empty. */
+let arriving = "";
+function arrive(from: string, spot: GithubSpot | null): CommandResult<unknown> {
+  if (from === "demo/pusta") return err("empty");
+  if (from !== "demo/linia") return ok({ kind: "nothing", main: "main", branches: ["main", "release/1.0"] });
+  const spots = ["linia-1/project.plcproj", "linia-2/project.plcproj"].map((file): GithubSpot => ({ branch: "main", file, title: "Z innego komputera", at: "2026-12-01T12:00:00Z" }));
+  if (!spot) return ok({ kind: "choose", main: "main", spots });
+  arriving = JSON.stringify({ ...createStarterProjects()[0]!, id: "from-github", name: "Linia z GitHuba" });
+  return ok({ kind: "ready", spot, project: { json: arriving, id: "from-github", name: "Linia z GitHuba", linked: false, import_problem: null } });
+}
+
 export function mockGithub(cmd: string, args: Record<string, unknown> = {}): CommandResult<unknown> {
   const json = String(args.json ?? "");
   const head = versions[0];
@@ -65,10 +79,13 @@ export function mockGithub(cmd: string, args: Record<string, unknown> = {}): Com
       const link = linked && {
         full_name: name,
         branch: "main",
+        file: name === "demo/linia" ? "linia-1/project.plcproj" : "project.plcproj",
         changes: compare(head?.json, json),
         ahead: versions.filter((v) => v.unsent).length,
         behind: 0,
         last: head ?? null,
+        visited: (compare(head?.json, json).length && visit && versions.find((v) => v.id === visit!.version)) || null,
+        edited: !!visit && !!compare(visit.json, json).length,
         import_missing: false,
       };
       return ok({ account, browser: false, tool: false, link: link || null });
@@ -79,7 +96,9 @@ export function mockGithub(cmd: string, args: Record<string, unknown> = {}): Com
       account = null;
       return ok(null);
     case "repositories":
-      return ok([{ full_name: "demo/pusta", private: true, description: null, pushed_at: "2026-12-01T12:00:00Z" }]);
+      return ok(["kod", "linia", "pusta"].map((n) => ({ full_name: `demo/${n}`, private: true, description: null, pushed_at: "2026-12-01T12:00:00Z" })));
+    case "contents":
+      return ok({ "demo/kod": "other", "demo/linia": "project", "demo/pusta": "empty" });
     case "create":
     case "connect":
       name = cmd === "github_create" ? `demo/${args.name}` : String(args.name);
@@ -90,8 +109,12 @@ export function mockGithub(cmd: string, args: Record<string, unknown> = {}): Com
       const [title = "", ...rest] = String(args.message).split("\n");
       const id = (versions.length + 1).toString(16).padEnd(40, "a");
       versions = [{ id, title, text: rest.join("\n").trim(), author: "Demo", at: new Date().toISOString(), merge: false, parent: head?.id ?? null, unsent: true, incoming: false, json }, ...versions];
+      visit = null;
       return ok(id);
     }
+    case "visit":
+      visit = args.version === head?.id ? null : { version: String(args.version), json };
+      return ok(null);
     case "push":
       versions = versions.map((v) => ({ ...v, unsent: false }));
       return ok(null);
@@ -116,9 +139,16 @@ export function mockGithub(cmd: string, args: Record<string, unknown> = {}): Com
     case "unlink":
       name = project = "";
       versions = [];
+      visit = null;
       return ok(null);
     case "arrive":
-      return err("empty");
+      return arrive(String(args.name), args.spot as GithubSpot | null);
+    case "arrived": {
+      name = "demo/linia";
+      project = String(args.project);
+      versions = [{ id: "c".repeat(40), title: "Z innego komputera", text: "", author: "Demo", at: new Date().toISOString(), merge: false, parent: null, unsent: false, incoming: false, json: arriving }];
+      return ok(null);
+    }
     default:
       return ok(null);
   }

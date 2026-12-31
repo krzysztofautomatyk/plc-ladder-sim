@@ -1,7 +1,7 @@
 //! What GitHub is asked over HTTP, with a server that gives prepared answers.
 
 use super::*;
-use crate::github::api::Waiting;
+use crate::github::api::{Holds, Waiting};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -182,4 +182,36 @@ async fn the_list_goes_on_to_the_last_page_and_problems_have_names() {
     ));
     // The server is gone now.
     assert!(matches!(api.repositories("t").await, Err(Problem::Offline)));
+}
+
+#[tokio::test]
+async fn the_list_knows_which_repositories_have_a_project() {
+    let entries = |names: &[&str]| {
+        let entries: Vec<Value> = names.iter().map(|n| json!({"name": n})).collect();
+        json!({"isEmpty": false, "object": {"entries": entries}})
+    };
+    let told = json!({"data": {
+        "r0": entries(&["README.md", "Linia.PLCPROJ"]),
+        "r1": entries(&["src"]),
+        "r2": {"isEmpty": true, "object": null},
+        "r3": null,
+    }, "errors": [{"type": "FORBIDDEN"}]});
+    let (address, asked) = server(vec![("200 OK", body(told))]).await;
+    let place = Place::new();
+    let github = GitHub::with(&place.0, HOST, &address, false).unwrap();
+    github.keys.keep("ghp_right");
+    let names = ["ola/a", "ola/b", "ola/c", "firma/d"].map(String::from);
+    let found = github.contents(&names).await.unwrap();
+    let wanted = [
+        ("ola/a", Holds::Project),
+        ("ola/b", Holds::Other),
+        ("ola/c", Holds::Empty),
+    ];
+    assert_eq!(found, wanted.map(|(n, h)| (n.to_string(), h)).into());
+    // A name goes into the text of the question, so nothing else than a name is taken.
+    let bad = [r#"ola/a") { id } x: repository(owner: "b"#.to_string()];
+    assert_eq!(github.contents(&bad).await, Err(Problem::BadName));
+    let asked = asked.await.unwrap();
+    assert!(asked[0].starts_with("POST /graphql "));
+    assert!(asked[0].contains(r#"owner: \"firma\", name: \"d\""#));
 }

@@ -1,7 +1,7 @@
 //! Every command is sorted: it changes state and is recorded, or it does not.
 
 /// Commands that change the simulator, a project or an account: each one leaves an entry.
-const STATE_CHANGING: [&str; 79] = [
+const STATE_CHANGING: [&str; 81] = [
     "tia_add_access",
     "leave_windows",
     "update_program",
@@ -49,10 +49,12 @@ const STATE_CHANGING: [&str; 79] = [
     "github_create",
     "github_device_done",
     "github_push",
+    "github_save_version",
     "github_sign_in",
     "github_sign_in_tool",
     "github_sign_out",
     "github_unlink",
+    "github_visit",
     "s7_apply_set",
     "s7_change",
     "s7_control",
@@ -87,11 +89,12 @@ const STATE_CHANGING: [&str; 79] = [
 /// something and leave no entry on purpose: `tia_set_project` hands over what the window shows,
 /// with every edit, `s7_plant_carry` is a part moved by hand, many times a second, and
 /// `github_merge` only prepares what `github_accept` takes over.
-const OTHER: [&str; 103] = [
+const OTHER: [&str; 104] = [
     "github_status",
     "github_device",
     "github_device_stop",
     "github_repositories",
+    "github_contents",
     "github_fetch",
     "github_merge",
     "github_history",

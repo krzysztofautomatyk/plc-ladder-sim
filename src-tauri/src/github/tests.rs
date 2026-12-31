@@ -1,9 +1,11 @@
 //! A folder with a bare repository stands for GitHub, and a small server for its questions and answers.
 
+mod arriving;
 mod comparing;
 mod joining;
 mod server;
 
+use super::arrive::Arrival;
 use super::*;
 use serde_json::json;
 
@@ -74,6 +76,14 @@ fn first() -> Value {
     )
 }
 
+/// Opens a repository that has one project where it is expected.
+fn arrive(github: &GitHub, name: &str) -> Loaded {
+    match github.arrive(name, None, TOKEN, &TiaService::default()) {
+        Ok(Arrival::Ready { project, .. }) => project,
+        other => panic!("no project: {other:?}"),
+    }
+}
+
 const TOKEN: &str = "ghp_test";
 
 fn send(github: &GitHub, project: &Value, text: &str) -> Done<()> {
@@ -84,13 +94,12 @@ fn send(github: &GitHub, project: &Value, text: &str) -> Done<()> {
 
 /// The project on GitHub, and a second computer that has opened it.
 fn two_computers(place: &Place) -> (GitHub, GitHub) {
-    let tia = TiaService::default();
     place.repository("ola/pompa");
     let (ola, jan) = (place.computer("ola"), place.computer("jan"));
     ola.connect(&first().to_string(), "ola/pompa", TOKEN)
         .unwrap();
     send(&ola, &first(), "Pierwsza wersja").unwrap();
-    let loaded = jan.arrive("ola/pompa", TOKEN, &tia).unwrap();
+    let loaded = arrive(&jan, "ola/pompa");
     assert_eq!(
         (loaded.id.as_str(), loaded.name.as_str(), loaded.linked),
         ("p1", "Pompa", false)
@@ -302,7 +311,7 @@ fn only_an_empty_repository_takes_a_new_project_and_only_a_project_is_opened() {
 
     place.repository("ola/pusta");
     assert_eq!(
-        ola.arrive("ola/pusta", TOKEN, &tia).unwrap_err(),
+        ola.arrive("ola/pusta", None, TOKEN, &tia).unwrap_err(),
         Problem::Empty
     );
     let git = git2::Repository::open_bare(place.0.join("site/ola/pusta.git")).unwrap();
@@ -313,13 +322,15 @@ fn only_an_empty_repository_takes_a_new_project_and_only_a_project_is_opened() {
     let tree = git.find_tree(tree.write().unwrap()).unwrap();
     git.commit(Some("refs/heads/main"), &who, &who, "x", &tree, &[])
         .unwrap();
-    assert_eq!(
-        ola.arrive("ola/pusta", TOKEN, &tia).unwrap_err(),
-        Problem::NoProject
-    );
+    let Arrival::Nothing { main, branches } = ola.arrive("ola/pusta", None, TOKEN, &tia).unwrap()
+    else {
+        panic!("a project out of nothing");
+    };
+    assert_eq!((main.as_str(), branches), ("main", vec!["main".into()]));
+    assert!(!ola.folder.join(ARRIVING).exists(), "nothing is kept of it");
 
     assert_eq!(
-        ola.arrive("../etc", TOKEN, &tia).unwrap_err(),
+        ola.arrive("../etc", None, TOKEN, &tia).unwrap_err(),
         Problem::BadName
     );
     for name in [
@@ -422,8 +433,7 @@ fn a_repository_that_is_replaced_goes_only_when_the_new_one_is_there() {
     let (_, jan) = two_computers(&place);
     let (here, old) = (jan.place("p1").unwrap(), jan.place("p1").unwrap());
     let old = old.with_extension(OLD);
-    jan.arrive("ola/pompa", TOKEN, &TiaService::default())
-        .unwrap();
+    arrive(&jan, "ola/pompa");
     jan.arrived("p1").unwrap();
     assert!(here.is_dir() && !old.exists());
     // The application ended after the old one was set aside.

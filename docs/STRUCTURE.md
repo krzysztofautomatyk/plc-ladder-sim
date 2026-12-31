@@ -116,7 +116,7 @@ fails when one path imports another.
 | `stamp.rs` | moments of time and their texts in files |
 | `policy.rs` | what the administrator of the computer has switched off |
 | `storage.rs` | files that survive a crash: every save goes through it |
-| `files.rs` | project files and the list of recent ones; `files/trust.rs` asks about paths that the user has not chosen |
+| `files.rs` | project files and the list of recent ones; `files/trust.rs` asks about paths that the user has not chosen, `files/exports.rs` writes workbooks, archives and old versions |
 | `windows.rs` | folders and switches of Windows from the registry, not from the environment |
 | `desktop.rs` | facts about the build, links, exports |
 | `close_guard.rs` | closing with unsaved edits |

@@ -90,6 +90,11 @@ export async function saveProjectAsNow(): Promise<boolean> {
   return true;
 }
 
+/** Everything that is typed goes into the copy as well. */
+export async function exportProjectCopy(): Promise<string | null> {
+  return (await commitDrafts()) ? projectFiles.exportCopy() : null;
+}
+
 /** Deleting a project cannot be undone, so it asks first. */
 export async function askDeleteProject(id: string): Promise<void> {
   const project = plc.projects.find((p) => p.id === id);

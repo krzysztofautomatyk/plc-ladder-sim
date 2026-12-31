@@ -15,10 +15,12 @@
   import Publish from "./Publish.svelte";
   import Repositories from "./Repositories.svelte";
   import SignIn from "./SignIn.svelte";
+  import Unopened from "./Unopened.svelte";
+  import Visiting from "./Visiting.svelte";
   import { unsaved } from "../../shared/stores/unsaved.svelte";
-  import { summary } from "./words";
 
   let message = $state("");
+  let another = $state(false);
   const link = $derived(github.link);
   const account = $derived(github.account);
   const busy = $derived(!!github.busy);
@@ -81,11 +83,13 @@
         <p class="error" role="alert">{t("System nie zapisał tokenu GitHub, więc po zamknięciu aplikacji trzeba będzie zalogować się ponownie.")}</p>
       {/if}
       {#if github.conflicts.length}<Conflicts />{/if}
+      {#if github.unopened && account}<Unopened found={github.unopened} />{/if}
+      {#if github.visited}<Visiting version={github.visited} />{/if}
 
       {#if link}
         <div class="columns">
           <section>
-            <h2>{t("Zmiany od ostatniej wersji")}</h2>
+            <h2>{github.visited ? t("Czym ta wersja różni się od najnowszej") : t("Zmiany od ostatniej wersji")}</h2>
             {#if link.import_missing}
               <p class="error">{t("Na tym komputerze nie ma importu z TIA Portal, więc nie trafi on na GitHub.")}</p>
             {/if}
@@ -101,7 +105,7 @@
                 {@const last = link.last.id}
                 <div><Button kind="primary" onclick={() => void comparison.show(last, "now")}><Icon name="compare" size={16} /> {t("Pokaż zmiany graficznie")}</Button></div>
               {/if}
-              <Field label={t("Co się zmieniło")} hint={t("Puste pole wypełni się samo: {0}", summary(changes))}>
+              <Field label={t("Co się zmieniło")} hint={t("Puste pole wypełni się samo: {0}", github.suggested)}>
                 {#snippet children(id, describedby)}
                   <textarea {id} rows="2" maxlength="5000" aria-describedby={describedby} disabled={!account} bind:value={message}></textarea>
                 {/snippet}
@@ -123,6 +127,12 @@
           </section>
           <History />
         </div>
+        {#if account}
+          <details class="another" bind:open={another}>
+            <summary><h2>{t("Otwórz inny projekt z GitHuba")}</h2></summary>
+            {#if another}<Repositories canConnect={false} />{/if}
+          </details>
+        {/if}
       {:else if account}
         {#if plc.activeProjectId}<Publish />{/if}
         <Repositories canConnect={!!plc.activeProjectId} />
@@ -205,6 +215,12 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+  }
+  .another summary {
+    cursor: pointer;
+  }
+  .another summary h2 {
+    display: inline;
   }
   textarea {
     resize: vertical;

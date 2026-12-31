@@ -13,8 +13,16 @@ Polish: [GITHUB.md](../GITHUB.md).
    Modbus map. "Save the version and send" does both, "Only save the version" works without the internet.
 4. **Fetch changes** from another computer or another person. Different parts are joined by themselves. When both sides have changed
    the same program, tag or table, you choose which version stays.
-5. **Go back to older versions** from the history. Going back is an ordinary change that you save as a new version.
-6. **Open the project on another computer** from the list of repositories.
+5. **Go from version to version.** The history shows the date, the author and the description. Every version has "Show the changes as
+   drawings", "Compare with the present project", "Go to this version" and "Save to a file…". Changes that are in no version become one
+   on this computer first. Changes made in an older version that is open stay as a separate project in the list on the
+   way back, because in the history they would undo the newer versions. Afterwards a yellow bar has the button "Back to the newest version". The history does not change until you
+   save the older version as a new one.
+6. **Open the project on another computer** from the list of repositories. Those with a project are marked "project", and the first
+   computer shows the name of the right one below the heading of the GitHub view. The application looks for `.plcproj` files on all
+   branches and in all folders. The only project on the main branch opens at once. When there are several, or only on other branches, it asks which one to open, and when there is none it says where it has looked
+   and what can be done. A project that is on this computer and linked already is opened and fetches the new versions. One that is not
+   linked stays beside it as a copy.
 7. **Compare** branches, versions or the project that is open in the application ("Compare versions"). The ladder of both sides
    stands side by side: red and `−` is removed, green and `+` added, yellow and `~` changed, `↔` moved. Below a network it says the
    same in words, for example "Time PT: 2 s → 5 s". Networks without changes are folded. The button "Show the changes as
@@ -26,9 +34,15 @@ Code that was typed in the editor of a block and not saved yet does not belong t
 
 Nothing is sent by itself. Saving the project (`Ctrl+S`, Auto Save) makes no version.
 
-The application sends and fetches only the default branch of the repository. Other branches can be compared, not changed. Pull requests
+A project sends and fetches one branch: the one it was opened from, usually the main one. Other branches can be compared, not changed. Pull requests
 and issues are on the page of GitHub. Programs, S7 blocks and tags are compared as drawings; Watch tables, the Modbus map, the memory,
 the hardware and the visualization of an import from TIA Portal are only listed.
+
+## Files instead of GitHub
+
+Beside "Open Project" and "Save As", the menu **File** has two commands. **Export a copy of the project** writes the whole project into
+one `.plcproj` file, and saving goes on where it did before. **Import a project as a separate one** puts the project of a file beside
+the ones that are there. The file of a version from the history opens in the same way.
 
 ## Sign-in through the browser
 
@@ -44,9 +58,9 @@ Without it the button is not shown; the other two ways work.
 
 ## How it works
 
-The repository has one file, `project.plcproj`, which the application can also open from the disk. Its keys are sorted,
+A repository made by the application has one file, `project.plcproj`, which the application can also open from the disk. Its keys are sorted,
 and it leaves out what is not the program: time of saving, layout of the window, the chosen Watch table. Other files of the
-repository, such as a README, are never touched.
+repository, such as a README, are never touched. A project from a folder goes back to the same folder.
 
 | Module of `src-tauri/src/github/` | |
 | --- | --- |
@@ -54,6 +68,7 @@ repository, such as a README, are never touched.
 | `repo.rs` | the bare Git repository of a project in the data folder, under `github/`; there are no working files |
 | `api.rs` | questions to `api.github.com` |
 | `account.rs`, `sign_in.rs` | the token and the ways to get one |
+| `arrive.rs` | finding the project in a repository, opening it, and the file of a version |
 | `compare.rs` | the branches, and two states of the project side by side |
 | `blocks.rs` | the S7 blocks of both sides, unpacked from the import |
 | `problem.rs` | errors as single words; `src/features/github/words.ts` turns them into sentences |

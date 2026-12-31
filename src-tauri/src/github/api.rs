@@ -1,10 +1,12 @@
 //! What is asked of GitHub itself: who the token belongs to, the list of repositories, a new repository and signing in
 //! through the browser. The versions go another way, see `repo.rs`.
 
+use super::repo::is_project;
 use super::Problem;
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -41,6 +43,16 @@ pub struct Repository {
     pub pushed_at: Option<String>,
     #[serde(default)]
     pub archived: bool,
+}
+
+/// What a repository has on the first level of its main branch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Holds {
+    Project,
+    /// Files, but no project beside them.
+    Other,
+    Empty,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -135,6 +147,41 @@ impl Api {
         }
         all.retain(|r| !r.archived);
         Ok(all)
+    }
+
+    /// Which of these repositories have a project. One question for all; what GitHub does not tell is left out.
+    /// The names have to be checked by `full_name`: they stand in the text of the question.
+    pub async fn contents(
+        &self,
+        token: &str,
+        names: &[String],
+    ) -> Result<BTreeMap<String, Holds>, Problem> {
+        let one = |(i, name): (usize, &String)| {
+            let (owner, name) = name.split_once('/').unwrap_or_default();
+            format!(
+                r#"r{i}: repository(owner: "{owner}", name: "{name}") {{ isEmpty object(expression: "HEAD:") {{ ... on Tree {{ entries {{ name }} }} }} }}"#
+            )
+        };
+        let asked: Vec<String> = names.iter().enumerate().map(one).collect();
+        let query = json!({"query": format!("query {{ {} }}", asked.join(" "))});
+        let request = self.request(Method::POST, "/graphql", token).json(&query);
+        let answer: Value = Self::answer(request.send().await?).await?.json().await?;
+        let holds = |i: usize| {
+            let repo = answer.pointer(&format!("/data/r{i}"))?;
+            if repo.get("isEmpty")?.as_bool()? {
+                return Some(Holds::Empty);
+            }
+            let entries = repo.pointer("/object/entries")?.as_array()?;
+            let project = |e: &Value| is_project(super::project::text(e, "name"));
+            Some(match entries.iter().any(project) {
+                true => Holds::Project,
+                false => Holds::Other,
+            })
+        };
+        let all = names.iter().enumerate();
+        Ok(all
+            .filter_map(|(i, name)| Some((name.clone(), holds(i)?)))
+            .collect())
     }
 
     pub async fn create(

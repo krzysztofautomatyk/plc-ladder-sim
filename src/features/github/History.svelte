@@ -12,6 +12,8 @@
   let open = $state("");
   let changes = $state.raw<GithubChange[] | null>(null);
   let problem = $state("");
+  /** The version that is in the window now, when the project is exactly one of them. */
+  const here = $derived(github.link?.edited ? undefined : (github.visited?.id ?? (github.link && !github.link.changes.length ? github.link.last?.id : undefined)));
 
   async function toggle(version: GithubVersion) {
     if (open === version.id) {
@@ -39,6 +41,7 @@
             <span class="title">{version.title}</span>
             <small>{version.author} · {new Date(version.at).toLocaleString(localeTag())} · <span class="mono">{version.id.slice(0, 7)}</span></small>
           </span>
+          {#if version.id === here}<span class="tia-badge run">{t("otwarta")}</span>{/if}
           {#if version.incoming}<span class="tia-badge warn">{t("do pobrania")}</span>
           {:else if version.unsent}<span class="tia-badge">{t("niewysłana")}</span>{/if}
         </button>
@@ -51,9 +54,13 @@
             {:else}<p>{t("W projekcie nic się nie zmieniło.")}</p>{/if}
             <div class="row">
               <Button onclick={() => void comparison.show(version.parent ?? "nothing", version.id)}><Icon name="compare" size={16} /> {t("Pokaż zmiany graficznie")}</Button>
-              {#if !version.incoming && (github.link?.last?.id !== version.id || github.link.changes.length)}
-                <Button disabled={!!github.busy} onclick={() => void github.restore(version)}><Icon name="undo" size={16} /> {t("Przywróć tę wersję")}</Button>
+              {#if version.id !== here}
+                <Button onclick={() => void comparison.show(version.id, "now")}><Icon name="compare" size={16} /> {t("Porównaj z obecnym projektem")}</Button>
+                {#if !version.incoming}
+                  <Button disabled={!!github.busy} onclick={() => void github.goTo(version)}><Icon name="undo" size={16} /> {t("Przejdź do tej wersji")}</Button>
+                {/if}
               {/if}
+              <Button disabled={!!github.busy} onclick={() => void github.saveVersionFile(version)}><Icon name="download" size={16} /> {t("Zapisz do pliku…")}</Button>
               {#if !version.unsent}
                 <Button onclick={() => void github.page(version.id)}><Icon name="undock" size={16} /> {t("Pokaż na GitHubie")}</Button>
               {/if}

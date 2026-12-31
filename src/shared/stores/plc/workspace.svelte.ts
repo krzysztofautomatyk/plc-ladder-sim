@@ -384,6 +384,19 @@ export class Workspace extends Loading {
     return true;
   }
 
+  /** A copy of a project in the list, without opening it. Its id, or null when it was not kept. */
+  async keepCopy(id: string, name: string): Promise<string | null> {
+    const source = id === this.activeProjectId ? this.buildProjectFile() : this.projects.find((p) => p.id === id);
+    if (!source) return null;
+    const copy = JSON.parse(JSON.stringify(source)) as ProjectFile;
+    copy.name = this.uniqueProjectName(name);
+    copy.id = stableProjectId(copy.name, new Date().toISOString() + Math.random().toString(36));
+    this.projects = [...this.projects, copy];
+    if (!(await this.persistWorkspace(false))) return copy.id;
+    this.projects = this.projects.filter((p) => p.id !== copy.id);
+    return null;
+  }
+
   /** Duplicate a project (catalog entry and every PLC program/tag/table/map). */
   async duplicateProject(id: string, name?: string): Promise<string | null> {
     const source =

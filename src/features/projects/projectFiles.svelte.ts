@@ -36,7 +36,7 @@ class ProjectFiles {
 
   /** With a path one of the list, else what the user chooses. */
   async open(path: string | null = null): Promise<boolean> {
-    const res = await api.openProjectFile(path);
+    const res = await api.openProjectFile(path, false);
     if (!res.ok) {
       plc.problem = t("Nie udało się otworzyć pliku: {0}", res.error);
       await this.load();
@@ -62,6 +62,28 @@ class ProjectFiles {
     }
     await this.load();
     return opened;
+  }
+
+  /** A project from a file as one of its own, beside the one it may be a copy of. */
+  async importCopy(): Promise<boolean> {
+    const res = await api.openProjectFile(null, true);
+    if (!res.ok) plc.problem = t("Nie udało się otworzyć pliku: {0}", res.error);
+    if (!res.ok || !res.data) return false;
+    const { json, import_problem: problem } = res.data;
+    const done = await plc.importProjectJson(json);
+    if (done && problem) plc.problem = t("Zaimportowano {0}, ale bez importu z TIA Portal: {1}.", plc.projectName, problem);
+    return done;
+  }
+
+  /** The open project as a file for somebody else. The project keeps the file that it has. */
+  async exportCopy(): Promise<string | null> {
+    const doc = plc.buildProjectFile();
+    const res = await api.writeProjectFile(JSON.stringify(doc), "copy");
+    if (!res.ok) savedFile.fail(`${doc.name}.plcproj`, res.error ?? "");
+    if (!res.ok || !res.data) return null;
+    savedFile.show({ name: fileName(res.data), path: res.data, unchanged: false }, t("Kopia projektu zapisana"));
+    plc.message = t("Zapisano {0}", res.data);
+    return res.data;
   }
 
   /** Writes the open project into its file. A project without one asks for a place. */

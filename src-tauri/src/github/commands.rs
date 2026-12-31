@@ -1,17 +1,20 @@
 //! What the window asks for. Everything that changes a repository or the account goes into the audit trail; a token
 //! never does.
 
-use super::api::{Account, Repository};
+use super::api::{Account, Holds, Repository};
+use super::arrive::Arrival;
 use super::compare::{Branch, Compared, Point};
 use super::project::{Change, Side};
-use super::repo::Version;
+use super::repo::{Spot, Version};
 use super::sign_in::Device;
 use super::{account, GitHub, Loaded, Problem, Pulled, Status, PATIENCE};
 use crate::commands::{AppState, CommandResult};
-use crate::desktop;
+use crate::desktop::{self, LastSaved};
+use crate::files;
 use crate::tia::service::TiaService;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -147,6 +150,15 @@ pub async fn github_repositories<R: Runtime>(app: AppHandle<R>) -> CommandResult
     answer(async { github(&app)?.repositories().await }.await)
 }
 
+/// Which of these repositories have a project, for the list.
+#[tauri::command]
+pub async fn github_contents<R: Runtime>(
+    app: AppHandle<R>,
+    names: Vec<String>,
+) -> CommandResult<BTreeMap<String, Holds>> {
+    answer(async { github(&app)?.contents(&names).await }.await)
+}
+
 #[tauri::command]
 pub async fn github_create<R: Runtime>(
     app: AppHandle<R>,
@@ -277,9 +289,52 @@ pub async fn github_version<R: Runtime>(
     answer(apart(&app, move |g, tia| g.version(&project, &version, tia)).await)
 }
 
+/// The window has opened an older version, or the newest one again.
 #[tauri::command]
-pub async fn github_arrive<R: Runtime>(app: AppHandle<R>, name: String) -> CommandResult<Loaded> {
-    answer(apart(&app, move |g, tia| g.arrive(&name, &g.keys.token()?, tia)).await)
+pub async fn github_visit<R: Runtime>(
+    app: AppHandle<R>,
+    json: String,
+    version: String,
+) -> CommandResult<()> {
+    let detail = format!("version={version}");
+    let result = apart(&app, move |g, tia| g.visit(&json, &version, tia)).await;
+    record(&app, &result, "GITHUB_GO_TO", detail);
+    answer(result)
+}
+
+#[tauri::command]
+pub async fn github_arrive<R: Runtime>(
+    app: AppHandle<R>,
+    name: String,
+    spot: Option<Spot>,
+) -> CommandResult<Arrival> {
+    answer(
+        apart(&app, move |g, tia| {
+            g.arrive(&name, spot.as_ref(), &g.keys.token()?, tia)
+        })
+        .await,
+    )
+}
+
+/// Writes a version as a project file; a window of the system asks where. The open project stays as it is.
+#[tauri::command]
+pub async fn github_save_version<R: Runtime>(
+    app: AppHandle<R>,
+    project: String,
+    version: String,
+) -> CommandResult<Option<PathBuf>> {
+    let result = async {
+        let (name, content) = apart(&app, move |g, _| g.file_of(&project, &version)).await?;
+        let saved = files::save_copy(&app, &name, &content).await;
+        saved.map_err(Problem::Other)
+    }
+    .await;
+    if let Ok(Some(path)) = &result {
+        let detail = format!("path={}", path.display());
+        record(&app, &result, "GITHUB_SAVE_VERSION", detail);
+        app.state::<LastSaved>().set(path);
+    }
+    answer(result)
 }
 
 #[tauri::command]

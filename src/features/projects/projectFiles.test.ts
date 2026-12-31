@@ -17,7 +17,7 @@ vi.mock("../../shared/ipc/api", async (original) => {
 import { dialogs } from "../../shared/stores/dialogs.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
 import { savedFile } from "../../shared/stores/savedFile.svelte";
-import { saveProjectAsNow, saveProjectNow, saveProjectQuietly } from "./projectActions";
+import { exportProjectCopy, saveProjectAsNow, saveProjectNow, saveProjectQuietly } from "./projectActions";
 import { projectFiles } from "./projectFiles.svelte";
 
 const recent = (id: string, path: string): RecentFile => ({ id, path, name: "Moj", kind: "project", at: "", found: true });
@@ -87,5 +87,23 @@ describe("opening", () => {
     backend.openProjectFile.mockResolvedValueOnce({ ok: false, error: "gone" });
     await projectFiles.open("C:\\x.plcproj");
     expect(plc.message).toContain("gone");
+  });
+});
+
+describe("copies", () => {
+  it("an exported copy does not become the file of the project", async () => {
+    expect(await exportProjectCopy()).toBe("C:\\P\\Moj.plcproj");
+    expect(backend.writeProjectFile.mock.calls[0]![1]).toBe("copy");
+    expect(savedFile.title).toBe("Kopia projektu zapisana");
+    expect(plc.savedProjectPath).toBe("");
+  });
+
+  it("an imported project stands beside the one that it is a copy of", async () => {
+    const id = plc.activeProjectId;
+    backend.openProjectFile.mockResolvedValue({ ok: true, data: { path: "C:\\x.plcproj", json: JSON.stringify(plc.buildProjectFile()) } });
+    expect(await projectFiles.importCopy()).toBe(true);
+    expect(backend.openProjectFile).toHaveBeenCalledWith(null, true);
+    expect(plc.activeProjectId).not.toBe(id);
+    expect(plc.projects.some((p) => p.id === id)).toBe(true);
   });
 });

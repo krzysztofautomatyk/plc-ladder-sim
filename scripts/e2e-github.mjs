@@ -7,6 +7,21 @@ export async function checkGithub(page, check) {
   await page.getByText("Zalogowano jako demo").waitFor();
   check((await page.locator("input[type=password]").count()) === 0, "the token does not stay in the window");
 
+  // The list says where projects are, and a repository without one says where it was looked.
+  await page.locator("td", { hasText: "demo/linia" }).getByText("projekt", { exact: true }).waitFor();
+  await page.getByLabel("Pokaż pozostałe repozytoria").waitFor();
+  check((await page.locator("td", { hasText: "demo/kod" }).count()) === 0, "repositories with a project come alone at first");
+  await page.getByLabel("Pokaż pozostałe repozytoria").check();
+  const row = (repo) => page.locator("tr", { hasText: repo });
+  check((await row("demo/kod").getByRole("button", { name: /^Wyślij tutaj/ }).count()) === 0 && (await row("demo/pusta").getByRole("button", { name: /^Wyślij tutaj/ }).count()) === 1, "a project can be sent only to an empty repository");
+  await row("demo/kod").getByRole("button", { name: /^Otwórz/ }).click();
+  await page.getByText("W repozytorium demo/kod nie ma projektu").waitFor();
+  const told = await page.locator("[aria-labelledby=unopened]").innerText();
+  check(told.includes("main, release/1.0") && told.includes("demo/linia"), "without a project it says which branches it has looked at and where projects are");
+  check(await page.evaluate(() => document.activeElement?.getAttribute("aria-labelledby") === "unopened"), "the answer has the focus, wherever the button was");
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/github-nothing.png` });
+  await page.getByRole("button", { name: "Zamknij", exact: true }).click();
+
   const name = page.getByLabel("Nazwa repozytorium");
   await name.fill("zła nazwa");
   const publish = page.getByRole("button", { name: "Utwórz repozytorium i wyślij" });
@@ -14,7 +29,7 @@ export async function checkGithub(page, check) {
   await name.fill("pompa");
   check(await page.getByLabel(/Prywatny/).isChecked(), "a new repository is private by default");
   await publish.click();
-  await page.getByText("Wysłano na GitHub.").waitFor();
+  await page.getByText(/^Wysłano na GitHub: demo.pompa, gałąź main\.$/).waitFor();
   check((await page.locator(".version").count()) === 1, "the first version is in the history");
   check((await page.locator(".status-link").innerText()).includes("aktualny"), "the status bar says that all is sent");
   await page.setViewportSize({ width: 1024, height: 700 });
@@ -35,18 +50,24 @@ export async function checkGithub(page, check) {
   await page.getByLabel("Co się zmieniło").fill("Nowy program");
   await page.getByRole("button", { name: "Tylko zapisz wersję" }).click();
   await page.getByText("Brak zmian.").waitFor();
-  check((await page.locator(".version .tia-badge").innerText()) === "niewysłana", "a version that was only saved is marked");
+  check((await page.locator(".version .tia-badge", { hasText: "niewysłana" }).count()) === 1, "a version that was only saved is marked");
   await page.getByRole("button", { name: "Wyślij wersje: 1" }).click();
-  await page.getByText("Wysłano na GitHub.").waitFor();
+  await page.getByText(/^Wysłano na GitHub: demo.pompa, gałąź main\.$/).waitFor();
   await page.locator(".version", { hasText: "Nowy program" }).click();
   await page.locator(".detail .what").first().waitFor();
   check(true, "a version shows what it has changed");
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/github.png` });
   await page.locator(".version", { hasText: "Pierwsza wersja projektu" }).click();
-  await page.getByRole("button", { name: "Przywróć tę wersję" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Przywróć" }).click();
-  await page.getByText(/^Przywrócono/).waitFor();
-  check((await page.locator(".version").count()) === 2, "going back keeps the whole history");
+  await page.getByRole("button", { name: "Przejdź do tej wersji" }).click();
+  await page.getByText("Otwarta jest starsza wersja: „Pierwsza wersja projektu”").waitFor();
+  const open = page.locator(".version", { has: page.locator(".tia-badge", { hasText: "otwarta" }) });
+  check((await open.innerText()).includes("Pierwsza wersja projektu"), "the history marks the version that is open");
+  check((await page.locator(".status-link").innerText()).includes("starsza wersja"), "the status bar says that an older version is open");
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/github-older.png` });
+  await page.getByRole("button", { name: "Wróć do najnowszej wersji" }).click();
+  await page.getByText("Brak zmian.").waitFor();
+  check((await page.locator(".visiting").count()) === 0 && (await open.innerText()).includes("Nowy program"), "the newest version comes back");
+  check((await page.locator(".version").count()) === 2, "going back and forth keeps the whole history");
 
   // Two branches side by side, drawn as ladder.
   await page.getByRole("button", { name: "Porównaj wersje" }).click();

@@ -9,15 +9,18 @@ import { invoke } from "./invoke";
 import type { BlockDraft, EditedBlock } from "../types/mirror";
 import type {
   GithubAccount,
+  GithubArrival,
   GithubBranch,
   GithubChange,
   GithubCompared,
+  GithubHolds,
   GithubPage,
   GithubPoint,
   GithubProject,
   GithubPulled,
   GithubRepository,
   GithubSide,
+  GithubSpot,
   GithubStatus,
   GithubVersion,
 } from "../types/github";
@@ -191,8 +194,10 @@ export const api = {
   forgetRecentFile: (path: string) => invoke<RecentFile[]>("forget_recent_file", { path }),
   /** Windows of the system; `null` when the user gives up. */
   pickTiaProject: () => invoke<string | null>("pick_tia_project"),
-  openProjectFile: (path: string | null) => invoke<{ path: string; json: string; import_problem?: string | null } | null>("open_project_file", { path }),
-  writeProjectFile: (json: string, ask: "always" | "if_new" | "never") =>
+  /** With `copy` the file does not become the place of the project. */
+  openProjectFile: (path: string | null, copy: boolean) =>
+    invoke<{ path: string; json: string; import_problem?: string | null } | null>("open_project_file", { path, import: copy }),
+  writeProjectFile: (json: string, ask: "always" | "if_new" | "never" | "copy") =>
     invoke<string | null>("write_project_file", { json, ask }),
   /** GitHub: errors are single words, which `features/github/words.ts` explains. */
   githubStatus: (json: string | null) => invoke<GithubStatus>("github_status", { json }),
@@ -203,6 +208,7 @@ export const api = {
   githubDeviceStop: () => invoke<null>("github_device_stop"),
   githubSignOut: () => invoke<null>("github_sign_out"),
   githubRepositories: () => invoke<GithubRepository[]>("github_repositories"),
+  githubContents: (names: string[]) => invoke<Record<string, GithubHolds>>("github_contents", { names }),
   githubCreate: (json: string, name: string, description: string, isPrivate: boolean) =>
     invoke<string>("github_create", { json, name, description, private: isPrivate }),
   githubConnect: (json: string, name: string) => invoke<null>("github_connect", { json, name }),
@@ -218,7 +224,9 @@ export const api = {
   githubBranches: (project: string) => invoke<GithubBranch[]>("github_branches", { project }),
   githubCompare: (json: string, from: GithubPoint, to: GithubPoint) => invoke<GithubCompared>("github_compare", { json, from, to }),
   githubVersion: (project: string, version: string) => invoke<GithubProject>("github_version", { project, version }),
-  githubArrive: (name: string) => invoke<GithubProject>("github_arrive", { name }),
+  githubVisit: (json: string, version: string) => invoke<null>("github_visit", { json, version }),
+  githubArrive: (name: string, spot: GithubSpot | null) => invoke<GithubArrival>("github_arrive", { name, spot }),
+  githubSaveVersion: (project: string, version: string) => invoke<string | null>("github_save_version", { project, version }),
   githubArrived: (project: string) => invoke<null>("github_arrived", { project }),
   githubUnlink: (project: string) => invoke<null>("github_unlink", { project }),
   githubPage: (page: GithubPage) => invoke<null>("github_page", { page }),

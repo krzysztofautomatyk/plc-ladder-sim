@@ -2,6 +2,12 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "Zaimportowano {0}, ale bez importu z TIA Portal: {1}.": "Imported {0}, but without the import from TIA Portal: {1}.",
+  "Kopia projektu zapisana": "Copy of the project saved",
+  "Importuj projekt jako osobny…": "Import a project as a separate one…",
+  "Projekt z pliku .plcproj staje obok tych, które już są, i żadnego nie zastępuje": "The project from a .plcproj file stands beside the ones that are there and replaces none",
+  "Eksportuj kopię projektu…": "Export a copy of the project…",
+  "Cały projekt w jednym pliku .plcproj, na przykład dla innej osoby; dalszy zapis trafia tam, gdzie dotąd": "The whole project in one .plcproj file, for example for another person; saving goes on where it did before",
   "Nie zapisano PLCopen XML: {0}": "PLCopen XML was not saved: {0}",
   "Zapisano PLCopen XML": "PLCopen XML saved",
   "Sieci w pliku: {0}": "Networks in the file: {0}",

@@ -40,6 +40,9 @@ pub enum Problem {
     NotEmpty,
     #[error("no_project")]
     NoProject,
+    /// The file is there, but it is no project.
+    #[error("damaged")]
+    Damaged,
     #[error("remote_newer")]
     RemoteNewer,
     #[error("nothing_changed")]

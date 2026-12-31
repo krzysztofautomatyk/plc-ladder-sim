@@ -6,6 +6,7 @@
 
 mod account;
 mod api;
+mod arrive;
 mod blocks;
 pub mod commands;
 mod compare;
@@ -68,11 +69,16 @@ pub struct Status {
 pub struct Link {
     pub full_name: String,
     pub branch: String,
+    pub file: String,
     pub changes: Vec<Change>,
     /// Versions to send and to fetch.
     pub ahead: usize,
     pub behind: usize,
     pub last: Option<Version>,
+    /// The older version that is open, with edits or without.
+    pub visited: Option<Version>,
+    /// Something was changed since it was opened.
+    pub edited: bool,
     /// The import from TIA Portal is neither on this computer nor in the last version.
     pub import_missing: bool,
 }
@@ -143,8 +149,10 @@ fn message(text: &str) -> Done<String> {
 }
 
 fn parse(text: &str) -> Done<Value> {
-    let value: Value = serde_json::from_str(text).map_err(|_| Problem::NoProject)?;
-    value.is_object().then_some(value).ok_or(Problem::NoProject)
+    // An editor of Windows can put a mark at the beginning.
+    let text = text.trim_start_matches('\u{feff}');
+    let value: Value = serde_json::from_str(text).map_err(|_| Problem::Damaged)?;
+    value.is_object().then_some(value).ok_or(Problem::Damaged)
 }
 
 fn author(account: &Account) -> Author {
@@ -270,18 +278,38 @@ impl GitHub {
         };
         let old = project::stable(old.unwrap_or_else(|| Value::Object(Default::default())));
         let (ahead, behind) = repo.distance()?;
+        let changes = project::changes(&old, &project);
+        let last = repo.head().map(|id| repo.version(id)).transpose()?;
+        // The same as the newest one is the newest one, whatever way it came.
+        let visit = repo.visited().filter(|_| !changes.is_empty());
+        let (visited, edited) = match visit {
+            Some((id, sum)) => (Some(repo.version(id)?), Self::sum(&project)? != sum),
+            None => (None, false),
+        };
         Ok(Some(Link {
             full_name: self.name_of(&repo)?,
             branch: repo.branch().to_string(),
-            changes: project::changes(&old, &project),
+            file: repo.file().to_string(),
+            changes,
             ahead,
             behind,
-            last: repo
-                .history(0, usize::MAX)?
-                .into_iter()
-                .find(|v| !v.incoming),
+            last,
+            visited,
+            edited,
             import_missing,
         }))
+    }
+
+    fn sum(project: &Value) -> Done<git2::Oid> {
+        Repo::sum(&project::write(project).map_err(Problem::Other)?)
+    }
+
+    /// The window has opened this version; `json` is what it made of it.
+    pub fn visit(&self, json: &str, version: &str, tia: &TiaService) -> Done<()> {
+        let _turn = self.turn.try_lock().ok_or(Problem::Busy)?;
+        let repo = self.repo(project::text(&parse(json)?, "id"))?;
+        let (project, _) = self.pack(json, tia, &repo)?;
+        repo.visit(repo.id(version)?, Self::sum(&project)?)
     }
 
     /// Makes a repository on GitHub and links the project to it. The versions are sent by `push`.
@@ -439,74 +467,6 @@ impl GitHub {
         let repo = self.repo(project)?;
         let text = repo.content(repo.id(version)?)?.ok_or(Problem::NoProject)?;
         self.loaded(&text, tia, Some(project))
-    }
-
-    /// Fetches a repository. It counts only after `arrived`.
-    pub fn arrive(&self, name: &str, token: &str, tia: &TiaService) -> Done<Loaded> {
-        let _turn = self.turn.try_lock().ok_or(Problem::Busy)?;
-        let name = full_name(name)?;
-        let place = self.folder.join(ARRIVING);
-        self.clear(&place)?;
-        std::fs::create_dir_all(&self.folder).map_err(|e| Problem::Other(e.to_string()))?;
-        let repo = Repo::clone(&place, &self.url(name), &self.access(token))?;
-        let head = repo.head().ok_or(Problem::Empty)?;
-        let text = repo.content(head)?.ok_or(Problem::NoProject)?;
-        let known = project::text(&parse(&text)?, "id").to_string();
-        // A file from before projects had an id gets one that is the same on every computer.
-        let id = match known.is_empty() {
-            true => format!(
-                "github-{}",
-                hex::encode(Sha256::digest(name))
-                    .get(..16)
-                    .unwrap_or_default()
-            ),
-            false => known,
-        };
-        let mut loaded = self.loaded(&text, tia, Some(&id))?;
-        loaded.linked = self.place(&loaded.id)?.exists();
-        Ok(loaded)
-    }
-
-    /// The window has taken the fetched project over, or it links its own project to that repository.
-    pub fn arrived(&self, project: &str) -> Done<()> {
-        let _turn = self.turn.try_lock().ok_or(Problem::Busy)?;
-        let (from, to) = (self.folder.join(ARRIVING), self.place(project)?);
-        if !from.is_dir() {
-            return Err(Problem::Stale);
-        }
-        let other = |e: std::io::Error| Problem::Other(e.to_string());
-        // The repository that was here goes only when the new one stands in its place.
-        let old = to.with_extension(OLD);
-        self.clear(&old)?;
-        let before = to.exists();
-        if before {
-            storage::rename(&to, &old).map_err(other)?;
-        }
-        if let Err(e) = storage::rename(&from, &to) {
-            if before {
-                if let Err(e) = storage::rename(&old, &to) {
-                    tracing::error!(error = %e, folder = %old.display(), "repository not put back");
-                }
-            }
-            return Err(other(e));
-        }
-        if let Err(e) = self.clear(&old) {
-            tracing::warn!(error = ?e, "the replaced repository was not removed");
-        }
-        Ok(())
-    }
-
-    /// Puts back what `arrived` had set aside when the application ended in the middle of it.
-    fn put_back(folder: &Path) {
-        let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
-        for old in entries.map(|e| e.path()) {
-            let place = old.with_extension("");
-            if old.extension().is_some_and(|e| e == OLD) && !place.exists() {
-                if let Err(e) = storage::rename(&old, &place) {
-                    tracing::error!(error = %e, folder = %old.display(), "repository not put back");
-                }
-            }
-        }
     }
 
     /// Forgets the history on this computer. The repository on GitHub stays.
