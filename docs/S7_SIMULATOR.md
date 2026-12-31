@@ -167,7 +167,8 @@ Obie strony mają własne **Cofnij**. Może je też przygotować [AI podłączon
 ## Edytory
 
 Kliknięty blok otwiera się od razu do zmian, a w trakcie symulacji pokazuje wartości; między jednym a drugim przełączają
-**Edytuj** i **Podgląd wartości**. Nic nie otwiera się samo. **Nowy blok…** w drzewie tworzy FB, FC, OB, DB albo typ danych.
+**Edycja** i **Symulacja**. W symulacji kliknięcie zmienia zmienną: bit od razu, liczbę po wpisaniu wartości; prawy przycisk
+wymusza, zwalnia, dodaje do Watch i pokazuje użycia. Gdy program nadpisze wartość, aplikacja to mówi. Nic nie otwiera się samo. **Nowy blok…** w drzewie tworzy FB, FC, OB, DB albo typ danych.
 
 - **Networki:** przycisk **Dodaj nowy network** pod ostatnim; obok LAD, FBD, STL i SCL. Network przenosi się za nazwę.
 - **Panel po prawej** ma zakładki **Instrukcje** i **Watch / Force**. Szerokość zmienia się myszą. Aby widzieć oba naraz, odepnij Watch jako osobne okno.
@@ -196,7 +197,18 @@ Kliknięty blok otwiera się od razu do zmian, a w trakcie symulacji pokazuje wa
 
 Na Macu zamiast Ctrl jest ⌘.
 
-**Zastosuj** (Ctrl+S) zapisuje blok w aplikacji i ładuje program do symulatora, który zaczyna od wartości startowych.
+**Zastosuj** (Ctrl+S) zapisuje blok w aplikacji i ładuje program do symulatora.
+
+- **W RUN i w pauzie** sterownik nie staje. Program jest najpierw budowany i próbowany na kopii z obecnymi wartościami (sekunda czasu CPU).
+  Jeżeli jest w porządku, zmienne, timery, liczniki, sekwencje, wymuszenia i instalacja przechodzą po nazwach między dwoma cyklami.
+  Wartość początkową dostają tylko zmienne nowe albo ze zmienionym typem; komunikat je wymienia. OB rozruchu nie wykonuje się drugi raz.
+- **Gdy program jest zły**, nic się nie zmienia: sterownik i projekt zostają przy starej wersji, szkic zostaje w edytorze, a nad blokiem są
+  powody z numerem networku. Powodem jest nowe niezrozumiałe miejsce, błąd, który zatrzymałby CPU, albo wymuszona zmienna, której już nie ma.
+  **Zapisz i wczytaj od nowa** zapisuje blok mimo to, a program zaczyna od wartości początkowych.
+- **Próba nie jest dowodem.** Błąd w gałęzi, do której program jeszcze nie wszedł, pojawi się później. Wyjście, którego nikt już nie zapisuje,
+  trzyma ostatnią wartość. Zapamiętany stan i cofnięcie zestawu zmiennych przepadają, bo znają stary układ pamięci.
+- **W STOP** program zaczyna od wartości początkowych.
+
 Miejsca, których symulator nie rozumie, są wypisane nad blokiem. **Cofnij do TIA** przywraca blok z importu. Kolejny import
 nie usuwa zmian zrobionych tutaj.
 

@@ -2,6 +2,7 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "Kopiuj nazwę": "Copy the name",
   "zmieniony": "changed",
   "nowy": "new",
   "zapis": "write",

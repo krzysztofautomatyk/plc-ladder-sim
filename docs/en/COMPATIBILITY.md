@@ -24,6 +24,7 @@ What the column "Basis" means:
 | INT, DINT, REAL | DINT and REAL take two registers, the high word first; REAL → INT rounds to even | test |
 | CTU, CTD | `Q` is compared in every scan: CTU `CV >= PV`, CTD `CV <= 0`, also before the first `LD` | test |
 | Range of counters | like INT in S7: from −32,768 to 32,767, also below zero; with `PV` over 32,767 from 0 to 65,535. The register `CV` has the same 16 bits, so −1 read as WORD is 65,535 | test |
+| Changing the program in RUN | the new program first runs 20 scans on a copy of the memory; if it would stop the PLC, the old one stays | test |
 | MIN, MAX, MOD, AND, OR, XOR | as in STEP 7; MOD and the operations on bits have no type REAL | test |
 | SHL, SHR, ROL, ROR | `IN2` is the number of places; SHR on INT and DINT keeps the sign; a negative number of places is a FAULT | test |
 | LIMIT | with `MN` > `MX` the result is `IN` | test |
@@ -45,6 +46,7 @@ What the column "Basis" means:
 | Step mode | the command **Step** does one cycle and does not hold up the window | test |
 | GRAPH: steps, events, modes | qualifiers, events and the order of the actions as in the help of TIA Portal V21 | test |
 | GRAPH: learning mode, `T_PREV`, `T_NEXT`, `EN_SSKIP`, `DISP_*`, default times of steps | not there | none |
+| Changing the program in RUN | values come over by name and type, and the program is tried on a copy first. A real CPU makes no trial, and a changed structure can give a whole data block its start values there; the message names such blocks | test |
 | OB121 | an error of the program calls OB121 and the CPU goes on | test |
 | OBs for events of the hardware | they do not run; the compatibility report lists them | test |
 | OB80 | a cycle that is too long calls OB80 and gets its time once more; a second time in the same cycle, or without OB80, the CPU goes to STOP. The measure is a number of steps, not milliseconds | test |

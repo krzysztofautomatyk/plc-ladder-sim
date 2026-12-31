@@ -168,8 +168,9 @@ Both pages have an **Undo** of their own. An [AI connected over MCP](../INDUSTRI
 
 ## Editors
 
-A block that is clicked opens ready for changes, and shows values during the simulation; **Edit block** and **Monitor values** go from one to
-the other. Nothing opens by itself. **New block** in the tree makes an FB, FC, OB, DB or a data type.
+A block that is clicked opens ready for changes, and shows values during the simulation; **Edit** and **Simulation** go from one to
+the other. In the simulation a click changes a variable: a bit at once, a number after its value is typed; the right button
+forces, releases, adds to Watch and shows the uses. When the program overwrites a value, the application says so. Nothing opens by itself. **New block** in the tree makes an FB, FC, OB, DB or a data type.
 
 - **Networks:** the button **Add new network** below the last one; beside it LAD, FBD, STL and SCL. A network is moved by its name.
 - **The panel at the right side** has the tabs **Instructions** and **Watch / Force**. Its width is changed with the mouse. To see both at once, undock Watch
@@ -199,7 +200,18 @@ the other. Nothing opens by itself. **New block** in the tree makes an FB, FC, O
 
 On a Mac it is ⌘ in place of Ctrl.
 
-**Apply** (Ctrl+S) saves the block in the application and loads the program into the simulator, which begins from the start values.
+**Apply** (Ctrl+S) saves the block in the application and loads the program into the simulator.
+
+- **In RUN and in a pause** the CPU does not stop. The program is built first and tried on a copy with the present values (one second of the CPU).
+  If it is in order, variables, timers, counters, sequences, forces and the plant come over by their names between two cycles.
+  Only variables that are new or have another type get their start value; the message names them. The startup OB does not run again.
+- **When the program is wrong**, nothing changes: the CPU and the project stay with the old version, the draft stays in the editor, and the
+  reasons stand above the block with the number of the network. A reason is a new place that is not understood, an error that would stop the
+  CPU, or a forced variable that is gone. **Save and load anew** saves the block anyway, and the program begins with the start values.
+- **The trial is no proof.** An error in a branch that the program has not entered yet comes later. An output that nobody writes any more
+  keeps its last value. The saved state and the way back of a set of variables are lost, because they know the old layout of the memory.
+- **In STOP** the program begins with the start values.
+
 Places that the simulator does not understand are listed above the block. **Back to TIA** brings back the block of the import. A later
 import does not remove changes that were made here.
 

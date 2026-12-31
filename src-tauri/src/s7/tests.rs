@@ -1,3 +1,4 @@
+mod change;
 mod errors;
 mod example;
 mod lab;

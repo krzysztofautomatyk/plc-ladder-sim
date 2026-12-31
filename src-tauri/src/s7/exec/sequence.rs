@@ -26,6 +26,20 @@ pub struct Marks {
     rules: Rules,
 }
 
+impl Marks {
+    /// The same for a sequence whose steps stand at other places; none is a step that is gone.
+    pub(super) fn moved(&self, step: impl Fn(usize) -> Option<usize>) -> Self {
+        let all = |steps: &[usize]| steps.iter().filter_map(|i| step(*i)).collect();
+        Self {
+            chosen: self.chosen.and_then(&step),
+            shown: self.shown.and_then(&step),
+            on: all(&self.on),
+            off: all(&self.off),
+            ..self.clone()
+        }
+    }
+}
+
 /// What holds for all steps in a scan.
 #[derive(Debug, Clone, Copy, Default)]
 struct Rules {

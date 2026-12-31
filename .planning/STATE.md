@@ -173,6 +173,7 @@ Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 | 261229-ghb | Projekty na GitHubie: publikacja, wersje, wysyłanie, pobieranie, łączenie zmian, historia, wizualna porównywarka gałęzi i wersji | 2026-12-29 | — | [261229-ghb-github](./quick/261229-ghb-github/) |
 | 261229-wad | Osiem wad z oceny technicznej: prędkość S7, typ słowa w eksporcie TIA, STL + L#, długie SCL, liczniki poniżej zera, jedna aplikacja, wersja projektu, licencje | 2026-12-29 | – | [261229-wad-osiem-wad](./quick/261229-wad-osiem-wad/) |
 | 261229-ocena-10 | Naprawy po ocenie ekspertów: Modbus, S7, ćwiczenia, okno, dziennik i awarie, zasady administratora, wydania, dokumenty | 2026-12-29 | – | [261229-ocena-10](./quick/261229-ocena-10/) |
+| 261231-onl | Zmiana programu w RUN bez zatrzymania (LAD i S7), tryb Symulacja z klikaniem zmiennych, menu prawego klawisza w nawigatorze | 2026-12-31 | — | [261231-edycja-online](./quick/261231-edycja-online/) |
 
 ### Roadmap Evolution
 

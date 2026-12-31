@@ -29,7 +29,7 @@
 {#if now}
   <span class="value" class:forced={now.forced}>
     {#if bit}
-      <button type="button" class="bit" class:on aria-pressed={on} title={t("{0}: kliknij, aby przełączyć", name)} onclick={() => void s7.write(name, on ? "FALSE" : "TRUE")}>{now.value}</button>
+      <button type="button" class="bit" class:on aria-pressed={on} title={t("{0}: kliknij, aby przełączyć", name)} aria-label={`${name}: ${now.value}`} onclick={() => void s7.write(name, on ? "FALSE" : "TRUE")}>{now.value}</button>
     {:else if typing !== null}
       <!-- svelte-ignore a11y_autofocus -->
       <input autofocus size={Math.max(12, typing.length)} aria-label={t("Nowa wartość {0}", name)} bind:value={typing} onkeydown={key} onblur={() => void done()} />

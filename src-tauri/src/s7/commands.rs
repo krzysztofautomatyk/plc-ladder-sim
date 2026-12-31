@@ -8,7 +8,7 @@ use super::ir::{Note, Probe};
 use super::plant::{Picture, Plan, Problem, ValueSet};
 use super::scene::{self, Texts};
 use super::signals::{self, Mapped, Signal};
-use super::sim::{Action, Applied, Live, Point, Reading, Said, Status};
+use super::sim::{Action, Applied, Change, Live, Point, Reading, Said, Status};
 use crate::commands::{waiting, AppState, CommandResult};
 use crate::tia::service::{Archived, Offered};
 use crate::tia::trace::{self, Origin};
@@ -76,6 +76,53 @@ pub async fn s7_load<R: Runtime>(
             status.cpu, status.blocks, status.notes
         );
         record(&handle.state::<AppState>(), "S7_LOAD", &detail);
+    }
+    result
+}
+
+/// Lets the running CPU go on with a changed program, if it is in order.
+#[tauri::command]
+pub async fn s7_change<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    cpu: usize,
+) -> CommandResult<Change> {
+    let handle = app.clone();
+    let task = tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mirror = state
+            .tia
+            .mirrored(&id)
+            .map_err(|e| format!("{}: {}", e.code, e.message))?;
+        state.s7.change(&mirror, &id, cpu)
+    });
+    let result = match task.await {
+        Ok(result) => answer(result),
+        Err(e) => CommandResult::err(format!("INTERNAL: {e}")),
+    };
+    let state = handle.state::<AppState>();
+    match (&result.data, &result.error) {
+        (Some(change), _) if change.refused.is_empty() => {
+            let detail = format!(
+                "cpu={} scans={} fresh={} changed={}",
+                change.status.cpu,
+                change.status.scans,
+                change.carried.fresh.len(),
+                change.carried.changed.len()
+            );
+            record(&state, "S7_CHANGE", &detail);
+        }
+        (Some(change), _) => {
+            let why = change.refused.iter().take(5);
+            let why: Vec<String> = why
+                .map(|r| format!("{} {} {}", r.kind, r.block, r.text))
+                .collect();
+            record(&state, "S7_CHANGE_REFUSED", &why.join("; "));
+        }
+        (None, error) => {
+            let why = error.clone().unwrap_or_default();
+            record(&state, "S7_CHANGE_REFUSED", &why);
+        }
     }
     result
 }

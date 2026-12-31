@@ -11,7 +11,16 @@ pub struct ProgramInfo {
     pub instruction_count: usize,
 }
 
-/// Compile and load ladder program JSON into the engine.
+/// The running program stays, and the audit trail says why.
+fn refused(state: &AppState, e: &crate::plc::engine::Refused) -> CommandResult<ProgramInfo> {
+    let hash = state.memory.program_hash();
+    state
+        .audit
+        .record("operator", "UPDATE_PROGRAM_FAILED", e.to_string(), hash);
+    CommandResult::coded(e)
+}
+
+/// Compile and load ladder program JSON into the engine. In RUN the program is tried first.
 #[tauri::command(async)]
 pub fn update_program(
     state: State<'_, AppState>,
@@ -25,6 +34,9 @@ pub fn update_program(
                 hash: compiled.hash.clone(),
                 instruction_count: compiled.instructions.len(),
             };
+            if let Err(e) = state.engine.exchange_program(compiled) {
+                return refused(&state, &e);
+            }
             state.audit.record(
                 "operator",
                 "UPDATE_PROGRAM",
@@ -34,7 +46,6 @@ pub fn update_program(
                 ),
                 &info.hash,
             );
-            state.engine.load_program(compiled);
             info!(hash = %info.hash, "program updated");
             CommandResult::ok(info)
         }
@@ -161,7 +172,9 @@ pub fn import_program_bytecode(
                                 hash: c.hash.clone(),
                                 instruction_count: c.instructions.len(),
                             };
-                            state.engine.load_program(c);
+                            if let Err(e) = state.engine.exchange_program(c) {
+                                return refused(&state, &e);
+                            }
                             state.audit.record(
                                 "operator",
                                 "IMPORT_BYTECODE",

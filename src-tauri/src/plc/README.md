@@ -6,8 +6,8 @@ The window sends a program as JSON, `compiler` makes bytecode of it and `engine`
 | Module | What it does | Parts |
 | --- | --- | --- |
 | `compiler.rs` | program → bytecode, hash | `program` (JSON), `lower`, `bytecode`, `numbers` (INT, DINT, REAL), `operands`, `address`, `package`, `demo` |
-| `engine.rs` | the scan and its thread | `execute` (interpreter), `blocks` (timers, counters), `values`, `operands`, `clock`, `events`, `errors`, `offline` (a run without a thread) |
-| `memory.rs` | process image I, Q, M, R, MR, IW | `access`, `forces`, `layout`, `points`, `snapshot` |
+| `engine.rs` | the scan and its thread | `execute` (interpreter), `blocks` (timers, counters), `values`, `operands`, `clock`, `events`, `errors`, `offline` (a run without a thread), `exchange` (another program in RUN, tried on a copy first) |
+| `memory.rs` | process image I, Q, M, R, MR, IW | `access`, `forces`, `layout`, `points`, `snapshot`, `copy` |
 | `memconfig.rs` | sizes of the areas | |
 | `modbus.rs` | Modbus TCP slave | `controller`, `server`, `requests`, `mapping` |
 | `modbus_map.rs` | which address shows what, and who may write | `rules`, `defaults` |

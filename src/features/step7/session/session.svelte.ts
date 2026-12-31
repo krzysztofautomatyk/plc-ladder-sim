@@ -1,6 +1,6 @@
 /** One block that is being written: its draft, the way back, and what is open and chosen in it. */
 import { t } from "../../../shared/i18n/index.svelte";
-import type { S7Note } from "../../../shared/types/s7";
+import type { S7Note, S7Reason } from "../../../shared/types/s7";
 import type { MirrorBody, MirrorNet } from "../../../shared/types/mirror";
 
 interface State {
@@ -19,6 +19,8 @@ export class Session {
   private saved = $state.raw<MirrorBody>();
   private text = "";
   notes = $state.raw<S7Note[]>([]);
+  /** Why the running CPU has not taken this draft. */
+  refused = $state.raw<S7Reason[]>([]);
   private before = $state.raw<State[]>([]);
   private after = $state.raw<State[]>([]);
   private last = { kind: "", at: 0 };
@@ -63,6 +65,7 @@ export class Session {
     this.before = [];
     this.after = [];
     this.notes = [];
+    this.refused = [];
     this.last = { kind: "", at: 0 };
   }
 

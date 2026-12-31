@@ -61,6 +61,8 @@ pub struct Missing {
 
 #[derive(Clone)]
 struct Linked {
+    /// Its number in the plan.
+    of: usize,
     to: Goal,
     when: When,
     start: Option<When>,
@@ -121,6 +123,8 @@ enum Stage {
 /// A button of the start and how far it is.
 #[derive(Debug, Clone)]
 struct Button {
+    /// Its number in the plan.
+    of: usize,
     to: Goal,
     at: i64,
     hold: i64,
@@ -156,7 +160,7 @@ impl Plant {
             });
         };
         let mut links = Vec::new();
-        for l in &plan.links {
+        for (of, l) in plan.links.iter().enumerate() {
             let start = match l.start.trim() {
                 "" => Ok(None),
                 text => When::read(prog, text).map(Some),
@@ -174,6 +178,7 @@ impl Plant {
                 edge,
             ) {
                 (Ok(to), Ok(when), Ok(start), Ok(edge)) => links.push(Linked {
+                    of,
                     to,
                     when,
                     start,
@@ -197,9 +202,10 @@ impl Plant {
             }
         }
         let mut presses = Vec::new();
-        for p in &plan.start {
+        for (of, p) in plan.start.iter().enumerate() {
             match Goal::read(prog, &p.to) {
                 Ok(to) => presses.push(Button {
+                    of,
                     to,
                     at: p.at,
                     hold: p.hold.max(1),
@@ -343,5 +349,29 @@ impl Plant {
     pub fn describe(&mut self, plan: Plan, prog: &Program) {
         self.problems = Self::new(plan.clone(), prog).problems;
         self.plan = std::sync::Arc::new(plan);
+    }
+
+    /// The same machines around a changed program: they stand and move as they did.
+    pub fn carried(&self, prog: &Program) -> Self {
+        let mut new = Self::new(Plan::clone(&self.plan), prog);
+        for l in &mut new.links {
+            if let Some(old) = self.links.iter().find(|o| o.of == l.of) {
+                (l.was, l.now, l.since) = (old.was, old.now, old.since);
+            }
+        }
+        for p in &mut new.presses {
+            if let Some(old) = self.presses.iter().find(|o| o.of == p.of) {
+                p.stage = old.stage;
+            }
+        }
+        for (to, from) in new.drive_of.iter().zip(&self.drive_of) {
+            let to = to.and_then(|i| new.drives.get_mut(i));
+            if let (Some(to), Some(from)) = (to, from.and_then(|i| self.drives.get(i))) {
+                to.go_on(from);
+            }
+        }
+        new.started = self.started;
+        new.loads.clone_from(&self.loads);
+        new
     }
 }

@@ -162,10 +162,34 @@ async function server(app) {
   await app.good("stop_modbus");
 }
 
+/** Another program for the running PLC: it is taken over without a stop, or refused and nothing changes. */
+async function online(app) {
+  const contact = (area, index, id) => ({ type: "contact_no", id, address: { area, index } });
+  const coil = (index, id) => ({ type: "coil", id, address: { area: "coil", index } });
+  const seal = { ...network([coil(0, "o1")]), or_branches: [[contact("discrete", 0, "c1")], [contact("coil", 0, "c2")]] };
+  const program = (more) => ({ name: "Online", version: "1", description: "", rungs: [seal, ...more], metadata: {} });
+  const before = await app.plc();
+  await app.good("update_program", { program: program([{ ...network([contact("coil", 0, "c3"), coil(5, "o2")]), id: "rung_new" }]) });
+  const after = await until(async () => {
+    const now = await app.plc();
+    return now.outputs_on.includes(5) && now;
+  }, "Q5 of the changed program");
+  check(after.run_state === "run" && after.scan_count > before.scan_count && after.outputs_on.includes(0), "a change goes into the running PLC, and Q0 still holds itself");
+  const divide = { type: "math", id: "m0", op: "div", a: { area: "constant", index: 1 }, b: word(10), dest: word(11) };
+  const refused = await app.invoke("update_program", { program: program([{ ...network([divide]), id: "rung_bad" }]) });
+  const still = await until(async () => {
+    const now = await app.plc();
+    return now.scan_count > after.scan_count + 5 && now;
+  }, "more scans");
+  check(!refused.ok && refused.fault?.code === "TRIAL_DIVIDE_BY_ZERO" && still.run_state === "run" && still.outputs_on.includes(5), `a change that would end in FAULT is refused, and the old program runs on (${refused.error})`);
+}
+
 async function fault(app) {
   const divide = { type: "math", id: "m1", op: "div", a: { area: "constant", index: 1 }, b: word(10), dest: word(11) };
   const program = { name: "Fault", version: "1", description: "", rungs: [network([divide])], metadata: {} };
+  await app.good("stop_simulation");
   await app.good("update_program", { program });
+  await app.good("start_simulation");
   const state = await until(async () => {
     const now = await app.plc();
     return now.run_state === "fault" && now;
@@ -218,7 +242,7 @@ async function writing(app) {
 /** The values of the running example: a click on an element changes them, watches them and leads to the editor. */
 async function clicking(app) {
   const menu = (words) => app.js(`const b = [...document.querySelectorAll("[role=menu] button")].find((x) => ${words}.test(x.innerText)); b?.click(); return !!b;`);
-  const click = (what) => app.js(`const e = document.querySelector(${JSON.stringify(what)}); if (!e) return false; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); return true;`);
+  const click = (what, kind = "contextmenu") => app.js(`const e = document.querySelector(${JSON.stringify(what)}); if (!e) return false; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent(${JSON.stringify(kind)}, { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); return true;`);
   await app.js("document.querySelector('[data-command=start]').click(); return true;");
   await until(() => app.js("return /RUN/.test(document.querySelector('.nav-project-heading').innerText)"), "RUN of the S7", 15_000);
   await app.js("[...document.querySelectorAll('.tree button')].find((b) => /^Main/.test(b.innerText.trim())).click(); return true;");
@@ -229,7 +253,7 @@ async function clicking(app) {
   await until(() => menu("/Wymuś 1|Force 1/"), "Force 1 in the menu");
   const forced = async () => (await app.good("s7_read", { names: ['"Lamp_Done"'] }))[0];
   await until(async () => (await forced()).forced && (await forced()).value === "TRUE", "the forced coil");
-  check(true, "a click on a coil forces it in the running CPU");
+  check(true, "the menu of a coil forces it in the running CPU");
   await click("[data-probe]");
   await until(() => menu("/Dodaj do Watch|Add to Watch/"), "Add to Watch in the menu");
   await until(() => app.js("return /Lamp_Done/.test(document.querySelector('.s7-watch')?.innerText ?? '')"), "the variable in the Watch panel");
@@ -237,12 +261,23 @@ async function clicking(app) {
   await click("[data-probe]");
   await until(() => menu("/Zwolnij wymuszenie|Release/"), "the release");
   await until(async () => !(await forced()).forced, "the released coil");
+  await click("[data-probe]", "click");
+  await until(() => app.js("return /(nadpisał|overwr)/i.test(document.body.innerText)"), "the word about the overwritten bit");
+  check(true, "a left click writes the bit once, and the window says that the program has overwritten it");
   await click("[data-probe]");
   await until(() => menu("/Zmień element|Change the element/"), "the way to the editor");
   await until(() => app.js("return document.querySelectorAll('.paper .part.chosen').length === 1"), "the chosen element");
   await app.js("document.querySelector('[data-favorite=\"–(S)–\"]').click(); return true;");
   await until(() => app.js("return /–?\\(?S\\)?/.test([...document.querySelectorAll('.paper .part.chosen')].map((p) => p.getAttribute('aria-label')).join()) && document.querySelectorAll('.paper.mine .part').length === 2"), "the exchanged coil");
   check(true, "in the editor another coil of the bar takes the place of the chosen one");
+  const old = await app.good("s7_status");
+  await app.js("[...document.querySelectorAll('button')].find((x) => /^(Zastosuj|Apply)$/.test(x.innerText.trim()) && !x.disabled).click(); return true;");
+  await until(() => app.js("return /(bez zatrzymania sterownika|without stopping|without a stop)/i.test(document.body.innerText) && !document.querySelector('.refused')"), "the applied block");
+  const now = await until(async () => {
+    const status = await app.good("s7_status");
+    return status.scans > old.scans && status;
+  }, "more scans of the S7");
+  check(now.state === "run", `the changed block goes into the running S7 without a restart (scan ${old.scans}, then ${now.scans})`);
 }
 
 async function main() {
@@ -253,6 +288,7 @@ async function main() {
   try {
     await scan(app);
     await server(app);
+    await online(app);
     await fault(app);
     await siemens(app);
     await writing(app);

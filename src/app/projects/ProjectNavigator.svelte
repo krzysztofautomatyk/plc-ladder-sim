@@ -173,7 +173,14 @@
       />
     </div>
 
-    <div class="nav-scroll">
+    <!-- An entry has a menu of its own; everywhere else it is the one of the project. -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="nav-scroll"
+      oncontextmenu={(e) => {
+        if (!e.defaultPrevented && plc.activeProjectId) openContext(e, "project", plc.activeProjectId);
+      }}
+    >
       {#if activeProject || plc.activeProjectId}
         <div class="nav-project-heading">
           <strong title={plc.projectName}>{plc.projectName}</strong>

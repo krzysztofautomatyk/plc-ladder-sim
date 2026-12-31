@@ -1,7 +1,7 @@
 //! Every command is sorted: it changes state and is recorded, or it does not.
 
 /// Commands that change the simulator, a project or an account: each one leaves an entry.
-const STATE_CHANGING: [&str; 78] = [
+const STATE_CHANGING: [&str; 79] = [
     "tia_add_access",
     "leave_windows",
     "update_program",
@@ -54,6 +54,7 @@ const STATE_CHANGING: [&str; 78] = [
     "github_sign_out",
     "github_unlink",
     "s7_apply_set",
+    "s7_change",
     "s7_control",
     "s7_example",
     "s7_force",

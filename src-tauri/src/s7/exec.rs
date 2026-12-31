@@ -1,12 +1,14 @@
 //! Runs a program: one scan after the other, always to an end, never with a panic.
 
 mod access;
+mod carry;
 mod convert;
 mod cycle;
 mod eval;
 mod kinds;
 mod run;
 
+pub use carry::Carried;
 pub use convert::*;
 pub use kinds::*;
 

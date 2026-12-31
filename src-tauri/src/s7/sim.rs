@@ -1,18 +1,20 @@
 //! The simulated CPU that the window works with: it runs in a thread of its own, scan
 //! after scan, and stands still the moment it is asked to.
 
+mod change;
 mod chart;
 mod machine;
 mod values;
 
-use super::build::build;
-use super::exec::{Cpu, Event, Force, Saved, Way};
+use super::build::{build, build_after};
+use super::exec::{Carried, Cpu, Event, Force, Saved, Way};
 use super::find;
 use super::ir::{Note, Probe, Program};
 use super::plant::{Missing, Picture, Plan, Plant, Problem, ValueSet, When};
 use super::types::Ty;
 use super::value::{self, Ptr, V};
 use crate::tia::mirror::Mirror;
+pub use change::Change;
 pub use chart::Point;
 use parking_lot::{Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};

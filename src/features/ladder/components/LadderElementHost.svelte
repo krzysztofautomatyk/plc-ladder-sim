@@ -34,7 +34,7 @@
     label?: string;
     /** The program can be edited here. Without it the cell is only a drawing. */
     editable?: boolean;
-    /** Simulation mode: clicking forces the value instead of editing the program. */
+    /** Simulation mode: clicking changes the value instead of editing the program. */
     simulation?: boolean;
     forced?: boolean;
     /** Faults found while editing. */
@@ -200,7 +200,7 @@
   title={simulation
     ? forced
       ? t("Wymuszone. Kliknij, aby zmienić wartość; F zwalnia")
-      : t("Kliknij, aby wymusić wartość")
+      : t("Kliknij, aby zmienić wartość. Prawy przycisk: wymuś")
     : undefined}
 >
   {#if simulation && forced}

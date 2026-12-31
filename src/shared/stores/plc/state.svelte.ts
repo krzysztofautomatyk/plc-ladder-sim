@@ -179,6 +179,8 @@ export class PlcState {
   /** Content that the backend last accepted, `null` when unknown. */
   protected acceptedContent: string | null = null;
   /** Logic of all programs at the last load, `null` when unknown. */
+  /** The programs that the PLC got last, to go back to them. */
+  protected loadedUnits = $state.raw<{ units: PlcProgramUnit[]; mainId: string } | null>(null);
   protected loadedLogic = $state.raw<string | null>(null);
 
   /** Watch / Force tables live at project level (Project tree → Watch / Force). */

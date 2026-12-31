@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ModeSwitch from "../../../shared/components/ModeSwitch.svelte";
   import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { tick, untrack } from "svelte";
@@ -86,7 +87,7 @@
   const act = $derived(
     followed
       ? (network: number) => (e: MouseEvent, part: MirrorPart, name: string) =>
-          void valueMenu.open(e, { name, title: nameOf(part), edit: sessions.can(head) ? () => write(network, part.id) : undefined, uses: name ? () => mirror.select(name, true) : undefined })
+          void valueMenu.act(e, { name, title: nameOf(part), edit: sessions.can(head) ? () => write(network, part.id) : undefined, uses: name ? () => mirror.select(name, true) : undefined })
       : null,
   );
 
@@ -146,7 +147,8 @@
     </div>
     {#if head.kind === "block" || head.kind === "type"}
       <div class="tia-actions">
-        {#if sessions.can(head)}<Button kind="primary" disabled={!body && !head.error} onclick={() => ((watching = false), sessions.open(head, body))}><Icon name="edit" size={16} /> {head.error ? t("Napisz kod") : t("Edytuj")}</Button>{/if}
+        {#if runs && sessions.can(head)}<ModeSwitch mode="simulation" setMode={(m) => m === "edit" && ((watching = false), sessions.open(head, body))} />
+        {:else if sessions.can(head)}<Button kind="primary" disabled={!body && !head.error} onclick={() => ((watching = false), sessions.open(head, body))}><Icon name="edit" size={16} /> {head.error ? t("Napisz kod") : t("Edytuj")}</Button>{/if}
         <Button title={t("Ten blok z tym, czego używa, jako tekst dla ChatGPT, Claude, Gemini i innych")} onclick={() => exportAi.show(id)}><Icon name="download" size={16} /> {t("Dla AI…")}</Button>
         {#if head.edited}<Button title={t("Zmiany zrobione w aplikacji przepadną; blok zrobiony w aplikacji zniknie")} onclick={() => void sessions.revert(head)}><Icon name="undo" size={16} /> {t("Cofnij do TIA")}</Button>{/if}
       </div>
@@ -190,6 +192,9 @@
         </table>
       </div>
     {/if}
+    {#if followed && draft?.dirty}
+      <p class="behind" role="status">{t("Widzisz program, który wykonuje sterownik. Twoje zmiany czekają w trybie Edycja.")}</p>
+    {/if}
     {#if followed}
       <div class="calls" role="status">
         {#if s7.live.ways.length}
@@ -199,7 +204,7 @@
               {#each s7.live.ways as w, i (i)}<option value={i}>{w.caller ? t("{0}, sieć {1}", w.caller, w.network) : t("wywołuje CPU")}{w.instance ? ` · ${w.instance}` : ""}</option>{/each}
             </select>
           </label>
-          <span>{t("Kliknij element, aby zmienić jego wartość, dodać go do Watch albo go edytować.")}</span>
+          <span>{t("Kliknij zmienną, aby zmienić jej wartość. Prawy przycisk: wymuś, dodaj do Watch, edytuj.")}</span>
           <span>{s7.live.ways.length > 1 ? t("{0} wywołań w programie{1}", s7.live.ways.length, s7.live.ways.length === 2000 ? t(", dalszych nie widać") : "") : ""}</span>
         {:else}<span>{s7.status?.state === "run" ? t("Program nie wywołuje teraz tego bloku.") : t("Uruchom symulację, aby zobaczyć wartości.")}</span>{/if}
       </div>
@@ -237,7 +242,7 @@
             {#if net.graph}
               {#each net.graph.labels ?? [] as label (label)}<p class="label">{label}:</p>{/each}
               {#if net.graph.parts.length}<GraphSvg graph={net.graph} ladder={net.language.endsWith("LAD")} marked={wanted} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).pins : undefined} act={act?.(number)} />{/if}
-            {:else if net.text !== undefined}<CodeText text={net.text} language={net.language} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).lines : undefined} act={followed ? (e, name) => void valueMenu.open(e, { name, edit: sessions.can(head) ? () => write(0, 0) : undefined, uses: () => mirror.select(name, true) }) : undefined} />
+            {:else if net.text !== undefined}<CodeText text={net.text} language={net.language} network={number} live={followed && s7.live.ways.length ? netOf(s7.nets, number).lines : undefined} act={followed ? (e, name) => void valueMenu.act(e, { name, edit: sessions.can(head) ? () => write(0, 0) : undefined, uses: () => mirror.select(name, true) }) : undefined} />
             {:else if !body.sequence}<p class="blank">{t("Pusta sieć")}</p>{/if}
           </div>
         {/if}
@@ -324,6 +329,11 @@
   .net {
     content-visibility: auto;
     contain-intrinsic-size: auto 260px;
+  }
+  .behind {
+    margin: 10px 16px 0;
+    color: var(--amber-text);
+    font-size: 14px;
   }
   .calls {
     display: flex;

@@ -2,6 +2,13 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "Sterownik wczytał program od nowa: zmienne mają wartości początkowe.": "The PLC has loaded the program anew: the variables have their start values.",
+  "Nie zastosowano bloku {0}. Sterownik działa na poprzedniej wersji: {1}": "Block {0} not applied. The PLC runs on with the previous version: {1}",
+  "Blok {0} zastosowany bez zatrzymania sterownika.": "Block {0} applied without stopping the PLC.",
+  "Zapisuje blok mimo to; program zaczyna od wartości początkowych": "Saves the block anyway; the program begins with the start values",
+  "Zapisz i wczytaj od nowa": "Save and load anew",
+  "Sterownik wykonuje starszą wersję bloku. Zastosuj wgrywa zmiany bez zatrzymania, jeżeli przejdą próbę na kopii.": "The PLC runs an older version of the block. Apply loads the changes without a stop, if they pass a trial on a copy.",
+  "Online: sterownik wykonuje ten blok.": "Online: the PLC runs this block.",
   "Rozwiń od wiersza {0}": "Unfold from line {0}",
   "Zwiń od wiersza {0}": "Fold from line {0}",
   "{0} zwija część kodu, {1} ją rozwija.": "{0} folds a part of the code, {1} unfolds it.",
@@ -34,7 +41,6 @@ export const english: Record<string, string> = {
   "Format wartości: dziesiętnie, szesnastkowo, binarnie": "Format of the value: decimal, hexadecimal, binary",
   "Format wartości {0}": "Format of the value {0}",
   "Zapisuje blok w projekcie i wgrywa go do symulatora ({0})": "Saves the block in the project and loads it into the simulator ({0})",
-  "Podgląd wartości": "Monitor values",
   "Dodaj nowy network w {0}": "Add new network in {0}",
   "Sieć zostaje w {0}. {1}": "The network stays in {0}. {1}",
   "Tylko pustą sieć można zmienić na tekst": "Only an empty network can become a text",

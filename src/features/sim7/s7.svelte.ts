@@ -9,6 +9,7 @@ import { sortValues } from "./live";
 import { parsePlan, type PlantPicture, type PlantPlan, type PlantProblem } from "./plant";
 import type {
   S7Action,
+  S7Change,
   S7Live,
   S7Note,
   S7Point,
@@ -71,6 +72,8 @@ class S7Store {
   /** The open import is the one that runs. */
   readonly on = $derived(!!this.status && this.status.state !== "empty" && this.status.mirror === mirror.id);
   readonly running = $derived(this.on && this.status?.state === "run");
+  /** It has a state that a changed program can take over. */
+  readonly online = $derived(this.running || (this.on && this.status?.state === "pause"));
   readonly instance = $derived(this.live.ways[this.live.chosen]?.instance ?? "");
 
   private take(status: S7Status | null | undefined) {
@@ -110,6 +113,31 @@ class S7Store {
     await this.load();
     if (status && this.on) await this.settings(status.cycleMs, status.speed);
     if (run) await this.control("run");
+  }
+
+  /** Offers a changed program to the CPU, which goes on with it only if it is in order. */
+  async change(id: string): Promise<S7Change | null> {
+    const res = await api.s7Change(id, 0);
+    if (res.ok && res.data) return res.data;
+    this.refuse(res.error);
+    this.beat();
+    return null;
+  }
+
+  /** The CPU has taken the program. Called together with the change of the project, or the two do not fit. */
+  async changed({ status }: S7Change) {
+    this.take(status);
+    this.said.clear();
+    this.notes = (await api.s7Notes()).data ?? [];
+    // Nothing moves: it only says anew what of the plant the program does not have.
+    await this.build();
+    const { item, way } = this;
+    this.item = 0;
+    if (item) {
+      await this.look(item);
+      this.way = way;
+    }
+    this.beat();
   }
 
   /** After a reload of the window the CPU still runs. */

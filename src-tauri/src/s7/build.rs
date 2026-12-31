@@ -371,6 +371,12 @@ fn parameters(mirror: &Mirror, cpu: &str) -> HashMap<String, String> {
 }
 
 pub fn build(mirror: &Mirror, cpu: &MirrorCpu) -> Program {
+    build_after(mirror, cpu, vec![])
+}
+
+/// The same for a program that takes the place of another one. The modules keep the numbers
+/// that they had there, because these can stand in the variables.
+pub fn build_after(mirror: &Mirror, cpu: &MirrorCpu, modules: Vec<Module>) -> Program {
     let mut project = Project {
         items: HashMap::new(),
         constants: HashMap::new(),
@@ -415,7 +421,7 @@ pub fn build(mirror: &Mirror, cpu: &MirrorCpu) -> Program {
         startup: vec![],
         main: vec![],
         cyclic: vec![],
-        modules: vec![],
+        modules,
         error_ob: None,
         time_ob: None,
         small: cpu.order.replace(' ', "").starts_with("6ES721"),

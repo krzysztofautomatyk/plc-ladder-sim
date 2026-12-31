@@ -6,6 +6,7 @@ import { keymap } from "../../../shared/stores/keymap.svelte";
 import { plc } from "../../../shared/stores/plc.svelte";
 import { fieldsOf, TYPE_NAMES, typeFamily } from "../../../shared/ladder/elementFields";
 import { ladder } from "./ladderEditing.svelte";
+import { valueItems } from "./simulate";
 import { saveAsTemplate } from "./saveTemplate";
 
 function clipboardItems(): MenuSection {
@@ -40,10 +41,11 @@ function reuseItems(): MenuSection {
   };
 }
 
-export function elementMenu(id: string): MenuSection[] {
+/** `values` opens the window with all values of the element. */
+export function elementMenu(id: string, values: () => void = () => {}): MenuSection[] {
   const el = ladder.element(id);
   if (!el) return [];
-  if (ladder.readOnly) return [watchItems(id)];
+  if (ladder.readOnly) return [{ items: valueItems(el, values) }, watchItems(id)];
   const one = ladder.selection.length === 1;
   const family = typeFamily(el.type);
   const field = fieldsOf(el)[0];

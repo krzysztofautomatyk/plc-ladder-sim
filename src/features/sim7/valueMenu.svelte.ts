@@ -20,6 +20,17 @@ export interface Asked {
   uses?: () => void;
 }
 
+/** Writes a value, and says so when the program has not left it there. */
+export async function setOnce(name: string, value: string) {
+  if (!(await s7.write(name, value))) return;
+  const before = s7.status;
+  if (before?.state !== "run") return;
+  // Two cycles, however slow the clock of the CPU is; longer nobody waits for an answer.
+  await new Promise((done) => setTimeout(done, Math.min(2000, 100 + (2 * before.cycleMs) / (before.speed || 1))));
+  const now = (await api.s7Read([name])).data?.[0];
+  if (now && !now.forced && now.type === "Bool" && now.value !== value) plc.message = t("Program nadpisał {0}. Aby utrzymać wartość, użyj Wymuś.", name);
+}
+
 async function newValue(name: string, now: S7Reading, force: boolean) {
   const typed = await dialogs.prompt({
     title: force ? t("Wymuś {0}", name) : t("Zmień wartość {0}", name),
@@ -55,8 +66,8 @@ function valueItems(name: string, now: S7Reading): MenuItem[] {
   }
   const on = now.value === "TRUE";
   return [
-    { label: t("Ustaw 1"), checked: on, title: passing, run: () => s7.write(name, "TRUE") },
-    { label: t("Ustaw 0"), checked: !on, title: passing, run: () => s7.write(name, "FALSE") },
+    { label: t("Ustaw 1"), checked: on, title: passing, run: () => setOnce(name, "TRUE") },
+    { label: t("Ustaw 0"), checked: !on, title: passing, run: () => setOnce(name, "FALSE") },
     { label: t("Wymuś 1"), icon: "lock", run: () => s7.force(name, "TRUE") },
     { label: t("Wymuś 0"), icon: "lock", run: () => s7.force(name, "FALSE") },
     ...release,
@@ -67,10 +78,28 @@ class ValueMenu {
   request = $state.raw<MenuRequest | null>(null);
   private asked = 0;
 
+  /** A left click changes the value at once: a bit turns over, a number is asked for. Everything else opens the menu. */
+  async act(e: MouseEvent, asked: Asked) {
+    const full = asked.name ? within(asked.name, s7.instance) : "";
+    if (e.type === "contextmenu" || !full || !s7.on) return this.open(e, asked);
+    e.preventDefault();
+    e.stopPropagation();
+    const turn = ++this.asked;
+    const res = await api.s7Read([full]);
+    if (turn !== this.asked) return;
+    const now = res.ok ? res.data?.[0] : null;
+    if (!now) return this.open(e, asked);
+    if (now.type === "Bool") await setOnce(full, now.value === "TRUE" ? "FALSE" : "TRUE");
+    else await newValue(full, now, false);
+  }
+
   async open(e: MouseEvent, { name, title, edit, uses }: Asked) {
     e.preventDefault();
     e.stopPropagation();
-    const { clientX: x, clientY: y } = e;
+    // From the keyboard there is no pointer: the menu opens at the element.
+    const box = (e.target as Element | null)?.getBoundingClientRect?.();
+    const x = e.clientX || (box?.left ?? 0);
+    const y = e.clientY || (box?.bottom ?? 0);
     const turn = ++this.asked;
     const full = name ? within(name, s7.instance) : "";
     const res = full && s7.on ? await api.s7Read([full]) : null;

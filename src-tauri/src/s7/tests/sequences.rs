@@ -4,6 +4,11 @@ use super::*;
 
 /// Three steps in a ring; `S_1` has an interlock and a supervision.
 fn ring(actions: Value, statics: &str) -> Cpu {
+    ring_in(Made::new(), [3, 1, 2], actions, statics).cpu()
+}
+
+/// The same behind other blocks, with the steps in this order in the file.
+fn ring_in(made: Made, order: [u32; 3], actions: Value, statics: &str) -> Made {
     let coil = |kind: &str, name: &str, bit: &str| json!([kind, {"parts": [part(9, name, json!({"in": bit}), json!({}))], "wires": []}]);
     let way = |n: u32| {
         json!({"number": n, "name": format!("T_{n}"), "language": "FBD", "graph": {
@@ -20,12 +25,11 @@ fn ring(actions: Value, statics: &str) -> Cpu {
         coil("Supervision", "SvCoil", "\"D\".bad")
     ]);
     // The third step stands first in the file: the order of the numbers counts.
-    let steps = json!([
-        step(3, json!([]), json!([])),
-        step(1, actions, conditions),
-        step(2, json!([]), json!([]))
-    ]);
-    Made::new()
+    let steps = order.map(|n| match n {
+        1 => step(1, actions.clone(), conditions.clone()),
+        n => step(n, json!([]), json!([])),
+    });
+    made
         .db("D", &format!("go1 Bool; go2 Bool; go3 Bool; free Bool := TRUE; bad Bool; {statics}"))
         .code("FC", "Count", &[], json!([{"language": "SCL", "text": "\"D\".calls := \"D\".calls + 1;"}]))
         .item(json!({"kind": "block", "class": "FB", "name": "Seq", "language": "GRAPH", "body": {"sections": face, "networks": [{"language": "GRAPH"}],
@@ -33,7 +37,6 @@ fn ring(actions: Value, statics: &str) -> Cpu {
                 "links": [["S1", "T1"], ["T1", "S2"], ["S2", "T2"], ["T2", "S3"], ["S3", "T3"], ["T3", "S1"]]}}}))
         .instance("I", "Seq")
         .main("\"I\"(); \"D\".q := %T5; \"D\".n := \"D\".n;")
-        .cpu()
 }
 
 fn pin(cpu: &Cpu, name: &str) -> String {
@@ -197,4 +200,48 @@ fn a_counter_is_set_in_bcd() {
     set(&mut cpu, "\"D\".go1", "1");
     scans(&mut cpu, 3);
     assert_eq!(get(&cpu, "\"D\".n"), "101");
+}
+
+/// A changed program stands in the same step, and an input that is still there is no new edge.
+#[test]
+fn a_sequence_goes_on_in_a_changed_program() {
+    let build = |made: Made| {
+        let mirror = made.mirror();
+        Arc::new(crate::s7::build::build(&mirror, &mirror.cpus[0]))
+    };
+    let mut cpu = ring(json!([]), PLAIN);
+    scans(&mut cpu, 2);
+    set(&mut cpu, "\"D\".go1", "1");
+    set(&mut cpu, "\"I\".INIT_SQ", "1");
+    scans(&mut cpu, 3);
+    assert_eq!(pin(&cpu, "S_NO"), "2");
+    let made = Made::new().db("Before", "x Int");
+    let changed = build(ring_in(
+        made,
+        [2, 3, 1],
+        json!([]),
+        &format!("more Int; {PLAIN}"),
+    ));
+    let (mut cpu, carried) = cpu.carried(changed);
+    assert_eq!(carried.steps, Vec::<String>::new());
+    scans(&mut cpu, 3);
+    assert_eq!(pin(&cpu, "S_NO"), "2");
+    // The numbers of the steps are others now: the active one is gone, so it begins anew.
+    set(&mut cpu, "\"I\".S_2.X", "0");
+    set(&mut cpu, "\"I\".S_3.X", "1");
+    let mut mirror = ring_in(Made::new(), [1, 2, 3], json!([]), PLAIN);
+    let text = serde_json::to_string(&mirror.items).unwrap();
+    let text = text
+        .replace("S_3", "S_9")
+        .replace("\"S3\"", "\"S9\"")
+        .replace(
+            "\"number\":3,\"name\":\"S_9\"",
+            "\"number\":9,\"name\":\"S_9\"",
+        );
+    mirror.items = serde_json::from_str(&text).unwrap();
+    let (mut cpu, carried) = cpu.carried(build(mirror));
+    assert_eq!(carried.steps, ["\"I\""]);
+    set(&mut cpu, "\"D\".go1", "0");
+    scans(&mut cpu, 2);
+    assert_eq!(pin(&cpu, "S_NO"), "1");
 }

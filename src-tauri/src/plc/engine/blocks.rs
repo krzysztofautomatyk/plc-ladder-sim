@@ -83,6 +83,14 @@ impl CounterState {
     }
 }
 
+/// What the blocks and edge contacts of a run remember from scan to scan.
+#[derive(Debug, Clone, Default)]
+pub(super) struct BlockStates {
+    pub(super) timers: HashMap<u16, TimerState>,
+    pub(super) counters: HashMap<u16, CounterState>,
+    pub(super) edges: EdgeStates,
+}
+
 pub(super) type BitOperand = (MemArea, u16, Option<u8>);
 
 /// Number, element id and done address of a timer instruction.

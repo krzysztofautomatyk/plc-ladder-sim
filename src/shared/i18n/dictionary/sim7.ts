@@ -2,6 +2,17 @@
 
 /** Polish text of the code → English. */
 export const english: Record<string, string> = {
+  "Program zmienił się w międzyczasie. Zastosuj zmiany jeszcze raz.": "The program has changed meanwhile. Apply the changes once more.",
+  "W symulatorze pracuje inny sterownik": "Another PLC runs in the simulator",
+  "Próba na kopii zatrzymała sterownik: {0}": "The trial on a copy has stopped the PLC: {0}",
+  "Zmienna {0} jest wymuszona, a w nowym programie jej nie ma albo ma inny typ. Najpierw zwolnij wymuszenie.": "The variable {0} is forced, but the new program does not have it or has it with another type. Release the force first.",
+  "Od wartości początkowej zaczynają: {0}.": "These begin with their start value: {0}.",
+  "Prawdziwy CPU mógłby wyzerować całe bloki: {0}.": "A real CPU could give whole blocks their start values: {0}.",
+  "Aktywny krok zniknął z sekwencji: {0}.": "The active step is gone from the sequence: {0}.",
+  "Próba zgłosiła błędy, które nie zatrzymują sterownika: {0}.": "The trial met errors that do not stop the PLC: {0}.",
+  "Instalacja nie znajduje już zmiennych: {0}.": "The plant does not find these variables any more: {0}.",
+  "Kliknij zmienną, aby zmienić jej wartość. Prawy przycisk: wymuś, dodaj do Watch, edytuj.": "Click a variable to change its value. Right button: force, add to Watch, edit.",
+  "Widzisz program, który wykonuje sterownik. Twoje zmiany czekają w trybie Edycja.": "This is the program that the PLC runs. Your changes wait in the Edit mode.",
   "Odstęp wózków [m]": "Room of a carrier [m]",
   "Telegram napędu: słowa sterowania i zadane pod adresem Q, statusu pod adresem I.": "Telegram of the drive: control word and setpoint at the address Q, status at the address I.",
   "Pierwszy bajt telegramu wejściowego": "First byte of the input telegram",
@@ -359,7 +370,6 @@ export const english: Record<string, string> = {
   "Zmienna {0} istnieje tylko w czasie wywołania bloku, więc nie da się jej obserwować.": "The variable {0} exists only while the block is called, so it cannot be watched.",
   "Dodano do Watch: {0}": "Added to Watch: {0}",
   "{0}: wartość i zmiana": "{0}: value and change",
-  "Kliknij element, aby zmienić jego wartość, dodać go do Watch albo go edytować.": "Click an element to change its value, to add it to Watch or to edit it.",
   "Kliknij element w bloku i wybierz „Dodaj do Watch” albo wpisz nazwę zmiennej.": "Click an element in a block and choose “Add to Watch”, or type the name of a variable.",
   "symulacja nie pracuje": "the simulation is off",
   "Suwak i przyciski ±1, ±10, ±100": "A slider and buttons ±1, ±10, ±100",

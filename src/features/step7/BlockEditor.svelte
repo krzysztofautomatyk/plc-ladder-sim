@@ -4,6 +4,7 @@
   import Button from "../../shared/components/Button.svelte";
   import ContextMenu from "../../shared/components/ContextMenu.svelte";
   import Icon from "../../shared/components/Icon.svelte";
+  import ModeSwitch from "../../shared/components/ModeSwitch.svelte";
   import type { MenuItem } from "../../shared/components/menu";
   import { t } from "../../shared/i18n/index.svelte";
   import { api } from "../../shared/ipc/api";
@@ -15,6 +16,7 @@
   import { exportAi } from "../export/exportAi.svelte";
   import { kindOf, mirror } from "../mirror/mirror.svelte";
   import { s7 } from "../sim7/s7.svelte";
+  import { reasonText } from "../sim7/words";
   import BoxPicker from "./desk/BoxPicker.svelte";
   import { Desk, onTop, wish } from "./desk/desk.svelte";
   import { drag, type Load } from "./desk/drag.svelte";
@@ -206,12 +208,25 @@
       <label class="seek"><Icon name="search" size={16} /><input type="search" placeholder={t("Szukaj w sieciach…")} aria-label={t("Szukaj w sieciach bloku")} bind:value={search} oninput={() => (foundAt = -1)} onkeydown={(e) => e.key === "Enter" && (e.preventDefault(), seek(e.shiftKey ? -1 : 1))} /><small>{search.trim() ? hits.length : ""}</small></label>
     {/if}
     {#if graphs}<Button title={t("Pokazuje albo chowa listę instrukcji po prawej")} aria-label={t("Instrukcje")} onclick={() => onTop.toggleCard()}><Icon name="grid" size={16} /></Button>{/if}
-    {#if s7.on}<Button aria-label={t("Podgląd wartości")} title={t("Podgląd wartości z symulowanego sterownika")} onclick={watch}><Icon name="eye" size={16} />{#if width >= 700} {t("Podgląd wartości")}{/if}</Button>{/if}
+    {#if s7.on && code}<ModeSwitch mode="edit" setMode={(m) => m === "simulation" && watch()} short={width < 700} />{/if}
     <Button aria-label={t("Więcej")} title={t("Więcej")} onclick={more}><Icon name="more" size={16} /></Button>
   </div>
 
   <div class="work">
     <div class="sheets">
+      {#if session.refused.length && session.dirty}
+        <div class="notes refused" role="alert">
+          <b>{t("Nie zastosowano. Sterownik działa na poprzedniej wersji.")}</b>
+          <ul>
+            {#each session.refused.slice(0, 20) as r, i (i)}
+              <li>{#if r.item === head.id && r.network}<button type="button" onclick={() => void show(session.nets[r.network - 1])}>{t("Network {0}:", r.network)}</button>{:else if r.block}{r.block}{#if r.network}, {t("Network {0}:", r.network)}{:else}:{/if}{/if} {reasonText(r)}</li>
+            {/each}
+          </ul>
+          <Button disabled={sessions.busy} title={t("Zapisuje blok mimo to; program zaczyna od wartości początkowych")} onclick={() => void sessions.apply(session, true)}>{t("Zapisz i wczytaj od nowa")}</Button>
+        </div>
+      {:else if s7.online}
+        <p class="online" class:behind={session.dirty} role="status">{session.dirty ? t("Sterownik wykonuje starszą wersję bloku. Zastosuj wgrywa zmiany bez zatrzymania, jeżeli przejdą próbę na kopii.") : t("Online: sterownik wykonuje ten blok.")}</p>
+      {/if}
       {#if session.notes.length}
         <div class="notes" role="alert">
           <b>{t("Symulator nie rozumie {0} miejsc:", session.notes.length)}</b>
@@ -312,7 +327,20 @@
     color: var(--amber-text);
     font-size: 12px;
   }
-  .notes button {
+  .notes.refused {
+    border-color: var(--red);
+    background: var(--red-soft);
+    color: var(--red-text);
+  }
+  .online {
+    margin: 8px 12px 0;
+    color: var(--green-text);
+    font-size: 12px;
+  }
+  .online.behind {
+    color: var(--amber-text);
+  }
+  .notes li button {
     padding: 0;
     border: 0;
     background: none;

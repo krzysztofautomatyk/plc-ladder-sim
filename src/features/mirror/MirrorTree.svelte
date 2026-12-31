@@ -12,6 +12,9 @@
   import { drag, type Load } from "../step7/desk/drag.svelte";
   import { sessions } from "../step7/session/sessions.svelte";
   import NewBlockDialog from "../step7/NewBlockDialog.svelte";
+  import ContextMenu from "../../shared/components/ContextMenu.svelte";
+  import type { MenuRequest, MenuSection } from "../../shared/components/menu";
+  import { folderMenu, itemMenu, pageMenu } from "./treeMenu";
   let making = $state(false);
   /** Pages of the application that belong to the tools of the project. */
   interface More {
@@ -114,11 +117,22 @@
     if (load.kind === "block") void mirror.load(item.id);
     drag.press(e, load, item.name);
   }
+  let menu = $state.raw<MenuRequest | null>(null);
+  const create = () => (making = true);
+  function showMenu(e: MouseEvent, label: string, sections: MenuSection[]) {
+    e.preventDefault();
+    e.stopPropagation();
+    // From the keyboard there is no pointer: the menu opens at the entry.
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu = { x: e.clientX || box.left + 24, y: e.clientY || box.bottom, label, sections };
+  }
+  /** Folders of blocks and of data types, where a new one can be made. */
+  const takesNew = (key: string) => /^plc\d*(\/(blocks|types)(\/|$)|$)/.test(key);
   const active = (key: string) => (key.startsWith("view:") ? plc.view === key.slice(5) : plc.view === "mirror" && mirror.active === key);
 </script>
 
 {#snippet row(key: string, label: string, depth: number, ico: IconName, meta: string)}
-  <button type="button" class="nav-item" aria-expanded={isOpen(key)} onclick={() => toggle(key)}>
+  <button type="button" class="nav-item" aria-expanded={isOpen(key)} onclick={() => toggle(key)} oncontextmenu={(e) => showMenu(e, label, folderMenu(isOpen(key), () => toggle(key), takesNew(key) ? create : undefined))}>
     <span class="indent" style:width="{depth * 14}px"></span>
     <span class="chev" class:shut={!isOpen(key)}><Icon name="chevron-down" size={12} /></span>
     <span class="nav-ico"><Icon name={ico === "folder" && isOpen(key) ? "folder-open" : ico} size={16} /></span>
@@ -128,7 +142,7 @@
 {/snippet}
 
 {#snippet leaf(key: string, label: string, depth: number, ico: IconName, meta: string, kind: string, title: string, run: () => void, item?: MirrorItem)}
-  <button type="button" class="nav-item leaf" class:active={active(key)} {title} onpointerdown={(e) => item && press(e, item)} onclick={() => !drag.justNow && run()}>
+  <button type="button" class="nav-item leaf" class:active={active(key)} {title} onpointerdown={(e) => item && press(e, item)} onclick={() => !drag.justNow && run()} oncontextmenu={(e) => showMenu(e, label, item ? itemMenu(item, create) : pageMenu(run))}>
     <span class="indent" style:width="{depth * 14 + 12}px"></span>
     <span class="nav-ico {kind}"><Icon name={ico} size={16} /></span>
     <span class="nav-label">{label}</span>
@@ -158,6 +172,7 @@
   {/each}
 {/snippet}
 
+{#if menu}{#key menu}<ContextMenu {...menu} onClose={() => (menu = null)} />{/key}{/if}
 {#if making}<NewBlockDialog onClose={() => (making = false)} />{/if}
 <div class="nav-group tree">
   {#if mirror.loading}<p class="nav-empty">{t("Wczytywanie importu z TIA Portal…")}</p>{/if}

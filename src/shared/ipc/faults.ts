@@ -23,6 +23,9 @@ const WORDS = perLanguage((): Record<string, string> => ({
   OUT_OF_RANGE: t("Adres poza pamięcią: {area} {index}"),
   BAD_FORCE_VALUE: t("Tej wartości nie można wymusić: {value} ({area})"),
   BAD_FORCE_BIT: t("Tego bitu nie można wymusić: {bit} ({area})"),
+  TRIAL_DIVIDE_BY_ZERO: t("Próba na kopii: program zatrzymałby sterownik dzieleniem przez zero"),
+  TRIAL_OVERFLOW: t("Próba na kopii: program zatrzymałby sterownik przepełnieniem w obliczeniu"),
+  TRIAL_MEMORY: t("Próba na kopii: program zatrzymałby sterownik błędem pamięci ({reason})"),
   NOT_MEMORY: t("Stała nie leży w pamięci"),
 }));
 

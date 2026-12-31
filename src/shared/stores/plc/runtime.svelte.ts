@@ -99,6 +99,7 @@ export class Runtime extends ProgramGraph {
   protected applyProgramInfo(info: ProgramInfo | null | undefined) {
     this.compileError = null;
     this.loadedLogic = null;
+    this.loadedUnits = null;
     if (!info || !this.status) return;
     this.status = { ...this.status, program_hash: info.hash, program_version: info.version };
   }
@@ -124,6 +125,22 @@ export class Runtime extends ProgramGraph {
   readonly logicBehind = $derived(
     this.loadedLogic !== null && programsLogic(this.programs) !== this.loadedLogic,
   );
+
+  readonly canDiscardOnline = $derived(this.loadedUnits !== null);
+
+  /** The editor goes back to the program that the PLC runs. It is one step for Undo. */
+  discardOnline() {
+    if (!this.loadedUnits) return;
+    const { units, mainId } = structuredClone(this.loadedUnits);
+    this.programs = units;
+    this.mainProgramId = mainId;
+    if (!units.some((u) => u.id === this.activeProgramId)) this.activeProgramId = defaultActiveProgramId(units);
+    if (!this.program.rungs.some((r) => r.id === this.selectedRungId)) this.selectedRungId = null;
+    this.selectedBranch = null;
+    this.selectedParallel = null;
+    this.compileError = null;
+    this.message = t("Program jest znowu taki jak w sterowniku.");
+  }
 
   /** A single program that arrived from outside the editor: Main → that program. */
   protected showLoadedProgram(program: LadderProgram) {
@@ -170,6 +187,7 @@ export class Runtime extends ProgramGraph {
       this.message = t("Program loaded · {0} instr · {1}…", res.data.instruction_count, res.data.hash.slice(0, 12));
       this.applyProgramInfo(res.data);
       this.loadedLogic = programsLogic(units);
+      this.loadedUnits = structuredClone({ units, mainId });
     } else if (!res.ok) {
       this.problem = this.loadErrorText(res.error);
       this.markCompileError(sent, res.fault, this.message, flattened.rungSource);

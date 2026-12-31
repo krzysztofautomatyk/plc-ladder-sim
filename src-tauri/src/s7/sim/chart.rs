@@ -63,6 +63,18 @@ impl Machine {
     pub(super) fn clear_curves(&mut self) {
         self.curves.iter_mut().for_each(|c| c.points.clear());
     }
+
+    /// Another program has the variables at other places. The time goes on, so the curves stay.
+    pub(super) fn move_curves(&mut self) {
+        let program = Arc::clone(&self.cpu.program);
+        self.curves.retain_mut(|c| {
+            let Some(at) = find::locate(&program, &c.name) else {
+                return false;
+            };
+            c.at = at;
+            matches!(program.types.info(at.ty).ty, Ty::El(e) if e == c.elem)
+        });
+    }
 }
 
 impl Simulator {

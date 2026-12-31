@@ -8,6 +8,7 @@ mod blocks;
 mod clock;
 mod errors;
 mod events;
+mod exchange;
 mod execute;
 mod offline;
 mod operands;
@@ -17,6 +18,7 @@ use blocks::*;
 use clock::*;
 pub use errors::*;
 pub use events::*;
+pub use exchange::*;
 pub use offline::*;
 use operands::*;
 use values::*;
@@ -71,6 +73,8 @@ pub struct PlcEngine {
     stop_flag: AtomicBool,
     /// Tells those who wait that `running` has ended.
     ended: (Mutex<()>, Condvar),
+    /// Timers, counters and edges of the run. Its lock is taken under `scan_gate`.
+    states: Mutex<BlockStates>,
     /// Live active element set (last scan)
     last_active: RwLock<HashSet<String>>,
     /// Samples for the time chart. Its lock is taken under `scan_gate`.
@@ -87,6 +91,7 @@ impl PlcEngine {
             running: AtomicBool::new(false),
             stop_flag: AtomicBool::new(false),
             ended: (Mutex::new(()), Condvar::new()),
+            states: Mutex::new(BlockStates::default()),
             last_active: RwLock::new(HashSet::new()),
             trace: Trace::default(),
             released: Mutex::new(Vec::new()),
@@ -191,6 +196,8 @@ impl PlcEngine {
             return Err(EngineError::AlreadyRunning);
         }
         self.stop_flag.store(false, Ordering::SeqCst);
+        // A run begins with new timers, counters and edges.
+        *self.states.lock() = BlockStates::default();
         {
             let _update = self.memory.begin_update();
             self.memory.clear_fault();
@@ -274,13 +281,7 @@ impl PlcEngine {
 
     /// One scan, or the end of the loop. The stop request and the run state are
     /// checked in the same critical section as the scan itself.
-    fn scan_step(
-        &self,
-        elapsed_ms: u32,
-        timers: &mut HashMap<u16, TimerState>,
-        counters: &mut HashMap<u16, CounterState>,
-        edges: &mut EdgeStates,
-    ) -> ScanStep {
+    fn scan_step(&self, elapsed_ms: u32) -> ScanStep {
         let _gate = self.memory.scan_gate.lock();
         let _update = self.memory.begin_update();
         if self.stop_flag.load(Ordering::SeqCst) || self.memory.run_state() != PlcRunState::Run {
@@ -288,6 +289,12 @@ impl PlcEngine {
             self.leave_run(None);
             return ScanStep::Stopped;
         }
+        let states = &mut *self.states.lock();
+        let BlockStates {
+            timers,
+            counters,
+            edges,
+        } = states;
         match self.execute_scan(elapsed_ms, timers, counters, edges) {
             Ok(tick) => {
                 self.trace.record(&self.memory);
@@ -324,9 +331,6 @@ impl PlcEngine {
     }
 
     fn scan_loop(&self, events: &impl ScanEvents) {
-        let mut timers: HashMap<u16, TimerState> = HashMap::new();
-        let mut counters: HashMap<u16, CounterState> = HashMap::new();
-        let mut edges = EdgeStates::new();
         let mut clock = ScanClock::new(Instant::now());
         let mut pace = UiPace::default();
 
@@ -337,7 +341,7 @@ impl PlcEngine {
 
             let elapsed_ms = clock.begin_scan(tick_start, cycle_ms);
 
-            match self.scan_step(elapsed_ms, &mut timers, &mut counters, &mut edges) {
+            match self.scan_step(elapsed_ms) {
                 // The window hears of a scan often enough for the eye, not of
                 // each one: a cycle of 5 ms would keep it busy with drawing.
                 ScanStep::Scanned(_) if !events.every_scan() && !pace.due(tick_start) => {}

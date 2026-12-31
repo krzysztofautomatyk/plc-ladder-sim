@@ -3,18 +3,14 @@
   import { onMount } from "svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
   import type { Address, LadderElement } from "../../../shared/types";
-  import { readMemoryBit, readMemoryValue } from "../../../shared/ladder/memoryRead";
+  import { readMemoryBit } from "../../../shared/ladder/memoryRead";
   import { ladder } from "../lib/ladderEditing.svelte";
   import { elementMenu, networkMenu } from "../lib/ladderMenus";
-  import {
-    elementForceMatches,
-    forceTarget,
-    quickBitField,
-    simulationFields,
-    type SimulationField,
-  } from "../../../shared/ladder/simulation";
+  import { simulationFields } from "../../../shared/ladder/simulation";
+  import { release, turn } from "../lib/simulate";
   import { editorKeys } from "../lib/editorKeys";
   import EditorToolbar from "./EditorToolbar.svelte";
+  import OnlineBar from "./OnlineBar.svelte";
   import EmptyProgram from "./EmptyProgram.svelte";
   import RungView from "./LadderNetwork.svelte";
   import LadderInsertToolbar from "./LadderInsertToolbar.svelte";
@@ -24,12 +20,13 @@
   import Button from "../../../shared/components/Button.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import ContextMenu from "../../../shared/components/ContextMenu.svelte";
+  import type { ProgramMode } from "../../../shared/components/ModeSwitch.svelte";
   import type { MenuRequest } from "../../../shared/components/menu";
   import { isTyping } from "../../../shared/lib/keys";
 
   let callsOpen = $state(false);
   let zoomPct = $state(100);
-  let mode = $state<"edit" | "simulation">("edit");
+  let mode = $state<ProgramMode>("edit");
   let simDialog = $state<LadderElement | null>(null);
 
   // Leaving the editor also leaves the simulation mode.
@@ -42,7 +39,7 @@
     };
   });
 
-  function setMode(next: "edit" | "simulation") {
+  function setMode(next: ProgramMode) {
     if (mode === next) return;
     mode = next;
     ladder.readOnly = next === "simulation";
@@ -52,30 +49,12 @@
     simDialog = null;
     plc.message =
       next === "simulation"
-        ? t("Tryb symulacji: kliknij cewkę, bit lub blok, aby wymusić wartość")
+        ? t("Tryb symulacji: kliknij bit albo blok, aby zmienić wartość")
         : t("Tryb edycji programu");
   }
 
-  async function toggleSimulationField(field: SimulationField) {
-    const target = forceTarget(field.address);
-    const current = readMemoryValue(plc.memory, field.address) !== 0;
-    await plc.setForce(target.area, target.index, current ? 0 : 1, target.bit);
-  }
-
   function simulateElement(el: LadderElement) {
-    const quick = quickBitField(el);
-    if (quick) {
-      void toggleSimulationField(quick);
-      return;
-    }
-    if (simulationFields(el).length === 0) return;
-    simDialog = el;
-  }
-
-  async function releaseElementForce(el: LadderElement) {
-    for (const force of elementForceMatches(el, plc.forces)) {
-      await plc.releaseForce(force.area, force.index, force.bit ?? null);
-    }
+    if (!turn(el) && simulationFields(el).length > 0) simDialog = el;
   }
 
   // Search usage asks the editor to reveal a network; wait for the DOM update
@@ -134,7 +113,7 @@
     const y = e.clientY || box.top + 50;
     if (id) {
       if (!ladder.selected.has(id)) ladder.select(id);
-      menu = { x, y, label: t("Polecenia elementu"), sections: elementMenu(id) };
+      menu = { x, y, label: t("Polecenia elementu"), sections: elementMenu(id, () => (simDialog = ladder.element(id) ?? null)) };
     } else if (rungId) openNetworkMenu(rungId, x, y);
   }
 </script>
@@ -151,6 +130,7 @@
 
 <div class="editor-root">
   <EditorToolbar {mode} {setMode} bind:zoomPct oncalls={() => (callsOpen = true)} />
+  <OnlineBar />
 
   {#if mode === "edit"}
     <LadderInsertToolbar />
@@ -159,7 +139,7 @@
       <span class="sim-dot"></span>
       <strong>{t("Symulacja")}</strong>
       <span class="sim-help">
-        {t("Program tylko do odczytu · kliknij cewkę lub bit, aby wymusić 0/1 · kliknij blok, timer lub rejestr, aby zmienić wartość ·")} <b>F</b> {t("= zwolnij wymuszenie ·")} <b>A</b> {t("lub przeciągnięcie = dodaj do Watch ·")} <b>?</b> {t("= dlaczego nie działa")}
+        {t("Kliknij, aby zmienić wartość. Prawy przycisk: wymuś ·")} <b>F</b> {t("= zwolnij wymuszenie ·")} <b>A</b> {t("lub przeciągnięcie = dodaj do Watch ·")} <b>?</b> {t("= dlaczego nie działa")}
       </span>
     </div>
   {/if}
@@ -194,7 +174,7 @@
           simulation={mode === "simulation"}
           forces={plc.forces}
           onSimulateElement={simulateElement}
-          onReleaseElementForce={(el) => void releaseElementForce(el)}
+          onReleaseElementForce={(el) => void release(el)}
           onComment={(c) => plc.updateRungComment(rung.id, c)}
           onMenu={(button) => {
             const box = button.getBoundingClientRect();

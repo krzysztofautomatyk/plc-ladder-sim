@@ -177,7 +177,6 @@ export const english: Record<string, string> = {
   "Pokazuje albo chowa listę instrukcji po prawej": "Shows or hides the list of instructions at the right side",
   "Tempo {0}, cykl {1} ms": "Pace {0}, cycle {1} ms",
   "Tempo, cykl, restart, szczegóły, koniec symulacji": "Pace, cycle, restart, details, end of the simulation",
-  "Podgląd wartości z symulowanego sterownika": "The values of the simulated CPU",
 };
 
 /** English text of the code → Polish. */

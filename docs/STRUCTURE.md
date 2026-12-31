@@ -85,7 +85,7 @@ fails when one path imports another.
 
 | `src/shared/` | |
 | --- | --- |
-| `components/` | `Button`, `FileButton`, `Tabs`, `Field`, dialog, menu, icon, number field; `icons/` is generated from IBM Carbon |
+| `components/` | `Button`, `FileButton`, `Tabs`, `Field`, `ModeSwitch` (edit or simulation), dialog, menu, icon, number field; `icons/` is generated from IBM Carbon |
 | `i18n/` | Polish and English ([README](../src/shared/i18n/README.md)) |
 | `ipc/` | `api.ts` has one function for each command, `events.ts` the events, `mock.ts` the stand-in for the browser, `mockTia.ts` the S7 example in it, `mockGithub.ts` a repository in it |
 | `ladder/` | rules of LAD without a window: `elements/`, `address/`, editing, checks ([README](../src/shared/ladder/README.md)) |

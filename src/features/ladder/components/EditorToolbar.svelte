@@ -4,6 +4,7 @@
   import { t } from "../../../shared/i18n/index.svelte";
   import { plc } from "../../../shared/stores/plc.svelte";
   import { ladder } from "../lib/ladderEditing.svelte";
+  import ModeSwitch, { type ProgramMode } from "../../../shared/components/ModeSwitch.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
   import { onlyAllowed } from "../../../shared/lib/onlyAllowed";
   import { VERSION_RULE } from "../../../shared/lib/typingRules";
@@ -14,8 +15,8 @@
     zoomPct = $bindable(),
     oncalls,
   }: {
-    mode: "edit" | "simulation";
-    setMode: (mode: "edit" | "simulation") => void;
+    mode: ProgramMode;
+    setMode: (mode: ProgramMode) => void;
     zoomPct: number;
     oncalls: () => void;
   } = $props();
@@ -60,22 +61,7 @@
       >{t("⏏ Zwolnij wymuszenia ({0})", plc.forces.length)}</Button
     >
   {/if}
-  <div class="mode-switch" role="group" aria-label={t("Tryb programu")}>
-    <button
-      type="button"
-      class:active={mode === "edit"}
-      aria-pressed={mode === "edit"}
-      title={t("Edycja programu")}
-      onclick={() => setMode("edit")}><Icon name="edit" size={12} /> {t("Edycja")}</button
-    >
-    <button
-      type="button"
-      class:active={mode === "simulation"}
-      aria-pressed={mode === "simulation"}
-      title={t("Symulacja: program tylko do odczytu; klikaj cewki, bity i bloki, aby wymuszać wartości")}
-      onclick={() => setMode("simulation")}><Icon name="play" size={12} /> {t("Symulacja")}</button
-    >
-  </div>
+  <ModeSwitch {mode} {setMode} />
   <label class="ver-wrap" title={t("Wersja programu")}>
     <span>v</span>
     <input
@@ -173,37 +159,6 @@
     font-size: 12px;
     color: var(--text-muted);
     white-space: nowrap;
-  }
-  .mode-switch {
-    display: inline-flex;
-    align-items: center;
-    height: 26px;
-    border: 1px solid var(--border);
-    background: var(--bg-card);
-    overflow: hidden;
-    flex-shrink: 0;
-  }
-  .mode-switch button {
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    height: 100%;
-    padding: 0 9px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .mode-switch button + button {
-    border-left: 1px solid var(--border-subtle);
-  }
-  .mode-switch button:hover {
-    color: var(--text-strong);
-    background: var(--bg-hover);
-  }
-  .mode-switch button.active {
-    background: var(--cds-layer-selected-inverse);
-    color: var(--cds-text-inverse);
   }
   .editor-toolbar :global(.issues) {
     color: var(--red-text);

@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MirrorBody, MirrorIndex, MirrorItem } from "../../../shared/types/mirror";
 
-const calls = vi.hoisted(() => ({ edit: vi.fn(), item: vi.fn() }));
+const calls = vi.hoisted(() => ({ edit: vi.fn(), item: vi.fn(), change: vi.fn(), load: vi.fn() }));
 vi.mock("../../../shared/ipc/api", async (original) => {
   const real = await original<typeof import("../../../shared/ipc/api")>();
-  return { ...real, api: { ...real.api, tiaEdit: calls.edit, tiaMirrorItem: calls.item, saveWorkspace: vi.fn(async () => ({ ok: true, data: "x" })) } };
+  return { ...real, api: { ...real.api, tiaEdit: calls.edit, tiaMirrorItem: calls.item, s7Change: calls.change, s7Load: calls.load, saveWorkspace: vi.fn(async () => ({ ok: true, data: "x" })) } };
 });
 
 import { plc } from "../../../shared/stores/plc.svelte";
+import type { S7Reason, S7Status } from "../../../shared/types/s7";
+import { s7 } from "../../sim7/s7.svelte";
+import { itemMenu } from "../../mirror/treeMenu";
 import { mirror } from "../../mirror/mirror.svelte";
 import { Session } from "./session.svelte";
 import { sessions } from "./sessions.svelte";
@@ -99,5 +102,55 @@ describe("the drafts of a project", () => {
   });
   it("leaves alone what must not be changed", () => {
     expect([A, item(3, "S", { kind: "system" }), item(4, "P", { protected: true }), item(5, "I", { class: "InstanceDB" })].map((i) => sessions.can(i))).toEqual([true, false, false, false]);
+  });
+
+  describe("while the CPU runs", () => {
+    const status = (mirror: string, state = "run") => ({ state, mirror, cpu: "PLC", cycleMs: 10, speed: 1, events: [], forces: [], blocks: 2 }) as unknown as S7Status;
+    const answer = (id: string, refused: S7Reason[] = []) => ({ ok: true, data: { refused, fresh: ['"D".new'], changed: [], steps: [], events: [], plant: [], status: status(refused.length ? "p0" : id) } });
+    const why: S7Reason = { kind: "index", text: "9", block: "A", item: 1, network: 1, stops: true };
+    beforeEach(() => {
+      vi.stubGlobal("document", { visibilityState: "hidden" });
+      calls.load.mockReset().mockImplementation(async (id: string) => ({ ok: true, data: status(id, "stop") }));
+      calls.change.mockReset().mockImplementation(async (id: string) => answer(id));
+      s7.status = status("p0");
+    });
+    const written = () => {
+      const a = sessions.open(A, bodyOf("1"));
+      a.change(a.nets[0]!, { text: "a" });
+      return a;
+    };
+
+    it("goes on with a good program without a stop", async () => {
+      const a = written();
+      expect(await sessions.apply(a)).toBe(true);
+      expect(calls.change).toHaveBeenCalledWith(mirror.id, 0);
+      expect(calls.load).not.toHaveBeenCalled();
+      expect([a.dirty, s7.running]).toEqual([false, true]);
+      expect(plc.message).toContain('"D".new');
+    });
+    it("keeps the program, the project and the draft when it refuses", async () => {
+      calls.change.mockResolvedValue(answer("", [why]));
+      const a = written();
+      expect(await sessions.apply(a)).toBe(false);
+      expect([a.dirty, a.refused, mirror.id, s7.running]).toEqual([true, [why], "p0", true]);
+      expect(calls.load).not.toHaveBeenCalled();
+      expect(plc.message).toContain("Indeks tablicy poza zakresem");
+      // The way out: everything begins anew.
+      expect(await sessions.apply(a, true)).toBe(true);
+      expect(calls.load).toHaveBeenCalledWith(mirror.id, 0);
+      expect([a.dirty, a.refused]).toEqual([false, []]);
+    });
+    it("loads from the start when nothing runs", async () => {
+      s7.status = status("p0", "stop");
+      expect(await sessions.apply(written())).toBe(true);
+      expect(calls.change).not.toHaveBeenCalled();
+      expect(calls.load).toHaveBeenCalled();
+    });
+  });
+
+  it("has a menu for every block of the tree", () => {
+    const labels = (i: MirrorItem) => itemMenu(i, () => {}).flatMap((s) => s.items).map((m) => m.label);
+    expect(labels(A)).toEqual(expect.arrayContaining(["Otwórz", "Kopiuj nazwę", "Zastosuj", "Nowy blok…", "Dla AI…"]));
+    expect(labels(item(3, "S", { kind: "system" }))).not.toContain("Zastosuj");
   });
 });

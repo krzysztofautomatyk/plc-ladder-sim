@@ -342,6 +342,7 @@ pub fn run() {
             tia::commands::tia_decide,
             s7::commands::s7_example,
             s7::commands::s7_load,
+            s7::commands::s7_change,
             s7::commands::s7_unload,
             s7::commands::s7_status,
             s7::commands::s7_notes,

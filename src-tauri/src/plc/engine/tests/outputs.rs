@@ -221,8 +221,7 @@ fn fault_clears_every_output_and_keeps_other_areas() {
     mem.set_memory_word(5, 505).unwrap();
     mem.set_run_state(PlcRunState::Run);
 
-    let mut state = ScanState::default();
-    let mut step = || eng.scan_step(5, &mut state.timers, &mut state.counters, &mut state.edges);
+    let step = || eng.scan_step(5);
     for _ in 0..3 {
         assert!(matches!(step(), ScanStep::Scanned(_)));
     }

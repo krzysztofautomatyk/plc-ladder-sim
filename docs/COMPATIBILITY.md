@@ -24,6 +24,7 @@ Znaczenie kolumny „Podstawa”:
 | INT, DINT, REAL | DINT i REAL zajmują dwa rejestry, starsze słowo pierwsze; REAL → INT zaokrągla do parzystej | test |
 | CTU, CTD | `Q` porównuje się w każdym skanie: CTU `CV >= PV`, CTD `CV <= 0`, także przed pierwszym `LD` | test |
 | Zakres liczników | jak INT w S7: od −32 768 do 32 767, także poniżej zera; przy `PV` powyżej 32 767 od 0 do 65 535. Rejestr `CV` ma te same 16 bitów, więc −1 czytane jako WORD to 65 535 | test |
+| Zmiana programu w RUN | nowy program przechodzi najpierw 20 skanów na kopii pamięci; gdy zatrzymałby sterownik, zostaje stary | test |
 | MIN, MAX, MOD, AND, OR, XOR | jak w STEP 7; MOD i działania na bitach nie mają typu REAL | test |
 | SHL, SHR, ROL, ROR | `IN2` to liczba miejsc; SHR na INT i DINT zachowuje znak; ujemna liczba miejsc to FAULT | test |
 | LIMIT | gdy `MN` > `MX`, wynikiem jest `IN` | test |
@@ -45,6 +46,7 @@ Znaczenie kolumny „Podstawa”:
 | Tryb ręczny | instrukcja **Krok** wykonuje jeden cykl i nie wstrzymuje okna programu | test |
 | GRAPH: kroki, zdarzenia, tryby | kwalifikatory, zdarzenia i kolejność działań według pomocy TIA Portal V21 | test |
 | GRAPH: tryb nauki, `T_PREV`, `T_NEXT`, `EN_SSKIP`, `DISP_*`, domyślne czasy kroków | nie ma | brak |
+| Zmiana programu w RUN | wartości przechodzą po nazwie i typie, a program jest najpierw próbowany na kopii. Prawdziwy CPU próby nie robi, a zmiana struktury może w nim wyzerować cały blok danych; komunikat wymienia takie bloki | test |
 | OB121 | błąd programu wywołuje OB121 i CPU działa dalej | test |
 | OB zdarzeń sprzętu | nie wykonują się, raport zgodności je wymienia | test |
 | OB80 | za długi cykl wywołuje OB80 i dostaje czas jeszcze raz; drugi raz w tym samym cyklu albo bez OB80 CPU przechodzi w STOP. Miarą jest liczba kroków, nie milisekundy | test |

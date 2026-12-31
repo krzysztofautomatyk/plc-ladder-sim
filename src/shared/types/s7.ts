@@ -39,6 +39,32 @@ export interface S7Status {
   written: [name: string, origin: string][];
 }
 
+/** Why the running CPU does not take a changed program. */
+export interface S7Reason {
+  /** As of a note or, with `stops`, of an event; `force` is a forced variable that is gone. */
+  kind: string;
+  text: string;
+  block: string;
+  item: number;
+  network: number;
+  /** The trial on a copy has ended with it. */
+  stops: boolean;
+}
+
+/** A changed program for the running CPU; with a refusal nothing has changed. */
+export interface S7Change {
+  refused: S7Reason[];
+  /** Variables that begin with their start value. */
+  fresh: string[];
+  /** Data blocks with another structure. */
+  changed: string[];
+  /** Sequences that have lost an active step. */
+  steps: string[];
+  events: S7Event[];
+  plant: string[];
+  status: S7Status;
+}
+
 /** Why a variable of a set cannot be written. */
 export interface S7Refusal {
   to: string;

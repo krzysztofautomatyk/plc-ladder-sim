@@ -5,8 +5,10 @@ import { api } from "../../../shared/ipc/api";
 import { plc } from "../../../shared/stores/plc.svelte";
 import { unsaved } from "../../../shared/stores/unsaved.svelte";
 import type { BlockDraft, EditedBlock, MirrorBody, MirrorItem } from "../../../shared/types/mirror";
+import type { S7Change } from "../../../shared/types/s7";
 import { mirror } from "../../mirror/mirror.svelte";
 import { s7 } from "../../sim7/s7.svelte";
+import { changeText, reasonText } from "../../sim7/words";
 import { emptyBody } from "../model/edit";
 import { Session } from "./session.svelte";
 
@@ -101,22 +103,37 @@ class Sessions {
     return null;
   }
 
-  /** Puts the changed project in; a CPU that is simulated gets the new program. */
-  private async take({ archived, item }: Pick<EditedBlock, "archived" | "item">) {
+  /** Puts the changed project in; a CPU that is simulated and stands still gets the new program from the start. */
+  private async take({ archived, item }: Pick<EditedBlock, "archived" | "item">, change: S7Change | null = null) {
     const loaded = s7.on;
     const running = s7.running;
     mirror.replace(archived.id, archived.mirror);
+    const known = change && s7.changed(change);
     mirror.forget();
     await mirror.load(item);
-    if (loaded) await s7.reload(running);
+    if (known) await known;
+    else if (loaded) await s7.reload(running);
+  }
+
+  /** For what is done to the project already: the CPU goes on with it or, if it cannot, begins anew. */
+  private async follow(done: Pick<EditedBlock, "archived" | "item">) {
+    const { online } = s7;
+    const change = online ? await s7.change(done.archived.id) : null;
+    const good = change && !change.refused.length;
+    await this.take(done, good ? change : null);
+    if (online && !good) plc.message = t("Sterownik wczytał program od nowa: zmienne mają wartości początkowe.");
   }
 
   /** Blocks went to TIA Portal; the project has them now as they are there. */
   settle(archived: EditedBlock["archived"], item: number): Promise<void> {
-    return this.queue(() => this.take({ archived, item }));
+    return this.queue(() => this.follow({ archived, item }));
   }
 
-  apply(session: Session | null = this.current): Promise<boolean> {
+  /**
+   * Takes a draft into the project. A CPU that runs goes on with it at once, or keeps its program: then the project
+   * keeps the old block too, and the draft says why. With `restart` the CPU begins anew instead.
+   */
+  apply(session: Session | null = this.current, restart = false): Promise<boolean> {
     if (!session) return Promise.resolve(false);
     return this.queue(async () => {
       if (!session.dirty) return true;
@@ -138,9 +155,21 @@ class Sessions {
         body: $state.snapshot(body) as MirrorBody,
       });
       if (!done) return false;
+      session.refused = [];
+      let change: S7Change | null = null;
+      if (s7.online && !restart) {
+        change = await s7.change(done.archived.id);
+        if (!change) return false;
+        if (change.refused.length) {
+          session.refused = change.refused;
+          plc.problem = t("Nie zastosowano bloku {0}. Sterownik działa na poprzedniej wersji: {1}", item.name, reasonText(change.refused[0]!));
+          return false;
+        }
+      }
       session.kept(body, done.notes);
-      await this.take(done);
-      plc.message = done.notes.length ? t("Blok {0} zapisany. Symulator nie rozumie {1} miejsc.", item.name, done.notes.length) : t("Blok {0} zapisany.", item.name);
+      await this.take(done, change);
+      if (change) plc.message = [t("Blok {0} zastosowany bez zatrzymania sterownika.", item.name), ...changeText(change)].join(" ");
+      else plc.message = done.notes.length ? t("Blok {0} zapisany. Symulator nie rozumie {1} miejsc.", item.name, done.notes.length) : t("Blok {0} zapisany.", item.name);
       return true;
     });
   }
@@ -166,7 +195,7 @@ class Sessions {
         body: emptyBody(kind, language, of),
       });
       if (!done) return false;
-      await this.take(done);
+      await this.follow(done);
       const item = mirror.items.get(done.item);
       if (item && !quiet) mirror.openItem(item);
       return true;
@@ -179,7 +208,7 @@ class Sessions {
       const res = await api.tiaRevert(mirror.id, item.id);
       if (!res.ok || !res.data) return void (plc.problem = said(res.error));
       this.discard(item);
-      await this.take(res.data);
+      await this.follow(res.data);
     });
   }
 }

@@ -207,6 +207,19 @@ impl Drive {
         })
     }
 
+    /// Stands and turns as another one did.
+    pub fn go_on(&mut self, from: &Self) {
+        self.state = from.state;
+        self.quick = from.quick;
+        self.speed = from.speed;
+        self.setpoint = from.setpoint;
+        self.control = from.control;
+        self.status = from.status;
+        self.tripped = from.tripped;
+        self.way = from.way;
+        self.metres = from.metres;
+    }
+
     /// A fault from outside, for example to see what the program does about it.
     pub fn trip(&mut self, on: bool) {
         self.tripped = on;

@@ -36,6 +36,7 @@ import type {
   S7Mapped,
   S7Said,
   S7Signal,
+  S7Change,
   S7Status,
 } from "../types/s7";
 import type {
@@ -275,6 +276,8 @@ export const api = {
   s7Example: (language: "pl" | "en") =>
     invoke<{ archived: ReadProject; texts: { plant: string; hmi: string } }>("s7_example", { language }),
   s7Load: (id: string, cpu: number) => invoke<S7Status>("s7_load", { id, cpu }),
+  /** The running CPU goes on with this program, if it is in order. */
+  s7Change: (id: string, cpu: number) => invoke<S7Change>("s7_change", { id, cpu }),
   s7Unload: () => invoke<null>("s7_unload"),
   s7Status: () => invoke<S7Status>("s7_status"),
   s7Notes: () => invoke<S7Note[]>("s7_notes"),
