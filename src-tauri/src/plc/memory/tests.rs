@@ -55,6 +55,21 @@ fn counter_image_appears_in_ui_snapshot() {
 }
 
 #[test]
+fn the_window_sees_all_that_a_project_has_allocated() {
+    let m = PlcMemory::new();
+    m.set_holding(899, 7).unwrap();
+    assert_eq!(m.snapshot_ui().holding_registers.len(), COMPACT_WORD_COUNT);
+    m.show_allocated(1024, 1024);
+    let image = m.snapshot_ui();
+    assert_eq!(image.holding_registers[899], 7);
+    assert_eq!((image.memory_words.len(), image.coils.len()), (1024, 1024));
+    m.show_allocated(0, 10);
+    let image = m.snapshot_ui();
+    assert_eq!(image.holding_registers.len(), COMPACT_WORD_COUNT);
+    assert_eq!(image.memory_bits.len(), COMPACT_BIT_COUNT);
+}
+
+#[test]
 fn holding_bounds() {
     let m = PlcMemory::new();
     assert!(m.get_holding(HOLDING_REGISTER_COUNT as u16).is_err());

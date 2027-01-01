@@ -131,7 +131,7 @@ refinement:
   published into holding at **R2048+** (T) and **R3072+** (C), disjoint from user R.
 - `PlcMemory::snapshot()` takes all process-image locks together so the image
   exposed to the UI / Modbus is **coherent** across areas. Live UI uses
-  `snapshot_ui()` (256 bits / 128 words / 32 IR) shared by the scan loop and IPC.
+  `snapshot_ui()` (256 bits and words, or as many as the project has allocated, and 32 IR) shared by the scan loop and IPC.
 - **Scan period:** scans are due one cycle apart, so a late start does not move the
   following ones. After an overrun the next scan starts at once and the period is
   counted from it; missed scans are not made up for. Windows 10 older than version

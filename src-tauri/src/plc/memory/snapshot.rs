@@ -175,6 +175,21 @@ impl PlcMemory {
 
     /// Canonical compact image for live UI (engine events + IPC).
     pub fn snapshot_ui(&self) -> MemorySnapshot {
-        self.snapshot_compact(COMPACT_BIT_COUNT, COMPACT_WORD_COUNT)
+        self.snapshot_compact(
+            self.shown.0.load(Ordering::Relaxed),
+            self.shown.1.load(Ordering::Relaxed),
+        )
+    }
+
+    /// The window shows what a project may use, so its live image is as long as the allocation,
+    /// and never shorter than without a project.
+    pub fn show_allocated(&self, bits: u16, words: u16) {
+        let longer = |n: u16, least: usize| usize::from(n).max(least);
+        self.shown
+            .0
+            .store(longer(bits, COMPACT_BIT_COUNT), Ordering::Relaxed);
+        self.shown
+            .1
+            .store(longer(words, COMPACT_WORD_COUNT), Ordering::Relaxed);
     }
 }

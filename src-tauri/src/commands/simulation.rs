@@ -137,6 +137,10 @@ pub fn set_memory_config(
 ) -> CommandResult<crate::plc::memconfig::MemoryConfigInfo> {
     match state.mem_config.set(config) {
         Ok(()) => {
+            state.memory.show_allocated(
+                config.inputs.max(config.outputs).max(config.markers),
+                config.data16.max(config.internal16),
+            );
             state.audit.record(
                 "operator",
                 "MEMORY_CONFIG_SET",

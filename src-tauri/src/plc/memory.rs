@@ -20,7 +20,7 @@ use super::compiler::MemArea;
 use crate::fault::{Coded, Fault};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::sync::atomic::{fence, AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{fence, AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -69,6 +69,8 @@ pub struct PlcMemory {
     scan_count: AtomicU64,
     last_scan_us: AtomicU64,
     cycle_ms: AtomicU32,
+    /// How many bits and words of each area the window gets with every scan.
+    shown: (AtomicUsize, AtomicUsize),
     /// When true, Modbus writes to coils/holding are accepted.
     allow_modbus_write: AtomicBool,
 
@@ -128,6 +130,7 @@ impl PlcMemory {
             scan_count: AtomicU64::new(0),
             last_scan_us: AtomicU64::new(0),
             cycle_ms: AtomicU32::new(20),
+            shown: (COMPACT_BIT_COUNT.into(), COMPACT_WORD_COUNT.into()),
             allow_modbus_write: AtomicBool::new(false),
             program_hash: parking_lot::RwLock::new("0".repeat(64)),
             program_version: parking_lot::RwLock::new(String::from("0.0.0")),
