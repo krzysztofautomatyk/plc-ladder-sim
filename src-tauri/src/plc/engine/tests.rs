@@ -11,6 +11,7 @@ mod malformed;
 mod operands;
 mod outputs;
 mod parallel;
+mod pump_network;
 mod restart;
 mod samples;
 mod timing;
