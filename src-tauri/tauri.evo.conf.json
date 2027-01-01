@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PLC Ladder Sim - Evo Water",
+  "identifier": "com.evo.water.plc",
+  "app": {
+    "windows": [
+      {
+        "title": "PLC Ladder Sim - Evo Water",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 700,
+        "resizable": true,
+        "fullscreen": false,
+        "center": true
+      }
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": []
+    }
+  }
+}

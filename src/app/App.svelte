@@ -38,13 +38,14 @@
   import { editorTabs } from "./shell/tabs.svelte";
   import ViewHost from "./shell/ViewHost.svelte";
   import WatchDock from "./shell/WatchDock.svelte";
+  import { autostart } from "./autostart";
   import { tellStartNotices } from "./startNotices";
   import Welcome from "./shell/Welcome.svelte";
 
   onMount(() => {
     zoom.restore();
     void projectFiles.load();
-    void plc.init().then(tellStartNotices);
+    void plc.init().then(tellStartNotices).then(() => autostart());
     void recovery.start();
     plc.watchAudit();
     plc.watchModbus();

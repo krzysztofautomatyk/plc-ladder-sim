@@ -56,6 +56,9 @@ and switches the outputs off. The status bar says what happened. Correct the pro
 The server is off until you start it, listens only on this computer (`127.0.0.1:5020`), and writing from outside needs a separate
 consent. Functions, addresses and errors: [MODBUS.md](MODBUS.md).
 
+For a computer without a user there is a [start from the environment](en/PUMP_NETWORK.md#start-without-a-user), shown on the example
+of eight pumping stations that pump to one another.
+
 ## 6. TIA Portal and the S7 simulator
 
 The transfer needs Windows with TIA Portal and Openness: [TIA_PORTAL.md](en/TIA_PORTAL.md). Always work on a copy of the project. A project

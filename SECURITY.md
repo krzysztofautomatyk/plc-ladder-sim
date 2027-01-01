@@ -33,6 +33,7 @@ exploited vulnerability to its CSIRT and ENISA: an early warning within 24 hours
 
 This application is a **desktop ladder-logic simulator** with an optional **Modbus TCP slave** for lab / training / SCADA integration demos.
 
+- `PLC_SIM_AUTOSTART` is an opt-in for a start without a user: it loads one project, goes to RUN and enables Modbus with writes for that start, on the same address. Without the variable nothing starts by itself ([page](docs/en/PUMP_NETWORK.md#start-without-a-user)).
 - Default Modbus bind is **127.0.0.1:5020** (non-privileged) and Modbus writes are disabled until explicitly enabled. Treat it as a **lab service**, not a hardened field device.
 - The audit log hash chain has no key: whoever can write to the file can rewrite it with new hashes. On Windows a seal of its end, with a key from the Credential Manager, shows that at the next start, except for a program of the same user. See [Audit log](./docs/ARCHITECTURE.md#audit-log) for what the check finds.
 - The optional [industrial MCP server](./docs/INDUSTRIAL_MCP.md) is off until the user starts it in the window, needs a client with a token, listens on `127.0.0.1` only and by default changes nothing by itself: a program from an AI client is loaded only when the user applies it. Only a client with the separate access `operator` changes the simulation without asking; what it changes in the project of the window waits for the user; each change has an audit entry, and none reaches a real PLC or TIA Portal. The connection is not encrypted, so do not forward its port.

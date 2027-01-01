@@ -69,6 +69,7 @@ import type {
   ForceRecord,
   LadderProgram,
   LogEntry,
+  Autostart,
   StartNotices,
   McpCheck,
   MemArea,
@@ -181,6 +182,8 @@ export const api = {
   getLogs: (limit = 500, level = "trace") =>
     invoke<LogEntry[]>("get_logs", { limit, level }),
   getStartNotices: () => invoke<StartNotices>("get_start_notices"),
+  /** `null` unless the application was started with `PLC_SIM_AUTOSTART`. */
+  getAutostart: () => invoke<Autostart | null>("get_autostart"),
   logWindowError: (message: string) => invoke<null>("log_window_error", { message }),
   /** `null` when the user gives up. */
   saveDiagnostics: () => invoke<string | null>("save_diagnostics"),

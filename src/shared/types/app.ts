@@ -44,6 +44,16 @@ export type AppView =
   | "alloc";
 
 /** A newer release, as Rust reports it. */
+/** The project that this start was told to run on its own. */
+export interface Autostart {
+  path: string;
+  /** The project file. */
+  text: string;
+  /** Left out: the usual ones. */
+  port: number | null;
+  cycle_ms: number | null;
+}
+
 /** What the user should hear about at the start; each notice is given once. */
 export interface StartNotices {
   /** Files that were damaged, so their copies from before the last saving were read. */

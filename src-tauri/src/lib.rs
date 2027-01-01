@@ -8,6 +8,7 @@
 )]
 
 mod audit;
+mod autostart;
 mod close_guard;
 mod commands;
 mod desktop;
@@ -155,8 +156,8 @@ pub fn run() {
                 memory.program_hash(),
             );
 
-            // Modbus is off by default and nothing starts it automatically; the
-            // user enables it in the Modbus TCP view.
+            // Modbus is off by default. The user enables it in the Modbus TCP view, or
+            // asks for it in the environment (`autostart.rs`).
             info!(
                 port = modbus.status().port,
                 "Modbus controller ready (disabled until started)"
@@ -269,6 +270,7 @@ pub fn run() {
             commands::get_logs,
             commands::clear_logs,
             commands::get_start_notices,
+            commands::get_autostart,
             commands::log_window_error,
             commands::save_diagnostics,
             commands::get_memory_config,

@@ -2,6 +2,7 @@
 
 use super::updates::current_status;
 use super::*;
+use crate::autostart::{self, Autostart};
 use crate::support::{self, StartNotices};
 
 // ─── Diagnostics / logs ─────────────────────────────────────────────────────
@@ -34,6 +35,22 @@ pub fn clear_logs(state: State<'_, AppState>) -> CommandResult<usize> {
 #[tauri::command(async)]
 pub fn get_start_notices() -> CommandResult<StartNotices> {
     waiting(|| CommandResult::ok(support::start_notices()))
+}
+
+/// The project that this start was told to run on its own, or nothing: see `autostart.rs`.
+#[tauri::command(async)]
+pub fn get_autostart(state: State<'_, AppState>) -> CommandResult<Option<Autostart>> {
+    waiting(|| {
+        let found = autostart::from_environment(|name| std::env::var_os(name));
+        let (action, detail) = match &found {
+            Ok(None) => return CommandResult::ok(None),
+            Ok(Some(start)) => ("AUTOSTART", start.path.display().to_string()),
+            Err(e) => ("AUTOSTART_FAILED", e.clone()),
+        };
+        let hash = state.memory.program_hash();
+        state.audit.record("system", action, detail, hash);
+        answer(found)
+    })
 }
 
 /// An error in the code of the window, which has no log of its own.

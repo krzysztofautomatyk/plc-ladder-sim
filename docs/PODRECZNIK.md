@@ -57,6 +57,9 @@ i wyłącza wyjścia. Pasek stanu mówi, co się stało. Popraw program i urucho
 **Komunikacja → Modbus TCP**. Serwer jest wyłączony, dopóki go nie włączysz, słucha tylko na tym komputerze (`127.0.0.1:5020`), a zapis
 z zewnątrz wymaga osobnej zgody. Funkcje, mapa adresów i kody błędów: [MODBUS.md](MODBUS.md).
 
+Dla komputera bez użytkownika jest [start ze zmiennej środowiskowej](SIEC_POMPOWNI.md#start-bez-użytkownika), pokazany na przykładzie
+ośmiu pompowni, które tłoczą jedna do drugiej.
+
 ## 6. Projekt z TIA Portal i symulator S7
 
 Wymiana z TIA Portal działa tylko w Windows z zainstalowanym TIA Portal i Openness: [TIA_PORTAL.md](TIA_PORTAL.md). Pracuj zawsze na kopii projektu.

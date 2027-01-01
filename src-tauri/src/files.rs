@@ -281,7 +281,7 @@ fn damaged(path: &Path, error: &str) -> String {
     }
 }
 
-fn read(path: &Path) -> Result<String, String> {
+pub fn read(path: &Path) -> Result<String, String> {
     let size = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if size.len() > MAX_FILE {
         return Err("the file is too large".into());

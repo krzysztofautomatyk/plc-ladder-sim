@@ -17,7 +17,8 @@ Lab-oriented Modbus TCP **slave** for SCADA / HMI integration, with an enterpris
 
 ## Start, stop and port change
 
-Enable/port may be configured from the app UI (Modbus view).
+Enable/port may be configured from the app UI (Modbus view), or for one start from the environment:
+`PLC_SIM_AUTOSTART` ([page](en/PUMP_NETWORK.md#start-without-a-user)).
 
 - **Enable Modbus** reports success only when the server listens. If the port is
   taken, the app shows the error, the server stays stopped, and nothing starts

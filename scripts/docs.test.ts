@@ -7,6 +7,7 @@ const DOCS = "docs";
 /** English page to Polish page. */
 const PAIRS = [
   ["LIMITATIONS", "OGRANICZENIA"],
+  ["PUMP_NETWORK", "SIEC_POMPOWNI"],
   ["SUPPORT", "WSPARCIE"],
   ...["COMPATIBILITY", "GITHUB", "S7_SIMULATOR", "TIA_PORTAL", "WATER_TANK_MODBUS_MAP"].map((n) => [n, n]),
 ] as [string, string][];
