@@ -21,6 +21,7 @@ use base64::prelude::{Engine as _, BASE64_STANDARD};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager, Runtime};
@@ -51,6 +52,9 @@ pub struct Recent {
     /// Id of the project in the file.
     #[serde(default)]
     pub id: String,
+    /// The sum of its content when it was read or written here, to see when somebody else has written it.
+    #[serde(default)]
+    pub sum: String,
     /// Whether the file is still there; only for the window.
     #[serde(default)]
     pub found: bool,
@@ -66,6 +70,8 @@ pub enum Ask {
     IfNew,
     /// Auto save.
     Never,
+    /// The user has agreed to write over a file that somebody else has changed.
+    Over,
     /// A copy for somebody else: the project keeps the file that it has.
     Copy,
 }
@@ -102,7 +108,7 @@ impl Files {
         list
     }
 
-    pub fn remember(&self, folder: &Path, path: &Path, kind: Kind, name: &str, id: &str) {
+    pub fn remember(&self, folder: &Path, path: &Path, kind: Kind, [name, id, sum]: [&str; 3]) {
         let _turn = self.0.lock();
         let mut list = Self::read(folder);
         // One file for one project: after Save as the new one counts.
@@ -115,6 +121,7 @@ impl Files {
                 kind,
                 at: Stamp::now().to_rfc3339(),
                 id: id.into(),
+                sum: sum.into(),
                 found: true,
             },
         );
@@ -147,10 +154,10 @@ impl Files {
             .ok_or_else(|| "this file was not opened before".to_string())
     }
 
-    fn path_of(&self, folder: &Path, id: &str) -> Option<PathBuf> {
+    fn of(&self, folder: &Path, id: &str) -> Option<Recent> {
         let all = self.list(folder).into_iter();
         let mut own = all.filter(|r| r.kind == Kind::Project && !id.is_empty() && r.id == id);
-        own.next().map(|r| r.path)
+        own.next()
     }
 }
 
@@ -243,6 +250,23 @@ pub(crate) fn unpack(content: &str, tia: &TiaService) -> Result<Unpacked, String
 
 fn write(path: &Path, content: &str) -> Result<(), String> {
     storage::replace(path, content.as_bytes(), true)
+}
+
+fn sum(content: &str) -> String {
+    hex::encode(Sha256::digest(content))
+}
+
+/// Refuses to write over what another computer or program has put into the file since it was read or written here.
+fn untouched(last: &Recent) -> Result<(), String> {
+    // A list of an older version has no sum, and a file that is gone can be written again.
+    if last.sum.is_empty() || !last.path.is_file() {
+        return Ok(());
+    }
+    match read(&last.path) {
+        Ok(content) if sum(&content) == last.sum => Ok(()),
+        // Also one that cannot be read: what is in it is not known.
+        _ => Err(format!("FILE_CHANGED: {}", last.path.display())),
+    }
 }
 
 /// Tells about the backup when the file itself is damaged.
@@ -386,12 +410,13 @@ pub async fn open<R: Runtime>(
             }
         }
     };
-    let unpacked = unpack(&read(&path)?, tia).map_err(|e| damaged(&path, &e))?;
+    let content = read(&path)?;
+    let unpacked = unpack(&content, tia).map_err(|e| damaged(&path, &e))?;
     let project = unpacked.project;
     if !import {
         let files = app.state::<Files>();
         let (name, id) = (field(&project, "name"), field(&project, "id"));
-        files.remember(&folder, &path, Kind::Project, name, id);
+        files.remember(&folder, &path, Kind::Project, [name, id, &sum(&content)]);
     }
     Ok(Some(Opened {
         path,
@@ -410,12 +435,16 @@ pub async fn save<R: Runtime>(
 ) -> Result<Option<PathBuf>, String> {
     let folder = data_folder(app)?;
     let known: Value = serde_json::from_str(content).map_err(text)?;
-    let known = app.state::<Files>().path_of(&folder, field(&known, "id"));
+    let last = app.state::<Files>().of(&folder, field(&known, "id"));
+    let known = last.as_ref().map(|r| r.path.clone());
+    if let (Some(last), Ask::IfNew | Ask::Never) = (&last, ask) {
+        untouched(last)?;
+    }
     let (project, content) = pack(content, tia, |id| import_in(known.as_deref()?, id))?;
     let (name, id) = (field(&project, "name"), field(&project, "id"));
     let path = match (known, ask) {
-        (Some(path), Ask::IfNew | Ask::Never) => path,
-        (None, Ask::Never) => return Ok(None),
+        (Some(path), Ask::IfNew | Ask::Never | Ask::Over) => path,
+        (None, Ask::Never | Ask::Over) => return Ok(None),
         (known, _) => {
             let (stem, _) = safe_name(&format!("{name}.json"))?;
             let start = known
@@ -443,7 +472,7 @@ pub async fn save<R: Runtime>(
     write(&path, &content)?;
     if ask != Ask::Copy {
         let files = app.state::<Files>();
-        files.remember(&folder, &path, Kind::Project, name, id);
+        files.remember(&folder, &path, Kind::Project, [name, id, &sum(&content)]);
     }
     Ok(Some(path))
 }

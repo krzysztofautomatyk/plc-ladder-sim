@@ -9,6 +9,12 @@
   import ProgramCallsDialog from "../../features/ladder/components/ProgramCallsDialog.svelte";
   import UsageSearchDialog from "../../features/ladder/components/UsageSearchDialog.svelte";
   import { ladder } from "../../features/ladder/lib/ladderEditing.svelte";
+  import { valueMenu } from "../../features/sim7/valueMenu.svelte";
+  import { why } from "../../features/sim7/why.svelte";
+  import WhyDialog from "../../features/sim7/WhyDialog.svelte";
+  import RecoveryDialog from "../../features/step7/session/RecoveryDialog.svelte";
+  import { recovery } from "../../features/step7/session/recovery.svelte";
+  import { review } from "../../features/step7/session/review.svelte";
   import PlcopenDialog from "../../features/plcopen/PlcopenDialog.svelte";
   import { plcopen } from "../../features/plcopen/plcopen.svelte";
   import UpdateDialog from "../../features/updates/UpdateDialog.svelte";
@@ -22,6 +28,7 @@
   import AboutDialog from "../dialogs/AboutDialog.svelte";
   import NewProjectDialog from "../projects/NewProjectDialog.svelte";
   import ProjectsDialog from "../projects/ProjectsDialog.svelte";
+  import SettingsDialog from "../dialogs/SettingsDialog.svelte";
   import ShortcutsDialog from "../dialogs/ShortcutsDialog.svelte";
   import QuitDialog from "../dialogs/QuitDialog.svelte";
   import SavedFileNotice from "../dialogs/SavedFileNotice.svelte";
@@ -46,6 +53,8 @@
 </script>
 
 {#if formats.menu}<ContextMenu {...formats.menu} onClose={() => (formats.menu = null)} />{/if}
+{#if valueMenu.request}{#key valueMenu.request}<ContextMenu {...valueMenu.request} onClose={valueMenu.close} />{/key}{/if}
+{#if why.asked}{#key why.asked}<WhyDialog />{/key}{/if}
 <MessageToast />
 {#if messages.open}<MessageList />{/if}
 
@@ -104,6 +113,13 @@
 {#if shell.aboutOpen}
   <AboutDialog onClose={() => (shell.aboutOpen = false)} />
 {/if}
+
+{#if shell.settingsOpen}
+  <SettingsDialog onClose={() => (shell.settingsOpen = false)} />
+{/if}
+
+{#if review.asked}{#key review.asked}{#await import("../../features/github/compare/ReviewDialog.svelte") then { default: ReviewDialog }}<ReviewDialog />{/await}{/key}{/if}
+{#if recovery.offered.length}<RecoveryDialog />{/if}
 
 {#if shell.shortcutsOpen}
   <ShortcutsDialog onClose={() => (shell.shortcutsOpen = false)} />

@@ -113,8 +113,12 @@ export interface MirrorItem {
   protected?: boolean;
   /** Changed or made in the application. */
   edited?: boolean;
+  /** Made in the application: TIA Portal has no version of it to go back to. */
+  made?: boolean;
   error?: string;
   body?: MirrorBody;
+  /** What TIA Portal has, for a block that was changed here; only of a block that is asked for. */
+  original?: MirrorBody;
 }
 
 export interface MirrorNode {
@@ -286,6 +290,10 @@ export interface EditedBlock {
   item: number;
   /** What the simulator does not understand in the block. */
   notes: S7Note[];
+}
+
+export interface EditedBlocks extends Pick<EditedBlock, "archived" | "notes"> {
+  items: number[];
 }
 
 // ---------------------------------------------------------------------------

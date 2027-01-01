@@ -26,8 +26,8 @@ Wszystkie zadania: **Pomoc → Ćwiczenia…**. Gotowe projekty stoją w nawigat
 | Pasek stanu na dole | stan PLC, czas cyklu, Modbus, MCP, zapis projektu i **Komunikaty** |
 
 Udane działania aplikacja ogłasza na kilka sekund. **Problem zostaje na ekranie, aż go zamkniesz**, a potem czeka na liście pod
-**Komunikaty**. Rozmiar całego okna zmieniasz w **Widok → Powiększenie** (Ctrl `+`, Ctrl `-`, Ctrl `0`; na Macu ⌘). Język i motyw
-są w tym samym menu, skróty klawiszy w **Narzędzia → Skróty klawiszy**.
+**Komunikaty**. Rozmiar całego okna zmieniasz w **Widok → Powiększenie** (Ctrl `+`, Ctrl `-`, Ctrl `0`; na Macu ⌘). Domyślny
+język i motyw, autozapis, kopia robocza bloków i skróty klawiszy są w **Ustawieniach aplikacji** (Ctrl `,`; na Macu ⌘ `,`).
 
 ## 3. Program w drabince
 

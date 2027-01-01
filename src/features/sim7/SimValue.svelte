@@ -4,7 +4,9 @@
   import Icon from "../../shared/components/Icon.svelte";
   import { formats } from "../../shared/stores/formats.svelte";
   import { hasFormats } from "../../shared/lib/valueFormat";
+  import { mirror } from "../mirror/mirror.svelte";
   import { s7 } from "./s7.svelte";
+  import { setOnce, valueMenu } from "./valueMenu.svelte";
 
   let { name }: { name: string } = $props();
   const now = $derived(s7.value(name));
@@ -12,12 +14,13 @@
   const many = $derived(!!now && hasFormats(now.type));
   const bit = $derived(now?.type === "Bool");
   const on = $derived(now?.value === "TRUE");
+  const asked = $derived({ name, full: true, uses: () => mirror.select(name, true) });
   let typing = $state<string | null>(null);
 
   async function done() {
     const text = typing;
     typing = null;
-    if (text !== null && text.trim() && now && text !== shown) await s7.write(name, formats.read(text, now.type, name));
+    if (text !== null && text.trim() && now && text !== shown) await setOnce(name, formats.read(text, now.type, name));
   }
   function key(e: KeyboardEvent) {
     e.stopPropagation();
@@ -29,12 +32,12 @@
 {#if now}
   <span class="value" class:forced={now.forced}>
     {#if bit}
-      <button type="button" class="bit" class:on aria-pressed={on} title={t("{0}: kliknij, aby przełączyć", name)} aria-label={`${name}: ${now.value}`} onclick={() => void s7.write(name, on ? "FALSE" : "TRUE")}>{now.value}</button>
+      <button type="button" class="bit" class:on aria-pressed={on} title={t("{0}: kliknij, aby przełączyć. Zmienną, którą zapisuje program, kliknięcie wymusza. Prawy przycisk: więcej", name)} aria-label={`${name}: ${now.value}`} onclick={(e) => void valueMenu.act(e, asked)} oncontextmenu={(e) => void valueMenu.open(e, asked)}>{now.value}</button>
     {:else if typing !== null}
       <!-- svelte-ignore a11y_autofocus -->
       <input autofocus size={Math.max(12, typing.length)} aria-label={t("Nowa wartość {0}", name)} bind:value={typing} onkeydown={key} onblur={() => void done()} />
     {:else}
-      <button type="button" class="number" title={t("{0} ({1}): kliknij, aby zmienić", name, now.type)} onclick={() => (typing = shown)} oncontextmenu={(e) => formats.ask(e, now.value, now.type, name)}>{shown}</button>
+      <button type="button" class="number" title={t("{0} ({1}): kliknij, aby zmienić", name, now.type)} onclick={() => (typing = shown)} oncontextmenu={(e) => void valueMenu.open(e, asked)}>{shown}</button>
       {#if many}<button type="button" class="format" title={t("Format wartości: dziesiętnie, szesnastkowo, binarnie")} aria-label={t("Format wartości {0}", name)} onclick={(e) => formats.ask(e, now.value, now.type, name)}>{(formats.of(name) ?? "auto").toUpperCase()}</button>{/if}
     {/if}
     <button
@@ -85,7 +88,7 @@
     border-color: transparent;
     background: none;
     color: var(--text-muted);
-    opacity: 0;
+    opacity: 0.5;
   }
   .format {
     padding: 1px 4px;

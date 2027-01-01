@@ -12,8 +12,9 @@ import { modbusDraft, normalizeEntry } from "../modbus/modbusDraft.svelte";
 import { allocationDraft } from "../memory/allocationDraft.svelte";
 import { unsaved } from "../../shared/stores/unsaved.svelte";
 
-async function commitDrafts(): Promise<boolean> {
-  if (!(await unsaved.save("blocks"))) return false;
+/** `blocks`: also what is written in S7 blocks. It goes into a running CPU, so only the user decides that. */
+async function commitDrafts(blocks = true): Promise<boolean> {
+  if (blocks && !(await unsaved.save("blocks"))) return false;
   if (symbolDraft.isDirty()) {
     const error = await symbolDraft.save();
     if (error) {
@@ -71,7 +72,7 @@ export async function autoSaveNow(): Promise<boolean> {
   const draftsDirty =
     symbolDraft.isDirty() || modbusDraft.isMapDirty(plc.modbusMap) || allocationDraft.isDirty();
   if (draftsDirty) {
-    if (!(await commitDrafts())) return false;
+    if (!(await commitDrafts(false))) return false;
     if (typeof plc.persistWorkspace === "function") await plc.persistWorkspace();
   }
   const saved = await plc.autoSaveProject();

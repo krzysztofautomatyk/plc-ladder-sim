@@ -65,7 +65,7 @@ pub fn remember_tia<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<(), S
     let name = path.file_stem().unwrap_or_default().to_string_lossy();
     let folder = data_folder(app)?;
     app.state::<Files>()
-        .remember(&folder, path, Kind::Tia, &name, "");
+        .remember(&folder, path, Kind::Tia, [&name, "", ""]);
     Ok(())
 }
 

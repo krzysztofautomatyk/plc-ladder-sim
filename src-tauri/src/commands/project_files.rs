@@ -162,3 +162,21 @@ pub fn load_workspace_file<R: tauri::Runtime>(
 ) -> CommandResult<Option<String>> {
     waiting(|| answer(storage::load_workspace(&app)))
 }
+
+/// Keeps what is typed in S7 blocks and not applied yet. Without an entry in the audit
+/// trail: it comes every few seconds and changes neither the project nor the simulation.
+#[tauri::command(async)]
+pub fn save_block_drafts<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    json: String,
+) -> CommandResult<()> {
+    waiting(|| answer(storage::save_drafts(&app, &json)))
+}
+
+/// The drafts that the last run has left behind.
+#[tauri::command(async)]
+pub fn load_block_drafts<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CommandResult<Option<String>> {
+    waiting(|| answer(storage::load_drafts(&app)))
+}

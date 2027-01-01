@@ -15,6 +15,7 @@ import { checkGithub } from "./e2e-github.mjs";
 import { checkHistory, openProject } from "./e2e-projects.mjs";
 import { checkShortcuts } from "./e2e-shortcuts.mjs";
 import { checkFormats, checkStep7 } from "./e2e-step7.mjs";
+import { checkS7Tools } from "./e2e-s7tools.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const PORT = Number(process.env.E2E_PORT ?? 4180);
@@ -556,7 +557,7 @@ try {
   check((await drop.getAttribute("aria-label")) === "Communication", "the right arrow goes to the next menu");
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const part of [checkShortcuts, checkFormats, checkGithub, checkStep7, checkAccess, checkLanguages]) await part(page, check);
+  for (const part of [checkShortcuts, checkFormats, checkGithub, checkStep7, checkS7Tools, checkAccess, checkLanguages]) await part(page, check);
 
   // ── Result ───────────────────────────────────────────────────────────────
   if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);

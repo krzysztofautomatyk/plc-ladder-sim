@@ -149,5 +149,5 @@ export function isCoilKind(kind: string): boolean {
 
 /** The plant around the simulated CPU and its visualization, in the metadata of the main program. */
 export const SCENE = ["s7:plant", "s7:hmi"];
-/** What has a history of its own: undo of the ladder leaves it as it is. The last two name the imported project and say how its values are shown. */
-export const APART = [...SCENE, "tia:mirror", "tia:formats"];
+/** What has a history of its own: undo of the ladder leaves it as it is: also the name of the imported project, how its values are shown, what is watched and its tests. */
+export const APART = [...SCENE, "tia:mirror", "tia:formats", "s7:watch", "s7:trials", "s7:record"];

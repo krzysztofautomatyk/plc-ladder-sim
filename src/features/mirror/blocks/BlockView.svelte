@@ -6,8 +6,10 @@
   /** A block, data type or table of the imported project, in its own language. */
   import Icon from "../../../shared/components/Icon.svelte";
   import BlockEditor from "../../step7/BlockEditor.svelte";
+  import { revertItem } from "../../step7/session/ask";
   import { sessions } from "../../step7/session/sessions.svelte";
   import { exportAi } from "../../export/exportAi.svelte";
+  import TagsEditor from "../../step7/interface/TagsEditor.svelte";
   import CodeText from "../../step7/text/CodeText.svelte";
   import DbTree from "../data/DbTree.svelte";
   import GraphSvg from "../../step7/ladfbd/GraphSvg.svelte";
@@ -17,7 +19,6 @@
   import { s7 } from "../../sim7/s7.svelte";
   import SimValue from "../../sim7/SimValue.svelte";
   import { meantNow, valueMenu } from "../../sim7/valueMenu.svelte";
-  import ContextMenu from "../../../shared/components/ContextMenu.svelte";
   import { onTop, wish } from "../../step7/desk/desk.svelte";
   import { nameOf } from "../../step7/ladfbd/ladEdit";
   import type { MirrorNet, MirrorPart, MirrorTag } from "../../../shared/types/mirror";
@@ -46,7 +47,8 @@
   const watched = $derived(s7.on && (watching ?? (s7.running && !draft?.dirty)));
   const session = $derived(watched ? null : draft);
   $effect(() => {
-    if (head && body && sessions.can(head)) untrack(() => sessions.open(head, body));
+    // Tags are read more than written: their table is opened for it by a button.
+    if (head && body && head.kind !== "tags" && sessions.can(head)) untrack(() => sessions.open(head, body));
   });
   function reopen() {
     sessions.discard(head);
@@ -137,12 +139,14 @@
     ArrayLimitUpperBound: t("Ostatni element"),
     SecondaryType: t("Zdarzenie"),
   });
-  const LAYOUT: Record<string, string> = { Optimized: "zoptymalizowany", Standard: "standardowy" };
+  const LAYOUT: Record<string, string> = $derived({ Optimized: t("zoptymalizowany"), Standard: t("standardowy") });
   const facts = $derived(Object.entries(body?.facts ?? {}).filter(([k, v]) => k in FACTS && v !== "0.0.0.0"));
 </script>
 
 {#if !head}
   <p class="empty">{t("Tego obiektu nie ma w imporcie.")}</p>
+{:else if session && head.kind === "tags"}
+  <TagsEditor {head} {session} {reopen} done={() => sessions.discard(head)} />
 {:else if session}
   {#key session}<BlockEditor {head} {session} watch={() => (watching = true)} {reopen} />{/key}
 {:else}
@@ -161,12 +165,18 @@
       </p>
       {#if body?.comment}<p class="comment">{mirror.tr(body.comment)}</p>{/if}
     </div>
+    {#if head.kind === "tags" && body}
+      <div class="tia-actions">
+        <Button kind="primary" onclick={() => ((watching = false), sessions.open(head, body))}><Icon name="edit" size={16} /> {t("Edytuj")}</Button>
+        {#if head.edited}{@const back = revertItem(head)}<Button title={back.title} onclick={() => void back.run()}><Icon name={back.icon!} size={16} /> {back.label}</Button>{/if}
+      </div>
+    {/if}
     {#if head.kind === "block" || head.kind === "type"}
       <div class="tia-actions">
         {#if runs && sessions.can(head)}<ModeSwitch mode="simulation" setMode={(m) => m === "edit" && ((watching = false), sessions.open(head, body))} />
         {:else if sessions.can(head)}<Button kind="primary" disabled={!body && !head.error} onclick={() => ((watching = false), sessions.open(head, body))}><Icon name="edit" size={16} /> {head.error ? t("Napisz kod") : t("Edytuj")}</Button>{/if}
         <Button title={t("Ten blok z tym, czego używa, jako tekst dla ChatGPT, Claude, Gemini i innych")} onclick={() => exportAi.show(id)}><Icon name="download" size={16} /> {t("Dla AI…")}</Button>
-        {#if head.edited}<Button title={t("Zmiany zrobione w aplikacji przepadną; blok zrobiony w aplikacji zniknie")} onclick={() => void sessions.revert(head)}><Icon name="undo" size={16} /> {t("Cofnij do TIA")}</Button>{/if}
+        {#if head.edited}{@const back = revertItem(head)}<Button title={back.title} onclick={() => void back.run()}><Icon name={back.icon!} size={16} /> {back.label}</Button>{/if}
       </div>
     {/if}
     {#if code}
@@ -269,7 +279,6 @@
   {/if}
 {/if}
 
-{#if valueMenu.request}{#key valueMenu.request}<ContextMenu {...valueMenu.request} onClose={valueMenu.close} />{/key}{/if}
 <UsesPanel />
 
 <style>

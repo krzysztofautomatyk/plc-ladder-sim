@@ -354,4 +354,6 @@ export const english: Record<string, string> = {
   "Oznacz jako zgodne": "Mark as equal",
   "Wyślij do TIA…": "Send to TIA…",
   "Zapisuje ten blok w projekcie otwartym w TIA Portal; najpierw plan zmian": "Writes this block into the project that is open in TIA Portal; first the plan of changes",
+  "Zmiany w bloku „{0}” względem TIA Portal": "Changes in the block “{0}” against TIA Portal",
+  "Tagi przepisz w TIA Portal ręcznie: aplikacja ich tam nie wysyła.": "Copy the tags to TIA Portal by hand: the application does not send them there.",
 };

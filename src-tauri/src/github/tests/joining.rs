@@ -134,3 +134,155 @@ fn an_import_that_is_not_on_this_computer_is_taken_from_the_last_version() {
     assert!(!here.import_missing);
     assert!(here.changes.is_empty());
 }
+
+mod blocks {
+    use super::*;
+    use crate::github::imports::pack;
+    use crate::tia::mirror::{Body, Item, Mirror, MirrorCpu, Net};
+
+    fn block(name: &str, number: u32, text: &str) -> Item {
+        Item {
+            id: number as usize,
+            kind: "block".into(),
+            name: name.into(),
+            class: "FC".into(),
+            number,
+            edited: true,
+            body: Some(Body {
+                networks: vec![Net {
+                    text: Some(text.into()),
+                    ..Net::default()
+                }],
+                ..Body::default()
+            }),
+            ..Item::default()
+        }
+    }
+
+    fn s7(items: Vec<Item>, plant: &str) -> Value {
+        let mirror = Mirror {
+            format: 1,
+            cpus: vec![MirrorCpu {
+                name: "PLC".into(),
+                items,
+                ..MirrorCpu::default()
+            }],
+            ..Mirror::default()
+        };
+        let (id, import) = pack(&mirror).unwrap();
+        let mut p = sample(vec![], vec![]);
+        p["programs"] = json!([{"id": "m", "kind": "main", "name": "Main",
+            "program": {"rungs": [], "metadata": {"tia:mirror": id, "s7:plant": plant}}}]);
+        p["tiaImport"] = import;
+        p
+    }
+
+    fn texts(project: &Value) -> Vec<(String, u32, String)> {
+        // The import has to be the one that the main program names, and whole.
+        let id = project["programs"][0]["program"]["metadata"]["tia:mirror"].clone();
+        assert_eq!(project["tiaImport"]["id"], id);
+        let mirror = crate::files::import_read(project).unwrap();
+        let items = &mirror.cpus[0].items;
+        let ids: std::collections::HashSet<_> = items.iter().map(|i| i.id).collect();
+        assert_eq!(ids.len(), items.len());
+        let text = |i: &Item| i.body.as_ref().unwrap().networks[0].text.clone().unwrap();
+        items
+            .iter()
+            .map(|i| (i.name.clone(), i.number, text(i)))
+            .collect()
+    }
+
+    fn list(all: &[(&str, u32, &str)]) -> Vec<(String, u32, String)> {
+        all.iter()
+            .map(|(a, n, b)| (a.to_string(), *n, b.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn different_blocks_of_both_sides_come_together() {
+        let base = s7(
+            vec![block("A", 1, "a"), block("B", 2, "b"), block("C", 3, "c")],
+            "old",
+        );
+        let ours = s7(
+            vec![block("A", 1, "a!"), block("B", 2, "b"), block("C", 3, "c")],
+            "old",
+        );
+        let theirs = s7(vec![block("A", 1, "a"), block("B", 2, "b!")], "new");
+        let merged = join(&base, &ours, &theirs);
+        assert_eq!(merged.conflicts, []);
+        assert_eq!(
+            texts(&merged.project),
+            list(&[("A", 1, "a!"), ("B", 2, "b!")])
+        );
+        // The plant of the other side comes along.
+        assert_eq!(
+            merged.project["programs"][0]["program"]["metadata"]["s7:plant"],
+            "new"
+        );
+    }
+
+    #[test]
+    fn the_same_block_is_a_question_with_its_name() {
+        let base = s7(vec![block("A", 1, "a"), block("B", 2, "b")], "");
+        let ours = s7(vec![block("A", 1, "mine"), block("B", 2, "b!")], "");
+        let theirs = s7(vec![block("A", 1, "other"), block("B", 2, "b")], "");
+        let asked = join(&base, &ours, &theirs);
+        let [conflict] = asked.conflicts.as_slice() else {
+            panic!("{:?}", asked.conflicts)
+        };
+        assert_eq!((conflict.area, conflict.name.as_str()), (Area::Block, "A"));
+        for (side, text) in [(Side::Ours, "mine"), (Side::Theirs, "other")] {
+            let choices = BTreeMap::from([(conflict.key.clone(), side)]);
+            let done = merge(
+                &stable(base.clone()),
+                &stable(ours.clone()),
+                &stable(theirs.clone()),
+                &choices,
+            );
+            assert_eq!(done.conflicts, []);
+            assert_eq!(
+                texts(&done.project),
+                list(&[("A", 1, text), ("B", 2, "b!")])
+            );
+        }
+    }
+
+    #[test]
+    fn two_new_blocks_with_one_number_both_stay() {
+        let base = s7(vec![block("A", 1, "a")], "");
+        let ours = s7(vec![block("A", 1, "a"), block("X", 2, "x")], "");
+        let theirs = s7(vec![block("A", 1, "a"), block("Y", 2, "y")], "");
+        let merged = join(&base, &ours, &theirs);
+        assert_eq!(merged.conflicts, []);
+        assert_eq!(
+            texts(&merged.project),
+            list(&[("A", 1, "a"), ("X", 2, "x"), ("Y", 3, "y")])
+        );
+        assert_eq!(merged.renamed, ["Y FC2 → FC3"]);
+    }
+
+    #[test]
+    fn a_block_removed_here_and_changed_there_is_a_question() {
+        let base = s7(vec![block("A", 1, "a"), block("B", 2, "b")], "");
+        let ours = s7(vec![block("A", 1, "a!")], "");
+        let theirs = s7(vec![block("A", 1, "a"), block("B", 2, "b!")], "");
+        let asked = join(&base, &ours, &theirs);
+        assert_eq!(asked.conflicts.len(), 1);
+        assert_eq!(
+            (asked.conflicts[0].ours, asked.conflicts[0].theirs),
+            (Kind::Removed, Kind::Changed)
+        );
+    }
+
+    #[test]
+    fn an_import_that_cannot_be_read_is_a_question_as_a_whole() {
+        let mut ours = s7(vec![block("A", 1, "a!")], "");
+        ours["tiaImport"]["data"] = json!("broken");
+        let base = s7(vec![block("A", 1, "a")], "");
+        let theirs = s7(vec![block("A", 1, "b!")], "");
+        let asked = join(&base, &ours, &theirs);
+        assert_eq!(asked.conflicts.len(), 1);
+        assert_eq!(asked.conflicts[0].area, Area::Import);
+    }
+}

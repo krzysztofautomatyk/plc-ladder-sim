@@ -26,7 +26,7 @@ function filled(what: Instruction): MirrorGraph {
   const none: MirrorGraph = { parts: [], wires: [] };
   const part = newPart(none, what);
   let g = what.only === "LAD" ? insert(none, { at: "rung", id: 0 }, [part])! : addPart(none, part);
-  const vars: Record<string, string> = { Int: "#i", DInt: "#l", Real: "#r", Word: "#w", Time: "#t", UInt: "2", label: "END", "": "#i" };
+  const vars: Record<string, string> = { Int: "#i", DInt: "#l", Real: "#r", Word: "#w", Time: "#t", UInt: "2", UDInt: "1", label: "END", "": "#i" };
   const { ins, outs } = pinsOf(part);
   for (const pin of [...ins, ...outs]) {
     if (pin === "eno" || (what.only === "LAD" && [powerIn(part), powerOut(part)].includes(pin))) continue;

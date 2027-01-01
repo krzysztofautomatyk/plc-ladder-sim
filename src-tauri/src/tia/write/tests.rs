@@ -92,7 +92,29 @@ fn all_that_the_editors_make_is_written() {
         ("Scl", "SCL"),
         ("Stl", "STL"),
     ] {
-        let item = item("FB", language, edited(name));
+        let mut item = item("FB", language, edited(name));
+        // The versions of these are not known: they are refused with a word about it, and only
+        // these.
+        let unknown = [
+            "Asin",
+            "Acos",
+            "Atan",
+            "Frac",
+            "Expt",
+            "MoveBlockI",
+            "MoveBlockU",
+            "FillBlockI",
+            "FillBlockU",
+            "Mux",
+        ];
+        if name == "Boxes" {
+            let refused = block(&item, None, &around(&[])).unwrap_err();
+            assert_eq!(refused.len(), unknown.len(), "{refused:#?}");
+            assert!(refused.iter().all(|r| r.contains("insert the first one")));
+        }
+        let networks = &mut item.body.as_mut().unwrap().networks;
+        let known = |g: &Graph| !g.parts.iter().any(|p| unknown.contains(&p.name.as_str()));
+        networks.retain(|n| n.graph.as_ref().is_none_or(known));
         let text = block(&item, None, &around(&[])).unwrap_or_else(|e| panic!("{name}: {e:#?}"));
         keep(name, &text);
         // On top of its own file nothing is written anew.

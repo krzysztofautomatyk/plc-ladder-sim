@@ -2,6 +2,7 @@
 import { t } from "../../../shared/i18n/index.svelte";
 import type { S7Note, S7Reason } from "../../../shared/types/s7";
 import type { MirrorBody, MirrorNet } from "../../../shared/types/mirror";
+import { faceOf } from "../model/calls";
 
 interface State {
   body: MirrorBody;
@@ -15,12 +16,18 @@ export class Session {
   /** A new import gives new numbers, so the name counts. */
   readonly kind: string;
   readonly name: string;
+  /** The CPU of the import, when it is not the first one. */
+  readonly cpu: string;
   private now = $state.raw<State>({ body: null as unknown as MirrorBody, nets: [] });
   private saved = $state.raw<MirrorBody>();
   private text = "";
+  /** The parameters that the calls were made for. */
+  private face = "";
   notes = $state.raw<S7Note[]>([]);
   /** Why the running CPU has not taken this draft. */
   refused = $state.raw<S7Reason[]>([]);
+  /** Whether it was refused together with other drafts. */
+  together = false;
   private before = $state.raw<State[]>([]);
   private after = $state.raw<State[]>([]);
   private last = { kind: "", at: 0 };
@@ -45,6 +52,19 @@ export class Session {
   get dirty(): boolean {
     return this.now.body !== this.saved;
   }
+  /** The block that the project has, as text. */
+  get base(): string {
+    return this.text;
+  }
+  /** Calls of the block may not fit any more, also after it was applied. */
+  get newFace(): boolean {
+    return faceOf(this.body) !== this.face;
+  }
+  /** The calls have been seen to. */
+  faceKnown() {
+    this.face = faceOf(this.body);
+    this.now = { ...this.now };
+  }
   get canUndo(): boolean {
     return this.before.length > 0;
   }
@@ -52,9 +72,10 @@ export class Session {
     return this.after.length > 0;
   }
 
-  constructor(kind: string, name: string, body: MirrorBody) {
+  constructor(kind: string, name: string, body: MirrorBody, cpu = "") {
     this.kind = kind;
     this.name = name;
+    this.cpu = cpu;
     this.start(body);
   }
 
@@ -62,6 +83,7 @@ export class Session {
     this.now = { body, nets: body.networks.map(() => this.nextNet++) };
     this.saved = body;
     this.text = JSON.stringify(body);
+    this.face = faceOf(body);
     this.before = [];
     this.after = [];
     this.notes = [];

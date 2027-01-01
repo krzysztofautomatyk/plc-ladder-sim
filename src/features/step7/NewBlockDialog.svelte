@@ -1,27 +1,29 @@
 <script lang="ts">
   /** A new block, data block or data type in the imported project. */
+  import { untrack } from "svelte";
   import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import Dialog from "../../shared/components/Dialog.svelte";
   import { sessions } from "./session/sessions.svelte";
   import { mirror } from "../mirror/mirror.svelte";
 
-  let { onClose }: { onClose: () => void } = $props();
+  let { place, onClose }: { /** Where it goes. */ place: { cpu: number; group: string; type?: boolean }; onClose: () => void } = $props();
   const KINDS = $derived([["FB", t("FB: blok funkcyjny z pamięcią")], ["FC", t("FC: funkcja")], ["OB", t("OB: wykonywany w każdym cyklu")], ["DB", t("DB: blok danych")], ["UDT", t("Typ danych PLC")]] as const);
-  let kind = $state<(typeof KINDS)[number][0]>("FB");
+  let kind = $state<(typeof KINDS)[number][0]>(untrack(() => (place.type ? "UDT" : "FB")));
   let language = $state("FBD");
   let name = $state("");
   let of = $state("");
   const languages = $derived(kind === "FB" ? ["FBD", "LAD", "SCL", "STL", "GRAPH"] : ["FBD", "LAD", "SCL", "STL"]);
-  const blocks = $derived([...mirror.byName.values()].filter((i) => i.kind === "block" && i.class === "FB").map((i) => i.name).sort());
+  const blocks = $derived((mirror.index?.cpus[place.cpu]?.items ?? []).filter((i) => i.kind === "block" && i.class === "FB").map((i) => i.name).sort());
   async function make(e: SubmitEvent) {
     e.preventDefault();
-    if (await sessions.create(kind, name.trim(), languages.includes(language) ? language : "FBD", kind === "DB" ? of : "")) onClose();
+    if (await sessions.create(kind, name.trim(), languages.includes(language) ? language : "FBD", kind === "DB" ? of : "", false, { cpu: place.cpu, group: (kind === "UDT") === !!place.type ? place.group : "" })) onClose();
   }
 </script>
 
 <Dialog title={t("Nowy blok")} {onClose}>
   <form onsubmit={make}>
+    {#if mirror.cpuNames.length > 1 || place.group}<small>{[mirror.cpuNames[place.cpu], ...place.group.split("/")].filter(Boolean).join(" › ")}</small>{/if}
     <label>{t("Rodzaj")} <select bind:value={kind}>{#each KINDS as [k, text] (k)}<option value={k}>{text}</option>{/each}</select></label>
     <!-- svelte-ignore a11y_autofocus -->
     <label>{t("Nazwa")} <input autofocus required maxlength="125" bind:value={name} /></label>

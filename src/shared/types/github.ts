@@ -137,7 +137,12 @@ export interface GithubConflict {
 
 export type GithubPulled =
   | { kind: "up_to_date" }
-  | { kind: "conflicts"; conflicts: GithubConflict[] }
+  | {
+      kind: "conflicts";
+      /** The version on GitHub that the questions are about. */
+      there: string;
+      conflicts: GithubConflict[];
+    }
   | { kind: "ready"; version: string; project: GithubProject; renamed: string[] };
 
 export type GithubPage =

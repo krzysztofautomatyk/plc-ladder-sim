@@ -66,6 +66,7 @@ export const INSTRUCTIONS = perLanguage((): Instruction[] => {
   const step = (name: string, about: string): Instruction => ({ name, title: name.toUpperCase(), about, group: maths, ins: ["en", "operand"], outs: ["eno"], choices: source("Int"), types: INTS, kin: "step" });
   const word = (name: string, about: string): Instruction => ({ name, title: name.toUpperCase(), about, group: words, ins: ["en", "in1", "in2"], outs: ["eno", "out"], choices: source("Word"), types: WORDS, card: 2, more: "in", kin: "word" });
   const shift = (name: string, title: string, about: string): Instruction => ({ name, title, about, group: shifting, ins: ["en", "in", "n"], outs: ["eno", "out"], choices: source("Word"), types: [...WORDS, ...INTS], kin: "shift" });
+  const cells = (name: string, title: string, about: string): Instruction => ({ name, title, about, group: moving, ins: ["en", "in", "count"], outs: ["eno", "out"], kin: "cells" });
   const turned = (name: string, about: string): Instruction => ({ name, title: name.toUpperCase(), about, group: converting, ins: ["en", "in"], outs: ["eno", "out"], choices: both("Real", "DInt"), types: NUMBERS, kin: "round" });
 
   return [
@@ -121,8 +122,17 @@ export const INSTRUCTIONS = perLanguage((): Instruction[] => {
     one("Sin", "Sinus"),
     one("Cos", "Cosinus"),
     one("Tan", "Tangens"),
+    one("Asin", "Arcus sinus"),
+    one("Acos", "Arcus cosinus"),
+    one("Atan", "Arcus tangens"),
+    one("Frac", t("Część ułamkowa")),
+    { name: "Expt", title: "EXPT", about: t("Potęga: IN1 do potęgi IN2"), group: maths, ins: ["en", "in1", "in2"], outs: ["eno", "out"], choices: source("Real"), types: FLOATS },
     { name: "Move", title: "MOVE", about: t("Kopiuje wartość"), group: moving, ins: ["en", "in"], outs: ["eno", "out1"], card: 1, more: "out" },
     { name: "Swap", title: "SWAP", about: t("Zamienia kolejność bajtów"), group: moving, ins: ["en", "in"], outs: ["eno", "out"], choices: source("Word"), types: ["Word", "DWord"] },
+    cells("MoveBlockI", "MOVE_BLK", t("Kopiuje kolejne elementy tablicy")),
+    cells("MoveBlockU", "UMOVE_BLK", t("Kopiuje elementy tablicy bez przerwania")),
+    cells("FillBlockI", "FILL_BLK", t("Wypełnia elementy tablicy jedną wartością")),
+    cells("FillBlockU", "UFILL_BLK", t("Wypełnia elementy tablicy bez przerwania")),
     { name: "Convert", title: "CONV", about: t("Zmienia typ wartości"), group: converting, ins: ["en", "in"], outs: ["eno", "out"], choices: both("Int", "DInt"), types: [...NUMBERS, ...WORDS, "Char"] },
     turned("Round", t("Zaokrągla")),
     turned("Trunc", t("Obcina część ułamkową")),
@@ -138,6 +148,7 @@ export const INSTRUCTIONS = perLanguage((): Instruction[] => {
     word("Xor", t("XOR bit po bicie")),
     one("Inv", t("Odwraca wszystkie bity"), "Word", [...WORDS, ...INTS], words),
     { name: "Sel", title: "SEL", about: t("Wybiera jedną z dwóch wartości"), group: words, ins: ["en", "g", "in0", "in1"], outs: ["eno", "out"], choices: source("Int"), types: [...NUMBERS, ...WORDS] },
+    { name: "Mux", title: "MUX", about: t("Wybiera wartość o numerze K"), group: words, ins: ["en", "k", "in0", "in1", "inelse"], outs: ["eno", "out"], free: ["inelse"], card: 2, choices: source("Int"), types: [...NUMBERS, ...WORDS] },
     shift("Shl", "SHL", t("Przesunięcie w lewo")),
     shift("Shr", "SHR", t("Przesunięcie w prawo")),
     shift("Rol", "ROL", t("Obrót w lewo")),
@@ -183,6 +194,8 @@ export function pinType(part: MirrorPart, pin: string): string {
   if (/^(en|eno|pre|g)$/i.test(pin) || (COMPARES.includes(part.name) && pin === "out")) return "Bool";
   if (part.name === "Move") return "";
   if (pin === "n") return "UInt";
+  if (pin === "k") return part.name === "Mux" ? "Int" : "";
+  if (pin === "count") return "UDInt";
   if (/^out/i.test(pin)) return choice("DestType") ?? (part.name === "Scale_X" ? "" : (choice("SrcType") ?? ""));
   if (part.name === "Scale_X" && pin !== "value") return choice("DestType") ?? "";
   if (part.name === "Norm_X" || part.name === "Scale_X" || what) return choice("SrcType") ?? "";

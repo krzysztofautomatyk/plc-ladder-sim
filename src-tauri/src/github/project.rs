@@ -1,7 +1,7 @@
 //! What a project looks like in a repository: one file whose text changes only when the project does,
 //! the list of differences between two versions, and joining two of them.
 
-use super::blocks;
+use super::{blocks, imports};
 use crate::files::{IMPORT, MIRROR};
 use crate::plc::compiler::{Address, Rung};
 use crate::plc::notation::format_rung;
@@ -299,14 +299,14 @@ pub fn changes(old: &Value, new: &Value) -> Vec<Change> {
 // Joining
 // ---------------------------------------------------------------------------
 
-struct Join<'a> {
+pub(super) struct Join<'a> {
     choices: &'a BTreeMap<String, Side>,
     conflicts: Vec<Conflict>,
 }
 
 impl Join<'_> {
     /// The value that counts. A thing that both sides changed is a question for the user.
-    fn one(
+    pub(super) fn one(
         &mut self,
         key: String,
         area: Area,
@@ -334,6 +334,60 @@ impl Join<'_> {
             }
         }
     }
+}
+
+/// The main program holds the plant, the visualization and the import in its metadata. Each of them is a thing of its
+/// own, so that a change of one does not stand against a change of another.
+fn main_program(
+    join: &mut Join,
+    id: &str,
+    name: &str,
+    three: [Option<&Value>; 3],
+) -> Option<Value> {
+    const META: &str = "/program/metadata";
+    let fields = |v: Option<&Value>| -> Option<Map<String, Value>> {
+        v?.pointer(META)?.as_object().cloned()
+    };
+    let (Some(ours), Some(theirs)) = (fields(three[1]), fields(three[2])) else {
+        return join.one(format!("programs/{id}"), Area::Program, name, three);
+    };
+    let base = fields(three[0]).unwrap_or_default();
+    let bare = three.map(|v| {
+        v.map(|v| {
+            let mut v = v.clone();
+            if let Some(meta) = v.pointer_mut(META) {
+                *meta = Value::Object(Map::new());
+            }
+            v
+        })
+    });
+    let [a, b, c] = &bare;
+    let mut out = join.one(
+        format!("programs/{id}"),
+        Area::Program,
+        name,
+        [a.as_ref(), b.as_ref(), c.as_ref()],
+    )?;
+    let keys: std::collections::BTreeSet<&String> = [&base, &ours, &theirs]
+        .into_iter()
+        .flat_map(Map::keys)
+        .collect();
+    let mut joined = Map::new();
+    for key in keys {
+        let area = if key == MIRROR {
+            Area::Import
+        } else {
+            Area::Project
+        };
+        let sides = [base.get(key), ours.get(key), theirs.get(key)];
+        if let Some(value) = join.one(format!("programs/{id}/{key}"), area, key, sides) {
+            joined.insert(key.clone(), value);
+        }
+    }
+    if let Some(meta) = out.pointer_mut(META) {
+        *meta = Value::Object(joined);
+    }
+    Some(out)
 }
 
 fn ids(list: &[Value]) -> Vec<&str> {
@@ -381,6 +435,25 @@ pub fn merge(
     let mut project = Map::new();
     let mut renamed = Vec::new();
 
+    // Both sides have another import than before: its blocks are joined one by one, and all name the new one.
+    let mut sides = [base.clone(), ours.clone(), theirs.clone()];
+    let mut import = None;
+    let id = |v: &Value| v.get(IMPORT).map(|i| text(i, "id").to_string());
+    let (was, mine, other) = (id(base), id(ours), id(theirs));
+    if mine.is_some() && other.is_some() && mine != other && was != mine && was != other {
+        let read = |v: &Value| crate::files::import_read(v);
+        if let (Some(ours), Some(theirs)) = (read(ours), read(theirs)) {
+            // Without a common version everything that differs is a question.
+            let base = read(base).unwrap_or_default();
+            let joined = imports::join(&base, &ours, &theirs, &mut join, &mut renamed);
+            import = joined.and_then(|m| imports::pack(&m));
+        }
+    }
+    if let Some((id, _)) = &import {
+        sides.iter_mut().for_each(|v| imports::point_to(v, id));
+    }
+    let [base, ours, theirs] = &sides;
+
     for (key, area) in LISTS {
         let sides = [list(base, key), list(ours, key), list(theirs, key)];
         let by_id = sides.map(|all| {
@@ -406,7 +479,12 @@ pub fn merge(
                 .or(three[2])
                 .map(|v| text(v, "name"))
                 .unwrap_or_default();
-            joined.extend(join.one(format!("{key}/{id}"), area, name, three));
+            let main =
+                area == Area::Program && three.iter().flatten().any(|v| text(v, "kind") == "main");
+            joined.extend(match main {
+                true => main_program(&mut join, id, name, three),
+                false => join.one(format!("{key}/{id}"), area, name, three),
+            });
         }
         separate(&mut joined, sides[1], &mut renamed);
         project.insert(key.into(), Value::Array(joined));
@@ -431,11 +509,14 @@ pub fn merge(
     let mut project = Value::Object(project);
     // The import has the sum of its content as its name. The main program says which one it needs.
     if let Some(wanted) = crate::files::mirror_of(&project) {
-        let import = [ours, theirs, base]
-            .into_iter()
-            .find_map(|v| v.get(IMPORT).filter(|import| text(import, "id") == wanted));
+        let import = import.map(|(_, value)| value).or_else(|| {
+            [ours, theirs, base]
+                .into_iter()
+                .find_map(|v| v.get(IMPORT).filter(|import| text(import, "id") == wanted))
+                .cloned()
+        });
         if let (Some(import), Some(fields)) = (import, project.as_object_mut()) {
-            fields.insert(IMPORT.into(), import.clone());
+            fields.insert(IMPORT.into(), import);
         }
     }
     Merged {

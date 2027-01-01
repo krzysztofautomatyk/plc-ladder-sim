@@ -12,7 +12,8 @@ Po angielsku: [en/GITHUB.md](en/GITHUB.md).
 3. **Zapisuj wersje.** Widok pokazuje, co się zmieniło: programy z sieciami przed zmianą i po niej, tagi, tabele Watch,
    mapę Modbus. „Zapisz wersję i wyślij” robi obie rzeczy, „Tylko zapisz wersję” działa bez internetu.
 4. **Pobieraj zmiany** z innego komputera albo od innej osoby. Różne części łączą się same. Gdy obie strony zmieniły ten
-   sam program, tag albo tabelę, wybierasz, która wersja zostaje.
+   sam program, tag albo tabelę, wybierasz, która wersja zostaje. Bloki S7 łączą się blok po bloku, więc pytanie dotyczy tylko tych,
+   które zmieniły obie strony. Gdy w czasie wyboru na GitHubie pojawi się nowsza wersja, aplikacja pyta jeszcze raz.
 5. **Przechodź między wersjami.** Historia pokazuje datę, autora i opis. Przy każdej wersji jest „Pokaż zmiany graficznie”, „Porównaj z
    obecnym projektem”, „Przejdź do tej wersji” i „Zapisz do pliku…”. Zmiany, których nie ma w żadnej wersji, stają się przedtem wersją
    na tym komputerze. Zmiany zrobione w otwartej starszej wersji zostają przy powrocie jako osobny projekt na
@@ -69,6 +70,7 @@ rusza. Projekt z folderu wraca do tego samego folderu.
 | `account.rs`, `sign_in.rs` | token i sposoby, żeby go dostać |
 | `arrive.rs` | szukanie projektu w repozytorium, otwieranie go i plik wersji |
 | `compare.rs` | gałęzie i dwa stany projektu obok siebie |
+| `imports.rs` | łączenie importów z TIA Portal blok po bloku |
 | `blocks.rs` | bloki S7 obu stron, wypakowane z importu |
 | `problem.rs` | błędy jako pojedyncze słowa; w zdania zamienia je `src/features/github/words.ts` |
 | `commands.rs` | o co pyta okno; zmiany trafiają do dziennika audytu |

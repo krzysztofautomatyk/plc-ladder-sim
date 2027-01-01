@@ -94,6 +94,46 @@ pub async fn tia_edit<R: Runtime>(
     result
 }
 
+/// Several blocks that were edited together.
+#[derive(Debug, Serialize)]
+pub struct EditedAll {
+    pub archived: Archived,
+    pub items: Vec<usize>,
+    pub notes: Vec<crate::s7::ir::Note>,
+}
+
+/// Takes over several blocks from the editor as one change of the project.
+#[tauri::command]
+pub async fn tia_edit_all<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    drafts: Vec<Draft>,
+) -> CommandResult<EditedAll> {
+    let names: Vec<String> = drafts.iter().map(|d| d.name.clone()).collect();
+    let handle = app.clone();
+    let result = run(app, move |tia, _| {
+        let (archived, items) = tia.edit_all(&id, drafts)?;
+        let mirror = tia.mirrored(&archived.id)?;
+        let ours = |c: &&MirrorCpu| c.items.iter().any(|i| items.contains(&i.id));
+        let cpus = mirror.cpus.iter().filter(ours);
+        let notes = cpus.flat_map(|cpu| crate::s7::build::build(&mirror, cpu).notes);
+        Ok(EditedAll {
+            notes: notes.filter(|n| items.contains(&n.item)).collect(),
+            archived,
+            items,
+        })
+    })
+    .await;
+    if result.ok {
+        record(
+            &handle.state::<AppState>(),
+            "TIA_EDIT_BLOCK",
+            names.join(", "),
+        );
+    }
+    result
+}
+
 /// Goes back to the block as TIA Portal has it, or removes one that was made here.
 #[tauri::command]
 pub async fn tia_revert<R: Runtime>(

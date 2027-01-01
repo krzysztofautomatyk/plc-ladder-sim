@@ -8,6 +8,7 @@
 //! - `find`: searching an import, and the report about it.
 //! - `panel`: screens, tags and alarms of a panel.
 //! - `refs`: calls and uses in an imported project.
+//! - `logic`: everything in a block that runs, also inside a GRAPH sequence.
 //! - `trace`: where the program sets a variable, also through the pins of blocks.
 //! - `sync`: what is different on the two sides, and one program out of both.
 //! - `access`: the group of Windows that TIA Portal asks for.
@@ -23,6 +24,7 @@ pub mod document;
 pub mod export;
 pub mod find;
 pub mod import;
+pub mod logic;
 pub mod mirror;
 pub mod model;
 pub mod panel;

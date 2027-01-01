@@ -8,6 +8,7 @@ const ERRORS = perLanguage((): Record<string, string> => ({
   S7_NOT_LOADED: t("Najpierw wczytaj program do symulatora."),
   S7_FAULT: t("CPU zatrzymało się na błędzie programu. Zrób restart, a potem uruchom je ponownie."),
   S7_NO_STATE: t("Nie ma zapamiętanego stanu."),
+  S7_NO_NUMBER: t("Tej zmiennej nie da się narysować, bo nie jest liczbą ani bitem"),
   S7_NO_VARIABLE: t("Symulator nie zna takiej zmiennej"),
   S7_BAD_VALUE: t("Ta wartość nie pasuje do typu zmiennej"),
   S7_NO_PLACE: t("W instalacji nie ma takiego miejsca."),

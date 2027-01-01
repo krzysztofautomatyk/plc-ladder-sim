@@ -50,10 +50,25 @@ const KINDS = perLanguage((): Record<GithubKind, string> => ({
 
 export const kindName = (kind: GithubKind) => KINDS()[kind];
 
+/** What the project keeps beside its programs, by the name of the field. */
+const PARTS = perLanguage((): Record<string, string> => ({
+  "s7:plant": t("Obiekt symulacji S7"),
+  "s7:hmi": t("Wizualizacja"),
+  "s7:watch": t("Lista zmiennych S7"),
+  "s7:trials": t("Scenariusze testów S7"),
+  "s7:record": t("Ustawienia nagrywania przebiegów S7"),
+  "tia:formats": t("Format wyświetlania wartości"),
+  "tia:mirror": t("Wszystkie bloki S7 z importu"),
+}));
+
 /** `Program Motor`; a part without a name of its own is only `Mapa Modbus`. */
 export function subject({ area, name }: Pick<GithubChange, "area" | "name">): string {
   if (area === "project" && name === "name") return t("Nazwa projektu");
   if (area === "project" && name === "order") return t("Kolejność programów albo tagów");
+  if (area === "project" || area === "import") {
+    const part = PARTS()[name];
+    if (part) return part;
+  }
   return ["program", "block", "tag", "watch"].includes(area) ? `${AREAS()[area]} ${name}` : AREAS()[area];
 }
 

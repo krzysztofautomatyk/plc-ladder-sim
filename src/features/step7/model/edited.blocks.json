@@ -1716,6 +1716,157 @@
     }
    },
    {
+    "title": "ASIN",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Asin",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#r"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "ACOS",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Acos",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#r"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "ATAN",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Atan",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#r"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "FRAC",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Frac",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#r"
+       },
+       "writes": {
+        "out": [
+         "#r"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "EXPT",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Expt",
+       "choices": [
+        [
+         "SrcType",
+         "Real"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in1": "#r",
+        "in2": "#r"
+       },
+       "writes": {
+        "out": [
+         "#r"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
     "title": "MOVE",
     "comment": "",
     "language": "FBD",
@@ -1763,6 +1914,106 @@
        "writes": {
         "out": [
          "#w"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "MOVE_BLK",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "MoveBlockI",
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#i",
+        "count": "1"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "UMOVE_BLK",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "MoveBlockU",
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#i",
+        "count": "1"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "FILL_BLK",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "FillBlockI",
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#i",
+        "count": "1"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "UFILL_BLK",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "FillBlockU",
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "in": "#i",
+        "count": "1"
+       },
+       "writes": {
+        "out": [
+         "#j"
         ]
        }
       }
@@ -2197,6 +2448,40 @@
         "g": "#a",
         "in0": "#i",
         "in1": "#i"
+       },
+       "writes": {
+        "out": [
+         "#j"
+        ]
+       }
+      }
+     ],
+     "wires": []
+    }
+   },
+   {
+    "title": "MUX",
+    "comment": "",
+    "language": "FBD",
+    "graph": {
+     "parts": [
+      {
+       "id": 21,
+       "name": "Mux",
+       "card": 2,
+       "choices": [
+        [
+         "SrcType",
+         "Int"
+        ]
+       ],
+       "open": [],
+       "reads": {
+        "en": "#a",
+        "k": "#i",
+        "in0": "#i",
+        "in1": "#i",
+        "inelse": "#i"
        },
        "writes": {
         "out": [

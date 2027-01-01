@@ -3,7 +3,7 @@ import type { MenuRequest } from "../components/menu";
 import { t } from "../i18n/index.svelte";
 import { formatted, hasFormats, isFormat, typedValue, type ValueFormat } from "../lib/valueFormat";
 import type { Address } from "../types";
-import { plc } from "./plc.svelte";
+import { keepMeta, readMeta } from "./mainMeta";
 
 export const FORMATS = "tia:formats";
 
@@ -11,7 +11,7 @@ class Formats {
   menu = $state.raw<MenuRequest | null>(null);
   private readonly all = $derived.by<Record<string, ValueFormat>>(() => {
     try {
-      const kept: unknown = JSON.parse(plc.mainProgram.program.metadata?.[FORMATS] ?? "{}");
+      const kept: unknown = JSON.parse(readMeta(FORMATS) || "{}");
       return kept && typeof kept === "object" ? Object.fromEntries(Object.entries(kept).filter(([, f]) => isFormat(f))) : {};
     } catch {
       return {};
@@ -39,14 +39,7 @@ class Formats {
   set(name: string, format: ValueFormat | undefined, block = "") {
     const { [this.key(name, block)]: _, ...rest } = this.all;
     const next = format ? { ...rest, [this.key(name, block)]: format } : rest;
-    const main = plc.mainProgram.id;
-    plc.programs = plc.programs.map((p) => {
-      if (p.id !== main) return p;
-      const { [FORMATS]: _old, ...metadata } = p.program.metadata ?? {};
-      if (Object.keys(next).length) metadata[FORMATS] = JSON.stringify(next);
-      return { ...p, program: { ...p.program, metadata } };
-    });
-    void plc.persistWorkspace();
+    keepMeta(FORMATS, Object.keys(next).length ? JSON.stringify(next) : "");
   }
 
   /** A variable of the simple ladder by its place: tags and addresses have other names. */

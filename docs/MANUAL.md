@@ -26,8 +26,8 @@ All tasks: **Help → Exercises…**. Ready projects stand in the navigator on t
 | Status bar | state of the PLC, cycle time, Modbus, MCP, saving and **Messages** |
 
 What worked is announced for a few seconds. **A problem stays on the screen until you close it**, and then waits under **Messages**.
-**View → Zoom** changes the size of the whole window (Ctrl `+`, Ctrl `-`, Ctrl `0`; ⌘ on a Mac). Language and theme are in the
-same menu, shortcuts under **Tools**.
+**View → Zoom** changes the size of the whole window (Ctrl `+`, Ctrl `-`, Ctrl `0`; ⌘ on a Mac). The default language
+and theme, Auto Save, the recovery copy of blocks and the shortcuts are in the **application settings** (Ctrl `,`; ⌘ `,` on a Mac).
 
 ## 3. A ladder program
 

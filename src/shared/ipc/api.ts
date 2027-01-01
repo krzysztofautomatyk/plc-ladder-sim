@@ -6,7 +6,7 @@
  * `src-tauri/src/lib.rs` and into `src-tauri/src/commands/tests/registry.rs`.
  */
 import { invoke } from "./invoke";
-import type { BlockDraft, EditedBlock } from "../types/mirror";
+import type { BlockDraft, EditedBlock, EditedBlocks } from "../types/mirror";
 import type {
   GithubAccount,
   GithubArrival,
@@ -32,6 +32,10 @@ import type {
   S7Note,
   S7Offered,
   S7Origin,
+  S7Order,
+  S7Outcome,
+  S7Recording,
+  S7TrialStep,
   S7Probe,
   S7Point,
   S7Reading,
@@ -197,7 +201,7 @@ export const api = {
   /** With `copy` the file does not become the place of the project. */
   openProjectFile: (path: string | null, copy: boolean) =>
     invoke<{ path: string; json: string; import_problem?: string | null } | null>("open_project_file", { path, import: copy }),
-  writeProjectFile: (json: string, ask: "always" | "if_new" | "never" | "copy") =>
+  writeProjectFile: (json: string, ask: "always" | "if_new" | "never" | "copy" | "over") =>
     invoke<string | null>("write_project_file", { json, ask }),
   /** GitHub: errors are single words, which `features/github/words.ts` explains. */
   githubStatus: (json: string | null) => invoke<GithubStatus>("github_status", { json }),
@@ -215,8 +219,9 @@ export const api = {
   githubCommit: (json: string, message: string) => invoke<string>("github_commit", { json, message }),
   githubPush: (project: string) => invoke<null>("github_push", { project }),
   githubFetch: (project: string) => invoke<null>("github_fetch", { project }),
-  githubMerge: (json: string, choices: Record<string, GithubSide>, message: string) =>
-    invoke<GithubPulled>("github_merge", { json, choices, message }),
+  /** `seen`: the version on GitHub that the choices are about. */
+  githubMerge: (json: string, choices: Record<string, GithubSide>, seen: string | null, message: string) =>
+    invoke<GithubPulled>("github_merge", { json, choices, seen, message }),
   githubAccept: (project: string, version: string) => invoke<null>("github_accept", { project, version }),
   githubHistory: (project: string, skip: number, count: number) =>
     invoke<GithubVersion[]>("github_history", { project, skip, count }),
@@ -224,7 +229,8 @@ export const api = {
   githubBranches: (project: string) => invoke<GithubBranch[]>("github_branches", { project }),
   githubCompare: (json: string, from: GithubPoint, to: GithubPoint) => invoke<GithubCompared>("github_compare", { json, from, to }),
   githubVersion: (project: string, version: string) => invoke<GithubProject>("github_version", { project, version }),
-  githubVisit: (json: string, version: string) => invoke<null>("github_visit", { json, version }),
+  /** Without a version the newest one is open. */
+  githubVisit: (json: string, version: string | null) => invoke<null>("github_visit", { json, version }),
   githubArrive: (name: string, spot: GithubSpot | null) => invoke<GithubArrival>("github_arrive", { name, spot }),
   githubSaveVersion: (project: string, version: string) => invoke<string | null>("github_save_version", { project, version }),
   githubArrived: (project: string) => invoke<null>("github_arrived", { project }),
@@ -233,6 +239,8 @@ export const api = {
   saveProject: (json: string) => invoke<string>("save_project_file", { json }),
   loadSavedProject: () => invoke<string | null>("load_project_file"),
   saveWorkspace: (json: string) => invoke<string>("save_workspace_file", { json }),
+  saveBlockDrafts: (json: string) => invoke<null>("save_block_drafts", { json }),
+  loadBlockDrafts: () => invoke<string | null>("load_block_drafts"),
   loadWorkspace: () => invoke<string | null>("load_workspace_file"),
   setUnsavedChanges: (unsaved: boolean) =>
     invoke<null>("set_unsaved_changes", { unsaved }),
@@ -312,6 +320,12 @@ export const api = {
   /** Notes in the audit trail that a file has been taken up. */
   s7SceneImported: (file: string, plant: string, hmi: string) => invoke<null>("s7_scene_imported", { file, plant, hmi }),
   /** Where the program sets a variable. */
+  /** Begins a recording of single scans; null ends the one that goes on. */
+  s7Record: (order: S7Order | null) => invoke<S7Recording | null>("s7_record", { order }),
+  s7Recording: () => invoke<S7Recording | null>("s7_recording"),
+  /** Runs a test on a copy of the CPU, in virtual time. */
+  s7Trial: (id: string, cpu: number, plan: unknown, trial: { name: string; present?: boolean; steps: S7TrialStep[]; watch: string[] }) =>
+    invoke<S7Outcome>("s7_trial", { id, cpu, plan, trial }),
   s7Origins: (name: string) => invoke<S7Origin>("s7_origins", { name }),
   /** Inputs and outputs of the program with what is known about safety. */
   s7Signals: (id: string) => invoke<S7Signal[]>("s7_signals", { id }),
@@ -327,6 +341,8 @@ export const api = {
   s7PlantCarry: (carrier: number, track: number, at: number) => invoke<null>("s7_plant_carry", { carrier, track, at }),
   s7PlantTrip: (drive: number, on: boolean) => invoke<null>("s7_plant_trip", { drive, on }),
   tiaEdit: (id: string, draft: BlockDraft) => invoke<EditedBlock>("tia_edit", { id, draft }),
+  /** Several blocks as one change of the project: all of them, or none. */
+  tiaEditAll: (id: string, drafts: BlockDraft[]) => invoke<EditedBlocks>("tia_edit_all", { id, drafts }),
   tiaPlanBlocks: (id: string, items: number[], target: TiaTarget) => invoke<TiaPreview>("tia_plan_blocks", { id, items, target }),
   tiaSendBlocks: (id: string, items: number[], target: TiaTarget, hash: string, save: boolean, keepOld: boolean) =>
     invoke<{ result: TiaResult; archived: ReadProject }>("tia_send_blocks", { id, items, target, hash, save, keepOld }),

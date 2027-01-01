@@ -15,6 +15,7 @@ mod transfer;
 mod types;
 
 pub use archive::*;
+pub(crate) use contents::pack_archive;
 pub use give_back::GivenBack;
 use inventory::*;
 pub use plan::*;

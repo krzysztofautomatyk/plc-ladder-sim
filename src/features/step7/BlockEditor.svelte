@@ -8,7 +8,6 @@
   import type { MenuItem } from "../../shared/components/menu";
   import { t } from "../../shared/i18n/index.svelte";
   import { api } from "../../shared/ipc/api";
-  import { isMod, withMod } from "../../shared/lib/keys";
   import { scrollerOf } from "../../shared/lib/scroller";
   import { keymap } from "../../shared/stores/keymap.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
@@ -28,6 +27,9 @@
   import NetworkFrame from "./NetworkFrame.svelte";
   import SequenceEditor from "./sequence/SequenceEditor.svelte";
   import type { Session } from "./session/session.svelte";
+  import { askDiscard, revertItem } from "./session/ask";
+  import { updateCallers } from "./session/callers";
+  import { draftSides, review } from "./session/review.svelte";
   import { sessions } from "./session/sessions.svelte";
   import { callText } from "./text/callText";
   import CodeEditor from "./text/CodeEditor.svelte";
@@ -96,14 +98,26 @@
 
   // -- networks ------------------------------------------------------------------
   const usual = $derived(shown.at(-1)?.net.language ?? (["LAD", "FBD", "STL"].includes(language) ? language : "LAD"));
-  async function addNet(speech = usual) {
-    const id = session.add([emptyNet(speech)]);
+  async function addNet(speech = usual, behind: number | null = null) {
+    const id = session.add([emptyNet(speech)], behind);
     await tick();
     const el = document.getElementById(`edit-net-${id}`);
     el?.scrollIntoView({ block: "nearest" });
     el?.querySelector<HTMLElement>("[data-net], textarea:not(.comment)")?.focus({ preventScroll: true });
     return id;
   }
+  // Menu and shortcut: behind the network that is worked in, as TIA Portal does it.
+  $effect(() => {
+    if (!code || whole || body.sequence) return;
+    const add = () => {
+      const net = session.net(session.network);
+      void addNet(net?.language, net ? session.network : null);
+    };
+    onTop.addNet = add;
+    return () => {
+      if (onTop.addNet === add) onTop.addNet = null;
+    };
+  });
   let goal = $state(false);
   const below = {
     over: (load: Load) => (goal = load.kind === "instruction" || load.kind === "block" || load.kind === "network"),
@@ -172,11 +186,20 @@
     const res = await api.saveTextFile(name, text);
     plc.tell(res.ok ? t("Źródło zapisane: {0}. W TIA Portal: External source files → Add new external file, potem Generate blocks from source.", name) : t("Nie zapisano źródła: {0}", res.error), !res.ok);
   }
+  /** What „Apply” would change, and the way to do it at once. */
+  async function changes() {
+    if (await review.show({ name: head.name, title: t("Zmiany w bloku „{0}”", head.name), ...(await draftSides(head)), confirm: { label: t("Zastosuj") } })) void sessions.apply(session);
+  }
+  const callers = $derived(new Set((mirror.callers.get(head.id) ?? []).map((c) => c.from)).size);
   function more(e: MouseEvent) {
     const at = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const shut = shown.every(({ id }) => session.shut.has(id));
     const items: MenuItem[] = [
       { label: shut ? t("Rozwiń wszystkie") : t("Zwiń wszystkie"), disabled: !shown.length, run: () => (session.shut = new Set(shut ? [] : shown.map(({ id }) => id))) },
+    ];
+    const work: MenuItem[] = [
+      { label: t("Pokaż zmiany…"), icon: "search", disabled: !session.dirty, title: t("Blok przed zmianami i po nich, zanim go zastosujesz"), run: changes },
+      { label: t("Zaktualizuj wywołania…"), icon: "swap", disabled: !callers || !["FB", "FC"].includes(head.class ?? ""), title: callers ? t("Dopasowuje wywołania w innych blokach do interfejsu tego bloku") : t("Nic nie wywołuje tego bloku"), run: () => updateCallers(head, session) },
     ];
     const out: MenuItem[] = [
       { label: t("Wyślij do TIA…"), icon: "upload", disabled: head.kind !== "block" || !(head.edited || session.dirty), title: t("Zapisuje ten blok w projekcie otwartym w TIA Portal; najpierw plan zmian"), run: () => void import("../tia/blocks.svelte").then(({ blocks }) => blocks.open(head.name)) },
@@ -184,21 +207,22 @@
       { label: t("Dla AI…"), icon: "download", title: t("Ten blok z tym, czego używa, jako tekst dla ChatGPT, Claude, Gemini i innych"), run: () => exportAi.show(head.id) },
     ];
     const back: MenuItem[] = [
-      { label: t("Porzuć zmiany"), icon: "undo", disabled: !session.dirty, run: reopen },
-      { label: t("Cofnij do TIA"), icon: "undo", danger: true, disabled: !head.edited, title: t("Zmiany zrobione w aplikacji przepadną; blok zrobiony w aplikacji zniknie"), run: () => sessions.revert(head) },
+      { label: t("Porzuć zmiany"), icon: "undo", disabled: !session.dirty, run: async () => (await askDiscard(session)) && reopen() },
+      revertItem(head),
     ];
     const zoom = (by: number) => (session.zoom = Math.min(1.8, Math.max(0.5, session.zoom + by)));
     const view: MenuItem[] = [
       ...(graphs ? [{ label: t("Powiększ"), icon: "plus" as const, run: () => zoom(0.1) }, { label: t("Pomniejsz"), icon: "minus" as const, run: () => zoom(-0.1) }] : []),
       ...(shown.length > 1 && width < 900 ? [{ label: t("Szukaj w sieciach…"), icon: "search" as const, checked: seeking, run: () => (seeking = !seeking) }] : []),
     ];
-    desk.menu = { x: at.left, y: at.bottom, label: t("Więcej"), sections: [{ items: view }, { items }, { items: out }, { items: back }] };
+    desk.menu = { x: at.left, y: at.bottom, label: t("Więcej"), sections: [{ items: view }, { items }, { items: work }, { items: out }, { items: back }] };
   }
   function key(e: KeyboardEvent) {
     const pressed = keymap.pressed(e);
     if (pressed === "undo") session.undo();
     else if (pressed === "redo") session.redo();
-    else if (isMod(e) && e.key.toLowerCase() === "b") void sessions.apply(session);
+    else if (pressed === "apply") void sessions.apply(session);
+    else if (pressed === "network" && onTop.addNet) onTop.addNet();
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -208,7 +232,8 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="page" onkeydown={key} bind:this={root}>
   <div class="bar" class:narrow={width < 900} bind:clientWidth={width}>
-    <Button kind="primary" aria-label={t("Zastosuj")} disabled={sessions.busy || !session.dirty} title={t("Zapisuje blok w projekcie i wgrywa go do symulatora ({0})", withMod("B"))} onclick={() => void sessions.apply(session)}><Icon name="check" size={16} />{#if width >= 700} {sessions.busy ? t("Zapisywanie…") : t("Zastosuj")}{/if}</Button>
+    <Button kind="primary" aria-label={t("Zastosuj")} disabled={sessions.busy || !session.dirty} title={t("Zapisuje blok w projekcie i wgrywa go do symulatora ({0})", keymap.hint("apply"))} onclick={() => void sessions.apply(session)}><Icon name="check" size={16} />{#if width >= 700} {sessions.busy ? t("Zapisywanie…") : t("Zastosuj")}{/if}</Button>
+    {#if sessions.dirty.length > 1}<Button disabled={sessions.busy} title={t("Stosuje razem, jako jedną zmianę: {0}", sessions.dirty.map((s) => s.name).join(", "))} onclick={() => void sessions.applyAll()}>{t("Wszystkie ({0})", sessions.dirty.length)}</Button>{/if}
     <Button aria-label={t("Cofnij")} title={t("Cofnij")} disabled={!session.canUndo} onclick={() => session.undo()}><Icon name="undo" size={16} /></Button>
     <Button aria-label={t("Ponów")} title={t("Ponów")} disabled={!session.canRedo} onclick={() => session.redo()}><Icon name="redo" size={16} /></Button>
     {#if graphs}<span class="gap"></span><Favorites {desk} {ladder} short={width < 900} />{/if}
@@ -231,10 +256,16 @@
               <li>{#if r.item === head.id && r.network}<button type="button" onclick={() => void show(session.nets[r.network - 1])}>{t("Network {0}:", r.network)}</button>{:else if r.block}{r.block}{#if r.network}, {t("Network {0}:", r.network)}{:else}:{/if}{/if} {reasonText(r)}</li>
             {/each}
           </ul>
-          <Button disabled={sessions.busy} title={t("Zapisuje blok mimo to; program zaczyna od wartości początkowych")} onclick={() => void sessions.apply(session, true)}>{t("Zapisz i wczytaj od nowa")}</Button>
+          <Button disabled={sessions.busy} title={t("Zapisuje blok mimo to; program zaczyna od wartości początkowych")} onclick={() => void (session.together ? sessions.applyAll(true) : sessions.apply(session, true))}>{t("Zapisz i wczytaj od nowa")}</Button>
         </div>
-      {:else if s7.online}
+      {:else if s7.on && s7.online}
         <p class="online" class:behind={session.dirty} role="status">{session.dirty ? t("Sterownik wykonuje starszą wersję bloku. Zastosuj wgrywa zmiany bez zatrzymania, jeżeli przejdą próbę na kopii.") : t("Online: sterownik wykonuje ten blok.")}</p>
+      {/if}
+      {#if session.newFace && callers}
+        <div class="notes" role="status">
+          <b>{t("Interfejs bloku się zmienił, a wywołuje go bloków: {0}.", callers)}</b>
+          <Button disabled={sessions.busy} onclick={() => void updateCallers(head, session)}>{t("Zaktualizuj wywołania…")}</Button>
+        </div>
       {/if}
       {#if session.notes.length}
         <div class="notes" role="alert">

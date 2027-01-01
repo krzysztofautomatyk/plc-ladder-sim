@@ -15,6 +15,8 @@ use tauri::{AppHandle, Manager, Runtime};
 const PROJECT_FILE: &str = "project.json";
 /// All projects of the workspace (catalog, favorites, last project, UI prefs).
 const WORKSPACE_FILE: &str = "workspace.json";
+/// What is typed in S7 blocks and not applied yet, for the time after a crash.
+const DRAFTS_FILE: &str = "block-drafts.json";
 /// The workspace as it was when the application was started, for the last starts.
 const BACKUPS: &str = "backups";
 const KEPT_BACKUPS: usize = 10;
@@ -241,6 +243,35 @@ pub fn load_workspace<R: Runtime>(app: &AppHandle<R>) -> Result<Option<String>, 
     load_with_recovery(&folder, WORKSPACE_FILE)
 }
 
+/// Keeps the drafts of S7 blocks. There is no backup: an older draft must not come back
+/// after its block was applied or thrown away.
+fn save_drafts_in(folder: &Path, content: &str) -> Result<(), String> {
+    if content.len() > MAX_BYTES {
+        return Err("the drafts are too large".into());
+    }
+    std::fs::create_dir_all(folder).map_err(at(folder))?;
+    replace(&folder.join(DRAFTS_FILE), content.as_bytes(), false)
+}
+
+fn load_drafts_in(folder: &Path) -> Result<Option<String>, String> {
+    let path = folder.join(DRAFTS_FILE);
+    match read_valid_json(&path) {
+        Some(text) => Ok(Some(text)),
+        None if path.is_file() => Err(format!("{}: not valid JSON", path.display())),
+        None => Ok(None),
+    }
+}
+
+pub fn save_drafts<R: Runtime>(app: &AppHandle<R>, content: &str) -> Result<(), String> {
+    let folder = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    save_drafts_in(&folder, content)
+}
+
+pub fn load_drafts<R: Runtime>(app: &AppHandle<R>) -> Result<Option<String>, String> {
+    let folder = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    load_drafts_in(&folder)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
@@ -269,6 +300,22 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn drafts_come_back_and_an_older_one_does_not() {
+        let folder = Folder::new();
+        let dir = folder.0.join("app-data");
+        assert_eq!(load_drafts_in(&dir).unwrap(), None);
+        save_drafts_in(&dir, "{\"drafts\":[1]}").unwrap();
+        save_drafts_in(&dir, "{\"drafts\":[]}").unwrap();
+        assert_eq!(
+            load_drafts_in(&dir).unwrap().as_deref(),
+            Some("{\"drafts\":[]}")
+        );
+        assert!(!dir.join("block-drafts.json.bak").exists());
+        std::fs::write(dir.join(DRAFTS_FILE), "{broken").unwrap();
+        assert!(load_drafts_in(&dir).is_err());
     }
 
     #[test]

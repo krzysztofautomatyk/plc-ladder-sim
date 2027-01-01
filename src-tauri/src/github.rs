@@ -10,6 +10,7 @@ mod arrive;
 mod blocks;
 pub mod commands;
 mod compare;
+mod imports;
 mod problem;
 // Fixed groups of three sides, which are indexed by constants.
 #[allow(clippy::indexing_slicing)]
@@ -99,6 +100,8 @@ pub struct Loaded {
 pub enum Pulled {
     UpToDate,
     Conflicts {
+        /// The version of GitHub that they are about.
+        there: String,
         conflicts: Vec<Conflict>,
     },
     Ready {
@@ -117,6 +120,8 @@ pub struct GitHub {
     api: Api,
     /// One thing at a time with the repositories.
     turn: Mutex<()>,
+    /// What waits for the network has a turn of its own: a dead connection must not hold up the versions here.
+    net: Mutex<()>,
     asking: Mutex<Option<Asking>>,
     /// Counts the sign-ins, so that an old one stops waiting.
     round: AtomicU64,
@@ -178,6 +183,7 @@ impl GitHub {
             keys: Arc::new(Keys::new(keychain)),
             api: Api::new(api, host)?,
             turn: Mutex::new(()),
+            net: Mutex::new(()),
             asking: Mutex::new(None),
             round: AtomicU64::new(0),
         })
@@ -305,9 +311,13 @@ impl GitHub {
     }
 
     /// The window has opened this version; `json` is what it made of it.
-    pub fn visit(&self, json: &str, version: &str, tia: &TiaService) -> Done<()> {
+    /// Without a version it is the newest one again.
+    pub fn visit(&self, json: &str, version: Option<&str>, tia: &TiaService) -> Done<()> {
         let _turn = self.turn.try_lock().ok_or(Problem::Busy)?;
         let repo = self.repo(project::text(&parse(json)?, "id"))?;
+        let Some(version) = version else {
+            return repo.leave();
+        };
         let (project, _) = self.pack(json, tia, &repo)?;
         repo.visit(repo.id(version)?, Self::sum(&project)?)
     }
@@ -364,21 +374,23 @@ impl GitHub {
     }
 
     pub fn push(&self, project: &str, token: &str) -> Done<()> {
-        let _turn = self.turn.try_lock().ok_or(Problem::Busy)?;
+        let _net = self.net.try_lock().ok_or(Problem::Busy)?;
         self.repo(project)?.push(&self.access(token))
     }
 
     pub fn fetch(&self, project: &str, token: &str) -> Done<()> {
-        let _turn = self.turn.try_lock().ok_or(Problem::Busy)?;
+        let _net = self.net.try_lock().ok_or(Problem::Busy)?;
         self.repo(project)?.fetch(&self.access(token))
     }
 
     /// Joins the fetched versions with the ones here. Changes that are in no version yet would get lost, so they have
     /// to become one first.
+    /// `seen` is the version of GitHub that the choices are about; for a newer one they do not count.
     pub fn merge(
         &self,
         json: &str,
         choices: &BTreeMap<String, Side>,
+        seen: Option<&str>,
         text: &str,
         tia: &TiaService,
     ) -> Done<Pulled> {
@@ -421,9 +433,12 @@ impl GitHub {
         }
         let old = base.map(version).transpose()?;
         let old = old.unwrap_or_else(|| Value::Object(Default::default()));
-        let merged = project::merge(&old, &ours, &theirs, choices);
+        let none = BTreeMap::new();
+        let known = seen == Some(there.to_string().as_str());
+        let merged = project::merge(&old, &ours, &theirs, if known { choices } else { &none });
         if !merged.conflicts.is_empty() {
             return Ok(Pulled::Conflicts {
+                there: there.to_string(),
                 conflicts: merged.conflicts,
             });
         }
@@ -471,6 +486,7 @@ impl GitHub {
 
     /// Forgets the history on this computer. The repository on GitHub stays.
     pub fn unlink(&self, project: &str) -> Done<()> {
+        let _net = self.net.try_lock().ok_or(Problem::Busy)?;
         let _turn = self.turn.try_lock().ok_or(Problem::Busy)?;
         self.clear(&self.place(project)?)
     }

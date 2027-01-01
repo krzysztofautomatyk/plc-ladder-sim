@@ -1,7 +1,7 @@
 //! Every command is sorted: it changes state and is recorded, or it does not.
 
 /// Commands that change the simulator, a project or an account: each one leaves an entry.
-const STATE_CHANGING: [&str; 81] = [
+const STATE_CHANGING: [&str; 83] = [
     "tia_add_access",
     "leave_windows",
     "update_program",
@@ -71,11 +71,13 @@ const STATE_CHANGING: [&str; 81] = [
     "s7_set_back",
     "s7_settings",
     "s7_signal_confirmed",
+    "s7_trial",
     "s7_unload",
     "s7_write",
     "tia_compare_online",
     "tia_decide_import",
     "tia_edit",
+    "tia_edit_all",
     "tia_mirror",
     "tia_revert",
     "tia_take",
@@ -85,11 +87,12 @@ const STATE_CHANGING: [&str; 81] = [
     "open_project_file",
 ];
 
-/// The other commands: they read, export, or act on the window only. Three of them change
+/// The other commands: they read, export, or act on the window only. Four of them change
 /// something and leave no entry on purpose: `tia_set_project` hands over what the window shows,
-/// with every edit, `s7_plant_carry` is a part moved by hand, many times a second, and
-/// `github_merge` only prepares what `github_accept` takes over.
-const OTHER: [&str; 104] = [
+/// with every edit, `s7_plant_carry` is a part moved by hand, many times a second,
+/// `save_block_drafts` keeps what is being typed, and `github_merge` only prepares what
+/// `github_accept` takes over.
+const OTHER: [&str; 108] = [
     "github_status",
     "github_device",
     "github_device_stop",
@@ -120,6 +123,8 @@ const OTHER: [&str; 104] = [
     "s7_notes",
     "s7_read",
     "s7_curves",
+    "s7_record",
+    "s7_recording",
     "set_language",
     "export_plcopen",
     "import_plcopen",
@@ -182,6 +187,8 @@ const OTHER: [&str; 104] = [
     "show_saved_file",
     "load_project_file",
     "load_workspace_file",
+    "save_block_drafts",
+    "load_block_drafts",
     "get_logs",
     "get_memory_config",
     "set_unsaved_changes",

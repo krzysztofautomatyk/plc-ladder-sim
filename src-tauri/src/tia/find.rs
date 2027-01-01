@@ -1,5 +1,6 @@
 //! Searching an imported project, and what looks wrong in its program.
 
+use super::logic::logic;
 use super::mirror::{in_language, short, Body, Item, Member, Mirror};
 use super::refs::{calls, touches};
 use serde::Serialize;
@@ -88,9 +89,17 @@ impl Search<'_> {
                 let title = in_language(&net.title, self.language).to_string();
                 self.add("network", item, n + 1, title, &net.comment);
             }
-            let line = net.text.iter().flat_map(|t| t.lines());
-            if let Some(line) = line.clone().find(|l| self.fits(&[l])) {
-                self.add("text", item, n + 1, line.trim().to_string(), "");
+        }
+        for part in logic(body) {
+            let mut lines = part.text.iter().flat_map(|t| t.lines());
+            let named = !part.place.is_empty() && self.fits(&[&part.place]);
+            match lines.find(|l| self.fits(&[l])) {
+                Some(line) => {
+                    let line = line.trim().to_string();
+                    self.add("text", item, part.network, line, &part.place);
+                }
+                None if named => self.add("text", item, 0, part.place.clone(), ""),
+                None => {}
             }
         }
         for thing in body.screen.iter().flat_map(|s| &s.things) {
@@ -174,7 +183,7 @@ pub fn problems(mirror: &Mirror) -> Vec<Problem> {
     let mut types: HashSet<String> = HashSet::new();
     for item in mirror.items() {
         let Some(body) = &item.body else { continue };
-        for (n, net) in body.networks.iter().enumerate() {
+        for net in logic(body) {
             for part in net.graph.iter().flat_map(|g| &g.parts) {
                 let reads = part.reads.values();
                 let all = reads.chain(part.writes.values().flatten());
@@ -187,12 +196,12 @@ pub fn problems(mirror: &Mirror) -> Vec<Problem> {
                 if let Some(bit) = bit.filter(|b| b.starts_with('"')) {
                     let place = Place {
                         item: item.id,
-                        network: n + 1,
+                        network: net.network,
                     };
                     writers.entry(bit).or_default().push(place);
                 }
             }
-            if let Some(text) = &net.text {
+            if let Some(text) = net.text {
                 used.extend(names_in(text).map(str::to_lowercase));
             }
         }

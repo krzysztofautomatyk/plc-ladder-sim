@@ -50,6 +50,8 @@ class Github {
   /** The code that the user types on the page of GitHub. */
   code = $state("");
   private thenSend = false;
+  /** The version on GitHub that the open questions are about. */
+  private seen: string | null = null;
   private asked = 0;
   private cameBack = false;
   /** Whether the last `takeOver` has come to its end. */
@@ -229,11 +231,14 @@ class Github {
     }
     // Nothing that was typed may get lost, so it becomes a version of its own first.
     if (this.link.changes.length) await this.commit(t("Zmiany przed pobraniem z GitHuba"));
-    const pulled = must(await api.githubMerge(this.json ?? "", choices, t("Połączenie ze zmianami z GitHuba")));
+    const seen = this.seen;
+    const pulled = must(await api.githubMerge(this.json ?? "", choices, seen, t("Połączenie ze zmianami z GitHuba")));
     this.conflicts = pulled.kind === "conflicts" ? pulled.conflicts : [];
+    this.seen = pulled.kind === "conflicts" ? pulled.there : null;
     this.thenSend = thenSend;
     if (pulled.kind === "up_to_date") return t("Masz najnowszą wersję.");
-    if (pulled.kind === "conflicts") return;
+    // The answers were about a version that is not the last one any more, so they do not count.
+    if (pulled.kind === "conflicts") return Object.keys(choices).length && seen !== pulled.there ? t("W międzyczasie na GitHub przyszła nowsza wersja. Wybierz jeszcze raz.") : undefined;
     const project = this.project;
     await this.takeOver(pulled.project);
     must(await api.githubAccept(project, pulled.version));
@@ -243,7 +248,7 @@ class Github {
     return (thenSend ? t("Połączono zmiany i wysłano na GitHub.") : t("Pobrano zmiany z GitHuba.")) + renamed;
   }
 
-  private async takeOver(project: GithubProject) {
+  private async mayReplace() {
     if (plc.status?.running) {
       const agreed = await dialogs.confirm({
         title: t("Zatrzymać symulację?"),
@@ -252,6 +257,10 @@ class Github {
       });
       if (!agreed) throw new Stop(t("Nic nie zmieniono."));
     }
+  }
+
+  private async takeOver(project: GithubProject, asked = false) {
+    if (!asked) await this.mayReplace();
     const here = plc.view === "github";
     if (!(await plc.importProjectJson(project.json, true))) throw new Stop(plc.message || t("Nic nie zmieniono."));
     this.replaced = true;
@@ -268,9 +277,26 @@ class Github {
   /** A version into the window. From here on it is known that it is not the newest one. */
   private async show(version: GithubVersion) {
     const project = this.project;
-    await this.takeOver(must(await api.githubVersion(project, version.id)));
+    const before = { visited: this.visited, edited: !!this.link?.edited, json: this.json ?? "" };
+    const loaded = must(await api.githubVersion(project, version.id));
+    await this.mayReplace();
+    // Noted before the program changes: were the application closed in between, the old version would pass for new work.
+    must(await api.githubVisit(loaded.json, version.id));
+    try {
+      await this.takeOver(loaded, true);
+    } catch (e) {
+      await this.stay(project, before);
+      throw e;
+    }
     must(await api.githubVisit(this.json ?? "", version.id));
     await this.refresh();
+  }
+
+  /** The program was not replaced after all, so the note about the open version goes back as well. */
+  private async stay(project: string, { visited, edited, json }: { visited: GithubVersion | null; edited: boolean; json: string }) {
+    // Measured against the version itself, edits stay known as edits.
+    const from = visited && edited ? (await api.githubVersion(project, visited.id)).data?.json : json;
+    await api.githubVisit(from ?? json, visited?.id ?? null);
   }
 
   /**

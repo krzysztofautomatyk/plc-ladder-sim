@@ -93,6 +93,13 @@ export function mockInvoke<T>(cmd: string, _args?: Record<string, unknown>): Com
       typeof localStorage !== "undefined" ? localStorage.getItem("plc-sim-workspace") : null;
     return { ok: true, data: json as T };
   }
+  if (cmd === "save_block_drafts") {
+    if (typeof localStorage !== "undefined") localStorage.setItem("plc-sim-drafts", String(_args?.json ?? ""));
+    return { ok: true, data: null as T };
+  }
+  if (cmd === "load_block_drafts") {
+    return { ok: true, data: (typeof localStorage !== "undefined" ? localStorage.getItem("plc-sim-drafts") : null) as T };
+  }
   // TIA Portal is out of reach in the browser. Not logged: the store asks often.
   if (cmd === "tia_requests") return { ok: true, data: [] as T };
   if (cmd === "tia_set_project") return { ok: true, data: null as T };

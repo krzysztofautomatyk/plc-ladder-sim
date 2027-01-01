@@ -9,6 +9,8 @@ import { plc } from "../../shared/stores/plc.svelte";
 import { savedFile } from "../../shared/stores/savedFile.svelte";
 
 const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
+/** How the backend says that a file is not as it was left. */
+const CHANGED = "FILE_CHANGED: ";
 
 class ProjectFiles {
   private all = $state.raw<RecentFile[]>([]);
@@ -86,16 +88,39 @@ class ProjectFiles {
     return res.data;
   }
 
+  /** Files that somebody else has changed, as far as the user was told while nobody was asked. */
+  private told = new Set<string>();
+
+  /** The file is not the one that was written here last: the user decides which version stays. */
+  private async changed(path: string, quiet: boolean): Promise<string | null> {
+    if (quiet) {
+      if (!this.told.has(path)) plc.problem = t("Plik {0} zmienił się poza aplikacją, więc autozapis go nie nadpisuje. Projekt jest zapisany w aplikacji. Użyj Zapisz, żeby zdecydować, co ma zostać.", path);
+      this.told.add(path);
+      return null;
+    }
+    const agreed = await dialogs.confirm({
+      title: t("Nadpisać plik zmieniony poza aplikacją?"),
+      text: t("Plik {0} zmienił się od ostatniego zapisu, na przykład na innym komputerze. Nadpisanie usunie te zmiany. Projekt jest już zapisany w aplikacji, więc możesz też zapisać go jako nowy plik.", path),
+      confirmLabel: t("Nadpisz plik"),
+      danger: true,
+    });
+    if (agreed) return this.write("over");
+    plc.message = t("Plik został bez zmian. Projekt jest zapisany tylko w aplikacji.");
+    return null;
+  }
+
   /** Writes the open project into its file. A project without one asks for a place. */
-  async write(ask: "always" | "if_new" | "never"): Promise<string | null> {
+  async write(ask: "always" | "if_new" | "never" | "over"): Promise<string | null> {
     if (!this.here) return null;
     const doc = plc.buildProjectFile();
     const res = await api.writeProjectFile(JSON.stringify(doc), ask);
     if (!res.ok) {
+      if (res.error?.startsWith(CHANGED)) return this.changed(res.error.slice(CHANGED.length), ask === "never");
       savedFile.fail(`${doc.name}.plcproj`, res.error ?? "");
       return null;
     }
     const path = res.data ?? null;
+    if (path) this.told.delete(path);
     if (path && ask !== "never") {
       plc.savedProjectPath = path;
       plc.message = t("Zapisano {0}", path);

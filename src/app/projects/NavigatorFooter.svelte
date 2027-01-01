@@ -81,6 +81,10 @@
         {#if plc.autoSaveEnabled}<span class="check-mark">✓</span>{/if}
       </button>
       <div class="menu-sep"></div>
+      <button type="button" role="menuitem" onclick={() => { settingsOpen = false; shell.settingsOpen = true; }}>
+        <Icon name="settings" size={16} />
+        <span>{t("Ustawienia aplikacji…")}</span>
+      </button>
       <button
         type="button"
         role="menuitem"

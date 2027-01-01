@@ -12,7 +12,8 @@ Polish: [GITHUB.md](../GITHUB.md).
 3. **Save versions.** The view shows what has changed: programs with their networks before and after, tags, Watch tables, the
    Modbus map. "Save the version and send" does both, "Only save the version" works without the internet.
 4. **Fetch changes** from another computer or another person. Different parts are joined by themselves. When both sides have changed
-   the same program, tag or table, you choose which version stays.
+   the same program, tag or table, you choose which version stays. S7 blocks are joined block by block, so the question is only about
+   those that both sides have changed. When a newer version comes to GitHub while you choose, the application asks again.
 5. **Go from version to version.** The history shows the date, the author and the description. Every version has "Show the changes as
    drawings", "Compare with the present project", "Go to this version" and "Save to a file…". Changes that are in no version become one
    on this computer first. Changes made in an older version that is open stay as a separate project in the list on the
@@ -70,6 +71,7 @@ repository, such as a README, are never touched. A project from a folder goes ba
 | `account.rs`, `sign_in.rs` | the token and the ways to get one |
 | `arrive.rs` | finding the project in a repository, opening it, and the file of a version |
 | `compare.rs` | the branches, and two states of the project side by side |
+| `imports.rs` | joining imports from TIA Portal block by block |
 | `blocks.rs` | the S7 blocks of both sides, unpacked from the import |
 | `problem.rs` | errors as single words; `src/features/github/words.ts` turns them into sentences |
 | `commands.rs` | what the window asks for; changes go into the audit trail |

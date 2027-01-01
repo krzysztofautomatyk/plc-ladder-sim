@@ -27,7 +27,7 @@ pub struct Imports {
 }
 
 /// Without what says how the block came here; that is no difference for the one who reads it.
-fn plain(item: &Item) -> Item {
+pub(super) fn plain(item: &Item) -> Item {
     Item {
         id: 0,
         edited: false,

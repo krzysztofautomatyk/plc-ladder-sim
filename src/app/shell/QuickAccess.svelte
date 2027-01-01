@@ -93,6 +93,7 @@
     <span>{told.name}</span>
     {#if keys}<kbd>{keys}</kbd>{/if}
     {#if told.state}<small>{told.state}</small>{/if}
+    {#if told.disabled && told.why}<small>{told.why}</small>{/if}
   </div>
 {/if}
 

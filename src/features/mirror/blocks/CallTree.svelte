@@ -3,7 +3,7 @@
   import { t } from "../../../shared/i18n/index.svelte";
   import Self from "./CallTree.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
-  import { kindOf, labelOf, mirror, type Step } from "../mirror.svelte";
+  import { kindOf, labelOf, mirror, type Step, placeName } from "../mirror.svelte";
 
   let { of, way = [] }: { of: number; way?: Step[] } = $props();
   let open = $state<Record<number, boolean>>({});
@@ -27,7 +27,7 @@
           <span class:shut={!open[i]}><Icon name="chevron-down" size={12} /></span>
         </button>
         <button type="button" class="block s7-{kindOf(item).toLowerCase()}" onclick={() => void go(i)}>{labelOf(item)}</button>
-        <small>{t("sieć {0}{1}{2}", c.network, c.instance ? ` · ${c.instance}` : "", loops(c.to) ? t(" · rekurencja") : "")}</small>
+        <small>{`${placeName(c.network)}${c.instance ? ` · ${c.instance}` : ""}${loops(c.to) ? t(" · rekurencja") : ""}`}</small>
         {#if open[i] && more}<Self of={c.to} way={[...way, { item: of, network: c.network, part: c.part }]} />{/if}
       </li>
     {/if}

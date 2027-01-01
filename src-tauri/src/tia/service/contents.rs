@@ -6,10 +6,37 @@ fn put(file: &std::path::Path, content: &[u8]) -> Outcome<()> {
     crate::storage::replace(file, content, false).map_err(|e| on_disk(std::io::Error::other(e)))
 }
 
+/// The import as it is kept, and its name: the sum of its content.
+pub(crate) fn pack_archive(mirror: &Mirror) -> Outcome<(String, Vec<u8>)> {
+    let text = serde_json::to_vec(mirror).map_err(strange)?;
+    check_size(&text)?;
+    let mut id = hex::encode(Sha256::digest(&text));
+    id.truncate(32);
+    let pack = || -> std::io::Result<Vec<u8>> {
+        let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        packed.write_all(&text)?;
+        packed.finish()
+    };
+    Ok((id, pack().map_err(on_disk)?))
+}
+
 impl TiaService {
     pub fn edit(&self, id: &str, draft: Draft) -> Outcome<(Archived, usize)> {
         self.nothing_offered(id)?;
         self.changed(id, false, |m| m.edit(draft))
+    }
+
+    /// Several blocks as one change: all of them, or none.
+    pub fn edit_all(&self, id: &str, drafts: Vec<Draft>) -> Outcome<(Archived, Vec<usize>)> {
+        self.nothing_offered(id)?;
+        let mut items = Vec::new();
+        let (archived, _) = self.changed(id, false, |m| {
+            for draft in drafts {
+                items.push(m.edit(draft)?);
+            }
+            items.first().copied().ok_or("NO_BLOCK: no block".into())
+        })?;
+        Ok((archived, items))
     }
 
     pub fn revert(&self, id: &str, item: usize) -> Outcome<(Archived, usize)> {
@@ -42,18 +69,8 @@ impl TiaService {
     }
 
     pub(crate) fn keep(&self, mirror: Mirror) -> Outcome<Archived> {
-        let text = serde_json::to_vec(&mirror).map_err(strange)?;
-        check_size(&text)?;
-        let mut id = hex::encode(Sha256::digest(&text));
-        id.truncate(32);
+        let (id, packed) = pack_archive(&mirror)?;
         let folder = self.folder("tia-mirror")?;
-        let pack = || -> std::io::Result<Vec<u8>> {
-            let mut packed =
-                flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-            packed.write_all(&text)?;
-            packed.finish()
-        };
-        let packed = pack().map_err(on_disk)?;
         put(&folder.join(format!("{id}.json.gz")), &packed)?;
         let index = mirror.index();
         *self.mirror.lock() = Some((id.clone(), Arc::new(mirror)));

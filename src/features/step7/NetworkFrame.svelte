@@ -3,7 +3,7 @@
   import { t } from "../../shared/i18n/index.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import type { MenuItem } from "../../shared/components/menu";
-  import { isMod, withMod } from "../../shared/lib/keys";
+  import { keymap } from "../../shared/stores/keymap.svelte";
   import { plc } from "../../shared/stores/plc.svelte";
   import type { MirrorItem, MirrorNet } from "../../shared/types/mirror";
   import { mirror } from "../mirror/mirror.svelte";
@@ -54,7 +54,7 @@
   const all = (): MenuItem[][] => [
     [
       { label: t("Wstaw network przed"), icon: "arrow-up", run: () => session.add([fresh()], session.nets[at - 1] ?? 0) },
-      { label: t("Wstaw network za"), icon: "arrow-down", keys: withMod("R"), run: () => session.add([fresh()], id) },
+      { label: t("Wstaw network za"), icon: "arrow-down", keys: keymap.hint("network"), run: () => session.add([fresh()], id) },
     ],
     [
       { label: t("Kopiuj network"), icon: "copy", run: () => netClip.copy([net]) },
@@ -91,16 +91,10 @@
     session.network = id;
     if (!text && desk.active !== `n${id}`) desk.point(`n${id}`, null);
   }
-  function keys(e: KeyboardEvent) {
-    if (!isMod(e) || e.key.toLowerCase() !== "r") return;
-    e.preventDefault();
-    e.stopPropagation();
-    session.add([fresh()], id);
-  }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="net" class:lit class:active={session.network === id} class:before={over === "before"} class:after={over === "after"} id="edit-net-{id}" bind:this={el} use:drag.take={target} onkeydown={keys} onfocusin={here} onpointerdowncapture={here} aria-label={t("Network {0}", number)}>
+<section class="net" class:lit class:active={session.network === id} class:before={over === "before"} class:after={over === "after"} id="edit-net-{id}" bind:this={el} use:drag.take={target} onfocusin={here} onpointerdowncapture={here} aria-label={t("Network {0}", number)}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="head" oncontextmenu={(e) => openMenu(e, all())}>
     <button type="button" class="fold" aria-expanded={!shut} aria-label={shut ? t("Rozwiń network") : t("Zwiń network")} onclick={() => session.fold(id)}><span class:shut><Icon name="chevron-down" size={12} /></span></button>
@@ -108,7 +102,7 @@
     <input class="title" aria-label={t("Tytuł sieci")} placeholder={t("tytuł")} value={mirror.tr(net.title)} oninput={(e) => session.change(id, { title: e.currentTarget.value }, "title")} />
     <button type="button" class="tool" class:on={telling || !!net.comment} aria-label={t("Komentarz")} title={t("Komentarz")} onclick={() => (telling = !telling)}><Icon name="edit" size={16} /></button>
     <button type="button" class="chip" title={t("Zmień język sieci")} onclick={(e) => net.language !== "SCL" && openMenu(e, [languages])}>{net.language}</button>
-    <button type="button" class="tool" aria-label={t("Dodaj network za")} title={t("Dodaj network za ({0})", withMod("R"))} onclick={() => session.add([fresh()], id)}><Icon name="plus" size={16} /></button>
+    <button type="button" class="tool" aria-label={t("Dodaj network za")} title={t("Dodaj network za ({0})", keymap.hint("network"))} onclick={() => session.add([fresh()], id)}><Icon name="plus" size={16} /></button>
     <button type="button" class="tool" aria-label={t("Usuń network")} title={t("Usuń network")} onclick={() => session.drop(id)}><Icon name="trash" size={16} /></button>
     <button type="button" class="tool" aria-label={t("Więcej")} title={t("Więcej")} onclick={(e) => openMenu(e, all())}><Icon name="more" size={16} /></button>
   </div>

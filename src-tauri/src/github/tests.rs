@@ -118,9 +118,11 @@ fn link(github: &GitHub, project: &Value) -> Link {
 fn pull(github: &GitHub, project: &Value, choices: &[(&str, Side)]) -> Done<Pulled> {
     let choices = choices.iter().map(|(k, s)| (k.to_string(), *s)).collect();
     github.fetch("p1", TOKEN)?;
+    let seen = github.repo("p1")?.remote_head().map(|id| id.to_string());
     github.merge(
         &project.to_string(),
         &choices,
+        seen.as_deref(),
         "Polaczenie",
         &TiaService::default(),
     )
@@ -268,7 +270,7 @@ fn the_same_program_changed_twice_is_a_question() {
     ));
     jan.commit(&with(6).to_string(), "Wejscie 6", &TiaService::default())
         .unwrap();
-    let Pulled::Conflicts { conflicts } = pull(&jan, &with(6), &[]).unwrap() else {
+    let Pulled::Conflicts { conflicts, .. } = pull(&jan, &with(6), &[]).unwrap() else {
         panic!("no question");
     };
     assert_eq!(conflicts.len(), 1);
@@ -441,4 +443,40 @@ fn a_repository_that_is_replaced_goes_only_when_the_new_one_is_there() {
     GitHub::put_back(&jan.folder);
     assert!(here.is_dir() && !old.exists());
     assert_eq!(jan.history("p1", 0, 5).unwrap().len(), 1);
+}
+
+#[test]
+fn an_answer_does_not_count_for_a_version_that_nobody_has_seen() {
+    let place = Place::new();
+    let (ola, jan) = two_computers(&place);
+    let tia = TiaService::default();
+    let with = |n: u16| {
+        let mut p = first();
+        p["programs"] = json!([program("a", "Motor", vec![rung("r1", n)])]);
+        p
+    };
+    let send = |github: &GitHub, project: &Value| {
+        github.commit(&project.to_string(), "x", &tia).unwrap();
+    };
+    send(&ola, &with(7));
+    ola.push("p1", TOKEN).unwrap();
+    let mine = with(8);
+    send(&jan, &mine);
+    let Pulled::Conflicts { there, conflicts } = pull(&jan, &mine, &[]).unwrap() else {
+        panic!("a question")
+    };
+    // Meanwhile Ola sends the next one.
+    send(&ola, &with(9));
+    ola.push("p1", TOKEN).unwrap();
+    jan.fetch("p1", TOKEN).unwrap();
+    let choices = BTreeMap::from([(conflicts[0].key.clone(), Side::Ours)]);
+    let join = |seen: &str| {
+        jan.merge(&mine.to_string(), &choices, Some(seen), "x", &tia)
+            .unwrap()
+    };
+    let Pulled::Conflicts { there: now, .. } = join(&there) else {
+        panic!("asked again")
+    };
+    assert_ne!(now, there);
+    assert!(matches!(join(&now), Pulled::Ready { .. }));
 }

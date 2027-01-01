@@ -4,10 +4,10 @@
  * project takes the changed blocks back.
  */
 import type { CommandResult } from "../types";
-import type { BlockDraft, MirrorIndex, MirrorItem } from "../types/mirror";
+import type { BlockDraft, MirrorCall, MirrorIndex, MirrorItem } from "../types/mirror";
 import line from "../../../src-tauri/src/s7/example/packing_line.json";
 
-type Item = MirrorItem & { original?: MirrorItem["body"] | null };
+type Item = MirrorItem & { original?: MirrorItem["body"] };
 let project: { id: string; mirror: { cpus: { items: Item[] }[] } } | null = null;
 let count = 0;
 
@@ -43,7 +43,7 @@ function edit(draft: BlockDraft): CommandResult<unknown> {
     const item = items().find((i) => i.id === draft.id);
     if (!item) return { ok: false, error: "NO_BLOCK: there is no such block" };
     if (item.protected) return { ok: false, error: `READ_ONLY: ${item.name}` };
-    if (!item.edited) item.original = item.body ?? null;
+    if (!item.edited) item.original = item.body;
     Object.assign(item, { edited: true, body: draft.body, error: "" });
     return next(item.id);
   }
@@ -51,6 +51,19 @@ function edit(draft: BlockDraft): CommandResult<unknown> {
   const number = Math.max(0, ...items().filter((i) => i.class?.slice(-2) === draft.class.slice(-2)).map((i) => i.number)) + 1;
   cpu.items.push({ id, kind: draft.kind, name, group: draft.group, class: draft.class, number, language: draft.language, edited: true, body: draft.body } as Item);
   return next(id);
+}
+
+/** Who calls whom, from the boxes of the drawings. */
+function calls(): MirrorCall[] {
+  const blocks = new Map(items().filter((i) => i.kind === "block").map((i) => [i.name.toLowerCase(), i.id]));
+  return items().flatMap((item) =>
+    (item.body?.networks ?? []).flatMap((net, i) =>
+      (net.graph?.parts ?? []).flatMap((part) => {
+        const to = part.call ? blocks.get(part.name.toLowerCase()) : undefined;
+        return to === undefined ? [] : [{ from: item.id, network: i + 1, part: part.id, to, instance: part.instance }];
+      }),
+    ),
+  );
 }
 
 const cpuName = () => (project!.mirror.cpus[0] as unknown as { name: string }).name;
@@ -90,6 +103,7 @@ export function mockTia(cmd: string, given: Record<string, unknown> = {}): Comma
     case "tia_mirror_tags":
       return { ok: true, data: structuredClone(items().filter((i) => i.kind === "tags")) };
     case "tia_mirror_calls":
+      return { ok: true, data: structuredClone(calls()) };
     case "tia_mirror_uses":
     case "tia_mirror_panels":
     case "tia_mirror_problems":
@@ -99,6 +113,14 @@ export function mockTia(cmd: string, given: Record<string, unknown> = {}): Comma
       return { ok: true, data: {} };
     case "tia_edit":
       return edit(args.draft as unknown as BlockDraft);
+    case "tia_edit_all": {
+      const drafts = args.drafts as BlockDraft[];
+      for (const draft of drafts) {
+        const done = edit(draft);
+        if (!done.ok) return done;
+      }
+      return { ok: true, data: { archived: archived(), items: drafts.map((d) => d.id), notes: [] } };
+    }
     case "tia_status":
       return { ok: true, data: { installed: [{ version: 19 }], sessions: [{ processId: 1, version: 19, project: "Line.ap19", withWindow: false }], problem: null } };
     case "tia_inspect":

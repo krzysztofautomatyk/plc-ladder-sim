@@ -11,10 +11,13 @@ import { mirror } from "../mirror/mirror.svelte";
 import { isName } from "../step7/ladfbd/power";
 import { callerOf, deed, meant, writes, type Meant } from "./click";
 import { s7 } from "./s7.svelte";
+import { why } from "./why.svelte";
 
 export interface Asked {
   /** The variable as the block names it; empty for a box without one. */
   name: string;
+  /** The name is whole already, not one of the block that is open. */
+  full?: boolean;
   /** Of the element, for the head of the menu. */
   title?: string;
   /** Opens the block for writing with this element chosen. */
@@ -30,6 +33,8 @@ export function meantNow(name: string): Meant {
   return meant(name, s7.instance, own ? callerOf(parts, own.name, s7.instance) : null);
 }
 
+const goalOf = ({ name, full }: Asked): Meant | null => (!name || !isName(name) ? null : full ? { name, via: "", fed: false } : meantNow(name));
+
 /** Whether the program sets it in every cycle, so that a value written once would not stay. */
 async function steady({ name, via, fed }: Meant, shown: string): Promise<boolean> {
   if (fed) return true;
@@ -40,13 +45,14 @@ async function steady({ name, via, fed }: Meant, shown: string): Promise<boolean
 
 /** Writes a value, and says so when the program has not left it there; then it gives `false`. */
 export async function setOnce(name: string, value: string): Promise<boolean> {
+  const old = s7.value(name)?.value;
   if (!(await s7.write(name, value))) return true;
   const before = s7.status;
   if (before?.state !== "run") return true;
   // Two cycles, however slow the clock of the CPU is; longer nobody waits for an answer.
   await new Promise((done) => setTimeout(done, Math.min(2000, 100 + (2 * before.cycleMs) / (before.speed || 1))));
   const now = (await api.s7Read([name])).data?.[0];
-  const lost = !!now && !now.forced && now.type === "Bool" && now.value !== value;
+  const lost = !!now && !now.forced && (now.type === "Bool" ? now.value !== value : now.value === old && value !== old && Number(value) !== Number(old));
   if (lost) plc.message = t("Program nadpisał {0}. Aby utrzymać wartość, użyj Wymuś.", name);
   return !lost;
 }
@@ -61,12 +67,12 @@ async function newValue(name: string, now: S7Reading, force: boolean) {
   });
   if (typed === null) return;
   const value = formats.read(typed, now.type, name);
-  await (force ? s7.force(name, value) : s7.write(name, value));
+  await (force ? s7.force(name, value) : setOnce(name, value));
 }
 
 /** Puts a variable on the list and shows the panel that has it. */
-export async function addToWatch(name: string) {
-  const full = meantNow(name).name;
+export async function addToWatch(name: string, whole = false) {
+  const full = whole ? name : meantNow(name).name;
   if (!full) return void (plc.problem = t("Zmienna {0} istnieje tylko w czasie wywołania bloku, więc nie da się jej obserwować.", name));
   if (!(await s7.add(full))) return;
   if (plc.watchDock === "hidden") plc.setWatchDock("docked");
@@ -104,7 +110,7 @@ class ValueMenu {
    * writes is forced, a forced one is let go, a number is asked for. Everything else opens the menu.
    */
   async act(e: MouseEvent, asked: Asked) {
-    const goal = asked.name && isName(asked.name) ? meantNow(asked.name) : null;
+    const goal = goalOf(asked);
     const name = goal?.name;
     if (e.type === "contextmenu" || !goal || !name || !s7.on) return this.open(e, asked);
     e.preventDefault();
@@ -133,7 +139,8 @@ class ValueMenu {
     }
   }
 
-  async open(e: MouseEvent, { name, title, edit, uses }: Asked) {
+  async open(e: MouseEvent, asked: Asked) {
+    const { name, title, edit, uses, full: whole } = asked;
     e.preventDefault();
     e.stopPropagation();
     // From the keyboard there is no pointer: the menu opens at the element.
@@ -141,7 +148,7 @@ class ValueMenu {
     const x = e.clientX || (box?.left ?? 0);
     const y = e.clientY || (box?.bottom ?? 0);
     const turn = ++this.asked;
-    const goal = isName(name) ? meantNow(name) : null;
+    const goal = goalOf(asked);
     const full = goal?.name ?? "";
     // Without an instance the values of a call are gone when it ends.
     if (goal && !full && s7.on) plc.message = t("Zmienna {0} istnieje tylko w czasie wywołania bloku, więc nie da się jej zmienić.", name);
@@ -160,7 +167,8 @@ class ValueMenu {
         { items: values.slice(split) },
         {
           items: [
-            ...(goal ? [{ label: t("Dodaj do Watch"), icon: "eye" as const, run: () => addToWatch(name) }] : []),
+            ...(goal ? [{ label: t("Dodaj do Watch"), icon: "eye" as const, run: () => addToWatch(name, whole) }] : []),
+            ...(now && full.startsWith('"') ? [{ label: t("Skąd ta wartość?"), icon: "help" as const, title: t("Co ustawia tę zmienną i którego warunku brakuje"), run: () => why.ask(full, now) }] : []),
             ...(edit ? [{ label: t("Zmień element…"), icon: "edit" as const, title: t("Otwiera blok do edycji z tym elementem zaznaczonym"), run: edit }] : []),
             ...(uses ? [{ label: t("Pokaż użycia {0}", name), icon: "search" as const, run: uses }] : []),
           ],

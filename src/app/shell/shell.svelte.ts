@@ -18,6 +18,7 @@ class Shell {
   menu = $state<MenuId | null>(null);
   aboutOpen = $state(false);
   shortcutsOpen = $state(false);
+  settingsOpen = $state(false);
   /** The Import / Export menu under its icon. */
   transferOpen = $state(false);
   quitOpen = $state(false);
@@ -43,6 +44,14 @@ class Shell {
   readonly mcpRunning = $derived(mcp.status?.running === true);
   readonly mcpWaiting = $derived(mcp.waiting.length > 0);
   readonly ioText = $derived(`${plc.memoryConfig.inputs} / ${plc.memoryConfig.outputs}`);
+
+  /** Why it cannot be started or stopped now. */
+  readonly startWhy = $derived.by(() => {
+    if (this.running) return t("Symulacja już pracuje");
+    if (!this.ofS7) return t("Poprzednia czynność jeszcze trwa");
+    if (this.runState === "fault") return t("Sterownik zatrzymał się na błędzie. Użyj Restart w menu Narzędzia.");
+    return mirror.index?.cpus.length ? t("Program jest wczytywany") : t("Import nie ma sterownika z programem");
+  });
 
   /** Runs the PLC that one looks at. An S7 program is loaded into its CPU first. */
   async start() {

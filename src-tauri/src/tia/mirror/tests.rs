@@ -104,6 +104,35 @@ fn a_network_becomes_parts_wires_and_operands() {
     assert_eq!(graph.wires[1], (30, "out".into(), 31, "On".into()));
 }
 
+/// Tags can be written as well, and go back; what is changed together is changed as a whole.
+#[test]
+fn a_table_of_tags_is_edited() {
+    let mut mirror: Mirror = serde_json::from_value(json!({"format": 1, "cpus": [{"name": "PLC", "items": [
+        {"id": 7, "kind": "tags", "name": "Tagi", "body": {"tags": [{"name": "A", "type": "Bool", "address": "%I0.0", "comment": ""}]}},
+        {"id": 8, "kind": "watch", "name": "W"}]}]}))
+    .unwrap();
+    let draft = |id| Draft {
+        id: Some(id),
+        kind: "tags".into(),
+        name: "Tagi".into(),
+        body: serde_json::from_value(
+            json!({"tags": [{"name": "B", "type": "Bool", "address": "%I0.1", "comment": ""}]}),
+        )
+        .unwrap(),
+        ..Draft::default()
+    };
+    assert_eq!(mirror.edit(draft(7)), Ok(7));
+    let name = |m: &Mirror| {
+        m.item(7).unwrap().body.as_ref().unwrap().tags[0]
+            .name
+            .clone()
+    };
+    assert_eq!(name(&mirror), "B");
+    assert!(mirror.edit(draft(8)).unwrap_err().starts_with("READ_ONLY"));
+    mirror.revert(7).unwrap();
+    assert_eq!(name(&mirror), "A");
+}
+
 #[test]
 fn stl_has_the_mnemonics_of_the_editor() {
     let line = |token: &str, more: &str| {

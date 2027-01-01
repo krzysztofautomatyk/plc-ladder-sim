@@ -174,6 +174,7 @@ Ustalenia z planowania faz 1-4 są rozwiązane w tych fazach. Zostaje:
 | 261229-wad | Osiem wad z oceny technicznej: prędkość S7, typ słowa w eksporcie TIA, STL + L#, długie SCL, liczniki poniżej zera, jedna aplikacja, wersja projektu, licencje | 2026-12-29 | – | [261229-wad-osiem-wad](./quick/261229-wad-osiem-wad/) |
 | 261229-ocena-10 | Naprawy po ocenie ekspertów: Modbus, S7, ćwiczenia, okno, dziennik i awarie, zasady administratora, wydania, dokumenty | 2026-12-29 | – | [261229-ocena-10](./quick/261229-ocena-10/) |
 | 261231-onl | Zmiana programu w RUN bez zatrzymania (LAD i S7), tryb Symulacja z klikaniem zmiennych, menu prawego klawisza w nawigatorze | 2026-12-31 | 6f73a84 | [261231-edycja-online](./quick/261231-edycja-online/) |
+| 261231-ust | Ustawienia aplikacji, ochrona niezapisanej pracy, wygoda, scenariusze, nagranie, kilka bloków naraz, tagi | 2026-12-31 | — | [261231-ustawienia-etapy-1-2-4](./quick/261231-ustawienia-etapy-1-2-4/) |
 | 261231-tia | Podgląd działającego bloku S7 jak w TIA Portal, klikanie cewek i parametrów, zapis stałych dec/hex/bin | 2026-12-31 | — | [261231-podglad-jak-w-tia](./quick/261231-podglad-jak-w-tia/) |
 
 ### Roadmap Evolution

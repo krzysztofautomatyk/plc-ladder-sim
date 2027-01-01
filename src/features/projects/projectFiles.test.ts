@@ -17,7 +17,7 @@ vi.mock("../../shared/ipc/api", async (original) => {
 import { dialogs } from "../../shared/stores/dialogs.svelte";
 import { plc } from "../../shared/stores/plc.svelte";
 import { savedFile } from "../../shared/stores/savedFile.svelte";
-import { exportProjectCopy, saveProjectAsNow, saveProjectNow, saveProjectQuietly } from "./projectActions";
+import { autoSaveNow, exportProjectCopy, saveProjectAsNow, saveProjectNow, saveProjectQuietly } from "./projectActions";
 import { projectFiles } from "./projectFiles.svelte";
 
 const recent = (id: string, path: string): RecentFile => ({ id, path, name: "Moj", kind: "project", at: "", found: true });
@@ -105,5 +105,33 @@ describe("copies", () => {
     expect(backend.openProjectFile).toHaveBeenCalledWith(null, true);
     expect(plc.activeProjectId).not.toBe(id);
     expect(plc.projects.some((p) => p.id === id)).toBe(true);
+  });
+});
+
+describe("a file that another computer has changed", () => {
+  const changed = { ok: false, error: "FILE_CHANGED: C:\\P\\Moj.plcproj" };
+
+  it("is overwritten only after a question", async () => {
+    const ask = vi.spyOn(dialogs, "confirm").mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    backend.writeProjectFile.mockResolvedValueOnce(changed);
+    await saveProjectNow();
+    expect(backend.writeProjectFile).toHaveBeenCalledTimes(1);
+    backend.writeProjectFile.mockResolvedValueOnce(changed);
+    await saveProjectNow();
+    expect(backend.writeProjectFile.mock.calls.map(([, how]) => how)).toEqual(["if_new", "if_new", "over"]);
+    ask.mockRestore();
+  });
+
+  it("is left alone by autosave, which says so once and asks nothing", async () => {
+    const ask = vi.spyOn(dialogs, "confirm");
+    vi.spyOn(plc, "autoSaveProject").mockResolvedValue(true);
+    vi.spyOn(plc, "autoSaveEnabled", "get").mockReturnValue(true);
+    backend.writeProjectFile.mockResolvedValue(changed);
+    await autoSaveNow();
+    expect(plc.message).toContain("autozapis go nie nadpisuje");
+    plc.message = "";
+    await autoSaveNow();
+    expect([plc.message, ask.mock.calls.length, backend.writeProjectFile.mock.calls.every(([, how]) => how === "never")]).toEqual(["", 0, true]);
+    vi.restoreAllMocks();
   });
 });

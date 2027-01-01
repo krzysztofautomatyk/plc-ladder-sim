@@ -18,7 +18,7 @@ use super::access::{self, Access, Leave};
 use super::bridge::TiaError;
 use super::document::{self, Document, Wanted};
 use super::find::{Hit, Problem};
-use super::mirror::{Draft, Item, Mirror, Table};
+use super::mirror::{Draft, Item, Mirror, MirrorCpu, Table};
 use super::model::{Finding, Project};
 use super::pictures::{GsdFacts, Picture};
 use super::refs::{Call, Use};

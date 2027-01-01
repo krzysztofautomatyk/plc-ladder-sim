@@ -23,6 +23,48 @@ fn an_import_is_kept_and_found_again() {
     std::fs::remove_dir_all(folder).unwrap();
 }
 
+/// One draft that cannot be taken stops the others as well.
+#[test]
+fn several_blocks_are_one_change() {
+    let folder = std::env::temp_dir().join(format!("plc-blocks-{}", uuid::Uuid::new_v4()));
+    let service = TiaService::default();
+    service.open(folder.clone());
+    let item = |id, name: &str, protected| Item {
+        id,
+        kind: "block".into(),
+        name: name.into(),
+        protected,
+        ..Item::default()
+    };
+    let cpu = mirror::MirrorCpu {
+        items: vec![item(1, "A", false), item(2, "B", false), item(3, "C", true)],
+        ..mirror::MirrorCpu::default()
+    };
+    let project = Mirror {
+        format: mirror::FORMAT,
+        cpus: vec![cpu],
+        ..Mirror::default()
+    };
+    let id = service.keep(project).unwrap().id;
+    let draft = |id, name: &str| Draft {
+        id: Some(id),
+        name: name.into(),
+        ..Draft::default()
+    };
+    assert!(service
+        .edit_all(&id, vec![draft(1, "A"), draft(3, "C")])
+        .is_err());
+    assert!(!service.mirrored(&id).unwrap().item(1).unwrap().edited);
+    assert!(service.edit_all(&id, vec![]).is_err());
+    let (kept, items) = service
+        .edit_all(&id, vec![draft(2, "B"), draft(1, "A")])
+        .unwrap();
+    assert_eq!(items, [2, 1]);
+    let now = service.mirrored(&kept.id).unwrap();
+    assert!([1, 2].iter().all(|i| now.item(*i).unwrap().edited));
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
 #[test]
 fn alarms_of_a_workbook_stay_after_a_new_reading() {
     let folder = std::env::temp_dir().join(format!("plc-alarms-{}", uuid::Uuid::new_v4()));

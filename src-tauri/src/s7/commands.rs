@@ -3,12 +3,15 @@
 //! Every command waits for the CPU, and one scan can take long. So all of them are `async` and
 //! `waiting`: they run beside the main thread, and the window never stands still.
 
+mod trial;
+pub use trial::*;
+
 use super::effects::{self, Effects};
 use super::ir::{Note, Probe};
 use super::plant::{Picture, Plan, Problem, ValueSet};
 use super::scene::{self, Texts};
 use super::signals::{self, Mapped, Signal};
-use super::sim::{Action, Applied, Change, Live, Point, Reading, Said, Status};
+use super::sim::{Action, Applied, Change, Live, Order, Point, Reading, Recording, Said, Status};
 use crate::commands::{waiting, AppState, CommandResult};
 use crate::tia::service::{Archived, Offered};
 use crate::tia::trace::{self, Origin};
@@ -185,6 +188,20 @@ pub fn s7_curves(
     names: Vec<String>,
 ) -> CommandResult<Vec<Option<Vec<Point>>>> {
     waiting(|| answer(state.s7.curves(&names)))
+}
+
+/// Begins a recording of single scans, or ends the one that goes on.
+#[tauri::command(async)]
+pub fn s7_record(
+    state: State<'_, AppState>,
+    order: Option<Order>,
+) -> CommandResult<Option<Recording>> {
+    waiting(|| answer(state.s7.record(order)))
+}
+
+#[tauri::command(async)]
+pub fn s7_recording(state: State<'_, AppState>) -> CommandResult<Option<Recording>> {
+    waiting(|| answer(state.s7.recording()))
 }
 
 #[tauri::command(async)]

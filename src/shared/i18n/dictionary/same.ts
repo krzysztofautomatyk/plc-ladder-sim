@@ -161,4 +161,5 @@ export const same: string[] = [
   "Retain {0}",
   "Network",
   "timer",
+  "OK",
 ];

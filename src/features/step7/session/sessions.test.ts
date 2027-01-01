@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MirrorBody, MirrorIndex, MirrorItem } from "../../../shared/types/mirror";
 
-const calls = vi.hoisted(() => ({ edit: vi.fn(), item: vi.fn(), change: vi.fn(), load: vi.fn() }));
+const calls = vi.hoisted(() => ({ edit: vi.fn(), all: vi.fn(), item: vi.fn(), change: vi.fn(), load: vi.fn() }));
 vi.mock("../../../shared/ipc/api", async (original) => {
   const real = await original<typeof import("../../../shared/ipc/api")>();
-  return { ...real, api: { ...real.api, tiaEdit: calls.edit, tiaMirrorItem: calls.item, s7Change: calls.change, s7Load: calls.load, saveWorkspace: vi.fn(async () => ({ ok: true, data: "x" })) } };
+  return { ...real, api: { ...real.api, tiaEdit: calls.edit, tiaEditAll: calls.all, tiaMirrorItem: calls.item, s7Change: calls.change, s7Load: calls.load, saveWorkspace: vi.fn(async () => ({ ok: true, data: "x" })) } };
 });
 
 import { plc } from "../../../shared/stores/plc.svelte";
@@ -67,6 +67,7 @@ describe("the drafts of a project", () => {
     sessions.discardAll();
     calls.item.mockReset().mockImplementation(async (_: string, at: number) => ({ ok: true, data: { ...(at === 1 ? A : B), body: bodyOf("1") } }));
     // Every change gives the project a new number, and the next one has to know it.
+    calls.all.mockReset().mockImplementation(async (_: string, drafts: { id: number }[]) => ({ ok: true, data: { archived: { id: `p${++id}`, mirror: indexOf(A, B), changes: null }, items: drafts.map((d) => d.id), notes: [{ kind: "x", text: "y", item: 2, network: 1 }] } }));
     calls.edit.mockReset().mockImplementation(async (of: string, draft: { id: number }) => {
       if (of !== mirror.id) return { ok: false, error: "OLD" };
       await new Promise((r) => setTimeout(r, 1));
@@ -91,6 +92,28 @@ describe("the drafts of a project", () => {
     expect(await sessions.applyAll()).toBe(false);
     expect([a.dirty, texts(a)]).toEqual([true, ["a"]]);
     expect(plc.message).toContain("Tego bloku nie można zmieniać");
+  });
+  it("goes into the project as one change when there are several", async () => {
+    const [a, b] = [sessions.open(A, bodyOf("1")), sessions.open(B, bodyOf("1"))];
+    a.change(a.nets[0]!, { text: "a" });
+    b.change(b.nets[0]!, { text: "b" });
+    expect(await sessions.applyAll()).toBe(true);
+    expect(calls.edit).not.toHaveBeenCalled();
+    expect(calls.all.mock.calls.map(([, drafts]) => drafts.map((d: { name: string }) => d.name))).toEqual([["A", "B"]]);
+    expect([a.dirty, b.dirty, a.notes.length, b.notes.length]).toEqual([false, false, 0, 1]);
+    expect(await sessions.applyAll()).toBe(true);
+    expect(calls.all).toHaveBeenCalledTimes(1);
+  });
+  it("tells blocks of the same name in two CPUs apart", () => {
+    const twin = item(7, "A");
+    mirror.take("p0", { ...indexOf(A, B), cpus: [...indexOf(A, B).cpus, { ...indexOf(twin).cpus[0]!, name: "PLC_2" }] });
+    const [first, second] = [sessions.open(A, bodyOf("1")), sessions.open(twin, bodyOf("2"))];
+    expect(first).not.toBe(second);
+    expect([sessions.itemOf(first)?.id, sessions.itemOf(second)?.id]).toEqual([1, 7]);
+    mirror.openItem(twin);
+    expect([mirror.cpu, mirror.byName.get("a")?.id]).toEqual([1, 7]);
+    mirror.openItem(A);
+    expect([mirror.cpu, mirror.byName.get("a")?.id]).toEqual([0, 1]);
   });
   it("does not mix blocks of the same name in two projects", async () => {
     const a = sessions.open(A, bodyOf("1"));
@@ -139,6 +162,14 @@ describe("the drafts of a project", () => {
       expect(await sessions.apply(a, true)).toBe(true);
       expect(calls.load).toHaveBeenCalledWith(mirror.id, 0);
       expect([a.dirty, a.refused]).toEqual([false, []]);
+    });
+    it("keeps all of them when one is refused", async () => {
+      calls.change.mockResolvedValue(answer("", [why]));
+      const [a, b] = [written(), sessions.open(B, bodyOf("1"))];
+      b.change(b.nets[0]!, { text: "b" });
+      expect(await sessions.applyAll()).toBe(false);
+      expect([a.dirty, b.dirty, a.together, b.refused, mirror.id]).toEqual([true, true, true, [why], "p0"]);
+      expect(calls.load).not.toHaveBeenCalled();
     });
     it("loads from the start when nothing runs", async () => {
       s7.status = status("p0", "stop");

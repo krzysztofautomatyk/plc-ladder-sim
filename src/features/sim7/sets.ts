@@ -36,7 +36,7 @@ export const ROWS = perLanguage((): Record<RowState, string> => ({
   changes: t("zmieni się"),
   same: t("bez zmian"),
   driven: t("instalacja nadpisze ją w następnym cyklu"),
-  done: "ustawiono",
+  done: t("ustawiono"),
   gone: t("ustawiono, ale ma już inną wartość"),
 }));
 /** With one of these nothing of the set is written. */

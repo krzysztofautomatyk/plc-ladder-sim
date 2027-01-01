@@ -1,5 +1,6 @@
 <script lang="ts">
   /** The variables of the S7 program in the Watch panel: values to change, to force and to slide. */
+  import { untrack } from "svelte";
   import Button from "../../shared/components/Button.svelte";
   import Icon from "../../shared/components/Icon.svelte";
   import ValueSlider from "../../shared/components/ValueSlider.svelte";
@@ -12,8 +13,8 @@
 
   let wanted = $state("");
   $effect(() => {
-    void plc.projectName;
-    s7.openList();
+    void plc.activeProjectId;
+    untrack(() => s7.openList());
   });
   async function add(e: SubmitEvent) {
     e.preventDefault();

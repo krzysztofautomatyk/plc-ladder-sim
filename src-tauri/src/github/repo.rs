@@ -297,7 +297,7 @@ impl Repo {
         Some((self.id(version).ok()?, Oid::from_str(sum).ok()?))
     }
 
-    fn leave(&self) -> Done<()> {
+    pub fn leave(&self) -> Done<()> {
         match self.git.config()?.remove(VISIT_KEY) {
             Err(e) if e.code() != ErrorCode::NotFound => Err(e.into()),
             _ => Ok(()),

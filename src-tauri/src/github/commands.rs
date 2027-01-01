@@ -225,9 +225,13 @@ pub async fn github_merge<R: Runtime>(
     app: AppHandle<R>,
     json: String,
     choices: BTreeMap<String, Side>,
+    seen: Option<String>,
     message: String,
 ) -> CommandResult<Pulled> {
-    answer(apart(&app, move |g, tia| g.merge(&json, &choices, &message, tia)).await)
+    let merge = move |g: &GitHub, tia: &TiaService| {
+        g.merge(&json, &choices, seen.as_deref(), &message, tia)
+    };
+    answer(apart(&app, merge).await)
 }
 
 #[tauri::command]
@@ -294,10 +298,10 @@ pub async fn github_version<R: Runtime>(
 pub async fn github_visit<R: Runtime>(
     app: AppHandle<R>,
     json: String,
-    version: String,
+    version: Option<String>,
 ) -> CommandResult<()> {
-    let detail = format!("version={version}");
-    let result = apart(&app, move |g, tia| g.visit(&json, &version, tia)).await;
+    let detail = format!("version={}", version.as_deref().unwrap_or("newest"));
+    let result = apart(&app, move |g, tia| g.visit(&json, version.as_deref(), tia)).await;
     record(&app, &result, "GITHUB_GO_TO", detail);
     answer(result)
 }

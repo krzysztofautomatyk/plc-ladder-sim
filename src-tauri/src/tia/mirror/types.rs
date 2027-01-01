@@ -106,6 +106,9 @@ pub struct Item {
     /// Changed or made in the application, and not yet in TIA Portal.
     #[serde(skip_serializing_if = "is_false")]
     pub edited: bool,
+    /// Made in the application; only in the list, which has no `original`.
+    #[serde(skip_serializing_if = "is_false")]
+    pub made: bool,
     /// When it was changed last, as TIA Portal tells it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub stamp: String,

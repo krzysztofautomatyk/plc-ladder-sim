@@ -1,5 +1,6 @@
 //! Who calls whom and who uses what in an imported project.
 
+use super::logic::{access_in, logic};
 use super::mirror::{Item, Mirror, Part};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -23,9 +24,9 @@ pub struct Call {
 pub struct Use {
     pub item: usize,
     pub network: usize,
-    /// `R`, `W` or `RW`; empty in STL and SCL.
+    /// `R`, `W` or `RW`; empty in a text that does not say it.
     pub access: &'static str,
-    /// Where it stands: the box and its pin.
+    /// Where it stands: the step or transition of a sequence, the box and its pin.
     pub at: String,
 }
 
@@ -72,14 +73,13 @@ pub fn calls(mirror: &Mirror) -> Vec<Call> {
     let names = names(mirror);
     let mut out = Vec::new();
     for item in mirror.cpus.iter().flat_map(|c| &c.items) {
-        let nets = item.body.iter().flat_map(|b| &b.networks).enumerate();
-        for (n, net) in nets {
+        for net in item.body.iter().flat_map(logic) {
             let parts = net.graph.iter().flat_map(|g| &g.parts);
             for part in parts.filter(|p| !p.call.is_empty()) {
                 if let Some(to) = names.get(&part.name.to_lowercase()) {
                     out.push(Call {
                         from: item.id,
-                        network: n + 1,
+                        network: net.network,
                         part: part.id,
                         to: to.id,
                         instance: part.instance.clone(),
@@ -90,7 +90,7 @@ pub fn calls(mirror: &Mirror) -> Vec<Call> {
                 if let Some((to, instance)) = called(&name, &names) {
                     out.push(Call {
                         from: item.id,
-                        network: n + 1,
+                        network: net.network,
                         part: 0,
                         to: to.id,
                         instance: if instance {
@@ -126,15 +126,6 @@ fn access(part: &Part, pin: &str) -> &'static str {
     }
 }
 
-fn in_text(text: &str, wanted: &str) -> bool {
-    text.match_indices(wanted).any(|(at, _)| {
-        let rest = text.get(at + wanted.len()..).unwrap_or_default();
-        let before = text.get(..at).unwrap_or_default();
-        !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_')
-            && !before.ends_with(|c: char| c.is_alphanumeric() || c == '.' || c == '_')
-    })
-}
-
 /// Every place of an operand. A local one (`#x`) belongs to the block `inside`.
 pub fn uses(mirror: &Mirror, wanted: &str, inside: Option<usize>) -> Vec<Use> {
     let mut out = Vec::new();
@@ -144,12 +135,15 @@ pub fn uses(mirror: &Mirror, wanted: &str, inside: Option<usize>) -> Vec<Use> {
     let all = mirror.cpus.iter().flat_map(|c| &c.items);
     let local = wanted.starts_with('#');
     for item in all.filter(|i| !local || Some(i.id) == inside) {
-        let nets = item.body.iter().flat_map(|b| &b.networks).enumerate();
-        for (n, net) in nets {
+        for net in item.body.iter().flat_map(logic) {
             let mut add = |access, at: String| {
+                let at = match net.place.is_empty() || at.is_empty() {
+                    true => format!("{}{at}", net.place),
+                    false => format!("{}: {at}", net.place),
+                };
                 let one = Use {
                     item: item.id,
-                    network: n + 1,
+                    network: net.network,
                     access,
                     at,
                 };
@@ -176,8 +170,8 @@ pub fn uses(mirror: &Mirror, wanted: &str, inside: Option<usize>) -> Vec<Use> {
                     }
                 }
             }
-            if net.text.as_ref().is_some_and(|t| in_text(t, wanted)) {
-                add("", String::new());
+            if let Some(access) = access_in(&net, wanted) {
+                add(access, String::new());
             }
         }
     }
@@ -187,7 +181,7 @@ pub fn uses(mirror: &Mirror, wanted: &str, inside: Option<usize>) -> Vec<Use> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
-    use super::super::mirror::{Body, Graph, MirrorCpu, Net};
+    use super::super::mirror::{Body, Graph, MirrorCpu, Net, Sequence, Step, Transition};
     use super::*;
 
     fn item(id: usize, name: &str, class: &str, nets: Vec<Net>) -> Item {
@@ -279,13 +273,56 @@ mod tests {
             [
                 (1, 1, "W", "Coil".to_string()),
                 (1, 2, "RW", "Silnik.Dane".into()),
-                (3, 1, "", String::new())
+                (3, 1, "R", String::new())
             ]
         );
         assert_eq!(of("\"DB\".AB").len(), 1);
         // A local one only in its own block.
-        assert_eq!(of("#b"), [(3, 1, "", String::new())]);
+        assert_eq!(of("#b"), [(3, 1, "W", String::new())]);
         assert!(of("").is_empty());
         assert!(touches("#a[1].b", "#a") && !touches("#ab", "#a"));
+    }
+
+    #[test]
+    fn a_sequence_is_a_part_of_the_program() {
+        let contact = Part {
+            name: "Contact".into(),
+            reads: [("operand".to_string(), "\"Start\"".to_string())].into(),
+            ..Part::default()
+        };
+        let mut graph = item(9, "Kroki", "FB", vec![]);
+        graph.body.as_mut().unwrap().sequence = Some(Sequence {
+            steps: vec![Step {
+                number: 2,
+                name: "Praca".into(),
+                actions: vec![
+                    ("N".into(), "\"Motor\"".into()),
+                    ("S".into(), "CALL \"Fc\"".into()),
+                ],
+                ..Step::default()
+            }],
+            transitions: vec![Transition {
+                number: 1,
+                name: "Gotowe".into(),
+                graph: Some(Graph {
+                    parts: vec![contact],
+                    ..Graph::default()
+                }),
+                ..Transition::default()
+            }],
+            ..Sequence::default()
+        });
+        let mut mirror = mirror();
+        mirror.cpus[0].items.push(graph);
+        let of = |wanted: &str| -> Vec<_> {
+            let all = uses(&mirror, wanted, None).into_iter();
+            all.map(|u| (u.item, u.network, u.access, u.at)).collect()
+        };
+        assert_eq!(of("\"Motor\""), [(9, 0, "W", "S2 Praca".to_string())]);
+        assert_eq!(
+            of("\"Start\""),
+            [(9, 0, "R", "T1 Gotowe: Contact".to_string())]
+        );
+        assert!(calls(&mirror).iter().any(|c| (c.from, c.to) == (9, 3)));
     }
 }

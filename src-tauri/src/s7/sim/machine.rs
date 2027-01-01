@@ -18,6 +18,7 @@ impl Machine {
             conditions: HashMap::new(),
             before: None,
             curves: Vec::new(),
+            recorder: None,
         }
     }
 
@@ -41,6 +42,9 @@ impl Machine {
         }
         if goes {
             self.draw();
+            if let Some(recorder) = &mut self.recorder {
+                recorder.take(&self.cpu);
+            }
         }
         let us = begin.elapsed().as_micros() as u64;
         self.longest = self.longest.max(us);

@@ -5,6 +5,8 @@ import { plcopen } from "../../features/plcopen/plcopen.svelte";
 import { ladder } from "../../features/ladder/lib/ladderEditing.svelte";
 import { mirror } from "../../features/mirror/mirror.svelte";
 import { openExample } from "../../features/sim7/example";
+import type { S7Action } from "../../shared/types/s7";
+import { s7 } from "../../features/sim7/s7.svelte";
 import { addToWatch } from "../../features/sim7/valueMenu.svelte";
 import { updates } from "../../features/updates/updates.svelte";
 import type { IconName } from "../../shared/components/Icon.svelte";
@@ -29,8 +31,8 @@ const open = (view: AppView, icon: IconName, label: string): MenuItem => ({ labe
 
 /** A command with its shortcut, as the user has set it. */
 function item(id: CommandId, title?: string): MenuItem {
-  const { name, icon, disabled, run } = command(id);
-  return { label: name, icon, disabled, run, title, keys: keymap.hint(id) };
+  const { name, icon, disabled, why, run } = command(id);
+  return { label: name, icon, disabled, run, title: disabled && why ? why : title, keys: keymap.hint(id) };
 }
 
 const newProject = () => item("new");
@@ -124,6 +126,7 @@ function file(): MenuSection[] {
         { label: t("Zapisz jako PLCopen XML"), icon: "download", title: t("Programy, zmienne i kolejność wywołań według IEC 61131-10"), disabled: !shell.hasProject, run: () => plcopen.write() },
       ],
     },
+    { items: [item("settings")] },
     { items: [{ label: t("Quit"), icon: "x", keys: QUIT_KEYS, run: () => (shell.quitOpen = true) }] },
   ];
 }
@@ -137,6 +140,7 @@ function editStep7(): MenuSection[] {
   const watched = names.length ? [...new Set(names)] : mirror.selected ? [mirror.selected] : [];
   return [
     { items: [item("undo"), item("redo")] },
+    { items: [item("apply"), item("applyAll"), item("network")] },
     {
       items: [
         { label: t("Cut"), icon: "x", keys: withMod("X"), disabled: !chosen, run: () => desk?.cutOut() },
@@ -277,13 +281,35 @@ function project(): MenuSection[] {
   ];
 }
 
+/** The simulated S7 has its own way to begin anew, and no process image of the simple ladder. */
+function toolsS7(): MenuSection[] {
+  const none = s7.on ? undefined : t("Najpierw uruchom symulację S7");
+  const control = (label: string, icon: IconName, action: S7Action, title?: string): MenuItem => ({ label, icon, disabled: !s7.on, title: none ?? title, run: () => s7.control(action) });
+  const fault = s7.on && s7.status?.state === "fault";
+  return [
+    { items: [item("start"), item("stop"), { ...control(t("1 cykl"), "chevron-right", "step", t("Wykonuje jeden cykl i czeka")), ...(fault ? { disabled: true, title: t("Sterownik zatrzymał się na błędzie. Użyj Restart w menu Narzędzia.") } : {}) }] },
+    {
+      items: [
+        control(t("Restart"), "refresh", "cold", t("Wszystkie zmienne dostają wartości startowe")),
+        control(t("Restart ciepły"), "refresh", "warm", t("Zmienne retentywne i wejścia zostają")),
+        { label: t("Zwolnij wszystkie wymuszenia"), icon: "lock", disabled: !s7.status?.forces.length, title: s7.status?.forces.length ? undefined : t("Nic nie jest wymuszone"), run: () => s7.releaseAll() },
+        { label: t("Zakończ symulację"), icon: "x", disabled: !s7.on, title: none, run: () => s7.unload() },
+      ],
+    },
+    { items: [{ label: t("Wartości i zdarzenia"), icon: "activity", run: () => mirror.open({ key: "sim", label: t("Symulacja") }) }, { label: t("Scenariusze testów"), icon: "check", run: () => mirror.open({ key: "trials", label: t("Scenariusze testów") }) }, { label: t("Nagranie przebiegów"), icon: "activity", run: () => mirror.open({ key: "record", label: t("Nagranie przebiegów") }) }, { label: t("Raport problemów"), icon: "warning", run: () => mirror.open({ key: "report", label: t("Raport problemów") }) }] },
+    { items: [diagnostics(), open("mcp", "bot", t("MCP AI"))] },
+    { items: [item("settings"), item("shortcuts")] },
+  ];
+}
+
 function tools(): MenuSection[] {
+  if (shell.ofS7) return toolsS7();
   return [
     { items: [item("start"), item("stop")] },
     { items: [{ label: t("Reset I/O"), icon: "refresh", run: () => plc.resetMemory() }] },
     { items: [processImage(), allocation()] },
     { items: [diagnostics(), open("mcp", "bot", t("MCP AI"))] },
-    { items: [item("shortcuts")] },
+    { items: [item("settings"), item("shortcuts")] },
   ];
 }
 

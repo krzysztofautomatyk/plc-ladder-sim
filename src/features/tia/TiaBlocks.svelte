@@ -4,6 +4,7 @@
   import Icon from "../../shared/components/Icon.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { mirror } from "../mirror/mirror.svelte";
+  import { review, tiaSides } from "../step7/session/review.svelte";
   import { sessions } from "../step7/session/sessions.svelte";
   import { blocks } from "./blocks.svelte";
   import { tia } from "./tia.svelte";
@@ -50,10 +51,10 @@
             {#each blocks.changed as item (item.id)}
               <tr>
                 <td><input type="checkbox" aria-label={item.name} checked={blocks.goes(item)} disabled={busy || !blocks.can(item)} onchange={() => blocks.toggle(item.name)} /></td>
-                <td>{item.kind === "type" ? "UDT" : item.class}</td>
+                <td>{item.kind === "type" ? "UDT" : item.kind === "tags" ? t("Tagi") : item.class}</td>
                 <td>{item.name}</td>
                 <td>{item.language ?? ""}</td>
-                <td>{blocks.can(item) ? "" : t("Typ danych przenieś przez „Źródło dla TIA…” w menu „Więcej” tego typu.")}</td>
+                <td><Button onclick={async () => void review.show({ name: item.name, title: t("Zmiany w bloku „{0}” względem TIA Portal", item.name), ...(await tiaSides(item)) })}>{t("Pokaż zmiany…")}</Button> {blocks.can(item) ? "" : item.kind === "tags" ? t("Tagi przepisz w TIA Portal ręcznie: aplikacja ich tam nie wysyła.") : t("Typ danych przenieś przez „Źródło dla TIA…” w menu „Więcej” tego typu.")}</td>
               </tr>
             {/each}
           </tbody>

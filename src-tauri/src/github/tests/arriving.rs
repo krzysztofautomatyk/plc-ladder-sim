@@ -134,16 +134,18 @@ fn an_older_version_that_is_open_is_remembered() {
     // The same content alone is no visit: somebody has taken the last change back by hand.
     assert_eq!(state(&first()), (None, false));
     let old = ola.version("p1", &history[1].id, &tia).unwrap();
-    ola.visit(&old.json, &history[1].id, &tia).unwrap();
+    ola.visit(&old.json, Some(&history[1].id), &tia).unwrap();
     let old = parse(&old.json).unwrap();
     assert_eq!(state(&old), (Some("Pierwsza wersja".into()), false));
     let edited = sample(vec![], vec![tag("t3", "Inny", 3)]);
     assert_eq!(state(&edited), (Some("Pierwsza wersja".into()), true));
     assert_eq!(state(&next), (None, false));
     // Back on the newest one, or after a new version, it is over.
-    ola.visit(&next.to_string(), &history[0].id, &tia).unwrap();
+    ola.visit(&next.to_string(), Some(&history[0].id), &tia)
+        .unwrap();
     assert_eq!(state(&edited), (None, false));
-    ola.visit(&old.to_string(), &history[1].id, &tia).unwrap();
+    ola.visit(&old.to_string(), Some(&history[1].id), &tia)
+        .unwrap();
     ola.commit(&edited.to_string(), "Trzecia", &tia).unwrap();
     assert_eq!(state(&old), (None, false));
 }

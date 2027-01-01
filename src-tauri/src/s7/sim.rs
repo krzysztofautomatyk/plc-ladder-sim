@@ -4,6 +4,7 @@
 mod change;
 mod chart;
 mod machine;
+mod recorder;
 mod values;
 
 use super::build::{build, build_after};
@@ -17,6 +18,7 @@ use crate::tia::mirror::Mirror;
 pub use change::Change;
 pub use chart::Point;
 use parking_lot::{Mutex, MutexGuard};
+pub use recorder::{Order, Recording};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -135,6 +137,7 @@ struct Machine {
     /// What stood in the variables before the last set was written.
     before: Option<Before>,
     curves: Vec<chart::Curve>,
+    recorder: Option<recorder::Recorder>,
 }
 
 /// A value as it lies in the memory; only a text goes the way through its spelling.

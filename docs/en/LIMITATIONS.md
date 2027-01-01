@@ -1,6 +1,6 @@
 # Known limitations
 
-As of 2026-12-30. The list is here so that nobody finds out in class or at a machine. How each instruction behaves:
+As of 2026-12-31. The list is here so that nobody finds out in class or at a machine. How each instruction behaves:
 [COMPATIBILITY.md](COMPATIBILITY.md). Polish: [OGRANICZENIA.md](../OGRANICZENIA.md).
 
 ## What the application is not for
@@ -17,18 +17,22 @@ As of 2026-12-30. The list is here so that nobody finds out in class or at a mac
 
 ## S7 simulator
 
-- There is no retentive memory (*retain*), no first scan bit of the CPU, no `GET_ERROR`, no OBs for hardware events, no communication between CPUs and no diagnostics of hardware.
+- *Retain* variables survive STOP and the next RUN, but not closing the application. There is no `GET_ERROR`, no OBs for hardware events, no communication between CPUs and no diagnostics of hardware.
 - Cyclic OBs do not interrupt OB1 in the middle; they run between cycles.
 - Temporary variables begin at zero; in a controller they have a random value until something is assigned. A program that does not set them works here, and may not work at the machine.
 - Absolute addressing of a DB with optimized access goes through here; in a controller it is an error.
 - An endless loop is stopped after a number of steps and not after a time, so that a test gives the same result on every computer.
 - Drives and sensors are simplified.
+- Test scenarios and recordings show how the simulator behaves. They have not been compared with a real controller.
+- The application simulates one CPU at a time, also when the project has several.
 
 ## TIA Portal
 
 - Windows only, TIA Portal V17–V20 with Openness, and a user in the group *Siemens TIA Openness*. Only V19 Update 3 has been tried; V21 does not work.
 - Blocks with a password are not read. A safety program with a password is not read either.
 - Nothing is downloaded to the controller.
+- Changes of PLC tags stay in the application. They have to be typed into TIA Portal by hand.
+- An instruction that no block of the CPU has yet is not sent, because its version is not known. Insert it once in TIA Portal.
 
 ## Modbus TCP and MCP
 

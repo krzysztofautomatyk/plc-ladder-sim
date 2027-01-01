@@ -1,5 +1,6 @@
 <script lang="ts">
   /** The signals that something waits for, and for each of them the way back to what sets it. */
+  import { untrack } from "svelte";
   import Button from "../../shared/components/Button.svelte";
   import { t } from "../../shared/i18n/index.svelte";
   import { api } from "../../shared/ipc/api";
@@ -18,8 +19,12 @@
     onset?: (name: string, value: string) => void;
     /** Somebody looks at a signal: nothing is missing, only the way to it is asked for. */
     neutral?: boolean;
+    /** Opens the way to the first signal at once. */
+    unfold?: boolean;
+    /** The place in the program was opened. */
+    onleave?: () => void;
   }
-  const { missing, above = [], onset, neutral = false }: Props = $props();
+  const { missing, above = [], onset, neutral = false, unfold = false, onleave }: Props = $props();
 
   const MOST = 12;
   const DEEP = 15;
@@ -41,6 +46,10 @@
     if (name in open) open = { ...open, [name]: res.ok && res.data ? res.data : (res.error ?? t("brak odpowiedzi")) };
   }
 
+  $effect(() => {
+    if (unfold && missing[0]) untrack(() => void toggle(missing[0]!.name));
+  });
+
   // Only what is open is asked for.
   const wantedOf = $derived(new Map(missing.map((m) => [m.name, m.wanted])));
   const asked = $derived(
@@ -60,7 +69,7 @@
     {@const traceable = m.name.startsWith('"')}
     <li>
       {#if m.choice}<i>{t("lub")}</i>{/if}
-      {#if neutral}{t("Teraz jest")} <b>{m.value}</b>{t(". Kiedy miałby")} <b>{m.wanted}</b>?{:else}<code>{m.name}</code> {t("jest")} <b>{m.value}</b>{t(", ma być")} <b>{m.wanted}</b>{/if}
+      {#if neutral}{t("Teraz jest")} <b>{m.value}</b>{#if m.wanted}{t(". Kiedy miałby")} <b>{m.wanted}</b>?{/if}{:else}<code>{m.name}</code> {t("jest")} <b>{m.value}</b>{t(", ma być")} <b>{m.wanted}</b>{/if}
       {#if above.includes(m.name)}<small>{t("– ten sygnał jest już wyżej (podtrzymuje sam siebie)")}</small>
       {:else if traceable && above.length < DEEP}
         <Button aria-expanded={m.name in open} onclick={() => void toggle(m.name)}>{m.name in open ? t("Zwiń") : t("Co to ustawia?")}</Button>
@@ -76,12 +85,12 @@
               {@const ask = question(w, m.wanted)}
               {@const said = ask ? s7.said.get(ask) : undefined}
               <section>
-                <Button disabled={!item} title={t("Otwiera to miejsce w programie")} onclick={() => mirror.openPlace({ item: w.item, network: w.network }, w.operand)}>{item ? labelOf(item) : t("blok {0}", w.item)}{w.network ? t(", sieć {0}", w.network) : ""}{w.how === "text" ? t(", linia {0}", w.line) : ""}</Button>
+                <Button disabled={!item} title={t("Otwiera to miejsce w programie")} onclick={() => (mirror.openPlace({ item: w.item, network: w.network }, w.operand), onleave?.())}>{item ? labelOf(item) : t("blok {0}", w.item)}{w.network ? t(", sieć {0}", w.network) : ""}{w.how === "text" ? t(", linia {0}", w.line) : ""}</Button>
                 <span>{HOW[w.how]}{w.how === "step" ? ` ${w.at}` : ""}{#if w.edge} <small>{t("(reaguje na zmianę sygnału)")}</small>{/if}</span>
                 {#if w.condition}<code class="condition">{w.condition}</code>{:else if w.text}<code class="condition">{w.text}</code>{/if}
                 {#if said && !said.error}
                   {#if said.holds}<p>{(w.how === "reset") === (m.wanted === "TRUE") ? t("To miejsce teraz nie przeszkadza.") : t("Ten warunek jest teraz spełniony. Skoro sygnał ma inną wartość, zmienia ją inne miejsce, wymuszenie albo ten blok nie jest wykonywany.")}</p>
-                  {:else}<Self missing={said.missing} above={[...above, m.name]} {onset} />{/if}
+                  {:else}<Self missing={said.missing} above={[...above, m.name]} {onset} {onleave} />{/if}
                 {:else if w.needs.length}
                   <p>{t("Tego warunku nie da się policzyć tutaj. Zależy od:")}</p>
                   <ul>{#each w.needs as n (n)}<li><code>{n}</code>{#if s7.value(n)}{" = "}<b>{formats.show(s7.value(n)?.value ?? "", s7.value(n)?.type ?? "", n)}</b>{/if}{#if n.startsWith("#")}{" "}<small>{t("zmienna lokalna, wartość widać po otwarciu sieci")}</small>{/if}</li>{/each}</ul>

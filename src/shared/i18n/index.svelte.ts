@@ -11,6 +11,11 @@ export type Language = "pl" | "en";
 
 const STORE = "plc-sim-language";
 
+const chosenLanguage = (): Language | "system" => {
+  const saved = typeof localStorage === "undefined" ? null : localStorage.getItem(STORE);
+  return saved === "pl" || saved === "en" ? saved : "system";
+};
+
 /** The language that was chosen, else the one of the system. `null` keeps the texts of the code. */
 function firstLanguage(): Language | null {
   if (typeof window === "undefined" || typeof localStorage === "undefined") return null;
@@ -23,13 +28,18 @@ function firstLanguage(): Language | null {
 class Languages {
   current = $state<Language | null>(firstLanguage());
 
-  set(language: Language) {
-    this.current = language;
+  /** What the user has chosen; `system` follows the computer. */
+  chosen = $state<Language | "system">(chosenLanguage());
+
+  set(language: Language | "system") {
+    this.chosen = language;
     try {
-      localStorage.setItem(STORE, language);
+      if (language === "system") localStorage.removeItem(STORE);
+      else localStorage.setItem(STORE, language);
     } catch {
       // The choice then holds until the window closes.
     }
+    this.current = language === "system" ? firstLanguage() : language;
   }
 }
 

@@ -113,7 +113,7 @@ export function mockGithub(cmd: string, args: Record<string, unknown> = {}): Com
       return ok(id);
     }
     case "visit":
-      visit = args.version === head?.id ? null : { version: String(args.version), json };
+      visit = !args.version || args.version === head?.id ? null : { version: String(args.version), json };
       return ok(null);
     case "push":
       versions = versions.map((v) => ({ ...v, unsent: false }));

@@ -1,6 +1,6 @@
 # Znane ograniczenia
 
-Stan na 2026-12-30. Lista jest po to, żeby nikt nie odkrywał tego na zajęciach albo przy maszynie. Zachowanie poszczególnych instrukcji:
+Stan na 2026-12-31. Lista jest po to, żeby nikt nie odkrywał tego na zajęciach albo przy maszynie. Zachowanie poszczególnych instrukcji:
 [COMPATIBILITY.md](COMPATIBILITY.md). Po angielsku: [en/LIMITATIONS.md](en/LIMITATIONS.md).
 
 ## Do czego aplikacja się nie nadaje
@@ -17,18 +17,22 @@ Stan na 2026-12-30. Lista jest po to, żeby nikt nie odkrywał tego na zajęciac
 
 ## Symulator S7
 
-- Nie ma pamięci trwałej (*retain*) ani bitu pierwszego skanu z CPU, `GET_ERROR`, OB zdarzeń sprzętowych, komunikacji między CPU i diagnostyki sprzętu.
+- Zmienne *retain* przetrwają STOP i ponowne RUN, ale nie zamknięcie aplikacji. Nie ma `GET_ERROR`, OB zdarzeń sprzętowych, komunikacji między CPU i diagnostyki sprzętu.
 - OB cykliczne nie przerywają OB1 w środku, tylko wykonują się między cyklami.
 - Zmienne tymczasowe zaczynają od zera; w sterowniku bez przypisania mają wartość przypadkową. Program, który tego nie ustawia, tutaj zadziała, a na maszynie może nie.
 - Adresowanie bezwzględne bloku DB o dostępie zoptymalizowanym tutaj przejdzie, w sterowniku jest błędem.
 - Pętla bez końca jest zatrzymywana po liczbie kroków, a nie po czasie, żeby próba dawała ten sam wynik na każdym komputerze.
 - Napędy i czujniki są uproszczone.
+- Scenariusze testów i nagranie przebiegów pokazują zachowanie symulatora. Z prawdziwym sterownikiem ich nie porównano.
+- Aplikacja symuluje jeden CPU naraz, także gdy projekt ma ich kilka.
 
 ## TIA Portal
 
 - Tylko Windows, TIA Portal V17–V20 z Openness i użytkownik w grupie *Siemens TIA Openness*. Sprawdzona jest tylko V19 Update 3; V21 nie działa.
 - Bloki chronione hasłem nie są czytane. Program bezpieczeństwa z hasłem też nie.
 - Nic nie jest wgrywane do sterownika.
+- Zmiany tagów PLC zostają w aplikacji. Do TIA Portal trzeba je przepisać.
+- Instrukcji, której nie ma jeszcze żaden blok tego CPU, aplikacja nie wyśle, bo nie zna jej wersji. Wstaw ją raz w TIA Portal.
 
 ## Modbus TCP i MCP
 

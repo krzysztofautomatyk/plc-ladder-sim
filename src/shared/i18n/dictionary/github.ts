@@ -244,4 +244,12 @@ export const english: Record<string, string> = {
   "{0} (na podstawie „{1}”)": "{0} (based on “{1}”)",
   "Twoje zmiany są w osobnym projekcie „{0}”.": "Your changes are in the separate project “{0}”.",
   "Ma Twoje zmiany. Przy powrocie do najnowszej wersji zostaną jako osobny projekt na liście. Możesz też zapisać całość jako nową wersję.": "It has your changes. On the way back to the newest version they stay as a separate project in the list. You can also save all of it as a new version.",
+  "Obie wersje są takie same.": "Both versions are the same.",
+  "W międzyczasie na GitHub przyszła nowsza wersja. Wybierz jeszcze raz.": "A newer version has come to GitHub meanwhile. Choose again.",
+  "Obiekt symulacji S7": "Plant of the S7 simulation",
+  "Lista zmiennych S7": "List of S7 variables",
+  "Scenariusze testów S7": "S7 test scenarios",
+  "Ustawienia nagrywania przebiegów S7": "Settings of the S7 recorder",
+  "Format wyświetlania wartości": "Display format of values",
+  "Wszystkie bloki S7 z importu": "All S7 blocks of the import",
 };

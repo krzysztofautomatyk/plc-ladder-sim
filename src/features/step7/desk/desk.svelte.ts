@@ -42,7 +42,6 @@ const clip = $state<{ now: { ladder: boolean; graph: MirrorGraph } | null }>({ n
 /** An element that is to be chosen as soon as its block is open for writing. */
 export const wish = $state<{ now: { network: number; part: number } | null }>({ now: null });
 
-/** The desk of the block that is open for editing, for the menu bar. */
 /** What the list of instructions needs to know of the open block. */
 export interface Card {
   desk: Desk;
@@ -50,10 +49,15 @@ export interface Card {
   /** The open block does not call itself. */
   own: string;
 }
+/** The block that is open for editing, for the menu bar. */
 class OnTop {
   desk = $state.raw<Desk | null>(null);
+  /** A table of tags is being written. */
+  table = $state(false);
   /** Only while its networks take instructions. */
   card = $state.raw<Card | null>(null);
+  /** Adds a network to the open block behind the chosen one; only while it can be written. */
+  addNet = $state.raw<(() => void) | null>(null);
   /** Goes to the search field over the networks of the open block, when it has one. */
   seek = $state.raw<(() => void) | null>(null);
   /** Opens find and replace of the open text. */

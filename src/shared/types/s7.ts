@@ -216,3 +216,50 @@ export interface S7Effects {
   assumed: number;
   cut: boolean;
 }
+
+/** One step of a test, as the simulator takes it. */
+export interface S7TrialStep {
+  launch: boolean;
+  set: Record<string, string>;
+  /** Null lets a variable go. */
+  force: Record<string, string | null>;
+  runMs: number;
+  expect: Record<string, string>;
+}
+
+/** What a test gave. */
+export interface S7Outcome {
+  passed: boolean;
+  /** Whether everything that the start needs is there; null when that was no part of the test. */
+  line_runs: boolean | null;
+  /** Why it ended early. */
+  error: string | null;
+  steps: {
+    step: number;
+    atMs: number;
+    passed: boolean;
+    failed: { name: string; expected: string; actual: string }[];
+    watch: Record<string, string>;
+    notReady: { label: string; due: boolean; error: string | null; missing: S7Missing[] }[];
+  }[];
+  changes: { atMs: number; name: string; value: string }[];
+  events: S7Event[];
+}
+
+/** What a recording takes, and when. */
+export interface S7Order {
+  names: string[];
+  trigger: { name: string; rising: boolean; level: number } | null;
+  every: number;
+  before: number;
+  after: number;
+}
+
+export interface S7Recording {
+  phase: "waiting" | "recording" | "done" | "broken";
+  names: string[];
+  taken: number;
+  triggerMs: number | null;
+  /** Time and a value for each name; empty until nothing more is added. */
+  samples: [ms: number, values: (number | null)[]][];
+}

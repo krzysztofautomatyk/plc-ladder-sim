@@ -11,6 +11,7 @@
   import { clientImport } from "../features/mcp/follow.svelte";
   import OfferBar from "../features/mcp/OfferBar.svelte";
   import { mirror } from "../features/mirror/mirror.svelte";
+  import { recovery } from "../features/step7/session/recovery.svelte";
   import { scene } from "../features/sim7/scene.svelte";
   import { updates } from "../features/updates/updates.svelte";
   import { language } from "../shared/i18n/index.svelte";
@@ -20,6 +21,7 @@
   import { mcp } from "../shared/stores/mcp.svelte";
   import { plc } from "../shared/stores/plc.svelte";
   import { tia } from "../features/tia/tia.svelte";
+  import { settings } from "../shared/stores/settings.svelte";
   import { zoom } from "../shared/stores/zoom.svelte";
   import { unsaved } from "../shared/stores/unsaved.svelte";
   import { onBeforeUnload, onCloseRequested, onContextMenu, reportUnsaved } from "./dialogs/closeGuard";
@@ -39,12 +41,11 @@
   import { tellStartNotices } from "./startNotices";
   import Welcome from "./shell/Welcome.svelte";
 
-  const AUTO_SAVE_MS = 15_000;
-
   onMount(() => {
     zoom.restore();
     void projectFiles.load();
     void plc.init().then(tellStartNotices);
+    void recovery.start();
     plc.watchAudit();
     plc.watchModbus();
     const stops = [mcp.watch(), tia.watch(), updates.start(), () => plc.destroy()];
@@ -56,12 +57,24 @@
     ]) {
       void Promise.resolve(listener).then((stop) => (gone ? stop() : stops.push(stop)));
     }
-    const autoSave = setInterval(() => void autoSaveNow(), AUTO_SAVE_MS);
     return () => {
       gone = true;
-      clearInterval(autoSave);
       for (const stop of stops) stop();
     };
+  });
+
+  $effect(() => {
+    const timer = setInterval(() => void autoSaveNow(), settings.now.autoSaveSeconds * 1000);
+    return () => clearInterval(timer);
+  });
+  $effect(() => {
+    const timer = setInterval(() => void recovery.keep(), settings.now.recoverySeconds * 1000);
+    return () => clearInterval(timer);
+  });
+  // The blocks have to be there before their drafts can be compared with them.
+  $effect(() => {
+    const project = mirror.index && !mirror.loading ? plc.activeProjectId : null;
+    if (recovery.waiting) void untrack(() => recovery.offer(project));
   });
 
   editorTabs.follow();

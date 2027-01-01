@@ -5,6 +5,7 @@
  * Rust closes a window that stays silent for 5 s after a close request, so every
  * request is answered with a report and no report is waited for longer than 1 s.
  */
+import { recovery } from "../../features/step7/session/recovery.svelte";
 import { t } from "../../shared/i18n/index.svelte";
 import { api } from "../../shared/ipc/api";
 import { plc } from "../../shared/stores/plc.svelte";
@@ -75,6 +76,8 @@ export async function quitApplication(): Promise<void> {
 }
 
 async function discardAndClose() {
+  // What the user lets go must not be offered again. The window does not wait for the disk for long.
+  await Promise.race([recovery.abandon(), new Promise((r) => setTimeout(r, REPORT_TIMEOUT_MS))]);
   const res = await api.discardAndClose();
   if (res.ok) return;
   discarding = false;

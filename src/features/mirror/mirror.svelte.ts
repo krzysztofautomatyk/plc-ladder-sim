@@ -44,6 +44,9 @@ export interface MirrorTab {
 export const kindOf = (item: MirrorItem): string =>
   item.kind === "type" ? "UDT" : item.class?.endsWith("DB") ? "DB" : (item.class ?? "");
 
+/** Where in a block it is: a GRAPH sequence has no numbered networks. */
+export const placeName = (network: number) => (network ? t("sieć {0}", network) : t("sekwencja"));
+
 export const labelOf = (item: MirrorItem): string =>
   item.kind === "block" || item.kind === "system" ? `${item.name} [${kindOf(item)}${item.number}]` : item.name;
 
@@ -125,16 +128,27 @@ class MirrorStore {
   /** Tags in the clock byte and system byte of a CPU. */
   cpuTags = (item: MirrorHardware) => cpuTags(item, this.tables);
   readonly allTags = $derived(this.tables.flatMap((t) => t.body?.tags ?? []));
+  /** The tags of the other tables of the same CPU. */
+  tagsBeside = (table: number): MirrorTag[] => this.tables.filter((x) => x.id !== table && this.cpuOf(x.id) === this.cpuOf(table)).flatMap((x) => x.body?.tags ?? []);
   readonly tagNames = $derived(this.tables.flatMap((t) => (t.body?.tags ?? []).map((tag) => tag.name)));
   readonly io = $derived.by(() => ioList(this.tables, this.devices));
   private readonly ioModules = $derived.by(() => ioModules(this.devices));
+  /** Every CPU has names of its own; those of the chosen one count. */
+  private wantedCpu = $state("");
+  readonly cpu = $derived(Math.max(0, (this.index?.cpus ?? []).findIndex((c) => c.name === this.wantedCpu)));
+  readonly cpuName = $derived(this.index?.cpus[this.cpu]?.name ?? "");
+  readonly cpuNames = $derived((this.index?.cpus ?? []).map((c) => c.name));
+  private readonly cpuOfItem = $derived(new Map((this.index?.cpus ?? []).flatMap((c, at) => c.items.map((i): [number, number] => [i.id, at]))));
+  chooseCpu = (at: number) => (this.wantedCpu = this.cpuNames[at] ?? "");
+  /** The CPU that an item belongs to; what is in none counts for the chosen one. */
+  cpuOf = (id: number): number => this.cpuOfItem.get(id) ?? this.cpu;
   private readonly tags = $derived(
-    new Map(this.tables.flatMap((t) => (t.body?.tags ?? []).map((tag): [string, MirrorTag] => [tag.name.toLowerCase(), tag]))),
+    new Map(this.tables.filter((t) => this.cpuOf(t.id) === this.cpu).flatMap((t) => (t.body?.tags ?? []).map((tag): [string, MirrorTag] => [tag.name.toLowerCase(), tag]))),
   );
   /** Blocks by name, for the jump from a call. */
   readonly byName = $derived.by(() => {
     const all = new Map<string, MirrorItem>();
-    for (const item of this.items.values()) {
+    for (const item of this.index?.cpus[this.cpu]?.items ?? []) {
       if (item.kind === "block" || item.kind === "type" || item.kind === "system") all.set(item.name.toLowerCase(), item);
     }
     return all;
@@ -397,6 +411,7 @@ class MirrorStore {
   }
 
   openItem(item: MirrorItem) {
+    this.chooseCpu(this.cpuOf(item.id));
     const other = item.id !== this.current;
     this.open({ key: `item:${item.id}`, label: labelOf(item) });
     this.way = [];

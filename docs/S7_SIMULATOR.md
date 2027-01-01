@@ -165,6 +165,19 @@ Opis i wizualizacja zapisują się w projekcie, więc plik `.plcproj` wystarczy,
 **Eksportuj…** zapisuje same sygnały, instalację i wizualizację (`.plcscene.json`) dla osoby, która ma ten sam program.
 Obie strony mają własne **Cofnij**. Może je też przygotować [AI podłączone przez MCP](INDUSTRIAL_MCP.md).
 
+## Scenariusze testów
+
+Strona **Scenariusze testów** sprawdza program tak samo za każdym razem. Scenariusz ma kroki: co ustawić, co wymusić, ile czasu ma
+minąć i jakie wartości mają być na końcu. Każdy zaczyna od wartości początkowych na osobnej kopii sterownika, w czasie wirtualnym,
+więc symulacja w oknie pracuje dalej bez zmian. **Zapisz raport** daje wynik jako plik. Scenariusze zapisują się w projekcie.
+Sprawdzane są zapisane bloki: niezastosowanej zmiany scenariusz nie widzi.
+
+## Nagranie przebiegów
+
+Strona **Nagranie przebiegów** zapisuje do 16 zmiennych cykl po cyklu, razem do 10 000 próbek, wokół wybranej chwili. Wyzwalaczem jest
+zmienna, która osiąga próg albo spada poniżej niego; bez wyzwalacza nagranie rusza od razu. Część próbek może pochodzić sprzed wyzwolenia.
+Nagranie zapisuje się do pliku.
+
 ## Edytory
 
 Kliknięty blok otwiera się od razu do zmian, a w trakcie symulacji pokazuje wartości; między jednym a drugim przełączają
@@ -210,8 +223,17 @@ Na Macu zamiast Ctrl jest ⌘.
 - **Próba nie jest dowodem.** Błąd w gałęzi, do której program jeszcze nie wszedł, pojawi się później. Wyjście, którego nikt już nie zapisuje,
   trzyma ostatnią wartość. Zapamiętany stan i cofnięcie zestawu zmiennych przepadają, bo znają stary układ pamięci.
 - **W STOP** program zaczyna od wartości początkowych.
+- **Kilka bloków naraz:** gdy zmienionych jest więcej, **Wszystkie** zapisuje je jako jedną zmianę. Jeżeli jeden jest zły, nie zapisuje się żaden.
+- **Zmieniony interfejs:** **Więcej → Zaktualizuj wywołania…** dopasowuje ramki wywołań w innych blokach LAD, FBD i GRAPH i wymienia piny, które
+  straciły zmienną. Wywołania w STL i SCL poprawia się ręcznie.
+- **Więcej → Pokaż zmiany…** stawia obok siebie blok przed zmianą i po niej. To samo widać przed cofnięciem bloku i przed wysłaniem do TIA Portal.
+- **Skąd ta wartość?** w menu zmiennej, na przykład cewki, mówi podczas symulacji, co ją ustawia i których warunków brakuje.
+- **Kopia robocza:** niezastosowane zmiany kopiują się co kilka sekund na dysk. Po awarii aplikacja pyta, czy je odzyskać. Autozapis ich nie
+  zapisuje w projekcie ani nie ładuje do sterownika. Odstęp ustawia się w **Ustawieniach aplikacji**.
+- **Tagi PLC:** **Edytuj** w tabeli tagów zmienia nazwy, typy, adresy i komentarze. Zmiana nazwy nie zmienia bloków, a do TIA Portal tagi trzeba przepisać.
+- **Kilka CPU w projekcie:** wybór na pasku symulacji mówi, który z nich jest symulowany.
 
-Miejsca, których symulator nie rozumie, są wypisane nad blokiem. **Cofnij do TIA** przywraca blok z importu. Kolejny import
+Miejsca, których symulator nie rozumie, są wypisane nad blokiem. **Cofnij do TIA** przywraca blok z importu, po pytaniu. Kolejny import
 nie usuwa zmian zrobionych tutaj.
 
 **Więcej → Wyślij do TIA…** zapisuje zmieniony blok LAD, FBD, STL, SCL, GRAPH albo DB w projekcie otwartym w TIA Portal:

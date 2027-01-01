@@ -15,7 +15,7 @@
   import ContextMenu from "../../shared/components/ContextMenu.svelte";
   import type { MenuRequest, MenuSection } from "../../shared/components/menu";
   import { folderMenu, itemMenu, pageMenu } from "./treeMenu";
-  let making = $state(false);
+  let making = $state.raw<{ cpu: number; group: string; type?: boolean } | null>(null);
   /** Pages of the application that belong to the tools of the project. */
   interface More {
     view: AppView;
@@ -118,7 +118,12 @@
     drag.press(e, load, item.name);
   }
   let menu = $state.raw<MenuRequest | null>(null);
-  const create = () => (making = true);
+  /** A new block goes into the folder that was clicked: `plc1/blocks/Line/Drives`. */
+  function createIn(key: string) {
+    const [plcKey = "", part = "", ...folders] = key.split("/");
+    making = { cpu: Number(plcKey.slice(3)) || 0, group: folders.join("/"), type: part === "types" };
+  }
+  const createAt = (item: MirrorItem) => (making = { cpu: mirror.cpuOf(item.id), group: ["block", "type"].includes(item.kind) ? item.group : "", type: item.kind === "type" });
   function showMenu(e: MouseEvent, label: string, sections: MenuSection[]) {
     e.preventDefault();
     e.stopPropagation();
@@ -132,7 +137,7 @@
 </script>
 
 {#snippet row(key: string, label: string, depth: number, ico: IconName, meta: string)}
-  <button type="button" class="nav-item" aria-expanded={isOpen(key)} onclick={() => toggle(key)} oncontextmenu={(e) => showMenu(e, label, folderMenu(isOpen(key), () => toggle(key), takesNew(key) ? create : undefined))}>
+  <button type="button" class="nav-item" aria-expanded={isOpen(key)} onclick={() => toggle(key)} oncontextmenu={(e) => showMenu(e, label, folderMenu(isOpen(key), () => toggle(key), takesNew(key) ? () => createIn(key) : undefined))}>
     <span class="indent" style:width="{depth * 14}px"></span>
     <span class="chev" class:shut={!isOpen(key)}><Icon name="chevron-down" size={12} /></span>
     <span class="nav-ico"><Icon name={ico === "folder" && isOpen(key) ? "folder-open" : ico} size={16} /></span>
@@ -142,7 +147,7 @@
 {/snippet}
 
 {#snippet leaf(key: string, label: string, depth: number, ico: IconName, meta: string, kind: string, title: string, run: () => void, item?: MirrorItem)}
-  <button type="button" class="nav-item leaf" class:active={active(key)} {title} onpointerdown={(e) => item && press(e, item)} onclick={() => !drag.justNow && run()} oncontextmenu={(e) => showMenu(e, label, item ? itemMenu(item, create) : pageMenu(run))}>
+  <button type="button" class="nav-item leaf" class:active={active(key)} {title} onpointerdown={(e) => item && press(e, item)} onclick={() => !drag.justNow && run()} oncontextmenu={(e) => showMenu(e, label, item ? itemMenu(item, () => createAt(item)) : pageMenu(run))}>
     <span class="indent" style:width="{depth * 14 + 12}px"></span>
     <span class="nav-ico {kind}"><Icon name={ico} size={16} /></span>
     <span class="nav-label">{label}</span>
@@ -173,7 +178,7 @@
 {/snippet}
 
 {#if menu}{#key menu}<ContextMenu {...menu} onClose={() => (menu = null)} />{/key}{/if}
-{#if making}<NewBlockDialog onClose={() => (making = false)} />{/if}
+{#if making}<NewBlockDialog place={making} onClose={() => (making = null)} />{/if}
 <div class="nav-group tree">
   {#if mirror.loading}<p class="nav-empty">{t("Wczytywanie importu z TIA Portal…")}</p>{/if}
   {#if mirror.error && !mirror.index}<p class="nav-empty">{mirror.error}</p>{/if}
@@ -183,7 +188,7 @@
       {@render row(key, `${cpu.name} [${cpu.type}]`, 0, "cpu", "")}
       {#if isOpen(key)}
         {#if !i}{@render leaf("calls", t("Call structure"), 1, "layers", "", "", t("Hierarchia wywołań od OB w dół"), () => mirror.open({ key: "calls", label: t("Call structure") }))}{/if}
-        {#if !i}{@render leaf("newblock", t("Nowy blok…"), 1, "plus", "", "", t("FB, FC, OB, DB albo typ danych"), () => (making = true))}{/if}
+        {@render leaf("newblock", t("Nowy blok…"), 1, "plus", "", "", t("FB, FC, OB, DB albo typ danych"), () => createIn(key))}
         {#each parts as p (p.key)}
           {@render row(`${key}/${p.key}`, p.label, 1, p.icon, String(p.tree.count))}
           {#if isOpen(`${key}/${p.key}`)}{@render inside(p.tree, `${key}/${p.key}`, 2)}{/if}
@@ -205,6 +210,8 @@
     {#if isOpen("sim")}
       {@render leaf("sim", t("Wartości i zdarzenia"), 1, "activity", "", "", t("Program wykonywany w aplikacji: wartości, zdarzenia, wymuszenia"), () => mirror.open({ key: "sim", label: t("Symulacja") }))}
       {@render leaf("signals", t("Sygnały"), 1, "zap", "", "", t("Co musi być włączone, żeby linia ruszyła, i czym się ją obsługuje"), () => mirror.open({ key: "signals", label: t("Sygnały") }))}
+      {@render leaf("trials", t("Scenariusze testów"), 1, "check", "", "", t("Kroki, które sprawdzają program, z raportem"), () => mirror.open({ key: "trials", label: t("Scenariusze testów") }))}
+      {@render leaf("record", t("Nagranie przebiegów"), 1, "activity", "", "", t("Wykres zmiennych cykl po cyklu, z wyzwalaczem"), () => mirror.open({ key: "record", label: t("Nagranie przebiegów") }))}
       {@render leaf("visual", t("Wizualizacja"), 1, "monitor", "", "", t("Obraz linii, który reaguje na program"), () => mirror.open({ key: "visual", label: t("Wizualizacja") }))}
       {@render leaf("plant", t("Instalacja"), 1, "activity", "", "", t("Napędy, czujniki i wózki wokół symulowanego sterownika"), () => mirror.open({ key: "plant", label: t("Instalacja") }))}
     {/if}

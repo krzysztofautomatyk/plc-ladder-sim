@@ -2,8 +2,10 @@
 import { t } from "../../shared/i18n/index.svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { api } from "../../shared/ipc/api";
+import { keepMeta, readMeta } from "../../shared/stores/mainMeta";
 import { plc } from "../../shared/stores/plc.svelte";
 import { mirror } from "../mirror/mirror.svelte";
+import { readWatch, WATCH, type Sliders } from "./watchList";
 import { scene } from "./scene.svelte";
 import { sortValues } from "./live";
 import { parsePlan, type PlantPicture, type PlantPlan, type PlantProblem } from "./plant";
@@ -25,7 +27,6 @@ const EVERY = 250;
 const MOST = 4000;
 /** The most conditions that one reading asks for. */
 const ASKED = 2000;
-const LIST = "s7-watch:";
 /** A button is held so long at least, so that the program sees it. */
 const HOLD = 200;
 const NO_LIVE: S7Live = { ways: [], chosen: 0, values: [] };
@@ -35,10 +36,11 @@ class S7Store {
   notes = $state.raw<S7Note[]>([]);
   busy = $state(false);
   readonly values = new SvelteMap<string, S7Reading | null>();
-  /** Variables that the user has put on the list, for this project. */
-  list = $state.raw<string[]>([]);
+  private readonly watch = $derived(readWatch(readMeta(WATCH)));
+  /** Variables that the user has put on the list; it is saved with the project. */
+  readonly list = $derived(this.watch.list);
   /** Variables of the list with a slider, and its range. */
-  sliders = $state.raw<Record<string, [number, number]>>({});
+  readonly sliders = $derived(this.watch.sliders);
   curves = $state.raw<Record<string, S7Point[]>>({});
 
   /** The machines around the CPU; they are saved with the project. */
@@ -67,13 +69,16 @@ class S7Store {
   cut = $state(0);
   private timer: ReturnType<typeof setTimeout> | undefined;
   private asking = false;
-  private listOf = "";
 
   /** The open import is the one that runs. */
-  readonly on = $derived(!!this.status && this.status.state !== "empty" && this.status.mirror === mirror.id);
+  private readonly here = $derived(!!this.status && this.status.state !== "empty" && this.status.mirror === mirror.id);
+  /** The CPU of the import that is loaded, or -1. */
+  readonly cpu = $derived(!this.here ? -1 : mirror.cpuNames.length < 2 ? 0 : mirror.cpuNames.indexOf(this.status!.cpu));
+  /** The CPU that is looked at is the one that runs: another one of the project has other variables. */
+  readonly on = $derived(this.here && this.cpu === mirror.cpu);
   readonly running = $derived(this.on && this.status?.state === "run");
   /** It has a state that a changed program can take over. */
-  readonly online = $derived(this.running || (this.on && this.status?.state === "pause"));
+  readonly online = $derived(this.here && (this.status?.state === "run" || this.status?.state === "pause"));
   readonly instance = $derived(this.live.ways[this.live.chosen]?.instance ?? "");
 
   private take(status: S7Status | null | undefined) {
@@ -84,14 +89,14 @@ class S7Store {
     plc.problem = errorText(error);
   }
 
-  async load() {
+  async load(cpu = mirror.cpu) {
     if (this.busy) return;
     this.busy = true;
     this.values.clear();
     this.said.clear();
     this.launched = null;
     this.curves = {};
-    const res = await api.s7Load(mirror.id, 0);
+    const res = await api.s7Load(mirror.id, cpu);
     this.busy = false;
     if (!res.ok) return this.refuse(res.error);
     this.take(res.data);
@@ -100,7 +105,7 @@ class S7Store {
     const notes = await api.s7Notes();
     this.notes = notes.data ?? [];
     await this.build();
-    this.readList();
+    this.openList();
     const { item } = this;
     this.item = 0;
     if (item) void this.look(item);
@@ -108,16 +113,16 @@ class S7Store {
   }
 
   /** A changed program goes into the CPU, which goes on if it has run. */
-  async reload(run: boolean) {
+  async reload(run: boolean, cpu = mirror.cpu) {
     const { status } = this;
-    await this.load();
-    if (status && this.on) await this.settings(status.cycleMs, status.speed);
+    await this.load(cpu);
+    if (status && this.here) await this.settings(status.cycleMs, status.speed);
     if (run) await this.control("run");
   }
 
   /** Offers a changed program to the CPU, which goes on with it only if it is in order. */
   async change(id: string): Promise<S7Change | null> {
-    const res = await api.s7Change(id, 0);
+    const res = await api.s7Change(id, Math.max(0, this.cpu));
     if (res.ok && res.data) return res.data;
     this.refuse(res.error);
     this.beat();
@@ -146,7 +151,7 @@ class S7Store {
     if (!res.ok || !res.data || res.data.state === "empty") return;
     this.take(res.data);
     this.notes = (await api.s7Notes()).data ?? [];
-    this.readList();
+    this.openList();
     this.beat();
   }
 
@@ -399,44 +404,29 @@ class S7Store {
 
   // -- the watch list -------------------------------------------------------------
 
-  /** The list of the open project, also while nothing is simulated. */
+  /** Lists of older versions were kept in the window under the name of the project; they move into the project. */
   openList() {
-    if (this.listOf !== `${LIST}${plc.projectName}`) this.readList();
+    if (plc.activeProjectId === null || readMeta(WATCH)) return;
+    const old = `s7-watch:${plc.projectName}`;
+    try {
+      const [list, sliders] = [localStorage.getItem(old), localStorage.getItem(`${old}:sliders`)];
+      if (!list) return;
+      const kept = readWatch(`{"list":${list},"sliders":${sliders ?? "{}"}}`);
+      if (kept.list.length) this.keepWatch(kept.list, kept.sliders);
+      localStorage.removeItem(old);
+      localStorage.removeItem(`${old}:sliders`);
+    } catch {
+      // Without the storage of the window there is nothing to move.
+    }
+  }
+
+  private keepWatch(list: string[], sliders: Sliders) {
+    keepMeta(WATCH, list.length ? JSON.stringify({ list, sliders }) : "");
   }
 
   setSlider(name: string, range: [number, number] | null) {
     const { [name]: _, ...rest } = this.sliders;
-    this.sliders = range ? { ...rest, [name]: range } : rest;
-    try {
-      localStorage.setItem(`${this.listOf}:sliders`, JSON.stringify(this.sliders));
-    } catch {
-      // It stays until the window closes.
-    }
-  }
-
-  private readList() {
-    this.listOf = `${LIST}${plc.projectName}`;
-    try {
-      const kept = Object.entries(JSON.parse(localStorage.getItem(`${this.listOf}:sliders`) ?? "{}") as Record<string, unknown>);
-      this.sliders = Object.fromEntries(kept.filter((one): one is [string, [number, number]] => Array.isArray(one[1]) && one[1].length === 2 && one[1].every((n) => typeof n === "number") && one[1][0] < one[1][1]));
-    } catch {
-      this.sliders = {};
-    }
-    try {
-      const kept: unknown = JSON.parse(localStorage.getItem(this.listOf) ?? "[]");
-      this.list = Array.isArray(kept) ? kept.filter((n): n is string => typeof n === "string") : [];
-    } catch {
-      this.list = [];
-    }
-  }
-
-  private keepList(list: string[]) {
-    this.list = list;
-    try {
-      localStorage.setItem(this.listOf, JSON.stringify(list));
-    } catch {
-      // The list stays until the window closes.
-    }
+    this.keepWatch(this.list, range ? { ...rest, [name]: range } : rest);
   }
 
   async add(name: string): Promise<boolean> {
@@ -445,7 +435,7 @@ class S7Store {
     if (!wanted || this.list.includes(wanted)) return !!wanted;
     // Without a loaded program nobody can say whether there is such a variable.
     if (!this.on) {
-      this.keepList([...this.list, wanted]);
+      this.keepWatch([...this.list, wanted], this.sliders);
       return true;
     }
     const res = await api.s7Read([wanted]);
@@ -454,13 +444,13 @@ class S7Store {
       return false;
     }
     this.values.set(wanted, res.data[0]);
-    this.keepList([...this.list, wanted]);
+    this.keepWatch([...this.list, wanted], this.sliders);
     return true;
   }
 
   remove(name: string) {
-    this.keepList(this.list.filter((n) => n !== name));
-    this.setSlider(name, null);
+    const { [name]: _slider, ...sliders } = this.sliders;
+    this.keepWatch(this.list.filter((n) => n !== name), sliders);
     const { [name]: _, ...rest } = this.curves;
     this.curves = rest;
   }

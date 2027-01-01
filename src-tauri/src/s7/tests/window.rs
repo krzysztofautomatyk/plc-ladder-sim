@@ -64,6 +64,68 @@ fn a_curve_keeps_the_pulse_of_one_scan() {
     assert_eq!(sim.curves(&names[..1]).unwrap(), [Some(vec![])]);
 }
 
+/// A pulse of one scan starts the recording, with what was before it.
+#[test]
+fn a_recording_catches_the_moment() {
+    use crate::s7::sim::{Action, Simulator};
+    let made = Made::new()
+        .db("D", "n DInt; pulse Bool; text String")
+        .main("\"D\".n += 1; \"D\".pulse := \"D\".n = 30;");
+    let mirror: Mirror = serde_json::from_value(
+        json!({"format": 1, "cpus": [{"name": "PLC", "items": made.items}]}),
+    )
+    .unwrap();
+    let sim = Simulator::new();
+    sim.load(&mirror, "id", 0).unwrap();
+    sim.settings(10, 0.0).unwrap();
+    let order = |value| Some(serde_json::from_value(value).unwrap());
+    let steps = |n| (0..n).for_each(|_| drop(sim.control(Action::Step).unwrap()));
+    let phase = || serde_json::to_value(sim.recording().unwrap().unwrap().phase).unwrap();
+    let wanted = json!({"names": ["\"D\".n"], "every": 4, "before": 2, "after": 3,
+        "trigger": {"name": "\"D\".pulse", "rising": true, "level": 1.0}});
+    assert!(sim.recording().unwrap().is_none());
+    sim.record(order(wanted.clone())).unwrap();
+    steps(29);
+    assert_eq!(phase(), "waiting");
+    assert!(sim.recording().unwrap().unwrap().samples.is_empty());
+    steps(20);
+    let done = sim.recording().unwrap().unwrap();
+    assert_eq!(phase(), "done");
+    let values: Vec<_> = done.samples.iter().map(|(_, v)| v[0].unwrap()).collect();
+    assert_eq!(values, [24.0, 28.0, 30.0, 34.0, 38.0]);
+    assert_eq!(done.trigger_ms, Some(done.samples[2].0));
+
+    // Falling, without anything before it.
+    let mut falling = wanted.clone();
+    falling["trigger"]["name"] = json!("\"D\".n");
+    falling["trigger"]["rising"] = json!(false);
+    sim.record(order(falling)).unwrap();
+    steps(50);
+    assert_eq!(phase(), "waiting");
+    // The variables begin anew, so what was recorded does not go on.
+    sim.control(Action::Cold).unwrap();
+    assert_eq!(phase(), "broken");
+
+    let mut bad = wanted.clone();
+    bad["names"] = json!(["\"D\".text"]);
+    assert!(sim
+        .record(order(bad))
+        .unwrap_err()
+        .starts_with("S7_NO_NUMBER"));
+    let mut bad = wanted.clone();
+    bad["names"] = json!(["\"D\".none"]);
+    assert!(sim
+        .record(order(bad))
+        .unwrap_err()
+        .starts_with("S7_NO_VARIABLE"));
+    let mut bad = wanted;
+    bad["after"] = json!(usize::MAX);
+    assert!(sim
+        .record(order(bad))
+        .unwrap_err()
+        .starts_with("S7_TOO_MANY"));
+}
+
 #[test]
 fn the_thread_runs_and_stands_still_when_asked() {
     use crate::s7::sim::{Action, Simulator, State};

@@ -33,7 +33,12 @@ export async function checkShortcuts(page, check) {
   await page.waitForFunction((n) => document.querySelectorAll(".watch-dock").length === n, before);
   check(true, "the shortcut shows and hides the Watch panel");
 
+  // The settings of the application hold for every project and outlive a new start.
   await page.keyboard.press("ControlOrMeta+,");
+  const settings = page.getByRole("dialog", { name: "Ustawienia aplikacji" });
+  await settings.waitFor();
+  check((await settings.getByText("Kopia robocza").count()) > 0 && (await settings.locator("select").count()) >= 3, "the settings have language, theme, autosave and the recovery copy");
+  await settings.getByRole("button", { name: "Skróty klawiszowe…" }).click();
   const dialog = page.getByRole("dialog");
   const row = (id) => dialog.locator(`[data-shortcut=${id}] .keys`);
   await row("start").waitFor();

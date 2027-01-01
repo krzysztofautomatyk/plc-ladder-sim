@@ -4,6 +4,7 @@ import { t } from "../../shared/i18n/index.svelte";
 import { copyToClipboard } from "../../shared/lib/copyToClipboard";
 import type { MirrorItem } from "../../shared/types/mirror";
 import { exportAi } from "../export/exportAi.svelte";
+import { revertItem } from "../step7/session/ask";
 import { sessions } from "../step7/session/sessions.svelte";
 import { mirror } from "./mirror.svelte";
 
@@ -51,7 +52,7 @@ export function itemMenu(item: MirrorItem, create: () => void): MenuSection[] {
     { items: own ? send : [] },
     {
       items: own
-        ? [{ label: t("Cofnij do TIA"), icon: "undo", danger: true, disabled: !item.edited, title: t("Zmiany zrobione w aplikacji przepadną; blok zrobiony w aplikacji zniknie"), run: () => sessions.revert(item) }]
+        ? [revertItem(item)]
         : [],
     },
   ];

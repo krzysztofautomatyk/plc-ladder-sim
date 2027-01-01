@@ -13,7 +13,7 @@
   let { short = false }: { /** Little room: the state is a lamp, and the single cycle is in the menu. */ short?: boolean } = $props();
   onMount(() => void s7.meet());
   const s = $derived(s7.on ? s7.status : null);
-  const SPEEDS: [number, string][] = [[0.1, "0,1×"], [0.5, "0,5×"], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"], [0, "maks."]];
+  const SPEEDS = $derived<[number, string][]>([[0.1, "0,1×"], [0.5, "0,5×"], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"], [0, t("maks.")]]);
   const pace = (n: number) => SPEEDS.find(([speed]) => speed === n)?.[1] ?? `${n}×`;
   const CYCLES = [1, 5, 10, 20, 50, 100, 200];
   const about = () => mirror.open({ key: "sim", label: t("Symulacja") });
@@ -62,8 +62,13 @@
 </script>
 
 <div class="bar" role="toolbar" aria-label={t("Symulator S7")} data-state={s?.state ?? "empty"}>
+  {#if mirror.cpuNames.length > 1 && !short}
+    <select aria-label={t("Sterownik")} title={t("Sterownik, którego program jest symulowany i pokazywany")} value={mirror.cpu} onchange={(e) => mirror.chooseCpu(Number(e.currentTarget.value))}>
+      {#each mirror.cpuNames as name, at (name)}<option value={at}>{name}</option>{/each}
+    </select>
+  {/if}
   {#if !s}
-    <Button kind="primary" disabled={s7.busy || !mirror.index?.cpus.length} title={t("Wykona bloki tego importu w aplikacji, bez TIA Portal i bez sterownika.")} onclick={() => void s7.load()}>
+    <Button kind="primary" disabled={s7.busy || !mirror.index?.cpus.length} title={s7.cpu >= 0 ? t("Teraz pracuje {0}. Wczytanie tego sterownika kończy tamtą symulację.", s7.status?.cpu ?? "") : t("Wykona bloki tego importu w aplikacji, bez TIA Portal i bez sterownika.")} onclick={() => void s7.load()}>
       <Icon name="play" size={16} /> {s7.busy ? t("Wczytywanie programu…") : t("Symuluj program")}
     </Button>
   {:else}

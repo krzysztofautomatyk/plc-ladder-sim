@@ -3,7 +3,7 @@
   import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import Icon from "../../../shared/components/Icon.svelte";
-  import { kindOf, labelOf, mirror } from "../mirror.svelte";
+  import { kindOf, labelOf, mirror, placeName } from "../mirror.svelte";
   import type { MirrorCall, MirrorItem } from "../../../shared/types/mirror";
 
   let { item }: { item: MirrorItem } = $props();
@@ -22,7 +22,7 @@
   {#if other}
     <button type="button" class="row" onclick={() => ((open = ""), go())}>
       <span class="dot {colour(id)}"></span> {labelOf(other)}
-      <small>{t("sieć {0}{1}", c.network, c.instance ? ` · ${c.instance}` : "")}</small>
+      <small>{placeName(c.network)}{c.instance ? ` · ${c.instance}` : ""}</small>
     </button>
   {/if}
 {/snippet}
@@ -49,10 +49,10 @@
     {#each mirror.way as step, i (i)}
       {@const above = of(step.item)}
       <li>
-        <button type="button" class={colour(step.item)} title={t("Wróć do sieci {0}", step.network)} onclick={() => void mirror.leave(i)}>
+        <button type="button" class={colour(step.item)} title={step.network ? t("Wróć do sieci {0}", step.network) : t("Wróć do sekwencji")} onclick={() => void mirror.leave(i)}>
           {above ? labelOf(above) : "?"}
         </button>
-        <small>{t("sieć {0}", step.network)}</small> ›
+        <small>{placeName(step.network)}</small> ›
       </li>
     {/each}
     <li><strong class="s7-{kindOf(item).toLowerCase()}">{labelOf(item)}</strong></li>

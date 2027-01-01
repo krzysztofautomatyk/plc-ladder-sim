@@ -33,7 +33,7 @@ app  ──▶  features  ──▶  shared
 | `App.svelte` | puts the parts of the window together |
 | `shell/` | menu bar with the quick icons (`QuickAccess.svelte`), their commands (`commands.ts`), editor tabs, status bar, `ViewHost.svelte` (which view a tab shows), undo, the panel at the right side (`WatchDock.svelte`, `side.svelte.ts`: instructions and Watch) |
 | `projects/` | project navigator and the window for a new project |
-| `dialogs/` | About, Quit, unsaved changes, settings of the shortcuts |
+| `dialogs/` | About, Quit, unsaved changes, settings of the application (`SettingsDialog.svelte`) and of the shortcuts |
 | `styles/` | global CSS in the look of IBM Carbon; variables in `base.css`, fonts in `fonts.css`, both themes in `carbon-themes.css` (generated), contrast settings of the system in `contrast.css`; `look.test.ts` checks colours, sizes and contrast |
 
 | `src/features/` | |
@@ -43,7 +43,7 @@ app  ──▶  features  ──▶  shared
 | `docs/` | help for the instructions |
 | `exercises/` | tasks with an automatic check; the tasks are in `exercises.json` |
 | `export/` | the program as text for an AI chat |
-| `github/` | the project on GitHub: signing in, versions, sending, fetching, history; `compare/`: two branches or versions side by side ([page](GITHUB.md)) |
+| `github/` | the project on GitHub: signing in, versions, sending, fetching, history; `compare/`: two branches or versions side by side, also a block before and after a change (`ReviewDialog.svelte`) ([page](GITHUB.md)) |
 | `hmi/` | 2D visualization: `drawing/` shows it, `editor/` changes it |
 | `ladder/` | LAD editor: `components/` draws, `lib/editing/` is what the user does |
 | `mcp/` | MCP server: clients, proposals, instructions for them |
@@ -52,7 +52,7 @@ app  ──▶  features  ──▶  shared
 | `modbus/` | Modbus settings and register map |
 | `projects/` | actions on projects and files that menus and views share |
 | `siemens/` | blocks, data blocks and tags of a ladder project for Siemens |
-| `sim7/` | the simulated S7 CPU, its plant, signals and the bundled example |
+| `sim7/` | the simulated S7 CPU, its plant, signals and the bundled example; `trials.ts`: test scenarios, `recording.ts`: recordings, `why.svelte.ts`: why a coil is off, `watchList.ts`: watched variables in the project |
 | `step7/` | editors of S7 blocks: LAD, FBD, STL, SCL, GRAPH and the interface; its parts are below |
 | `symbols/` | PLC tags |
 | `tia/` | transfer to TIA Portal and back |
@@ -75,13 +75,13 @@ fails when one path imports another.
 | `src/features/step7/` | |
 | --- | --- |
 | `BlockEditor.svelte`, `NetworkFrame.svelte` | the page of a block and the frame of one network |
-| `model/` | instructions, operands and changes of a network without a window |
+| `model/` | instructions, operands and changes of a network without a window; `calls.ts`: calls after a new interface, `tags.ts`: tables of tags |
 | `ladfbd/` | LAD and FBD: tree of a rung, edits, layout, drawing, conversion between the two |
 | `sequence/` | GRAPH: chart, steps, actions, checks |
 | `text/` | editor of STL and SCL: colours, hints, checks of syntax (`lint`) and types (`types`), folding (`fold`), values of the simulation, find and replace |
-| `interface/` | table of the interface, of a data block and a data type |
+| `interface/` | table of the interface, of a data block, a data type and PLC tags |
 | `desk/` | what is chosen, dragged and typed on the page; instructions and favorites |
-| `session/` | drafts of the open blocks, their undo and the way into the project |
+| `session/` | drafts of the open blocks, their undo and the way into the project; `recovery.svelte.ts`: their copy on the disk, `review.svelte.ts`: before and after, `ask.ts`: questions before work is lost, `callers.ts`: calls in other blocks |
 
 | `src/shared/` | |
 | --- | --- |
@@ -92,7 +92,7 @@ fails when one path imports another.
 | `lib/` | small helpers without a subject of their own |
 | `project/` | programs, blocks and Watch tables as data |
 | `samples/` | projects that the application brings along |
-| `stores/` | state of the window; `plc.svelte.ts` is the big one ([README](../src/shared/stores/plc/README.md)) |
+| `stores/` | state of the window; `settings.svelte.ts` has the settings of the application, `mainMeta.ts` what a project keeps beside its programs, `plc.svelte.ts` is the big one ([README](../src/shared/stores/plc/README.md)) |
 | `types/` | types that mirror Rust, one file for each subject; import from `index.ts` |
 
 ## The application: `src-tauri/src/`

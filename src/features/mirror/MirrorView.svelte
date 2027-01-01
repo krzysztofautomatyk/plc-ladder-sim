@@ -23,6 +23,8 @@
   import HmiPage from "../hmi/HmiPage.svelte";
   import SignalsPage from "../sim7/SignalsPage.svelte";
   import PlantView from "../sim7/PlantView.svelte";
+  import RecorderPage from "../sim7/RecorderPage.svelte";
+  import TrialsPage from "../sim7/TrialsPage.svelte";
   import SimView from "../sim7/SimView.svelte";
   import TableView from "./data/TableView.svelte";
   import ToolsView from "../tia/ToolsView.svelte";
@@ -87,6 +89,8 @@
   {:else if active === "report"}<ReportView />
   {:else if active === "sim"}<SimView />
   {:else if active === "signals"}<SignalsPage />
+  {:else if active === "trials"}<TrialsPage />
+  {:else if active === "record"}<RecorderPage />
   {:else if active === "visual"}<HmiPage />
   {:else if active === "plant"}<PlantView />
   {:else if active === "tools"}<ToolsView />

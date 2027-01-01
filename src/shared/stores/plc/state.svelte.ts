@@ -1,5 +1,6 @@
 /** Everything the window knows about the simulator: the reactive fields of the store. */
 import { messages } from "../messages.svelte";
+import { settings } from "../settings.svelte";
 import type { LadderTemplate } from "../../ladder/templates";
 import {
   defaultActiveProgramId,
@@ -60,7 +61,13 @@ export class PlcState {
   lastProjectId = $state<string | null>(null);
   activeProjectId = $state<string | null>(null);
   theme = $state<ThemeMode>("system");
-  autoSaveEnabled = $state(true);
+  /** A setting of the application, not of a project. */
+  get autoSaveEnabled(): boolean {
+    return settings.now.autoSave;
+  }
+  set autoSaveEnabled(on: boolean) {
+    settings.change({ autoSave: on });
+  }
   /** Docked/floating/hidden Watch/Force panel (default docked, as in the IDE). */
   watchDock = $state<WatchDock>("docked");
   watchWidth = $state(360);

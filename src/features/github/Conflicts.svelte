@@ -25,7 +25,7 @@
           {#each ["ours", "theirs"] as const as side (side)}
             <td>
               <label>
-                <input type="radio" name={conflict.key} checked={choices[conflict.key] === side} onchange={() => (choices[conflict.key] = side)} />
+                <input type="radio" name={conflict.key} aria-label="{subject(conflict)}: {side === "ours" ? t("Moja wersja") : t("Wersja z GitHuba")}" checked={choices[conflict.key] === side} onchange={() => (choices[conflict.key] = side)} />
                 {kindName(conflict[side])}
               </label>
             </td>

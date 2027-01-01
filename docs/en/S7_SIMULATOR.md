@@ -167,6 +167,19 @@ The description and the visualization are saved in the project, so the file `.pl
 **Export…** saves only the signals, the plant and the visualization (`.plcscene.json`) for a person who has the same program.
 Both pages have an **Undo** of their own. An [AI connected over MCP](../INDUSTRIAL_MCP.md) can prepare them as well.
 
+## Test scenarios
+
+The page **Test scenarios** checks the program in the same way every time. A scenario has steps: what to set, what to force, how much time
+passes and which values are expected at the end. Each begins with the start values on a copy of the CPU, in virtual time, so the
+simulation in the window goes on unchanged. **Save the report** gives the result as a file. Scenarios are saved in the project. The
+saved blocks are checked: a scenario does not see a change that is not applied.
+
+## Recording
+
+The page **Recorder** keeps up to 16 variables scan by scan, 10,000 samples at most, around a chosen moment. The trigger is a
+variable that reaches a level or falls below it; without a trigger the recording begins at once. Some of the samples can be from before
+the trigger. A recording can be saved to a file.
+
 ## Editors
 
 A block that is clicked opens ready for changes, and shows values during the simulation; **Edit** and **Simulation** go from one to
@@ -213,8 +226,17 @@ On a Mac it is ⌘ in place of Ctrl.
 - **The trial is no proof.** An error in a branch that the program has not entered yet comes later. An output that nobody writes any more
   keeps its last value. The saved state and the way back of a set of variables are lost, because they know the old layout of the memory.
 - **In STOP** the program begins with the start values.
+- **Several blocks at once:** when more of them are changed, **All** saves them as one change. If one is wrong, none is saved.
+- **A changed interface:** **More → Update calls…** makes the boxes of the calls in other LAD, FBD and GRAPH blocks fit and names the pins that
+  have lost their variable. Calls in STL and SCL are corrected by hand.
+- **More → Show changes…** puts the block before and after the change side by side. The same is shown before a block goes back and before it is sent to TIA Portal.
+- **Where does this value come from?** in the menu of a variable, such as a coil, says during the simulation what sets it and which conditions are missing.
+- **Recovery copy:** changes that are not applied are copied to the disk every few seconds. After a crash the application asks whether to bring them
+  back. Auto Save neither saves them in the project nor loads them into the CPU. The interval is in the **application settings**.
+- **PLC tags:** **Edit** in a table of tags changes names, types, addresses and comments. A new name does not change the blocks, and tags have to be typed into TIA Portal by hand.
+- **Several CPUs in a project:** the choice in the simulation bar says which one is simulated.
 
-Places that the simulator does not understand are listed above the block. **Back to TIA** brings back the block of the import. A later
+Places that the simulator does not understand are listed above the block. **Back to TIA** brings back the block of the import, after a question. A later
 import does not remove changes that were made here.
 
 **More → Send to TIA…** writes a changed block in LAD, FBD, STL, SCL, GRAPH or a DB into the project that is open in TIA Portal:

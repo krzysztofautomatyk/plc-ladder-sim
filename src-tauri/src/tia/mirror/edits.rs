@@ -43,7 +43,7 @@ impl Mirror {
             let item = cpu.items.iter_mut().find(|i| i.id == id);
             let item = item.ok_or("NO_BLOCK: there is no such block")?;
             let old = item.body.take();
-            if item.protected || !matches!(item.kind.as_str(), "block" | "type") {
+            if item.protected || !matches!(item.kind.as_str(), "block" | "type" | "tags") {
                 item.body = old;
                 return Err(format!("READ_ONLY: {}", item.name));
             }
@@ -141,6 +141,7 @@ impl Mirror {
                 protected: i.protected,
                 error: i.error.clone(),
                 edited: i.edited,
+                made: i.edited && i.original.is_none(),
                 ..Item::default()
             });
             all.collect()

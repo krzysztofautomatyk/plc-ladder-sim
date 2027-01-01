@@ -146,6 +146,11 @@ export const english: Record<string, string> = {
   "Alokacja: {0}": "Allocation: {0}",
   "Otwarty projekt nie jest projektem Siemens.": "The open project is not a Siemens project.",
   "Pobrano z TIA Portal · poprzedni stan: {0}": "Fetched from TIA Portal · previous state: {0}",
+  "Plik {0} zmienił się poza aplikacją, więc autozapis go nie nadpisuje. Projekt jest zapisany w aplikacji. Użyj Zapisz, żeby zdecydować, co ma zostać.": "The file {0} has changed outside the application, so autosave does not overwrite it. The project is saved in the application. Use Save to decide what stays.",
+  "Nadpisać plik zmieniony poza aplikacją?": "Overwrite the file that was changed outside the application?",
+  "Plik {0} zmienił się od ostatniego zapisu, na przykład na innym komputerze. Nadpisanie usunie te zmiany. Projekt jest już zapisany w aplikacji, więc możesz też zapisać go jako nowy plik.": "The file {0} has changed since it was last saved, for example on another computer. Overwriting removes those changes. The project is already saved in the application, so you can also save it as a new file.",
+  "Nadpisz plik": "Overwrite the file",
+  "Plik został bez zmian. Projekt jest zapisany tylko w aplikacji.": "The file is unchanged. The project is saved only in the application.",
 };
 
 /** English text of the code → Polish. */

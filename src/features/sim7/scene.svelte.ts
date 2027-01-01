@@ -100,7 +100,7 @@ class SceneStore {
   private async take(id: string, offer: S7Offered) {
     const { plant, hmi } = this.texts;
     await this.set(offer.texts);
-    const what = [plant !== offer.texts.plant ? t("sygnały i instalację") : "", hmi !== offer.texts.hmi ? t("wizualizację") : ""].filter(Boolean).join(" i ");
+    const what = [plant !== offer.texts.plant ? t("sygnały i instalację") : "", hmi !== offer.texts.hmi ? t("wizualizację") : ""].filter(Boolean).join(t(" i "));
     if (what) plc.message = t("Klient MCP ({0}) zmienił {1}.", offer.client, what);
     await api.s7SceneClose(id, offer.to, true);
   }

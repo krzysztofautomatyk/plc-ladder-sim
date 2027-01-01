@@ -3,7 +3,7 @@
   import Button from "../../../shared/components/Button.svelte";
   import { t } from "../../../shared/i18n/index.svelte";
   import { channelOf, moduleName, parseAddress } from "../hardware/io";
-  import { kindOf, labelOf, mirror } from "../mirror.svelte";
+  import { kindOf, labelOf, mirror, placeName } from "../mirror.svelte";
   import { cell } from "../data/tables";
 
   const ACCESS = $derived({ R: t("odczyt"), W: t("zapis"), RW: t("odczyt i zapis"), "": t("w tekście") });
@@ -54,7 +54,7 @@
           <section>
             <strong class="s7-{kindOf(item).toLowerCase()}">{labelOf(item)}</strong>
             {#each uses as u, i (i)}
-              <button type="button" onclick={() => mirror.visit(u)}>{t("sieć {0}", u.network)} <b class:write={u.access.includes("W")}>{ACCESS[u.access]}</b> {u.at}</button>
+              <button type="button" onclick={() => mirror.visit(u)}>{placeName(u.network)} <b class:write={u.access.includes("W")}>{ACCESS[u.access]}</b> {u.at}</button>
             {/each}
           </section>
         {/if}

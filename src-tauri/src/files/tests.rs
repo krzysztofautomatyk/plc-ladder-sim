@@ -14,24 +14,32 @@ fn the_newest_file_of_a_project_comes_first_and_old_ones_go() {
     let (folder, files) = (folder(), Files::default());
     let path = |n: usize| folder.join(format!("{n}.plcproj"));
     for n in 0..KEPT + 3 {
-        files.remember(&folder, &path(n), Kind::Project, "P", &format!("id{n}"));
+        files.remember(
+            &folder,
+            &path(n),
+            Kind::Project,
+            ["P", &format!("id{n}"), ""],
+        );
     }
-    files.remember(&folder, Path::new("C:/x.ap19"), Kind::Tia, "x", "");
+    files.remember(&folder, Path::new("C:/x.ap19"), Kind::Tia, ["x", "", ""]);
     let list = files.list(&folder);
     assert_eq!(list.len(), KEPT + 1);
     assert!(list.iter().all(|r| !r.found));
     // Save as gives the project another file.
     let other = folder.join("other.plcproj");
-    files.remember(&folder, &other, Kind::Project, "P", "id9");
-    assert_eq!(files.path_of(&folder, "id9"), Some(other.clone()));
-    assert_eq!(files.path_of(&folder, ""), None);
+    files.remember(&folder, &other, Kind::Project, ["P", "id9", ""]);
+    assert_eq!(
+        files.of(&folder, "id9").map(|r| r.path),
+        Some(other.clone())
+    );
+    assert_eq!(files.of(&folder, ""), None);
     // Only files of the list can be named, and only as what they are.
     assert!(files.known(&folder, &other, Kind::Project).is_ok());
     assert!(files.known(&folder, &other, Kind::Tia).is_err());
     let strange = Path::new("C:/Windows/win.ini");
     assert!(files.known(&folder, strange, Kind::Project).is_err());
     files.forget(&folder, &other).unwrap();
-    assert_eq!(files.path_of(&folder, "id9"), None);
+    assert_eq!(files.of(&folder, "id9"), None);
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -113,4 +121,25 @@ fn a_project_file_carries_its_import_to_another_computer() {
         .is_err());
     std::fs::remove_dir_all(here).unwrap();
     std::fs::remove_dir_all(there).unwrap();
+}
+
+#[test]
+fn a_file_that_somebody_else_has_changed_is_not_written_over() {
+    let folder = folder();
+    let path = folder.join("p.plcproj");
+    std::fs::write(&path, "{\"a\":1}").unwrap();
+    let files = Files::default();
+    let kept = |sum: &str| {
+        files.remember(&folder, &path, Kind::Project, ["P", "id", sum]);
+        files.of(&folder, "id").unwrap()
+    };
+    let last = kept(&sum("{\"a\":1}"));
+    assert_eq!(untouched(&last), Ok(()));
+    std::fs::write(&path, "{\"a\":2}").unwrap();
+    assert!(untouched(&last).unwrap_err().starts_with("FILE_CHANGED: "));
+    // A list of an older version knows no sum, and a file that is gone is made again.
+    assert_eq!(untouched(&kept("")), Ok(()));
+    let last = kept(&sum("{\"a\":1}"));
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(untouched(&last), Ok(()));
 }
