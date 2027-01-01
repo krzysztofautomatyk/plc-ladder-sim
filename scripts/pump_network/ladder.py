@@ -57,12 +57,21 @@ class Unit:
                 return full, self.tags.known[full]
         raise KeyError(f"{self.name}: no tag {name}")
 
+    def _short(self, name):
+        """The diagram has room for about ten characters, so the name of the station goes, except between stations."""
+        if self.own:
+            return name.removeprefix(self.own)
+        for pattern, shorter in ((r"RURA_(PS\d+)_(\d+)S", r"\1 \2 s"), (r"PS\d+_(P\d)_DO_(\w+)", r"\1→\2"), (r"PS\d+_DOPLYWA_DO_(\w+)", r"→\1"),
+                                 (r"(PS\d+)_(P\d)_\w+", r"\1 \2"), (r"(PS\d+)_Z_SIECI", r"→\1")):
+            if re.fullmatch(pattern, name):
+                return re.sub(pattern, shorter, name)
+        return name
+
     def _bit(self, name):
         full, (place, is_bit, _) = self._find(name)
         if not is_bit:
             raise TypeError(f"{name} is not a bit")
-        if "bit" in place:
-            self.labels[self._id()] = full
+        self.labels[self._id()] = self._short(full)
         return dict(place)
 
     def _words(self, *names):
@@ -86,6 +95,10 @@ class Unit:
                 place = dict(f[0])
             places.append(place)
         return places, {"data_type": "d_int"} if double else {}
+
+    def _label(self, name):
+        if not name.isdigit():
+            self.labels[self._id()] = self._short(self._find(name)[0])
 
     def _id(self):
         return f"{self.key}n{len(self.rungs) + 1}e{self.count}"
@@ -169,6 +182,7 @@ class Unit:
         if self.tokens[0] in COMPARE:
             op = COMPARE[self.tokens.pop(0)]
             (a, b), kind = self._words(name, self.tokens.pop(0))
+            self._label(name)
             return self._element("compare", op=op, a=a, b=b, **kind)
         return self._element("contact_no", address=self._bit(name))
 
@@ -187,8 +201,10 @@ class Unit:
             (a,), (b,) = self._words(source)[0], self._words(dest)[0]
             if [self._find(n)[1][2] for n in args] != [e == "d_int" for e in ends]:
                 raise TypeError(f"{name}{args}")
+            self._label(dest)
             return self._element("convert", **{"from": ends[0], "to": ends[1]}, source=a, dest=b)
         places, kind = self._words(*args)
+        self._label(args[-1])
         if name == "MOVE":
             return self._element("move", source=places[0], dest=places[1], **kind)
         if name == "LIMIT":
