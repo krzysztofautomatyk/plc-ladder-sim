@@ -198,12 +198,12 @@ def protected(plant):
         check(plant.get("PS-01", "Setpoints.Stop_cm") == 600, "a block that begins in protected registers is refused whole")
 
 
-def commands(plant):
-    """Every command, fault and setpoint of every station."""
+def commands(plant, stations=STATIONS):
+    """Every command, fault and setpoint of these stations."""
     alarm = lambda name: lambda b: value(b, name) == 1
     clear = lambda name: lambda b: value(b, name) == 0
     quiet = lambda b: value(b, "Alarms.Any") == 0
-    for s in STATIONS:
+    for s in stations:
         put = lambda name, number: plant.set(s, name, number)
         before = plant.block(s)
         put("Commands.Manual", 1)
@@ -302,8 +302,13 @@ def main():
     options.add_argument("--port", type=int, default=DOC["plc"]["port"])
     options.add_argument("--minutes", type=float, default=15)
     options.add_argument("--watch", action="store_true", help="only read")
+    options.add_argument("--stations", nargs="*", help="commands of these stations only, to run parts side by side; no watching")
     given = options.parse_args()
     plant = Plant(Client(given.host, given.port))
+    if given.stations:
+        commands(plant, given.stations)
+        print(f"{len(failures)} failed" if failures else "all as in the contract")
+        return 1 if failures else 0
     watch(plant, given.minutes * 60)
     if not given.watch:
         protected(plant)

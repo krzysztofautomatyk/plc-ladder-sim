@@ -10,6 +10,7 @@ export const english: Record<string, string> = {
   "Nie zapisano diagnostyki: {0}": "The diagnostics were not saved: {0}",
   "Zapisano diagnostykę: {0}": "Diagnostics saved: {0}",
   "Autostart: {0}. Następna próba za {1} s.": "Autostart: {0}. Next try in {1} s.",
+  "Pamięć podtrzymywana: start od wartości z projektu ({0})": "Retained memory: starting with the values of the project ({0})",
   "Autostart: {0} pracuje, Modbus na porcie {1}, zapis włączony": "Autostart: {0} is running, Modbus on port {1}, writes enabled",
   "Plik {0} był uszkodzony, więc wczytano jego poprzednią wersję. Sprawdź, czy nie brakuje ostatnich zmian.": "The file {0} was damaged, so its previous version was read. Check whether the last changes are missing.",
   "Poprzednie uruchomienie skończyło się awarią. Opis jest w pliku {0}. Pomoc → Zapisz diagnostykę… zbiera wszystko do zgłoszenia.": "The last run ended with a crash. The file {0} describes it. Help → Save diagnostics… gathers everything for a report.",

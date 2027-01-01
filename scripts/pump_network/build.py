@@ -6,13 +6,14 @@
 contract.json is a copy of the contract with the SCADA system: stations, registers and who pumps to whom.
 """
 
+import hashlib
 import json
 import pathlib
 import sys
 
 from ladder import Tags
 from network import main_program, network
-from registers import WORDS, add_tags, check, writable
+from registers import BITS, KEPT, KEPT_MR, WORDS, add_tags, check, ranges, writable
 from station import seeds, station
 
 HERE = pathlib.Path(__file__).parent
@@ -80,6 +81,18 @@ def watch_tables(doc, tags, prefixes):
     return made
 
 
+def retained(doc, tags):
+    """For PLC_SIM_AUTOSTART_RETAIN. The layout changes when a kept register means something else or a tank has another size."""
+    words = {s["index"]: s["name"] for s in tags.symbols if s["area"] == "memory_word"}
+    flow = [i for i, name in words.items() if name.startswith(("RURA_", "OCZ_DOPLYW", "OCZ_RESZTA", "OCZ_PRZYJETO", "LOS"))]
+    flow += [i + 1 for i in flow if words[i] in ("OCZ_PRZYJETO", "LOS")]  # 32 bits
+    bases = [s["base"] for s in doc["stations"]]
+    kept = dict(holding=ranges(b + o for b in bases for o in KEPT), memory_word=ranges([b + o for b in bases for o in KEPT_MR] + flow))
+    tanks = [[s[key] for key in ("id", "diameterMm", "heightMm", "to", "delayS")] for s in doc["stations"]]
+    meaning = [kept, tanks, [WORDS[o] for o in sorted(WORDS)], BITS, sorted(words.items())]
+    return json.dumps(dict(layout=hashlib.sha256(json.dumps(meaning, ensure_ascii=False).encode()).hexdigest()[:16], **kept), separators=(",", ":"))
+
+
 def build():
     doc = json.loads((HERE / "contract.json").read_text(encoding="utf-8"))
     check(doc["signals"])
@@ -94,6 +107,7 @@ def build():
     units = [station(s, i, names[s["to"]], tags, prefixes[s["id"]]) for i, s in enumerate(doc["stations"], 1)]
     units.append(network(doc, tags, prefixes))
     programs = [main.as_json(calls=[f"prog_{u.key}" for u in units], main=True)] + [u.as_json() for u in units]
+    programs[0]["program"]["metadata"]["retain"] = retained(doc, tags)
     watch = watch_tables(doc, tags, prefixes)
     return dict(
         schema="plc-ladder-sim-project", version=2, id="prj_siec_pompowni", format="plcproj", savedAt="2027-01-01T00:00:00.000Z",

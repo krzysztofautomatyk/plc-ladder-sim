@@ -23,13 +23,20 @@ export async function autostart(wait: (ms: number) => Promise<void> = pause) {
   const wanted = asked.data;
   if (!wanted) return;
 
-  const { port, cycle_ms: cycle } = wanted;
+  const { port, cycle_ms: cycle, retain } = wanted;
   /** Each gives whether it worked; the store says what went wrong. */
   const steps = [
     () => plc.importProjectJson(wanted.text, true),
     async () => {
       if (cycle !== null) await plc.setCycle(cycle);
       return cycle === null || plc.cycleMs === cycle;
+    },
+    async () => {
+      // It never holds the start up: without it the run begins with the values of the project.
+      const kept = retain === null ? null : await api.restoreRetained();
+      const reason = kept?.ok ? (kept.data?.restored === false ? kept.data.detail : "") : (kept?.error ?? "");
+      if (reason) plc.problem = t("Pamięć podtrzymywana: start od wartości z projektu ({0})", reason);
+      return true;
     },
     async () => {
       await plc.start();

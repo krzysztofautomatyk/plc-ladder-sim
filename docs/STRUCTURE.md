@@ -115,6 +115,7 @@ fails when one path imports another.
 | `keychain.rs` | secrets in the keychain of the system |
 | `stamp.rs` | moments of time and their texts in files |
 | `autostart.rs` | a project that runs without a user, asked for by the environment ([page](en/PUMP_NETWORK.md)) |
+| `retain.rs` | values that such a project keeps over a restart |
 | `policy.rs` | what the administrator of the computer has switched off |
 | `storage.rs` | files that survive a crash: every save goes through it |
 | `files.rs` | project files and the list of recent ones; `files/trust.rs` asks about paths that the user has not chosen, `files/exports.rs` writes workbooks, archives and old versions |

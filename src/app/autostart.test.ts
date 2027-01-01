@@ -37,13 +37,16 @@ it("does nothing unless it is asked for", async () => {
 });
 
 it("loads the project, runs it and opens Modbus last", async () => {
-  vi.spyOn(api, "getAutostart").mockResolvedValue({ ok: true, data: { path: "x", text, port: 15020, cycle_ms: 100 } });
+  vi.spyOn(api, "getAutostart").mockResolvedValue({ ok: true, data: { path: "x", text, port: 15020, cycle_ms: 100, retain: "kept.json" } });
+  vi.spyOn(api, "restoreRetained").mockImplementation(async () => (calls.push("restore"), { ok: true, data: { restored: false, detail: "no file" } }));
+  const told = vi.spyOn(plc, "problem", "set");
   await autostart(wait);
-  expect(calls).toEqual(["import", "cycle 100", "run", "port 15020", "writes", "modbus"]);
+  expect(told).toHaveBeenCalledWith(expect.stringContaining("no file"));
+  expect(calls).toEqual(["import", "cycle 100", "restore", "run", "port 15020", "writes", "modbus"]);
 });
 
 it("keeps trying while a file is not there or a port is busy", async () => {
-  const ask = vi.spyOn(api, "getAutostart").mockResolvedValue({ ok: true, data: { path: "x", text, port: null, cycle_ms: null } });
+  const ask = vi.spyOn(api, "getAutostart").mockResolvedValue({ ok: true, data: { path: "x", text, port: null, cycle_ms: null, retain: null } });
   ask.mockResolvedValueOnce({ ok: false, error: "no file" });
   vi.mocked(plc.startModbus).mockImplementationOnce(async () => (calls.push("busy"), "the port is busy"));
   await autostart(wait);

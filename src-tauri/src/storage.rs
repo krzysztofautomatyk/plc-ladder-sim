@@ -97,6 +97,11 @@ pub(crate) fn remove_folder(folder: &Path) -> std::io::Result<()> {
     })
 }
 
+/// Where `replace` keeps the previous file.
+pub fn backup_of(path: &Path) -> PathBuf {
+    with_ending(path, ".bak")
+}
+
 /// Puts `content` at `path` in one step. With `backup` the previous file becomes
 /// `<path>.bak`; a damaged one never replaces a good backup.
 pub fn replace(path: &Path, content: &[u8], backup: bool) -> Result<(), String> {

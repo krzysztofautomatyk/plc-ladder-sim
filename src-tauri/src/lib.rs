@@ -24,6 +24,7 @@ mod one_instance;
 mod plc;
 mod plcopen;
 mod policy;
+mod retain;
 mod s7;
 mod stamp;
 mod storage;
@@ -56,6 +57,10 @@ use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, Env
 /// asks for this before the end of the event loop does.
 fn on_exit<R: Runtime>(app: &AppHandle<R>) {
     if let Some(state) = app.try_state::<AppState>() {
+        // Before the stop, which takes its time; the values stay as they are then.
+        if let Some(retention) = app.try_state::<retain::Retention>() {
+            retention.end(true);
+        }
         state.engine.stop();
         state.s7.unload();
         // Clients go before the trail ends: each may still have something to record.
@@ -92,6 +97,7 @@ pub fn run() {
         .manage(CloseGuard::default())
         .manage(desktop::LastSaved::default())
         .manage(updates::Updates::default())
+        .manage(retain::Retention::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|window, event| {
             let WindowEvent::CloseRequested { api, .. } = event else {
@@ -271,6 +277,7 @@ pub fn run() {
             commands::clear_logs,
             commands::get_start_notices,
             commands::get_autostart,
+            commands::restore_retained,
             commands::log_window_error,
             commands::save_diagnostics,
             commands::get_memory_config,

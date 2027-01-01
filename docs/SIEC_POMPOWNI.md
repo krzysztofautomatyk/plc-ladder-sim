@@ -57,12 +57,29 @@ Start-Process .\plc-ladder-sim.exe
 | `PLC_SIM_AUTOSTART` | ścieżka pliku `.plcproj`; bez niej nie dzieje się nic |
 | `PLC_SIM_AUTOSTART_PORT` | port Modbus; bez niej 5020 |
 | `PLC_SIM_AUTOSTART_CYCLE_MS` | czas cyklu od 5 do 100 ms; bez niej 20 ms |
+| `PLC_SIM_AUTOSTART_RETAIN` | plik pamięci podtrzymywanej, na przykład `D:\plc\pamiec.json`; bez niej każdy start zaczyna od wartości z projektu |
 
 Okno otwiera się jak zwykle. Aplikacja wczytuje projekt z pliku, przechodzi do RUN, zezwala na zapis i włącza serwer Modbus, nadal tylko na
 `127.0.0.1`. Gdy pliku jeszcze nie ma albo port jest zajęty, próbuje co 5 s. Start jest w dzienniku audytu. To, czego zabrania administrator
 (`policy.json`), pozostaje zabronione.
 
-Projekt zawsze pochodzi z pliku, a pamięć zaczyna od początku, więc liczniki też. Zmiany zrobione w oknie zapisz do tego pliku.
+Projekt zawsze pochodzi z pliku. Zmiany programu zrobione w oknie zapisz do tego pliku.
+
+### Pamięć podtrzymywana
+
+Z `PLC_SIM_AUTOSTART_RETAIN` sterownik po ponownym uruchomieniu pracuje dalej od tego, co miał:
+
+- **Zostają:** nastawy, liczniki, objętości w zbiornikach i rurociągach, tryb Auto albo Ręka, odstawienie pomp, wyciszenie i awarie z pamięcią.
+- **Nie zostają:** polecenia jednorazowe, załączenie pomp w trybie Ręka, symulacja usterek i znak życia.
+
+Zapis jest co 10 s i przy zamknięciu aplikacji. Nagłe wyłączenie komputera może więc cofnąć wartości o najwyżej 10 s. Poprzedni plik zostaje jako
+`.bak` i jest używany, gdy główny jest uszkodzony. Gdy nie ma żadnego dobrego pliku albo pochodzi on z innego projektu, start jest od wartości z projektu,
+a powód jest w logu i w dzienniku audytu. Inny program wczytany w oknie nie nadpisuje pliku.
+
+Pompy ruszają najwcześniej 5 s po starcie, a każde ruszenie liczy się raz. Alarm, który trwa, po starcie znowu czeka na potwierdzenie.
+
+Co zostaje, mówi projekt: wpis `retain` w metadanych programu Main. Tworzy go `scripts/pump_network/build.py`. Żeby zacząć od nowa, zamknij
+aplikację i usuń oba pliki.
 
 Osobna kopia aplikacji, z własnym folderem danych i bez aktualizacji, powstaje tak:
 

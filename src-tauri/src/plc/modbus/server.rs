@@ -115,7 +115,7 @@ pub(super) async fn run_server(
                 warn!(target: "modbus", %socket_addr, MOST_CLIENTS, "too many clients, refused");
                 return Ok(None);
             };
-            info!(target: "modbus", %socket_addr, "client connected");
+            debug!(target: "modbus", %socket_addr, "client connected");
             let service = PlcModbusService {
                 memory: mem,
                 map,

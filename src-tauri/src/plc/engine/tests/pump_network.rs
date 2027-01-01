@@ -2,6 +2,7 @@
 //! with the SCADA system says which register means what, so the tests read it from there.
 
 mod faults;
+mod retained;
 
 use super::*;
 use crate::plc::compiler::Rung;

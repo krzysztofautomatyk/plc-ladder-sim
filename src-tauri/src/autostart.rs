@@ -9,6 +9,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 const PROJECT: &str = "PLC_SIM_AUTOSTART";
+const RETAIN: &str = "PLC_SIM_AUTOSTART_RETAIN";
 const PORT: &str = "PLC_SIM_AUTOSTART_PORT";
 const CYCLE_MS: &str = "PLC_SIM_AUTOSTART_CYCLE_MS";
 
@@ -21,6 +22,8 @@ pub struct Autostart {
     pub port: Option<u16>,
     /// The scan cycle; none for the usual one.
     pub cycle_ms: Option<u32>,
+    /// The file of the retained memory (`retain.rs`); none: every start begins anew.
+    pub retain: Option<PathBuf>,
 }
 
 /// What the environment asks for. The variables are read again each time, and so is the file.
@@ -48,6 +51,7 @@ pub fn from_environment(
         path,
         port,
         cycle_ms,
+        retain: given(RETAIN).map(PathBuf::from),
     }))
 }
 
@@ -76,6 +80,9 @@ mod tests {
         let file = path.to_str().unwrap();
         let usual = with(&[(PROJECT, file)]).unwrap().unwrap();
         assert_eq!((usual.text.as_str(), usual.port), ("{}", None));
+        assert_eq!(usual.retain, None);
+        let keeps = with(&[(PROJECT, file), (RETAIN, "kept.json")]).unwrap();
+        assert_eq!(keeps.unwrap().retain, Some("kept.json".into()));
         let own = with(&[(PROJECT, file), (PORT, "15020"), (CYCLE_MS, "100")]);
         let own = own.unwrap().unwrap();
         assert_eq!((own.port, own.cycle_ms), (Some(15020), Some(100)));

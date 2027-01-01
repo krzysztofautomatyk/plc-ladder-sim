@@ -1,7 +1,7 @@
 //! Every command is sorted: it changes state and is recorded, or it does not.
 
 /// Commands that change the simulator, a project or an account: each one leaves an entry.
-const STATE_CHANGING: [&str; 84] = [
+const STATE_CHANGING: [&str; 85] = [
     "tia_add_access",
     "leave_windows",
     "update_program",
@@ -86,6 +86,7 @@ const STATE_CHANGING: [&str; 84] = [
     "write_project_file",
     "open_project_file",
     "get_autostart",
+    "restore_retained",
 ];
 
 /// The other commands: they read, export, or act on the window only. Four of them change

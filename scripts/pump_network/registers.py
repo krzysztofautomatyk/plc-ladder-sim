@@ -36,6 +36,12 @@ BITS = {  # offset: names of bits 0 to 15
     3: ["OBRAZ_P1", "OBRAZ_P2", "OBRAZ_SWIATLO", "OBRAZ_DZWIEK"],
 }
 
+# What the controller keeps over a restart: latched states and alarms, counters, setpoints, the mode, withdrawal and mute.
+# Not kept: one-shot commands, pumps switched on by hand and simulated faults, so that nothing starts by itself.
+KEPT = {0, 1, 2, 15, 16, *range(18, 28), *range(40, 50), 72, 75, 76, 77}
+# In MR: volume, what arrives next from the network, place in the wave, time on floats, remainders of the counters
+KEPT_MR = {0, 1, 5, 6, 12, 17, 18, 19}
+
 
 def check(signals):
     """Every signal of the contract has its register here, and the other way round."""
@@ -48,6 +54,17 @@ def check(signals):
     for s in signals:
         if (s["type"] == "uint32") != (len(WORDS[s["offset"]]) == 3):
             raise ValueError(f"size of {s['name']}")
+
+
+def ranges(numbers):
+    """Registers as [first, how many]."""
+    found = []
+    for n in sorted(numbers):
+        if found and sum(found[-1]) == n:
+            found[-1][1] += 1
+        else:
+            found.append([n, 1])
+    return found
 
 
 def writable(signals):

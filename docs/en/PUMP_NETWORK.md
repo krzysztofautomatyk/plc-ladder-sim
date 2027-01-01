@@ -57,12 +57,29 @@ Start-Process .\plc-ladder-sim.exe
 | `PLC_SIM_AUTOSTART` | path of the `.plcproj` file; without it nothing happens |
 | `PLC_SIM_AUTOSTART_PORT` | Modbus port; 5020 without it |
 | `PLC_SIM_AUTOSTART_CYCLE_MS` | cycle time from 5 to 100 ms; 20 ms without it |
+| `PLC_SIM_AUTOSTART_RETAIN` | file of the retained memory, for example `D:\plc\retained.json`; without it every start begins with the values of the project |
 
 The window opens as usual. The application loads the project from the file, goes to RUN, allows writes and starts the Modbus server, still only on
 `127.0.0.1`. While the file is missing or the port is busy it tries every 5 s. The start is in the audit trail. What the administrator forbids
 (`policy.json`) stays forbidden.
 
-The project always comes from the file and the memory starts from the beginning, and so do the counters. Save changes made in the window to this file.
+The project always comes from the file. Save changes of the program made in the window to this file.
+
+### Retained memory
+
+With `PLC_SIM_AUTOSTART_RETAIN` the PLC goes on after a restart with what it had:
+
+- **Kept:** setpoints, counters, volumes in tanks and pipes, automatic or manual mode, withdrawn pumps, mute and latched faults.
+- **Not kept:** one-shot commands, pumps switched on by hand, simulated faults and the heartbeat.
+
+It is saved every 10 s and when the application closes, so a sudden loss of power can set values back by 10 s at most. The previous file stays as
+`.bak` and is used when the main one is damaged. Without a good file, or with one of another project, the start is from the values of the project,
+and the reason is in the log and in the audit trail. Another program that is loaded in the window does not overwrite the file.
+
+Pumps start 5 s after the start at the earliest, and each start counts once. An alarm that is still there waits for acknowledgement again.
+
+The project says what is kept: the entry `retain` in the metadata of its program Main, made by `scripts/pump_network/build.py`. To begin anew,
+close the application and delete both files.
 
 A separate copy of the application, with a data folder of its own and without updates, is made like this:
 

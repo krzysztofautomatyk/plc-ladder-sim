@@ -52,6 +52,14 @@ export interface Autostart {
   /** Left out: the usual ones. */
   port: number | null;
   cycle_ms: number | null;
+  /** The file of the retained memory. */
+  retain: string | null;
+}
+
+/** Whether the run goes on with the values of the last one; `detail` is for the log. */
+export interface RetainedStart {
+  restored: boolean;
+  detail: string;
 }
 
 /** What the user should hear about at the start; each notice is given once. */

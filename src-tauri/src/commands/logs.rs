@@ -3,6 +3,7 @@
 use super::updates::current_status;
 use super::*;
 use crate::autostart::{self, Autostart};
+use crate::retain::Retention;
 use crate::support::{self, StartNotices};
 
 // ─── Diagnostics / logs ─────────────────────────────────────────────────────
@@ -50,6 +51,46 @@ pub fn get_autostart(state: State<'_, AppState>) -> CommandResult<Option<Autosta
         let hash = state.memory.program_hash();
         state.audit.record("system", action, detail, hash);
         answer(found)
+    })
+}
+
+/// What happened to the retained memory: an answer, never an error that could stop the start.
+#[derive(Debug, Serialize)]
+pub struct RetainedStart {
+    pub restored: bool,
+    pub detail: String,
+}
+
+/// Puts back what the last run had, before RUN, and keeps it from now on. Nothing unless the
+/// environment names a file: see `retain.rs`.
+#[tauri::command(async)]
+pub fn restore_retained(
+    state: State<'_, AppState>,
+    retention: State<'_, Retention>,
+) -> CommandResult<Option<RetainedStart>> {
+    waiting(|| {
+        if state.engine.is_running() {
+            return CommandResult::err("stop simulation before the retained memory is restored");
+        }
+        let start = match autostart::from_environment(|name| std::env::var_os(name)) {
+            Ok(Some(start)) => start,
+            Ok(None) => return CommandResult::ok(None),
+            Err(e) => return CommandResult::err(e),
+        };
+        let Some(path) = &start.retain else {
+            return CommandResult::ok(None);
+        };
+        let result = retention.begin(&start.text, path, &state.memory);
+        let restored = result.is_ok();
+        let detail = result.unwrap_or_else(|reason| reason);
+        let action = if restored {
+            "RETAIN_RESTORED"
+        } else {
+            "RETAIN_NOT_RESTORED"
+        };
+        let hash = state.memory.program_hash();
+        state.audit.record("system", action, detail.clone(), hash);
+        CommandResult::ok(Some(RetainedStart { restored, detail }))
     })
 }
 

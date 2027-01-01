@@ -5,12 +5,14 @@
 //! =============================================================================
 
 mod access;
+mod blocks;
 mod copy;
 mod forces;
 mod layout;
 mod points;
 mod snapshot;
 
+pub use blocks::*;
 pub use forces::*;
 pub use layout::*;
 pub use points::*;
@@ -252,6 +254,7 @@ impl PlcMemory {
 
     /// Reset process image (does not clear program metadata).
     pub fn reset_process_image(&self) {
+        let _gate = self.scan_gate.lock();
         let _update = self.begin_update();
         {
             let mut c = self.coils.write();
